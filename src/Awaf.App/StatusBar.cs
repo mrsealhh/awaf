@@ -117,25 +117,77 @@ public sealed class StatusBarView : Component
         var tasks = store.ActiveTasks;
         if (tasks.Count > 0)
         {
-            var task = tasks[0];
-            var taskChildren = new NodeList
-            {
-                new Div { Class = (ClassValue)"task-spinner" },
-                new Text(task.Label) { Class = (ClassValue)"task-label" },
-                new Text(task.Detail) { Class = (ClassValue)"task-detail" },
-            };
-            if (!task.Indeterminate)
+            var task = tasks.FirstOrDefault(t => t.Status == OperationTaskStatus.Running)
+                ?? tasks.FirstOrDefault(t => t.Status == OperationTaskStatus.Paused)
+                ?? tasks.FirstOrDefault(t => t.Status == OperationTaskStatus.Cancelling)
+                ?? tasks[0];
+            bool paused = task.Status == OperationTaskStatus.Paused;
+            bool queuedOnly = task.Status == OperationTaskStatus.Queued;
+            bool cancelling = task.Status == OperationTaskStatus.Cancelling;
+            int queuedCount = tasks.Count(t => t.Status == OperationTaskStatus.Queued);
+            int pausedCount = tasks.Count(t => t.Status == OperationTaskStatus.Paused);
+            var taskChildren = new NodeList();
+            if (paused) taskChildren.Add(new Div { Class = (ClassValue)"task-paused-icon", Children = [Ui.Glyph(UiIcons.Pause, "11px")] });
+            else if (queuedOnly) taskChildren.Add(new Div { Class = (ClassValue)"task-queued-dot" });
+            else taskChildren.Add(new Div { Class = (ClassValue)"task-spinner" });
+            taskChildren.Add(new Text(TaskDisplay.ChipLabel(task)) { Class = (ClassValue)"task-label", Id = "task-label-" + task.Id });
+            if (!string.IsNullOrWhiteSpace(task.Detail))
+                taskChildren.Add(new Text(task.Detail) { Class = (ClassValue)"task-detail" });
+            if (!task.Indeterminate && !queuedOnly)
             {
                 int percent = (int)Math.Round(Math.Clamp(task.Fraction, 0, 1) * 100);
                 taskChildren.Add(new Div
                 {
-                    Class = (ClassValue)"task-track",
+                    Class = (ClassValue)("task-track" + (paused ? " is-paused" : "")),
                     Children = [new Div { Class = (ClassValue)"task-fill", Style = $"width:{percent}%;" }],
                 });
             }
-            taskChildren.Add(Ui.IconButton("task-cancel-" + task.Id, UiIcons.Close, "取消操作", _ => store.CancelTask(task.Id), "icon-btn task-cancel", size: "11px"));
-            if (tasks.Count > 1) taskChildren.Add(new Text($"+{tasks.Count - 1}") { Class = (ClassValue)"task-more" });
-            right.Children.Add(new Div { Class = (ClassValue)"task-chip", Children = taskChildren });
+            if (task.Status == OperationTaskStatus.Running)
+            {
+                taskChildren.Add(Ui.IconButton("task-pause-" + task.Id, UiIcons.Pause, "暂停任务", e =>
+                {
+                    e.StopPropagation();
+                    store.PauseTask(task.Id);
+                }, "icon-btn task-pause", size: "11px"));
+            }
+            else if (paused)
+            {
+                taskChildren.Add(Ui.IconButton("task-resume-" + task.Id, UiIcons.Play, "继续任务", e =>
+                {
+                    e.StopPropagation();
+                    store.ResumeTask(task.Id);
+                }, "icon-btn task-pause task-resume", size: "11px"));
+            }
+            taskChildren.Add(Ui.IconButton("task-cancel-" + task.Id, UiIcons.Close,
+                queuedOnly ? "取消排队" : "取消操作", e =>
+                {
+                    e.StopPropagation();
+                    store.CancelTask(task.Id);
+                }, "icon-btn task-cancel", disabled: cancelling, size: "11px"));
+            int others = tasks.Count - 1;
+            if (others > 0)
+            {
+                var parts = new List<string>();
+                if (queuedCount > 0) parts.Add($"{queuedCount} 排队");
+                if (pausedCount > 0 && !paused) parts.Add($"{pausedCount} 已暂停");
+                int otherActive = others - queuedCount - pausedCount;
+                if (otherActive > 0) parts.Add($"+{otherActive}");
+                if (parts.Count > 0)
+                    taskChildren.Add(new Text(string.Join(" · ", parts)) { Class = (ClassValue)"task-more", Id = "task-more" });
+            }
+            var chip = new Div
+            {
+                Id = "task-chip-" + task.Id,
+                Class = (ClassValue)("task-chip" + (paused ? " is-paused" : "") + (queuedOnly ? " is-queued" : "")),
+                OnClick = e =>
+                {
+                    e.StopPropagation();
+                    store.OpenTaskCenter();
+                },
+                Children = taskChildren,
+            };
+            chip.Attributes["title"] = "打开任务中心 (Ctrl+Shift+J)";
+            right.Children.Add(chip);
         }
         else
         {
@@ -156,6 +208,15 @@ public sealed class StatusBarView : Component
             right.Children.Add(new Div { Class = (ClassValue)"status-dot" });
             right.Children.Add(new Text("Ctrl K 命令") { Class = (ClassValue)"status-hint" });
         }
+        right.Children.Add(Ui.IconTextButton("task-center-btn", UiIcons.Clock,
+            tasks.Count > 0 ? $"任务 {tasks.Count}" : "任务",
+            e =>
+            {
+                e.StopPropagation();
+                store.ToggleTaskCenter();
+            },
+            "btn sm task-center-btn" + (tasks.Count > 0 ? " has-active" : ""),
+            tooltip: "任务中心 (Ctrl+Shift+J)", iconSize: "12px"));
 
         return new Div { Class = (ClassValue)"statusbar", Children = [left, new Div { Class = (ClassValue)"flex-spacer" }, middle, right] };
     }

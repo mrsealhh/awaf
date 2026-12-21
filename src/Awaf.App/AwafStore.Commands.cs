@@ -258,38 +258,44 @@ public sealed partial class AwafStore
         SetSort(next, false);
     }
 
-    public async Task PasteAsync()
+    public Task PasteAsync()
     {
         var clip = _clipboard;
-        if (clip is null) { Notify("剪贴板为空，请先复制或剪切文件。", NoticeKind.Info); return; }
+        if (clip is null) { Notify("剪贴板为空，请先复制或剪切文件。", NoticeKind.Info); return Task.CompletedTask; }
         string dest = CurrentFolder;
         if (string.IsNullOrEmpty(dest) || !Directory.Exists(dest))
         {
             Notify("请先打开目标文件夹，再粘贴。", NoticeKind.Info);
-            return;
+            return Task.CompletedTask;
         }
-        var task = AddTask(clip.Cut ? "正在移动" : "正在复制", clip.Label, indeterminate: true);
-        var progress = new Progress<FileOperationProgress>(p => UpdateTask(task, p));
+        return EnqueueOperationAsync(
+            clip.Cut ? "正在移动" : "正在复制",
+            clip.Label,
+            clip.Cut ? "移动" : "复制",
+            (task, ct, progress) => RunPasteAsync(clip, dest, task, ct, progress),
+            indeterminate: true);
+    }
+
+    async Task<OperationOutcome> RunPasteAsync(
+        ClipboardState clip, string dest, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
+    {
         FileOperationResult result;
         try
         {
             result = clip.Cut
-                ? await AwaitOnUiAsync(_ops.MoveAsync(clip.Paths, dest, progress, task.Cts.Token))
-                : await AwaitOnUiAsync(_ops.CopyAsync(clip.Paths, dest, progress, task.Cts.Token));
+                ? await AwaitOnUiAsync(_ops.MoveAsync(clip.Paths, dest, progress, ct, task.Gate))
+                : await AwaitOnUiAsync(_ops.CopyAsync(clip.Paths, dest, progress, ct, task.Gate));
         }
         catch (OperationCanceledException)
         {
-            RemoveTask(task);
             Notify("操作已取消。", NoticeKind.Info);
-            return;
+            return OperationOutcome.Cancel();
         }
         catch (Exception ex)
         {
-            RemoveTask(task);
             Notify("操作失败：" + ex.Message, NoticeKind.Error);
-            return;
+            return OperationOutcome.Failure("操作失败：" + ex.Message, [ex.Message]);
         }
-        RemoveTask(task);
 
         if (clip.Cut && result.Items.Count > 0)
         {
@@ -299,9 +305,9 @@ public sealed partial class AwafStore
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
         if (!IsHome) await RefreshSelectingAsync(select);
 
+        string verb = clip.Cut ? "移动" : "复制";
         if (result.Items.Count > 0)
         {
-            string verb = clip.Cut ? "移动" : "复制";
             var items = result.Items.ToArray();
             UndoEntry undo = clip.Cut
                 ? new UndoEntry(verb + " " + items.Length + " 项", () => UndoMoveItemsAsync(items))
@@ -316,6 +322,17 @@ public sealed partial class AwafStore
         {
             Notify("操作未完成：" + result.Errors[0], NoticeKind.Error);
         }
+
+        if (result.Errors.Count > 0)
+        {
+            string summary = result.Items.Count > 0
+                ? $"已{verb} {result.Items.Count} 项，{result.Errors.Count} 项未完成"
+                : "操作未完成：" + result.Errors[0];
+            return OperationOutcome.Failure(summary, result.Errors, result.Items.Count, clip.Paths.Count);
+        }
+        if (result.Items.Count > 0)
+            return OperationOutcome.Success($"已{verb} {result.Items.Count} 项", result.Items.Count, clip.Paths.Count);
+        return OperationOutcome.Success(clip.Cut ? "没有可移动的项目" : "没有可复制的项目", 0, clip.Paths.Count);
     }
 
     public void DeleteSelection(bool permanent)
@@ -337,35 +354,53 @@ public sealed partial class AwafStore
         }
     }
 
-    async Task PerformDeleteAsync(IReadOnlyList<FileEntry> targets, bool permanent)
+    Task PerformDeleteAsync(IReadOnlyList<FileEntry> targets, bool permanent)
     {
-        var task = AddTask(permanent ? "正在永久删除" : "正在移到回收站", $"{targets.Count} 个项目", indeterminate: true);
-        var progress = new Progress<FileOperationProgress>(p => UpdateTask(task, p));
+        string[] paths = targets.Select(t => t.Path).ToArray();
+        string label = permanent ? "正在永久删除" : "正在移到回收站";
+        string kind = permanent ? "永久删除" : "移到回收站";
+        return EnqueueOperationAsync(
+            label,
+            $"{paths.Length} 个项目",
+            kind,
+            (task, ct, progress) => RunDeleteAsync(paths, permanent, task, ct, progress),
+            indeterminate: true);
+    }
+
+    async Task<OperationOutcome> RunDeleteAsync(
+        string[] paths, bool permanent, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
+    {
         FileOperationResult result;
         try
         {
             result = permanent
-                ? await AwaitOnUiAsync(_ops.DeletePermanentAsync(targets.Select(t => t.Path).ToArray(), progress, task.Cts.Token))
-                : await AwaitOnUiAsync(_ops.DeleteToRecycleBinAsync(targets.Select(t => t.Path).ToArray(), progress, task.Cts.Token));
+                ? await AwaitOnUiAsync(_ops.DeletePermanentAsync(paths, progress, ct, task.Gate))
+                : await AwaitOnUiAsync(_ops.DeleteToRecycleBinAsync(paths, progress, ct, task.Gate));
         }
         catch (OperationCanceledException)
         {
-            RemoveTask(task);
+            if (!IsHome) await RefreshSelectingAsync(null);
             Notify("删除已取消。", NoticeKind.Info);
-            return;
+            return OperationOutcome.Cancel();
         }
         catch (Exception ex)
         {
-            RemoveTask(task);
             Notify("删除失败：" + ex.Message, NoticeKind.Error);
-            return;
+            return OperationOutcome.Failure("删除失败：" + ex.Message, [ex.Message]);
         }
-        RemoveTask(task);
         if (!IsHome) await RefreshSelectingAsync(null);
         if (result.Errors.Count > 0)
+        {
             Notify($"已处理 {result.Items.Count} 项，{result.Errors.Count} 项失败：{result.Errors[0]}", NoticeKind.Warning);
-        else if (result.Items.Count > 0)
-            Notify(permanent ? $"已永久删除 {result.Items.Count} 项" : $"已把 {result.Items.Count} 项移到回收站", NoticeKind.Success);
+            return OperationOutcome.Failure($"已处理 {result.Items.Count} 项，{result.Errors.Count} 项失败", result.Errors, result.Items.Count, paths.Length);
+        }
+        if (result.Items.Count > 0)
+        {
+            string message = permanent ? $"已永久删除 {result.Items.Count} 项" : $"已把 {result.Items.Count} 项移到回收站";
+            Notify(message, NoticeKind.Success);
+            return OperationOutcome.Success(message, result.Items.Count, paths.Length);
+        }
+        return OperationOutcome.Success("没有删除任何项目", 0, paths.Length);
     }
 
     public Task<bool> RefreshSelectingAsync(string? selectPath) =>
@@ -512,43 +547,4 @@ public sealed partial class AwafStore
         if (ContextMenu.Peek() is not null) ContextMenu.Value = null;
     }
 
-    // ---- Task helpers ----------------------------------------------------------------------------------
-
-    TaskState AddTask(string label, string detail, bool indeterminate)
-    {
-        var task = new TaskState { Id = ++_taskSeq, Label = label, Detail = detail, Indeterminate = indeterminate, Cts = new CancellationTokenSource() };
-        _tasks.Add(task);
-        TasksVersion.Value++;
-        return task;
-    }
-
-    void UpdateTask(TaskState task, FileOperationProgress progress)
-    {
-        if (!_tasks.Contains(task)) return;
-        task.Detail = string.IsNullOrEmpty(progress.CurrentName) ? $"{progress.Completed}/{progress.Total}" : progress.CurrentName;
-        task.Indeterminate = false;
-        task.Fraction = progress.BytesTotal > 0
-            ? Math.Clamp((double)progress.BytesDone / progress.BytesTotal, 0, 1)
-            : progress.Total > 0 ? Math.Clamp((double)progress.Completed / progress.Total, 0, 1) : 0;
-        TasksVersion.Value++;
-    }
-
-    void RemoveTask(TaskState task)
-    {
-        _tasks.Remove(task);
-        task.Cts.Dispose();
-        TasksVersion.Value++;
-    }
-
-    public void CancelTask(int taskId)
-    {
-        foreach (var task in _tasks)
-        {
-            if (task.Id != taskId) continue;
-            task.Cancelling = true;
-            try { task.Cts.Cancel(); } catch { }
-            TasksVersion.Value++;
-            return;
-        }
-    }
 }

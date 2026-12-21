@@ -169,15 +169,17 @@ public static class ArchiveService
     /// Extracts any supported archive, detecting the format by extension or content and dispatching
     /// to the ZIP, TAR, TAR.GZ/TGZ or single-file GZ path.
     /// </summary>
+    #pragma warning disable CA1068 // Optional gate trails the token to preserve the existing source-compatible parameter order.
     public static Task<ArchiveExtractResult> ExtractAsync(
         string archivePath,
         string destinationDirectory,
         ArchiveExtractOptions? options = null,
         IProgress<FileOperationProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        OperationPauseGate? gate = null)
     {
         options ??= new ArchiveExtractOptions();
-        return Task.Run(() => ExtractAutoCore(archivePath, destinationDirectory, options, progress, ct), ct);
+        return Task.Run(() => ExtractAutoCore(archivePath, destinationDirectory, options, progress, ct, gate), ct);
     }
 
     static ArchiveExtractResult ExtractAutoCore(
@@ -185,7 +187,8 @@ public static class ArchiveService
         string destinationDirectory,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        OperationPauseGate? gate)
     {
         string dest = destinationDirectory ?? "";
         if (options.MaxEntries < 1 || options.MaxTotalBytes < 1)
@@ -233,23 +236,32 @@ public static class ArchiveService
 
         return format.Value switch
         {
-            ArchiveFormat.Zip => ExtractCore(archiveFull, dest, options, progress, ct),
-            ArchiveFormat.Tar => ExtractTarCore(archiveFull, dest, ArchiveFormat.Tar, options, progress, ct),
-            ArchiveFormat.TarGz => ExtractTarCore(archiveFull, dest, ArchiveFormat.TarGz, options, progress, ct),
-            ArchiveFormat.GZip => ExtractGZipCore(archiveFull, dest, options, progress, ct),
+            ArchiveFormat.Zip => ExtractCore(archiveFull, dest, options, progress, gate, ct),
+            ArchiveFormat.Tar => ExtractTarCore(archiveFull, dest, ArchiveFormat.Tar, options, progress, ct, gate),
+            ArchiveFormat.TarGz => ExtractTarCore(archiveFull, dest, ArchiveFormat.TarGz, options, progress, ct, gate),
+            ArchiveFormat.GZip => ExtractGZipCore(archiveFull, dest, options, progress, ct, gate),
             _ => Failure(dest, "不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。"),
         };
     }
 
+    #pragma warning disable CA1068 // Optional gate trails the token to preserve the existing source-compatible parameter order.
     public static Task<ArchiveExtractResult> ExtractZipAsync(
         string zipPath,
         string destinationDirectory,
         ArchiveExtractOptions? options = null,
         IProgress<FileOperationProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        OperationPauseGate? gate = null)
     {
         options ??= new ArchiveExtractOptions();
-        return Task.Run(() => ExtractCore(zipPath, destinationDirectory, options, progress, ct), ct);
+        return Task.Run(() => ExtractCore(zipPath, destinationDirectory, options, progress, gate, ct), ct);
+    }
+#pragma warning restore CA1068
+
+    static void Checkpoint(OperationPauseGate? gate, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (gate is not null) gate.WaitIfPaused(ct);
     }
 
     /// <summary>Strips a supported compound extension (.tar.gz, .tgz, .tar, .zip, .gz) or the last extension.</summary>
@@ -333,6 +345,7 @@ public static class ArchiveService
         string destinationDirectory,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
+        OperationPauseGate? gate,
         CancellationToken ct)
     {
         string dest = destinationDirectory ?? "";
@@ -365,13 +378,13 @@ public static class ArchiveService
         if (File.Exists(dest))
             return Failure(dest, $"目标位置“{Path.GetFileName(dest)}”是同名文件，无法作为解压文件夹。");
 
-        ct.ThrowIfCancellationRequested();
+        Checkpoint(gate, ct);
 
         try
         {
             using var stream = new FileStream(zipFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-            return ExtractOpened(archive, dest, options, progress, ct);
+            return ExtractOpened(archive, dest, options, progress, gate, ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidDataException)
@@ -389,6 +402,7 @@ public static class ArchiveService
         string dest,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
+        OperationPauseGate? gate,
         CancellationToken ct)
     {
         var planned = new List<PlannedEntry>();
@@ -406,7 +420,7 @@ public static class ArchiveService
         long totalDeclared = 0;
         foreach (var entry in entries)
         {
-            ct.ThrowIfCancellationRequested();
+            Checkpoint(gate, ct);
             string raw = entry.FullName ?? "";
             bool isDir = raw.EndsWith('/') || raw.EndsWith('\\');
             long length = 0;
@@ -439,7 +453,7 @@ public static class ArchiveService
             }
         }
 
-        ct.ThrowIfCancellationRequested();
+        Checkpoint(gate, ct);
 
         if (!planned.Any(p => !p.Unsafe))
         {
@@ -486,7 +500,7 @@ public static class ArchiveService
             foreach (var item in planned)
             {
                 if (item.Unsafe) continue;
-                ct.ThrowIfCancellationRequested();
+                Checkpoint(gate, ct);
 
                 if (item.IsDirectory)
                 {
@@ -564,10 +578,13 @@ public static class ArchiveService
                     using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.SequentialScan))
                     {
                         byte[] buffer = new byte[BufferSize];
-                        int read;
-                        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                        while (true)
                         {
-                            ct.ThrowIfCancellationRequested();
+                            Checkpoint(gate, ct);
+                            int read = input.Read(buffer, 0, buffer.Length);
+                            if (read <= 0) break;
+                            // Check again after reading: pausing must stop writes until resumed.
+                            Checkpoint(gate, ct);
                             entryBytes += read;
                             if (entryBytes > options.MaxTotalBytes || bytesExtracted > options.MaxTotalBytes - entryBytes)
                                 throw new ArchiveLimitExceededException($"压缩包实际解压大小超过上限（{Formatting.Size(options.MaxTotalBytes)}），已停止解压。");
@@ -576,7 +593,7 @@ public static class ArchiveService
                         }
                     }
 
-                    ct.ThrowIfCancellationRequested();
+                    Checkpoint(gate, ct);
                     try { File.SetLastWriteTime(tempPath, item.Entry.LastWriteTime.LocalDateTime); } catch { }
 
                     if (options.Conflicts == ArchiveConflictPolicy.Overwrite && File.Exists(target))
@@ -686,7 +703,8 @@ public static class ArchiveService
         ArchiveFormat format,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        OperationPauseGate? gate = null)
     {
         string label = format == ArchiveFormat.TarGz ? "TAR.GZ" : "TAR";
         string corruptMessage = $"无法读取 {label} 压缩包：文件已损坏或不是有效的 {label} 归档。";
@@ -711,7 +729,7 @@ public static class ArchiveService
             TarEntry? entry;
             while ((entry = reader.GetNextEntry(copyData: false)) is not null)
             {
-                ct.ThrowIfCancellationRequested();
+                Checkpoint(gate, ct);
                 TarEntryType type = entry.EntryType;
                 if (type is TarEntryType.GlobalExtendedAttributes or TarEntryType.ExtendedAttributes)
                     continue;
@@ -786,7 +804,7 @@ public static class ArchiveService
                 byte[] drainBuffer = new byte[BufferSize];
                 while (true)
                 {
-                    ct.ThrowIfCancellationRequested();
+                    Checkpoint(gate, ct);
                     if (crcStream.Read(drainBuffer, 0, drainBuffer.Length) <= 0) break;
                 }
                 if (!TryVerifyGZipIntegrity(archivePath, crcStream.Crc, crcStream.BytesRead))
@@ -855,7 +873,7 @@ public static class ArchiveService
             TarEntry? entry;
             while ((entry = reader.GetNextEntry(copyData: false)) is not null)
             {
-                ct.ThrowIfCancellationRequested();
+                Checkpoint(gate, ct);
                 TarEntryType type = entry.EntryType;
                 if (type is TarEntryType.GlobalExtendedAttributes or TarEntryType.ExtendedAttributes)
                     continue;
@@ -955,7 +973,7 @@ public static class ArchiveService
                             int read;
                             while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                             {
-                                ct.ThrowIfCancellationRequested();
+                                Checkpoint(gate, ct);
                                 entryBytes += read;
                                 if (entryBytes > options.MaxTotalBytes || bytesExtracted > options.MaxTotalBytes - entryBytes)
                                     throw new ArchiveLimitExceededException($"压缩包实际解压大小超过上限（{Formatting.Size(options.MaxTotalBytes)}），已停止解压。");
@@ -965,7 +983,7 @@ public static class ArchiveService
                         }
                     }
 
-                    ct.ThrowIfCancellationRequested();
+                    Checkpoint(gate, ct);
                     if (entryBytes != item.Length)
                         throw new InvalidDataException("TAR entry length mismatch.");
                     try { File.SetLastWriteTime(tempPath, entry.ModificationTime.LocalDateTime); } catch { }
@@ -1198,7 +1216,8 @@ public static class ArchiveService
         string dest,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        OperationPauseGate? gate = null)
     {
         string outputName = GetGZipOutputName(archivePath);
         long estimated = TryReadGZipUncompressedSize(archivePath);
@@ -1256,7 +1275,7 @@ public static class ArchiveService
         try
         {
             tempPath = Path.Combine(dest, ".awaf-extract-" + Guid.NewGuid().ToString("N") + ".part");
-            ct.ThrowIfCancellationRequested();
+            Checkpoint(gate, ct);
             using (var file = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var input = new GZipStream(file, CompressionMode.Decompress, leaveOpen: false))
             using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.SequentialScan))
@@ -1266,7 +1285,7 @@ public static class ArchiveService
                 int read;
                 while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                 {
-                    ct.ThrowIfCancellationRequested();
+                    Checkpoint(gate, ct);
                     entryBytes += read;
                     if (entryBytes > options.MaxTotalBytes)
                         throw new ArchiveLimitExceededException($"压缩包解压后总大小超过上限（{Formatting.Size(options.MaxTotalBytes)}），已停止解压。");
@@ -1278,7 +1297,7 @@ public static class ArchiveService
                     throw new InvalidDataException("GZIP integrity check failed.");
             }
 
-            ct.ThrowIfCancellationRequested();
+            Checkpoint(gate, ct);
             try { File.SetLastWriteTime(tempPath, File.GetLastWriteTime(archivePath)); } catch { }
             if (options.Conflicts == ArchiveConflictPolicy.Overwrite && File.Exists(target))
             {

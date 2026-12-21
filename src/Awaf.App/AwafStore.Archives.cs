@@ -183,28 +183,67 @@ public sealed partial class AwafStore
             return FailureResult(requestedDestination, message);
         }
 
-        var task = AddTask("正在解压", entry.Name, indeterminate: true);
-        var progress = new Progress<FileOperationProgress>(p => UpdateTask(task, p));
+        ArchiveExtractResult? published = null;
+        await EnqueueOperationAsync(
+            "正在解压",
+            entry.Name,
+            "解压",
+            (task, ct, progress) => RunExtractArchiveAsync(archivePath, destination, policy, task, progress, r => published = r, ct),
+            indeterminate: true).ConfigureAwait(true);
+        return published ?? FailureResult(destination, "操作已结束。");
+    }
+
+    async Task<OperationOutcome> RunExtractArchiveAsync(
+        string zipPath,
+        string destination,
+        ArchiveConflictPolicy policy,
+        TaskState task,
+        IProgress<FileOperationProgress> progress,
+        Action<ArchiveExtractResult> publish,
+        CancellationToken ct)
+    {
         ArchiveExtractResult result;
         try
         {
             var options = new ArchiveExtractOptions(Conflicts: policy);
-            result = await AwaitOnUiAsync(ArchiveService.ExtractAsync(archivePath, destination, options, progress, task.Cts.Token)).ConfigureAwait(true);
+            result = await AwaitOnUiAsync(ArchiveService.ExtractAsync(zipPath, destination, options, progress, task.Cts.Token, task.Gate));
         }
         catch (OperationCanceledException)
         {
-            RemoveTask(task);
-            return new ArchiveExtractResult(false, destination, 0, 0, 0, 0, ExtractCanceledMessage, [ExtractCanceledMessage]);
+            result = new ArchiveExtractResult(false, destination, 0, 0, 0, 0, ExtractCanceledMessage, [ExtractCanceledMessage]);
+            publish(result);
+            return OperationOutcome.Cancel(ExtractCanceledMessage);
         }
         catch (Exception ex)
         {
-            RemoveTask(task);
             string message = "解压失败：" + ex.Message;
             Notify(message, NoticeKind.Error);
-            return FailureResult(destination, message);
+            result = FailureResult(destination, message);
+            publish(result);
+            return OperationOutcome.Failure(message, result.Errors);
         }
-        RemoveTask(task);
-        return result;
+
+        // A retry from Task Center re-runs only this queued core; repeat a light completion refresh/notice
+        // because the high-level caller (e.g. ExtractArchiveToSubfolderAsync) has already returned.
+        if (task.RetryCount > 0)
+        {
+            if (result.Succeeded)
+            {
+                if (!IsHome) await RefreshParentSelectingAsync(result.DestinationDirectory);
+                Notify($"已解压 {result.FilesExtracted} 个文件", NoticeKind.Success);
+            }
+            else if (!IsExtractCanceled(result))
+            {
+                Notify("解压未完成：" + FirstError(result), NoticeKind.Warning);
+            }
+        }
+
+        publish(result);
+        if (result.Succeeded)
+            return OperationOutcome.Success(result.Message, result.FilesExtracted, result.FilesExtracted, result.BytesExtracted, result.BytesExtracted);
+        if (IsExtractCanceled(result))
+            return OperationOutcome.Cancel(result.Message);
+        return OperationOutcome.Failure(result.Message, result.Errors, result.FilesExtracted, result.FilesExtracted, result.BytesExtracted, result.BytesExtracted);
     }
 
     ArchiveExtractResult? ValidateArchiveEntry(FileEntry? entry, out string archivePath, out string error)
@@ -414,8 +453,24 @@ public sealed partial class AwafStore
         }
 
         string detail = entries.Count == 1 ? entries[0].Name : $"{entries.Count} 个项目";
-        var task = AddTask("正在压缩", detail, indeterminate: true);
-        var progress = new Progress<FileOperationProgress>(p => UpdateTask(task, p));
+        ArchiveCreateResult? published = null;
+        await EnqueueOperationAsync(
+            "正在压缩",
+            detail,
+            "压缩",
+            (task, ct, progress) => RunCompressArchiveAsync(sourcePaths, zipPath, task, progress, r => published = r, ct),
+            indeterminate: true).ConfigureAwait(true);
+        return published ?? CompressFailureResult(zipPath, "操作已结束。");
+    }
+
+    async Task<OperationOutcome> RunCompressArchiveAsync(
+        IReadOnlyList<string> sourcePaths,
+        string zipPath,
+        TaskState task,
+        IProgress<FileOperationProgress> progress,
+        Action<ArchiveCreateResult> publish,
+        CancellationToken ct)
+    {
         ArchiveCreateResult result;
         try
         {
@@ -423,18 +478,33 @@ public sealed partial class AwafStore
         }
         catch (OperationCanceledException)
         {
-            RemoveTask(task);
-            return CompressFailureResult(zipPath, CompressCanceledMessage);
+            result = CompressFailureResult(zipPath, CompressCanceledMessage);
+            publish(result);
+            return OperationOutcome.Cancel(CompressCanceledMessage);
         }
         catch (Exception ex)
         {
-            RemoveTask(task);
             string message = "压缩失败：" + ex.Message;
-            Notify(message, NoticeKind.Error);
-            return CompressFailureResult(zipPath, message);
+            result = CompressFailureResult(zipPath, message);
+            publish(result);
+            return OperationOutcome.Failure(message, result.Errors);
         }
-        RemoveTask(task);
-        return result;
+        publish(result);
+        if (task.RetryCount > 0)
+        {
+            if (result.Succeeded)
+            {
+                if (!IsHome) await RefreshParentSelectingAsync(result.ZipPath).ConfigureAwait(true);
+                Notify($"已压缩 {result.FilesAdded} 个文件", NoticeKind.Success);
+            }
+            else if (!IsCompressCanceled(result))
+            {
+                Notify("压缩未完成：" + FirstError(result), NoticeKind.Warning);
+            }
+        }
+        if (result.Succeeded) return OperationOutcome.Success($"已压缩 {result.FilesAdded} 个文件", result.FilesAdded, result.FilesAdded, result.BytesWritten, result.BytesWritten);
+        if (IsCompressCanceled(result)) return OperationOutcome.Cancel(result.Message);
+        return OperationOutcome.Failure(result.Message, result.Errors);
     }
 
     async Task RefreshParentSelectingAsync(string? selectPath)
