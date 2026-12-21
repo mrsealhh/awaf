@@ -1,0 +1,227 @@
+using Awaf.Core;
+using AwAUI.Platform;
+using AwAUI.Svg;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>
+/// Miller-style Columns view: the current folder occupies column-0 and each selected directory opens
+/// a child pane to the right. All persistent state and I/O live in <see cref="AwafStore"/>.
+/// </summary>
+public sealed class ColumnsView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        _ = store.Listing.Value;
+        _ = store.Search.Value;
+        _ = store.Columns.Value;
+        _ = store.SelectionVersion.Value;
+        _ = store.ShowExtensions.Value;
+        _ = store.ClipboardVersion.Value;
+        _ = store.VisibleLimit.Value;
+        _ = store.Filter.Value;
+        _ = store.SortColumn.Value;
+        _ = store.SortDescending.Value;
+        _ = store.ShowHidden.Value;
+        _ = store.FoldersFirst.Value;
+
+        var rows = store.CurrentRows;
+        int count = Math.Min(rows.Count, store.VisibleLimit.Value);
+        bool search = store.Search.Value is not null;
+        var columns = store.Columns.Value;
+        string? rootTrail = !search && columns.Panes.Count > 0 ? columns.Panes[0].Path : null;
+
+        var strip = new Div { Class = (ClassValue)"columns-strip" };
+
+        var root = new Div { Id = "column-0", Class = (ClassValue)"column-pane is-root" };
+        var rootScroll = new Div { Class = (ClassValue)"column-scroll" };
+        for (int i = 0; i < count; i++)
+            rootScroll.Children.Add(BuildRow(store, rows[i], i, columnIndex: 0, rootTrail));
+        root.Children.Add(rootScroll);
+        strip.Children.Add(root);
+
+        if (!search)
+        {
+            var panes = columns.Panes;
+            for (int p = 0; p < panes.Count; p++)
+            {
+                int columnIndex = p + 1;
+                string? nextTrail = p + 1 < panes.Count ? panes[p + 1].Path : null;
+                strip.Children.Add(BuildChildPane(store, panes[p], columnIndex, nextTrail));
+            }
+            if (columns.AtCap) strip.Children.Add(BuildCapNote());
+        }
+
+        return new Div
+        {
+            Class = (ClassValue)"columns-scroll",
+            Children = [strip],
+            OnClick = e =>
+            {
+                if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+                store.ClearSelection();
+            },
+            OnPointerDown = e =>
+            {
+                if (e.Button != PointerButtons.Right) return;
+                if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+                e.PreventDefault();
+                e.StopPropagation();
+                store.OpenBackgroundContextMenu(e.Position.X, e.Position.Y);
+            },
+        };
+    }
+
+    static Div BuildChildPane(AwafStore store, ColumnPane pane, int columnIndex, string? nextTrail)
+    {
+        string name = PathUtil.GetDisplayName(pane.Path);
+        string countText = pane.Loading
+            ? "读取中"
+            : pane.Error is not null
+                ? "不可用"
+                : pane.TotalCount > pane.Entries.Count
+                    ? $"{Formatting.Count(pane.Entries.Count)}/{Formatting.Count(pane.TotalCount)}"
+                    : $"{Formatting.Count(pane.Entries.Count)} 项";
+
+        var head = new Div
+        {
+            Class = (ClassValue)"column-pane-head",
+            Children =
+            [
+                Ui.Glyph(UiIcons.FolderOpen, "13px", "column-pane-head-icon"),
+                new Text(name) { Class = (ClassValue)"column-pane-title" },
+                new Text(countText) { Class = (ClassValue)"column-pane-count" },
+            ],
+        };
+        head.Attributes["title"] = pane.Path;
+
+        string cls = Ui.Cx(("column-pane", true), ("is-child", true), ("is-loading", pane.Loading), ("is-error", pane.Error is not null));
+        var div = new Div
+        {
+            Id = "column-" + columnIndex,
+            Key = "col:" + columnIndex + ":" + pane.Path,
+            Class = (ClassValue)cls,
+            Children = [head],
+        };
+
+        if (pane.Loading)
+        {
+            div.Children.Add(BuildPaneState($"column-{columnIndex}-loading", UiIcons.Refresh, "正在读取文件夹…", null, loading: true));
+        }
+        else if (pane.Error is not null)
+        {
+            div.Children.Add(BuildPaneState($"column-{columnIndex}-error", UiIcons.Alert, "无法访问此文件夹", pane.Error, error: true));
+        }
+        else if (pane.Entries.Count == 0)
+        {
+            div.Children.Add(BuildPaneState($"column-{columnIndex}-empty", UiIcons.FolderOpen, "此文件夹为空", "没有可显示的项目"));
+        }
+        else
+        {
+            var scroll = new Div { Class = (ClassValue)"column-scroll" };
+            for (int i = 0; i < pane.Entries.Count; i++)
+                scroll.Children.Add(BuildRow(store, pane.Entries[i], i, columnIndex, nextTrail));
+            if (pane.Truncated)
+            {
+                scroll.Children.Add(new Div
+                {
+                    Id = $"column-{columnIndex}-truncated",
+                    Class = (ClassValue)"column-truncated",
+                    Children = [new Text($"仅显示前 {Formatting.Count(pane.Entries.Count)} 项，共 {Formatting.Count(pane.TotalCount)} 项")],
+                });
+            }
+            div.Children.Add(scroll);
+        }
+
+        return div;
+    }
+
+    static Div BuildRow(AwafStore store, FileEntry entry, int rowIndex, int columnIndex, string? trailPath)
+    {
+        bool selected = store.IsSelected(entry.Path);
+        bool cut = store.IsCut(entry.Path);
+        bool trail = !selected && entry.IsDirectory && !string.IsNullOrEmpty(trailPath) &&
+            string.Equals(entry.Path, trailPath, StringComparison.OrdinalIgnoreCase);
+        string cls = Ui.Cx(("column-row", true), ("is-selected", selected), ("is-cut", cut), ("is-trail", trail));
+        string display = entry.DisplayName(store.ShowExtensions.Value);
+
+        var children = new NodeList
+        {
+            new Div
+            {
+                Class = (ClassValue)("column-row-icon tone-" + FileVisuals.Tone(entry.Kind)),
+                Children = [Ui.Glyph(UiIcons.ForKind(entry.Kind), "13px")],
+            },
+            new Text(display) { Class = (ClassValue)"column-row-name" },
+        };
+        if (entry.IsReparsePoint) children.Add(Ui.Glyph(UiIcons.Link, "11px", "column-row-link"));
+        if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill" });
+        if (entry.IsDirectory) children.Add(Ui.Glyph(UiIcons.ChevronRight, "12px", "column-row-chevron"));
+
+        var row = new Div
+        {
+            Id = $"column-{columnIndex}-row-{rowIndex}",
+            Key = "colrow:" + columnIndex + ":" + entry.Path,
+            Class = (ClassValue)cls,
+            Children = children,
+        };
+        row.Attributes["role"] = "option";
+        row.Attributes["aria-selected"] = selected ? "true" : "false";
+        row.Attributes["data-path"] = entry.Path;
+        row.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
+
+        row.OnClick = e =>
+        {
+            e.StopPropagation();
+            bool open = store.HandleColumnRowClick(entry, columnIndex, rowIndex, e.Modifiers);
+            if (open) _ = store.OpenEntryAsync(entry);
+            else store.FocusListSoon();
+        };
+        row.OnPointerDown = e =>
+        {
+            if (e.Button != PointerButtons.Right) return;
+            e.PreventDefault();
+            e.StopPropagation();
+            store.OpenRowContextMenu(entry, e.Position.X, e.Position.Y);
+        };
+        return row;
+    }
+
+    static Div BuildPaneState(string id, SvgDocument icon, string title, string? detail, bool loading = false, bool error = false)
+    {
+        var children = new NodeList();
+        if (loading)
+        {
+            children.Add(new Div { Class = (ClassValue)"column-spinner" });
+            if (!string.IsNullOrEmpty(title)) children.Add(new Text(title) { Class = (ClassValue)"column-state-title" });
+        }
+        else
+        {
+            children.Add(new Div
+            {
+                Class = (ClassValue)("column-state-icon" + (error ? " is-error" : "")),
+                Children = [Ui.Glyph(icon, "17px")],
+            });
+            children.Add(new Text(title) { Class = (ClassValue)"column-state-title" });
+            if (!string.IsNullOrEmpty(detail)) children.Add(new Text(detail!) { Class = (ClassValue)"column-state-detail" });
+        }
+        return new Div { Id = id, Class = (ClassValue)"column-state", Children = children };
+    }
+
+    static Div BuildCapNote()
+    {
+        return new Div
+        {
+            Id = "columns-cap",
+            Class = (ClassValue)"column-cap",
+            Children =
+            [
+                new Div { Class = (ClassValue)"column-cap-icon", Children = [Ui.Glyph(UiIcons.Columns, "18px")] },
+                new Text("已显示 5 列") { Class = (ClassValue)"column-cap-title" },
+                new Text("列数已达上限；双击文件夹可在当前标签页继续浏览。") { Class = (ClassValue)"column-cap-detail" },
+            ],
+        };
+    }
+}

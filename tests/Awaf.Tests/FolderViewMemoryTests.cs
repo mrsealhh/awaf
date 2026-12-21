@@ -113,6 +113,61 @@ public sealed class FolderViewMemoryTests
     }
 
     [Fact]
+    public async Task Store_ColumnsView_PersistsRestoresInheritsAndNormalizes()
+    {
+        using var ws = new TempWorkspace("folder-view-columns");
+        string a = ws.Dir("A");
+        string child = ws.Dir("A/child");
+        string b = ws.Dir("B");
+        ws.Write("A/one.txt", "1");
+        string settingsPath = ws.PathOf("settings.json");
+        using (var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.True(await store.NavigateAsync(a));
+            store.SetViewMode(Awaf.App.ViewMode.Columns);
+            Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());
+            var saved = SettingsStore.Load(settingsPath);
+            Assert.Equal("columns", saved.DefaultView);
+            Assert.Equal("columns", saved.FolderViews[AwafSettings.NormalizeFolderKey(a)].View);
+
+            // An unconfigured descendant inherits columns from the nearest saved ancestor.
+            Assert.True(await store.NavigateAsync(child));
+            Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());
+
+            Assert.True(await store.NavigateAsync(b));
+            store.SetViewMode(Awaf.App.ViewMode.Photos);
+            Assert.Equal("photos", SettingsStore.Load(settingsPath).FolderViews[AwafSettings.NormalizeFolderKey(b)].View);
+
+            // Returning to A restores columns and persists it as the last chosen default view.
+            Assert.True(await store.NavigateAsync(a));
+            Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());
+            store.Persist();
+            Assert.Equal("columns", SettingsStore.Load(settingsPath).DefaultView);
+        }
+        using (var reloaded = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.Equal(Awaf.App.ViewMode.Columns, reloaded.ViewMode.Peek());
+            Assert.True(await reloaded.NavigateAsync(b));
+            Assert.Equal(Awaf.App.ViewMode.Photos, reloaded.ViewMode.Peek());
+            Assert.True(await reloaded.NavigateAsync(a));
+            Assert.Equal(Awaf.App.ViewMode.Columns, reloaded.ViewMode.Peek());
+            Assert.True(await reloaded.NavigateAsync(child));
+            Assert.Equal(Awaf.App.ViewMode.Columns, reloaded.ViewMode.Peek());
+        }
+
+        var settings = new AwafSettings { DefaultView = "columns" };
+        settings.FolderViews[a] = new FolderViewPreference { View = "columns", SortColumn = "Size" };
+        settings.FolderViews[b] = new FolderViewPreference { View = "mosaic" };
+        settings.Normalize();
+        Assert.Equal("columns", settings.DefaultView);
+        Assert.Equal("columns", settings.FolderViews[AwafSettings.NormalizeFolderKey(a)].View);
+        Assert.Equal("details", settings.FolderViews[AwafSettings.NormalizeFolderKey(b)].View);
+        settings.DefaultView = "split";
+        settings.Normalize();
+        Assert.Equal("details", settings.DefaultView);
+    }
+
+    [Fact]
     public async Task Store_ListAndPhotosViews_PersistAndRestorePerFolder()
     {
         using var ws = new TempWorkspace("folder-view-modes");

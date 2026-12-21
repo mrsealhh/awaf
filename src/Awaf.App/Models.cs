@@ -3,7 +3,7 @@ using AwAUI.UI;
 
 namespace Awaf.App;
 
-public enum ViewMode { Details, Icons, List, Photos }
+public enum ViewMode { Details, Icons, List, Photos, Columns }
 public enum NoticeKind { Info, Success, Warning, Error }
 public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About, Update }
 
@@ -57,6 +57,27 @@ public sealed record ListingState(
 }
 
 public sealed record PreviewTargetState(PreviewData? Data, bool Loading, string Path = "");
+
+/// <summary>One directory pane in Miller-style Columns view (column-1, column-2, ...).</summary>
+public sealed record ColumnPane(
+    string Path,
+    IReadOnlyList<FileEntry> Entries,
+    bool Loading,
+    string? Error,
+    int TotalCount = 0,
+    bool Truncated = false)
+{
+    public bool Success => Error is null && !Loading;
+    public bool IsEmpty => !Loading && Error is null && Entries.Count == 0;
+}
+
+/// <summary>Transient child columns displayed to the right of the current folder column.</summary>
+public sealed record ColumnsState(IReadOnlyList<ColumnPane> Panes, bool AtCap = false)
+{
+    public static ColumnsState Empty { get; } = new([], false);
+    public int ColumnCount => Panes.Count + 1;
+    public bool IsEmpty => Panes.Count == 0 && !AtCap;
+}
 
 public sealed class SearchState
 {

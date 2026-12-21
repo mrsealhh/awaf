@@ -633,4 +633,126 @@ public sealed class UiTests
         app.Pump(2);
         Assert.Equal(0, app.ErrorCount);
     }
+
+    [Fact]
+    public void ColumnsView_ToolbarShortcutSettings_LoadsChildPaneAndNavigates()
+    {
+        using var ws = new TempWorkspace("ui-columns");
+        string data = MakeData(ws);
+        ws.Dir("profile/data/Projects/Deep");
+        ws.Write("profile/data/Projects/Deep/leaf.txt", "leaf");
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        var columnsButton = app.RequireById("view-columns");
+        Assert.NotNull(columnsButton);
+        Assert.NotNull(app.FindById("view-details"));
+        Assert.NotNull(app.FindById("view-icons"));
+        Assert.NotNull(app.FindById("view-list"));
+        Assert.NotNull(app.FindById("view-photos"));
+
+        // Enabling Columns while the selected entry is a folder loads its child column.
+        app.Click(columnsButton);
+        Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());
+        string projects = Path.Combine(data, "Projects");
+        Assert.True(app.WaitUntil(() =>
+        {
+            var state = store.Columns.Peek();
+            return state.Panes.Count == 1 && !state.Panes[0].Loading && state.Panes[0].Path == projects;
+        }));
+        app.Pump(3);
+        Assert.NotNull(app.FindById("column-0"));
+        Assert.NotNull(app.FindById("column-1"));
+        Assert.NotNull(app.FindById("column-1-row-0"));
+        Assert.Null(app.FindById("row-0"));
+
+        // Selecting a file in column 0 closes child columns and previews the file.
+        app.Click(app.RequireById("column-0-row-2"));
+        app.Pump(3);
+        Assert.Equal("note.txt", store.SelectedEntries().Single().Name);
+        Assert.Empty(store.Columns.Peek().Panes);
+        Assert.Null(app.FindById("column-1"));
+        Assert.True(app.WaitUntil(() => store.Preview.Peek().Data?.Name == "note.txt"));
+
+        // Selecting a folder row in column 0 loads its entries into column 1.
+        app.Click(app.RequireById("column-0-row-0"));
+        Assert.True(app.WaitUntil(() =>
+        {
+            var state = store.Columns.Peek();
+            return state.Panes.Count == 1 && !state.Panes[0].Loading && state.Panes[0].Path == projects;
+        }));
+        app.Pump(3);
+        Assert.NotNull(app.FindById("column-1-row-0"));
+
+        // Selecting a file inside column 1 updates the shared selection and keeps the column.
+        app.Click(app.RequireById("column-1-row-1"));
+        app.Pump(3);
+        Assert.Equal("inside.txt", store.SelectedEntries().Single().Name);
+        Assert.True(app.WaitUntil(() => store.Preview.Peek().Data?.Name == "inside.txt"));
+        Assert.Single(store.Columns.Peek().Panes);
+
+        // Selecting a subdirectory in column 1 opens column 2.
+        app.Click(app.RequireById("column-1-row-0"));
+        string deep = Path.Combine(projects, "Deep");
+        Assert.True(app.WaitUntil(() =>
+        {
+            var state = store.Columns.Peek();
+            return state.Panes.Count == 2 && !state.Panes[1].Loading && state.Panes[1].Path == deep;
+        }));
+        app.Pump(3);
+        Assert.NotNull(app.FindById("column-2"));
+        Assert.NotNull(app.FindById("column-2-row-0"));
+
+        // Double-clicking a folder navigates the tab and resets columns to the new current folder.
+        Thread.Sleep(480);
+        app.Click(app.RequireById("column-1-row-0"));
+        app.Click(app.RequireById("column-1-row-0"));
+        Assert.True(app.WaitUntil(() =>
+        {
+            var listing = store.Listing.Peek();
+            return string.Equals(listing.Path, deep, StringComparison.OrdinalIgnoreCase) && !listing.Loading;
+        }));
+        app.Pump(3);
+        Assert.Contains(store.Listing.Peek().Entries, e => e.Name == "leaf.txt");
+        Assert.Empty(store.Columns.Peek().Panes);
+        Assert.NotNull(app.FindById("column-0"));
+        Assert.Null(app.FindById("column-1"));
+
+        // Ctrl+1 returns to details, Ctrl+5 jumps straight back to columns.
+        app.PressKey(PhysicalKey.Digit1, KeyModifiers.Control);
+        app.Pump(3);
+        Assert.Equal(Awaf.App.ViewMode.Details, store.ViewMode.Peek());
+        Assert.NotNull(app.FindById("row-0"));
+        Assert.Null(app.FindById("column-0"));
+
+        app.PressKey(PhysicalKey.Digit5, KeyModifiers.Control);
+        app.Pump(3);
+        Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());
+        Assert.NotNull(app.FindById("column-0"));
+
+        // Settings exposes all five default views, including the wrapped columns segment.
+        store.SetViewMode(Awaf.App.ViewMode.Details);
+        app.Pump(2);
+        store.OpenSettings();
+        app.Pump(3);
+        Assert.NotNull(app.FindById("set-view-details"));
+        Assert.NotNull(app.FindById("set-view-icons"));
+        Assert.NotNull(app.FindById("set-view-list"));
+        Assert.NotNull(app.FindById("set-view-photos"));
+        Assert.NotNull(app.FindById("set-view-columns"));
+        app.Click(app.RequireById("set-view-columns"));
+        app.Pump(3);
+        Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());
+        app.Click(app.RequireById("settings-close"));
+        app.Pump(3);
+        Assert.False(store.SettingsOpen.Peek());
+
+        // Command palette exposes cmd-view-columns.
+        Assert.Contains(store.BuildPaletteItems("分栏"), item => item.Id == "cmd-view-columns");
+        app.Pump(3);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
 }

@@ -182,6 +182,8 @@ public sealed class PathBarView : Component
             store.ViewMode.Value == ViewMode.List ? "seg-btn is-active" : "seg-btn", size: "15px"));
         viewSeg.Children.Add(Ui.IconButton("view-photos", UiIcons.Image, "照片视图 (Ctrl+4)", _ => store.SetViewMode(ViewMode.Photos),
             store.ViewMode.Value == ViewMode.Photos ? "seg-btn is-active" : "seg-btn", size: "15px"));
+        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
+            store.ViewMode.Value == ViewMode.Columns ? "seg-btn is-active" : "seg-btn", size: "15px"));
         actions.Children.Add(viewSeg);
         actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
             store.ShowPreview.Value ? "icon-btn tb-icon is-active" : "icon-btn tb-icon", size: "16px"));
@@ -338,6 +340,7 @@ public sealed class FileAreaView : Component
         if (mode == ViewMode.Icons) AppendIconGrid(store, card, rows, count, search);
         else if (mode == ViewMode.List) AppendListGrid(store, card, rows, count, search);
         else if (mode == ViewMode.Photos) AppendPhotoGrid(store, card, rows, count, search);
+        else if (mode == ViewMode.Columns) card.Children.Add(new ColumnsView());
         else AppendDetails(store, card, rows, count, search);
 
         if (rows.Count > count)
@@ -363,12 +366,14 @@ public sealed class FileAreaView : Component
                 ViewMode.Icons => "图标视图",
                 ViewMode.List => "列表视图",
                 ViewMode.Photos => "照片视图",
+                ViewMode.Columns => "分栏视图",
                 _ => "文件视图",
             };
             string hint = search ? "双击打开 · 右键更多操作" : mode switch
             {
                 ViewMode.List => "紧凑多列 · 方向键切换 · 空格快速预览",
                 ViewMode.Photos => "照片墙缩略图 · 双击打开 · 空格快速预览",
+                ViewMode.Columns => "单击文件夹展开子列 · 双击打开 · 空格快速预览",
                 _ => "双击打开 · 单击选中 · 空格快速预览",
             };
             return new Div

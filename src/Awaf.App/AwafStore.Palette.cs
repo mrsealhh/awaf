@@ -154,6 +154,7 @@ public sealed partial class AwafStore
         Add("cmd-view-icons", "图标视图", "以中等图标网格显示，图片文件展示缩略图", "grid", "视图", "Ctrl+2", "icons grid 图标 网格 缩略图 视图", () => SetViewMode(Awaf.App.ViewMode.Icons));
         Add("cmd-view-list", "列表视图", "紧凑的多列名称列表，适合快速浏览大量项目", "panels", "视图", "Ctrl+3", "list compact columns 列表 紧凑 多列 视图", () => SetViewMode(Awaf.App.ViewMode.List));
         Add("cmd-view-photos", "照片视图", "大缩略图网格，以照片墙展示图片与文件夹", "image", "视图", "Ctrl+4", "photos gallery thumbnails 照片 图片 画廊 缩略图 视图", () => SetViewMode(Awaf.App.ViewMode.Photos));
+        Add("cmd-view-columns", "分栏视图", "以多列方式逐级展开子文件夹，像 Finder 一样浏览目录树", "columns", "视图", "Ctrl+5", "columns miller finder panes 分栏 列 多列 逐级 视图", () => SetViewMode(Awaf.App.ViewMode.Columns));
         Add("cmd-sort-name", "按名称排序", "切换名称升序/降序", "sort", "视图", "", "sort name 排序 名称", () => SetSort(Awaf.Core.SortColumn.Name));
         Add("cmd-sort-modified", "按修改时间排序", "切换修改时间升序/降序", "clock", "视图", "", "sort modified date time 排序 修改 时间", () => SetSort(Awaf.Core.SortColumn.Modified));
         Add("cmd-sort-type", "按类型排序", "切换类型升序/降序", "layers", "视图", "", "sort type kind 排序 类型", () => SetSort(Awaf.Core.SortColumn.Type));

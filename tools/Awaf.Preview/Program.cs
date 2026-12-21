@@ -110,6 +110,27 @@ public static class Program
             case "photos":
                 store.SetViewMode(ViewMode.Photos);
                 break;
+            case "columns":
+            {
+                store.SetViewMode(ViewMode.Columns);
+                var rows = store.CurrentRows;
+                var folderEntry = rows.FirstOrDefault(e => e.IsDirectory && string.Equals(e.Name, "Photos", StringComparison.OrdinalIgnoreCase))
+                    ?? rows.FirstOrDefault(e => e.IsDirectory);
+                if (folderEntry is not null)
+                {
+                    int index = 0;
+                    for (int i = 0; i < rows.Count; i++) if (rows[i].Path == folderEntry.Path) { index = i; break; }
+                    store.SelectSingle(folderEntry.Path, index);
+                    WaitUntil(platform, clock, () =>
+                    {
+                        var state = store.Columns.Peek();
+                        return state.Panes.Count > 0 &&
+                            string.Equals(state.Panes[0].Path, folderEntry.Path, StringComparison.OrdinalIgnoreCase) &&
+                            !state.Panes[0].Loading;
+                    }, 6000);
+                }
+                break;
+            }
             case "search":
             {
                 string q = query ?? "art";

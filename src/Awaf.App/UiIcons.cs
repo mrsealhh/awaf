@@ -93,6 +93,7 @@ public static class UiIcons
     public static SvgDocument List { get; } = Stroke("<path d=\"M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01\"/>");
     public static SvgDocument PanelRight { get; } = Stroke("<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M15 4v16\"/>");
     public static SvgDocument PanelLeft { get; } = Stroke("<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16\"/>");
+    public static SvgDocument Columns { get; } = Stroke("<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16M15 4v16\"/>");
     public static SvgDocument SortAsc { get; } = Stroke("<path d=\"M4 7h10M4 12h7M4 17h4M17 19V5M14 8l3-3 3 3\"/>");
     public static SvgDocument SortDesc { get; } = Stroke("<path d=\"M4 7h4M4 12h7M4 17h10M17 5v14M14 16l3 3 3-3\"/>");
     public static SvgDocument CheckCircle { get; } = Stroke("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>");
@@ -163,6 +164,7 @@ public static class UiIcons
         "grid" => Grid,
         "list" => List,
         "panels" => PanelRight,
+        "columns" => Columns,
         "sort" => ArrowUpDown,
         "theme" => Moon,
         "hidden" => EyeOff,

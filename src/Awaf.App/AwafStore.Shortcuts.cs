@@ -29,7 +29,7 @@ public sealed partial class AwafStore
         new("Alt + Enter", "查看属性与 SHA-256"),
         new("Ctrl + T / W", "新建标签页 / 关闭当前标签页"),
         new("Ctrl + Tab / Ctrl + Shift + Tab", "切换到下一个 / 上一个标签页"),
-        new("Ctrl + 1 / Ctrl + 2", "详细信息 / 图标视图"),
+        new("Ctrl + 1 – 5", "详细信息 / 图标 / 列表 / 照片 / 分栏视图"),
         new("Ctrl + D", "固定 / 取消固定当前文件夹"),
         new("Ctrl + Shift + H", "显示或隐藏隐藏文件"),
         new("F1", "打开本快捷键列表"),
@@ -139,6 +139,7 @@ public sealed partial class AwafStore
             if (lower == "2" && !shift) { SetViewMode(Awaf.App.ViewMode.Icons); return true; }
             if (lower == "3" && !shift) { SetViewMode(Awaf.App.ViewMode.List); return true; }
             if (lower == "4" && !shift) { SetViewMode(Awaf.App.ViewMode.Photos); return true; }
+            if (lower == "5" && !shift) { SetViewMode(Awaf.App.ViewMode.Columns); return true; }
             if (lower == "d" && !shift) { TogglePinCurrentFolder(); return true; }
             if (lower == "h" && shift) { ToggleHidden(); return true; }
             if (lower == "n" && shift) { PromptNewFolder(); return true; }
