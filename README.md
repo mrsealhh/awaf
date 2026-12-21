@@ -33,6 +33,18 @@
 - **不包含二者源码或媒体资源**：Arke 为 AGPL-3.0，Awaf 采用 MIT；图标来自项目提供的
   「未来玻璃感轨道文件夹」素材（[`docs/assets/icon-source.png`](docs/assets/icon-source.png)）。
 
+## 下载
+
+前往 **[Releases](https://github.com/mrsealhh/awaf/releases/latest)** 下载最新版本：
+
+| 平台 / 版本 | 发布文件 | 说明 |
+| --- | --- | --- |
+| Windows 10 22H2+ / 11 (x64) · 最新 v0.2.0 Pulse | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版，无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题 |
+| Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
+| v0.2.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
+
+> `Awaf.exe` 为未签名的便携构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
+
 ## v0.2.0 · Pulse 新增
 
 - **实时同步**：`FileSystemWatcher` 监听当前文件夹，320ms 去抖后**静默刷新**——保留当前筛选、搜索、选择、预览与浮层，

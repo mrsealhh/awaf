@@ -35,6 +35,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `F2` shortcut help and command palette entry renamed to "重命名 / 批量重命名".
 - `scripts/capture.ps1`, `scripts/verify.ps1` and CI include the new `batch` scene (13 dark + 4 light scenes).
 - Docs updated for v0.2.0 across README (zh/en), ROADMAP, ARCHITECTURE, ARKE_RESEARCH, KEYBOARD and CHANGELOG.
+- Release assets follow Awam's conventions: canonical portable `Awaf.exe`, screenshots, `LICENSE`,
+  `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt`; release notes archived under `docs/releases/`.
 
 ### Quality
 

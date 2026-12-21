@@ -12,6 +12,14 @@
 
 ![Awaf dark file view](docs/assets/screenshot-files-dark.png)
 
+## Download
+
+Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
+
+- **Latest (v0.2.0 Pulse)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) — portable NativeAOT single file for Windows 10/11 x64. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
+- **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
+- Release assets follow the Awam convention: canonical `Awaf.exe`, screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
+
 ## Highlights (v0.2.0 · Pulse)
 
 **New in v0.2.0 — Pulse**
