@@ -55,6 +55,8 @@ public static partial class PreviewUi
             }
             case PreviewKind.Archive:
                 return ArchiveCard(data, large);
+            case PreviewKind.Media:
+                return MediaCard(data, large);
             case PreviewKind.Error:
                 return StateCard(UiIcons.Alert, "无法生成预览", string.IsNullOrEmpty(data.Message) ? "读取文件时发生错误。" : data.Message);
             default:
@@ -126,6 +128,76 @@ public static partial class PreviewUi
         return card;
     }
 
+    static Node MediaCard(PreviewData data, bool large)
+    {
+        var media = data.Media;
+        if (media is null)
+            return StateCard(UiIcons.Alert, "无法读取媒体信息", "文件头可能已损坏，或使用了暂不支持的编码。");
+
+        bool video = media.HasVideo || data.FileKind == FileKind.Video;
+        string tone = video ? "rose" : "mint";
+        var card = new Div { Class = (ClassValue)("preview-media-card" + (large ? " is-large" : "")) };
+
+        var hero = new Div { Class = (ClassValue)"preview-media-hero" };
+        hero.Children.Add(new Div
+        {
+            Class = (ClassValue)("preview-media-art tone-" + tone),
+            Children = [Ui.Glyph(video ? UiIcons.Film : UiIcons.Music, large ? "30px" : "24px")],
+        });
+        var info = new Div { Class = (ClassValue)"preview-media-info" };
+        var eyebrow = new Div { Class = (ClassValue)"preview-media-eyebrow" };
+        eyebrow.Children.Add(new Div
+        {
+            Class = (ClassValue)"preview-media-container",
+            Children = [new Text(string.IsNullOrWhiteSpace(media.Container) ? "MEDIA" : media.Container)],
+        });
+        eyebrow.Children.Add(new Text(video ? "视频" : "音频") { Class = (ClassValue)"preview-media-kind" });
+        info.Children.Add(eyebrow);
+        info.Children.Add(new Text(MediaFormatting.FormatDuration(media.Duration)) { Class = (ClassValue)"preview-media-duration" });
+        info.Children.Add(new Text(media.Duration is null ? "时长未知" : "时长") { Class = (ClassValue)"preview-media-duration-label" });
+        hero.Children.Add(info);
+        card.Children.Add(hero);
+
+        var chips = new Div { Class = (ClassValue)"preview-media-chips" };
+        if (video && media.Width > 0 && media.Height > 0)
+            chips.Children.Add(new Div { Class = (ClassValue)"preview-media-chip is-accent", Children = [new Text($"{media.Width} × {media.Height}")] });
+        if (!string.IsNullOrWhiteSpace(media.VideoCodec))
+            chips.Children.Add(new Div { Class = (ClassValue)"preview-media-chip", Children = [new Text(media.VideoCodec)] });
+        if (!string.IsNullOrWhiteSpace(media.AudioCodec))
+            chips.Children.Add(new Div { Class = (ClassValue)"preview-media-chip", Children = [new Text(media.AudioCodec)] });
+        if (chips.Children.Count > 0) card.Children.Add(chips);
+
+        var rows = new Div { Class = (ClassValue)"preview-media-rows" };
+        if (!string.IsNullOrWhiteSpace(media.VideoCodec)) AddMediaRow(rows, "视频编码", media.VideoCodec);
+        if (!string.IsNullOrWhiteSpace(media.AudioCodec)) AddMediaRow(rows, "音频编码", media.AudioCodec);
+        if (media.BitrateKbps > 0) AddMediaRow(rows, "码率", MediaFormatting.FormatBitrate(media.BitrateKbps));
+        if (media.SampleRate > 0) AddMediaRow(rows, "采样率", MediaFormatting.FormatSampleRate(media.SampleRate));
+        if (media.Channels > 0) AddMediaRow(rows, "声道", MediaFormatting.FormatChannels(media.Channels));
+        if (rows.Children.Count > 0) card.Children.Add(rows);
+
+        var tags = new Div { Class = (ClassValue)"preview-media-tags" };
+        if (!string.IsNullOrWhiteSpace(media.Title)) AddMediaRow(tags, "标题", media.Title!, "is-title");
+        if (!string.IsNullOrWhiteSpace(media.Artist)) AddMediaRow(tags, "艺术家", media.Artist!);
+        if (!string.IsNullOrWhiteSpace(media.Album)) AddMediaRow(tags, "专辑", media.Album!);
+        if (media.Year is int year) AddMediaRow(tags, "年份", year.ToString(CultureInfo.InvariantCulture));
+        if (tags.Children.Count > 0) card.Children.Add(tags);
+
+        return card;
+    }
+
+    static void AddMediaRow(Div parent, string key, string value, string extraClass = "")
+    {
+        parent.Children.Add(new Div
+        {
+            Class = (ClassValue)("preview-media-row" + (extraClass.Length > 0 ? " " + extraClass : "")),
+            Children =
+            [
+                new Text(key) { Class = (ClassValue)"preview-media-key" },
+                new Text(value) { Class = (ClassValue)"preview-media-val" },
+            ],
+        });
+    }
+
     static Node Identity(AwafStore store, PreviewData data)
     {
         bool folder = data.Kind == PreviewKind.Folder;
@@ -172,6 +244,7 @@ public static partial class PreviewUi
 
     static Node Meta(PreviewData data)
     {
+        // Media codecs, duration, resolution and tags live in the hero card; Meta stays file-level to avoid duplication.
         bool folder = data.Kind == PreviewKind.Folder;
         string typeName = FileClassifier.TypeName(data.FileKind, Path.GetExtension(data.Path), folder);
         string sizeText = folder
