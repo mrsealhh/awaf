@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Enumeration;
 
 namespace Awaf.Core;
 
@@ -50,22 +51,33 @@ public static class DirectoryLister
             return new DirectoryListing(full, [], [], 0, sw.Elapsed, "文件夹不存在或已被移动。");
         }
 
+        // Fast path: System.IO.Enumeration.FileSystemEnumerable constructs FileEntry directly from the
+        // Win32 find data without allocating a FileInfo/DirectoryInfo object per child (about 3x less
+        // garbage and markedly faster on large flat folders). Reparse points still resolve LinkTarget.
         var all = new List<FileEntry>(64);
         int hidden = 0;
+        bool showHidden = options.ShowHidden;
         try
         {
-            foreach (var info in directory.EnumerateFileSystemInfos("*", s_enumeration))
-            {
-                ct.ThrowIfCancellationRequested();
-                var attrs = info.Attributes;
-                bool isHidden = (attrs & FileAttributes.Hidden) != 0;
-                bool isSystem = (attrs & FileAttributes.System) != 0;
-                if (!options.ShowHidden && (isHidden || isSystem))
+            var enumerable = new FileSystemEnumerable<FileEntry?>(
+                full,
+                (ref FileSystemEntry entry) =>
                 {
-                    hidden++;
-                    continue;
-                }
-                all.Add(FromInfo(info, attrs));
+                    ct.ThrowIfCancellationRequested();
+                    FileAttributes attrs = entry.Attributes;
+                    bool isHidden = (attrs & FileAttributes.Hidden) != 0;
+                    bool isSystem = (attrs & FileAttributes.System) != 0;
+                    if (!showHidden && (isHidden || isSystem))
+                    {
+                        hidden++;
+                        return null;
+                    }
+                    return FromFileSystemEntry(ref entry, attrs);
+                },
+                s_enumeration);
+            foreach (var item in enumerable)
+            {
+                if (item is not null) all.Add(item);
             }
         }
         catch (OperationCanceledException)
@@ -79,6 +91,49 @@ public static class DirectoryLister
 
         var entries = FileSorter.Apply(all, options);
         return new DirectoryListing(full, all, entries, hidden, sw.Elapsed, null);
+    }
+
+    /// <summary>
+    /// Allocation-light raw child enumeration for recursive scanners (search fallback / filename index). Hidden and
+    /// system entries are included; callers apply their own filtering. Inaccessible directories yield nothing.
+    /// </summary>
+    public static IEnumerable<FileEntry> EnumerateChildren(string directory, CancellationToken ct = default)
+    {
+        return new FileSystemEnumerable<FileEntry>(
+            directory,
+            (ref FileSystemEntry entry) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return FromFileSystemEntry(ref entry, entry.Attributes);
+            },
+            s_enumeration);
+    }
+
+    /// <summary>Allocation-light conversion used by the enumeration fast path.</summary>
+    static FileEntry FromFileSystemEntry(ref FileSystemEntry entry, FileAttributes attrs)
+    {
+        bool isDirectory = (attrs & FileAttributes.Directory) != 0;
+        bool isReparse = (attrs & FileAttributes.ReparsePoint) != 0;
+        long size = 0;
+        if (!isDirectory)
+        {
+            try { size = entry.Length; } catch { size = 0; }
+        }
+        DateTime modified, created;
+        try { modified = entry.LastWriteTimeUtc.LocalDateTime; } catch { modified = DateTime.MinValue; }
+        try { created = entry.CreationTimeUtc.LocalDateTime; } catch { created = DateTime.MinValue; }
+        string fullPath = entry.ToFullPath();
+        string? linkTarget = null;
+        if (isReparse)
+        {
+            try { linkTarget = new FileInfo(fullPath).LinkTarget; } catch { }
+        }
+        string name = entry.FileName.ToString();
+        string? extension = isDirectory ? null : Path.GetExtension(name);
+        return new FileEntry(
+            fullPath, name, extension, isDirectory,
+            (attrs & FileAttributes.Hidden) != 0, (attrs & FileAttributes.System) != 0, isReparse,
+            size, modified, created, FileClassifier.Classify(name, isDirectory), linkTarget);
     }
 
     public static FileEntry FromPath(string path)

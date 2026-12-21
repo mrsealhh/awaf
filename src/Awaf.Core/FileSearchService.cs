@@ -104,27 +104,14 @@ public static class FileSearchService
                 if (dirs >= maxDirectories) { truncated = true; break; }
                 string dir = queue.Dequeue();
                 dirs++;
-                IEnumerable<FileSystemInfo> children;
-                try
-                {
-                    children = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", s_enumeration);
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
-                {
-                    continue;
-                }
-
-                foreach (var info in children)
+                foreach (var entry in DirectoryLister.EnumerateChildren(dir, ct))
                 {
                     ct.ThrowIfCancellationRequested();
-                    FileAttributes attrs;
-                    try { attrs = info.Attributes; } catch { continue; }
-                    bool hidden = (attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0;
+                    bool hidden = entry.IsHidden || entry.IsSystem;
                     if (!includeHidden && hidden) continue;
 
-                    bool isDir = (attrs & FileAttributes.Directory) != 0;
-                    bool isReparse = (attrs & FileAttributes.ReparsePoint) != 0;
-                    var entry = DirectoryLister.FromInfo(info, attrs);
+                    bool isDir = entry.IsDirectory;
+                    bool isReparse = entry.IsReparsePoint;
 
                     int score = query.ScoreName(entry.Name);
                     if (score >= 0 && query.Matches(entry))

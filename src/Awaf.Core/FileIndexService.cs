@@ -69,25 +69,38 @@ public static class FileIndexService
         FilenameIndex? index = null;
         try
         {
-            FilenameIndex? existing = FilenameIndex.TryLoad(fullRoot, directory, out _);
-            if (existing is not null && existing.IsFresh(DateTime.UtcNow, window))
+            DateTime now = DateTime.UtcNow;
+            if (TryGetCached(fullRoot, directory, window, now, out FilenameIndex? cached))
             {
-                index = existing;
+                // Hot path: an already-loaded fresh index answers immediately with no disk reads or deserialization.
+                index = cached;
             }
             else
             {
-                ct.ThrowIfCancellationRequested();
-                FilenameIndex built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
-                ct.ThrowIfCancellationRequested();
-                try
+                FilenameIndex? existing = FilenameIndex.TryLoad(fullRoot, directory, out _);
+                if (existing is not null && existing.IsFresh(now, window))
                 {
-                    built.Save(directory);
+                    PutCached(fullRoot, directory, existing, hasFile: File.Exists(FilenameIndex.FilePathForRoot(fullRoot, directory)));
+                    index = existing;
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+                else
                 {
-                    // Persisting is best-effort: the freshly built in-memory index is still usable.
+                    ct.ThrowIfCancellationRequested();
+                    FilenameIndex built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
+                    ct.ThrowIfCancellationRequested();
+                    bool saved = false;
+                    try
+                    {
+                        built.Save(directory);
+                        saved = true;
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        // Persisting is best-effort: the freshly built in-memory index is still usable.
+                    }
+                    PutCached(fullRoot, directory, built, hasFile: saved);
+                    index = built;
                 }
-                index = built;
             }
         }
         catch (OperationCanceledException)
@@ -105,5 +118,129 @@ public static class FileIndexService
             return FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
 
         return FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
+    }
+
+    // ---- Bounded in-memory hot cache -------------------------------------------------------------------
+    // Without this, every indexed search re-read and re-deserialized the whole index file. A small LRU keeps up to
+    // 8 roots hot in memory and invalidates an entry if the on-disk index file changes or disappears.
+
+    sealed class CachedIndex
+    {
+        public required string Root;
+        public required string Directory;
+        public required string FilePath;
+        public required FilenameIndex Index;
+        public bool HasFile;
+        public long Length;
+        public long StampTicks;
+        public long LastUsedTicks;
+    }
+
+    const int MaxCachedIndexes = 8;
+    static readonly object s_cacheGate = new();
+    static readonly List<CachedIndex> s_cache = [];
+
+    static bool TryGetCached(string root, string directory, TimeSpan window, DateTime utcNow, out FilenameIndex? index)
+    {
+        index = null;
+        long nowTick = Environment.TickCount64;
+        lock (s_cacheGate)
+        {
+            for (int i = 0; i < s_cache.Count; i++)
+            {
+                var item = s_cache[i];
+                if (!string.Equals(item.Root, root, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(item.Directory, directory, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!item.Index.IsFresh(utcNow, window))
+                {
+                    s_cache.RemoveAt(i);
+                    return false;
+                }
+                if (item.HasFile)
+                {
+                    bool valid;
+                    try
+                    {
+                        var info = new FileInfo(item.FilePath);
+                        valid = info.Exists && info.Length == item.Length &&
+                                (info.LastWriteTimeUtc.Ticks == item.StampTicks ||
+                                 // FAT volumes can round timestamps; tolerate files written within the last second.
+                                 (utcNow - info.LastWriteTimeUtc).TotalSeconds < 1.0 &&
+                                 info.LastWriteTimeUtc.Ticks == item.StampTicks);
+                    }
+                    catch
+                    {
+                        valid = false;
+                    }
+                    if (!valid)
+                    {
+                        s_cache.RemoveAt(i);
+                        return false;
+                    }
+                }
+                item.LastUsedTicks = nowTick;
+                index = item.Index;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void PutCached(string root, string directory, FilenameIndex index, bool hasFile)
+    {
+        string path = FilenameIndex.FilePathForRoot(root, directory);
+        long length = 0, ticks = 0;
+        if (hasFile)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Exists)
+                {
+                    length = info.Length;
+                    ticks = info.LastWriteTimeUtc.Ticks;
+                }
+                else
+                {
+                    hasFile = false;
+                }
+            }
+            catch
+            {
+                hasFile = false;
+            }
+        }
+        long nowTick = Environment.TickCount64;
+        lock (s_cacheGate)
+        {
+            s_cache.RemoveAll(item =>
+                string.Equals(item.Root, root, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(item.Directory, directory, StringComparison.OrdinalIgnoreCase));
+            while (s_cache.Count >= MaxCachedIndexes)
+            {
+                int oldest = 0;
+                for (int i = 1; i < s_cache.Count; i++)
+                    if (s_cache[i].LastUsedTicks < s_cache[oldest].LastUsedTicks) oldest = i;
+                s_cache.RemoveAt(oldest);
+            }
+            s_cache.Add(new CachedIndex
+            {
+                Root = root,
+                Directory = directory,
+                FilePath = path,
+                Index = index,
+                HasFile = hasFile,
+                Length = length,
+                StampTicks = ticks,
+                LastUsedTicks = nowTick,
+            });
+        }
+    }
+
+    /// <summary>Drops all in-memory cached indexes (useful for tests and explicit refresh).</summary>
+    public static void ClearIndexCache()
+    {
+        lock (s_cacheGate) s_cache.Clear();
     }
 }

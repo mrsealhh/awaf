@@ -173,48 +173,47 @@ public sealed class FilenameIndex
 
             var (dir, depth, inheritedHidden) = queue.Dequeue();
             dirs++;
-            IEnumerable<FileSystemInfo> children;
-            try
-            {
-                children = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", s_enumeration);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
-            {
-                continue;
-            }
 
             string relative = Path.GetRelativePath(fullRoot, dir);
             if (relative == ".") relative = "";
 
-            foreach (var info in children)
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                if (entries.Count >= maxEntries)
+                foreach (var entry in DirectoryLister.EnumerateChildren(dir, ct))
                 {
-                    truncated = true;
-                    break;
+                    ct.ThrowIfCancellationRequested();
+                    if (entries.Count >= maxEntries)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    bool isDir = entry.IsDirectory;
+                    entries.Add(new IndexEntry(
+                        entry.Name,
+                        relative,
+                        isDir ? null : entry.Extension?.ToLowerInvariant(),
+                        isDir,
+                        entry.IsHidden,
+                        entry.IsSystem,
+                        entry.IsReparsePoint,
+                        inheritedHidden,
+                        isDir ? 0 : entry.Size,
+                        entry.Modified.Ticks,
+                        entry.Created.Ticks,
+                        entry.Kind));
+
+                    if (isDir && !entry.IsReparsePoint && depth < maxDepth)
+                        queue.Enqueue((entry.Path, depth + 1, inheritedHidden || entry.IsHidden || entry.IsSystem));
                 }
-
-                FileAttributes attrs;
-                try { attrs = info.Attributes; } catch { continue; }
-                var entry = DirectoryLister.FromInfo(info, attrs);
-                bool isDir = entry.IsDirectory;
-                entries.Add(new IndexEntry(
-                    entry.Name,
-                    relative,
-                    isDir ? null : entry.Extension?.ToLowerInvariant(),
-                    isDir,
-                    entry.IsHidden,
-                    entry.IsSystem,
-                    entry.IsReparsePoint,
-                    inheritedHidden,
-                    isDir ? 0 : entry.Size,
-                    entry.Modified.Ticks,
-                    entry.Created.Ticks,
-                    entry.Kind));
-
-                if (isDir && !entry.IsReparsePoint && depth < maxDepth)
-                    queue.Enqueue((entry.Path, depth + 1, inheritedHidden || entry.IsHidden || entry.IsSystem));
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+                // Ignore folders that vanished or became inaccessible while walking the tree.
             }
 
             if (truncated) break;
