@@ -155,7 +155,11 @@ public sealed partial class AwafStore
         Add("cmd-pin", IsHome ? "固定到收藏" : IsPinnedFavorite(ActiveTabModel.Location) ? "从收藏取消固定" : "固定当前文件夹到收藏", "把常用目录放进侧边栏", "star", "位置", "Ctrl+D", "pin favorite 收藏 固定", TogglePinCurrentFolder);
         Add("cmd-terminal", "在终端中打开", IsHome ? "需要先打开一个文件夹" : CurrentFolder, "terminal", "工具", "", "terminal powershell 终端 命令行", () => OpenInTerminal());
         Add("cmd-theme", IsLight.Peek() ? "切换到深色主题" : "切换到浅色主题", "在深海极光与晨雾白之间切换", "theme", "外观", "", "theme dark light 主题 深色 浅色", ToggleTheme);
-        Add("cmd-settings", "设置", "外观、浏览、预览与关于", "settings", "应用", "Ctrl+,", "settings preferences 设置 偏好", OpenSettings);
+        Add("cmd-settings", "设置", "外观、浏览、预览、更新与关于", "settings", "应用", "Ctrl+,", "settings preferences 设置 偏好", OpenSettings);
+        Add("cmd-check-update", "检查更新", $"当前 v{CurrentVersionText} · 从 GitHub Releases 获取最新版本并校验 SHA-256", "download", "应用", "", "update upgrade github release 更新 升级 自动更新", OpenUpdateDialog);
+        Add("cmd-github-releases", "打开发布页面（GitHub Releases）", "查看全部版本、便携版 / 安装版、更新日志与 SHA256SUMS", "github", "帮助", "", "github release download update 发布 下载 校验", OpenGitHubReleases);
+        Add("cmd-github-pages", "打开项目主页（GitHub Pages）", UpdateService.PagesUrl, "globe", "帮助", "", "github pages homepage 主页 引导 下载 安装", OpenGitHubPage);
+        Add("cmd-github-repo", "打开 GitHub 仓库", UpdateService.RepositoryUrl, "github", "帮助", "", "github source code issues 仓库 源码 反馈", OpenGitHubRepository);
         Add("cmd-shortcuts", "键盘快捷键", "查看完整快捷键列表", "keyboard", "帮助", "F1", "keyboard shortcuts 快捷键 帮助", OpenShortcutsDialog);
         Add("cmd-about", "关于 Awaf", "版本信息与技术栈", "orbit", "帮助", "", "about version 关于 版本 信息", OpenAboutDialog);
 

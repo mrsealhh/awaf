@@ -43,7 +43,7 @@ public sealed class HomeView : Component
                         Children =
                         [
                             new Div { Class = (ClassValue)"hero-dot" },
-                            new Text("AWAF ORBIT · v0.2.1") { Class = (ClassValue)"hero-eyebrow-text" },
+                            new Text("AWAF ORBIT · v0.2.2") { Class = (ClassValue)"hero-eyebrow-text" },
                         ],
                     },
                     new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },
@@ -250,6 +250,36 @@ public sealed class HomeView : Component
         columns.Children.Add(left);
         columns.Children.Add(right);
         root.Children.Add(columns);
+
+        // GitHub / releases / feedback guidance strip (every button opens the verified HTTPS page)
+        var communityActions = new Div
+        {
+            Class = (ClassValue)"home-github-actions",
+            Children =
+            [
+                Ui.IconTextButton("home-github-pages", UiIcons.Globe, "项目主页", _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"),
+                Ui.IconTextButton("home-github-releases", UiIcons.Download, "Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"),
+                Ui.IconTextButton("home-github-repo", UiIcons.Github, "GitHub 仓库", _ => store.OpenGitHubRepository(), "btn sm", iconSize: "13px"),
+            ],
+        };
+        root.Children.Add(new Div
+        {
+            Class = (ClassValue)"home-github",
+            Children =
+            [
+                new Div { Class = (ClassValue)"home-github-icon", Children = [Ui.Glyph(UiIcons.Github, "18px")] },
+                new Div
+                {
+                    Class = (ClassValue)"home-github-text",
+                    Children =
+                    [
+                        new Text("开源协作 · GitHub 发布与引导") { Class = (ClassValue)"home-github-title" },
+                        new Text($"当前 v{AwafStore.CurrentVersionText} · 仅从 GitHub Releases 检查更新，下载经 SHA-256 校验；项目主页、校验清单与问题反馈都在 GitHub。") { Class = (ClassValue)"home-github-sub" },
+                    ],
+                },
+                communityActions,
+            ],
+        });
 
         // Pinned favorites (if any) appear as a dedicated strip
         if (store.PinnedFavorites.Count > 0)

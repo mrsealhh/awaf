@@ -50,6 +50,7 @@ public sealed class DialogOverlay : Component
             DialogKind.Properties => " modal-wide",
             DialogKind.Shortcuts => " modal-wide",
             DialogKind.About => " modal-wide",
+            DialogKind.Update => " modal-wide modal-update",
             _ => "",
         };
         var panelChildren = new NodeList();
@@ -131,6 +132,9 @@ public sealed class DialogOverlay : Component
                 break;
             case DialogKind.About:
                 panelChildren.Add(BuildAbout(store, dialog));
+                break;
+            case DialogKind.Update:
+                panelChildren.Add(BuildUpdate(store, dialog));
                 break;
         }
 
@@ -297,6 +301,263 @@ public sealed class DialogOverlay : Component
         };
     }
 
+    static Node BuildUpdate(AwafStore store, DialogState dialog)
+    {
+        var snap = store.Update.Value;
+        var release = snap.Latest;
+        bool canSelfUpdate = store.CanSelfUpdate;
+        bool skipped = release is not null && string.Equals(store.SkippedUpdateVersion.Value, release.VersionText, StringComparison.OrdinalIgnoreCase);
+        _ = store.SkippedUpdateVersion.Value;
+        var children = new NodeList();
+
+        var head = new Div
+        {
+            Class = (ClassValue)"modal-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)"modal-icon tone-azure", Children = [Ui.Glyph(UiIcons.Download, "20px")] },
+                new Div
+                {
+                    Class = (ClassValue)"modal-head-text",
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = (ClassValue)"update-head-line",
+                            Children =
+                            [
+                                new Text("软件更新") { Class = (ClassValue)"modal-title" },
+                                new Div { Class = (ClassValue)"update-ver-pill", Children = [new Text("当前 v" + AwafStore.CurrentVersionText)] },
+                            ],
+                        },
+                        new Text($"更新来源：GitHub Releases · {UpdateService.RepoOwner}/{UpdateService.RepoName}") { Class = (ClassValue)"update-sub" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.IconButton("dialog-x", UiIcons.Close, "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
+            ],
+        };
+        children.Add(head);
+
+        switch (snap.Phase)
+        {
+            case UpdatePhase.Checking:
+            case UpdatePhase.Idle:
+                children.Add(UpdateStatus("is-loading", UiIcons.Refresh, "正在检查更新…", "正在向 GitHub Releases 查询最新稳定版本，请稍候。"));
+                children.Add(UpdateActions(
+                    Ui.Button("update-close", "取消", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn")));
+                break;
+
+            case UpdatePhase.UpToDate:
+                children.Add(UpdateStatus("is-ok", UiIcons.CheckCircle, $"已是最新版本 v{AwafStore.CurrentVersionText}", "当前安装的 Awaf 已是最新稳定版。") );
+                children.Add(UpdateFooter($"{UpdateService.RepoOwner}/{UpdateService.RepoName} · 发布于 {FormatPublished(release)}"));
+                children.Add(UpdateActions(
+                    Ui.IconTextButton("update-check", UiIcons.Refresh, "重新检查", __ => _ = store.CheckForUpdatesAsync(true), "btn", iconSize: "14px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
+                    Ui.IconTextButton("update-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
+                    Ui.Button("update-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")));
+                break;
+
+            case UpdatePhase.Available when release is not null:
+            {
+                children.Add(UpdateReleaseCard(release, snap, showNotes: true));
+                children.Add(UpdateStatus("", UiIcons.Sparkles, $"发现新版本 v{release.VersionText}",
+                    canSelfUpdate
+                        ? "下载后会校验 SHA-256，校验通过即可一键重启并安装；不会覆盖用户设置。"
+                        : "当前为开发/非便携运行方式：下载后需手动运行新文件，或使用安装版 / 便携版以启用一键自动更新。"));
+                children.Add(UpdateFooter(null));
+                var actions = new NodeList
+                {
+                    Ui.IconTextButton("update-download", UiIcons.Download,
+                        release.PortableAsset is null ? "该版本无便携包" : $"下载并安装 v{release.VersionText}",
+                        __ => _ = store.StartUpdateDownloadAsync(), "btn primary", disabled: release.PortableAsset is null, iconSize: "14px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
+                    Ui.IconTextButton("update-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
+                    Ui.Button("update-skip", skipped ? "恢复版本提示" : "跳过此版本", _ => store.ToggleSkipUpdateVersion(release), "btn"),
+                    Ui.Button("update-close", "稍后", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn"),
+                };
+                children.Add(UpdateActions(actions));
+                break;
+            }
+
+            case UpdatePhase.Downloading when release is not null:
+            {
+                int percent = (int)Math.Round(Math.Clamp(snap.Progress, 0, 1) * 100);
+                var status = new Div
+                {
+                    Class = (ClassValue)"update-status-box",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"update-status-icon is-loading", Children = [Ui.Glyph(UiIcons.Download, "20px")] },
+                        new Div
+                        {
+                            Class = (ClassValue)"update-status-text",
+                            Children =
+                            [
+                                new Text($"正在下载 v{release.VersionText} · Awaf.exe") { Class = (ClassValue)"update-status-title" },
+                                new Text(snap.BytesTotal > 0
+                                    ? $"{percent}% · {Formatting.Size(snap.BytesReceived)} / {Formatting.Size(snap.BytesTotal)}"
+                                    : $"{Formatting.Size(snap.BytesReceived)} 已下载") { Class = (ClassValue)"update-status-sub" },
+                            ],
+                        },
+                        new Text($"{percent}%") { Class = (ClassValue)"update-percent" },
+                    ],
+                };
+                children.Add(status);
+                children.Add(new Div
+                {
+                    Class = (ClassValue)"update-progress-track",
+                    Children = [new Div { Class = (ClassValue)"update-progress-fill", Style = $"width:{Math.Clamp(percent, 1, 100)}%;" }],
+                });
+                children.Add(new Text($"下载位置：{store.Update.Peek().Latest?.PortableAsset?.Name ?? "Awaf.exe"} · 完成后自动校验 SHA-256；关闭窗口不会中断下载。") { Class = (ClassValue)"update-hint" });
+                children.Add(UpdateFooter(null));
+                children.Add(UpdateActions(
+                    Ui.IconTextButton("update-cancel", UiIcons.Close, "取消下载", _ => store.CancelUpdateDownload(), "btn", iconSize: "13px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "在 GitHub 查看", _ => store.OpenUpdateReleasePage(release), "btn ghost", iconSize: "13px")));
+                break;
+            }
+
+            case UpdatePhase.Ready when release is not null:
+            {
+                children.Add(UpdateStatus("is-ok", UiIcons.Shield, $"v{release.VersionText} 已下载并通过 SHA-256 校验",
+                    snap.DownloadPath is { Length: > 0 } dl ? "更新包已保存到本机更新目录。重启后将替换当前程序，若新版本无法保持运行会自动回滚。" : "更新包已准备好。"));
+                if (snap.DownloadPath is { Length: > 0 } path)
+                    children.Add(new Div
+                    {
+                        Class = (ClassValue)"update-path-box",
+                        Children =
+                        [
+                            new Text("更新包") { Class = (ClassValue)"update-path-label" },
+                            new Text(path) { Class = (ClassValue)"update-path-value" },
+                            snap.ExpectedSha256 is { Length: 64 } sha ? new Text("SHA-256  " + sha) { Class = (ClassValue)"update-path-hash" } : null,
+                        ],
+                    });
+                if (!canSelfUpdate)
+                    children.Add(new Text("当前为开发/非便携运行方式，应用内替换已禁用；请手动运行上面路径中的新版本，或使用发布版便携 / 安装包。") { Class = (ClassValue)"update-warn" });
+                children.Add(UpdateFooter(null));
+                children.Add(UpdateActions(
+                    Ui.IconTextButton("update-install", UiIcons.Refresh, "立即重启并安装", _ => store.InstallUpdateAndRestart(), "btn primary", disabled: !canSelfUpdate, iconSize: "14px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
+                    Ui.Button("update-close", "稍后", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn")));
+                break;
+            }
+
+            default:
+            {
+                string error = string.IsNullOrWhiteSpace(snap.Error) ? (string.IsNullOrWhiteSpace(snap.Message) ? "更新未完成。" : snap.Message) : snap.Error!;
+                children.Add(UpdateStatus("is-error", UiIcons.AlertCircle, "更新未完成", error));
+                var newerRelease = release is not null && UpdateService.IsNewer(release, AwafStore.CurrentAppVersion) ? release : null;
+                if (newerRelease is not null)
+                    children.Add(UpdateReleaseCard(newerRelease, snap, showNotes: false));
+                children.Add(UpdateFooter(null));
+                var actions = new NodeList();
+                if (newerRelease?.PortableAsset is not null)
+                    actions.Add(Ui.IconTextButton("update-download", UiIcons.Download, "重试下载", __ => _ = store.StartUpdateDownloadAsync(), "btn primary", iconSize: "14px"));
+                else
+                    actions.Add(Ui.IconTextButton("update-check", UiIcons.Refresh, "重新检查", __ => _ = store.CheckForUpdatesAsync(true), "btn primary", iconSize: "14px"));
+                actions.Add(Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(newerRelease ?? release), "btn", iconSize: "14px"));
+                actions.Add(Ui.IconTextButton("update-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"));
+                actions.Add(Ui.Button("update-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn"));
+                children.Add(UpdateActions(actions));
+                break;
+            }
+        }
+
+        return new Div { Class = (ClassValue)"modal-inner update-inner", Children = children };
+    }
+
+    static string FormatPublished(ReleaseInfo? release)
+    {
+        if (release is null || !DateTimeOffset.TryParse(release.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
+            return "未知";
+        return when.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    static Node UpdateStatus(string variant, AwAUI.Svg.SvgDocument icon, string title, string text)
+    {
+        return new Div
+        {
+            Class = (ClassValue)("update-status-box " + variant),
+            Children =
+            [
+                new Div { Class = (ClassValue)("update-status-icon " + variant), Children = [Ui.Glyph(icon, "20px")] },
+                new Div
+                {
+                    Class = (ClassValue)"update-status-text",
+                    Children =
+                    [
+                        new Text(title) { Class = (ClassValue)"update-status-title" },
+                        new Text(text) { Class = (ClassValue)"update-status-sub" },
+                    ],
+                },
+            ],
+        };
+    }
+
+    static Node UpdateReleaseCard(ReleaseInfo release, UpdateSnapshot snap, bool showNotes)
+    {
+        var card = new Div { Class = (ClassValue)"update-release-card" };
+        var top = new Div
+        {
+            Class = (ClassValue)"update-release-top",
+            Children =
+            [
+                new Div { Class = (ClassValue)"update-release-icon", Children = [Ui.Glyph(UiIcons.Sparkles, "18px")] },
+                new Div
+                {
+                    Class = (ClassValue)"update-release-info",
+                    Children =
+                    [
+                        new Text(string.IsNullOrWhiteSpace(release.Name) ? $"v{release.VersionText}" : release.Name) { Class = (ClassValue)"update-release-title" },
+                        new Text(string.IsNullOrWhiteSpace(release.Name) ? "GitHub Release" : $"{release.TagName} · GitHub Release") { Class = (ClassValue)"update-release-sub" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                new Text("发布于 " + FormatPublished(release)) { Class = (ClassValue)"update-release-date" },
+            ],
+        };
+        card.Children.Add(top);
+        var meta = new List<string>();
+        if (release.PortableAsset is { } asset && asset.Size > 0) meta.Add($"Awaf.exe {Formatting.Size(asset.Size)}");
+        meta.Add("SHA-256 校验");
+        meta.Add("GitHub Releases");
+        var chips = new Div { Class = (ClassValue)"update-release-chips" };
+        foreach (string m in meta) chips.Children.Add(new Div { Class = (ClassValue)"update-chip", Children = [new Text(m)] });
+        card.Children.Add(chips);
+        if (showNotes)
+        {
+            string notes = string.IsNullOrWhiteSpace(release.Body) ? "该版本没有附带更新说明。" : release.Body.Trim();
+            card.Children.Add(new Div
+            {
+                Class = (ClassValue)"update-notes",
+                Children = [new Text(notes) { Class = (ClassValue)"update-notes-text" }],
+            });
+        }
+        return card;
+    }
+
+    static Node UpdateFooter(string? leftNote)
+    {
+        return new Div
+        {
+            Class = (ClassValue)"update-foot",
+            Children =
+            [
+                Ui.Glyph(UiIcons.Shield, "13px", "update-foot-icon"),
+                new Text((string.IsNullOrEmpty(leftNote) ? "" : leftNote + " · ") + "更新包仅从 GitHub Releases 经 HTTPS 下载，应用前校验 SHA-256；不会上传任何本机数据。") { Class = (ClassValue)"update-foot-text" },
+            ],
+        };
+    }
+
+    static Node UpdateActions(params Node[] actions) => UpdateActions(new NodeList(actions));
+
+    static Node UpdateActions(NodeList actions)
+    {
+        var row = new Div { Class = (ClassValue)"modal-actions update-actions" };
+        foreach (var action in actions) row.Children.Add(action);
+        return row;
+    }
+
     static Node BuildShortcuts(AwafStore store, DialogState dialog)
     {
         var list = new Div { Class = (ClassValue)"shortcut-list" };
@@ -359,6 +620,8 @@ public sealed class DialogOverlay : Component
             (UiIcons.Eye, "预览、ZIP 摘要与 Quick Look", "图片、文本、Markdown 源码、ZIP 压缩包条目、目录与 SHA-256 信息即时呈现。"),
             (UiIcons.Layers, "标签页与批量重命名", "可固定、可恢复的垂直标签页；多选后按 {name}_{n} 模板批量改名，并可一键撤销。"),
             (UiIcons.Shield, "本地优先", "没有账号、遥测或广告；设置与最近记录只保存在本机。"),
+            (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
+            (UiIcons.Github, "主页 · 发布页 · 反馈", "GitHub Pages 项目主页、全部 Release、校验清单与 Issues 均可在应用内一键打开；所有外链仅限 GitHub HTTPS 域名。"),
         })
         {
             features.Children.Add(new Div
@@ -402,7 +665,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.2.1 · Pulse") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.2.2 · Pulse") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -421,6 +684,9 @@ public sealed class DialogOverlay : Component
                     Class = (ClassValue)"modal-actions",
                     Children =
                     [
+                        Ui.IconTextButton("about-check-update", UiIcons.Download, "检查更新", _ => store.OpenUpdateDialog(), "btn", iconSize: "14px"),
+                        Ui.IconTextButton("about-github", UiIcons.Github, "GitHub 仓库", _ => store.OpenGitHubRepository(), "btn", iconSize: "14px"),
+                        Ui.IconTextButton("about-pages", UiIcons.Globe, "项目主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
                         Ui.IconTextButton("about-shortcuts", UiIcons.Keyboard, "键盘快捷键", _ => { store.Dialog.Value = new DialogState(DialogKind.Shortcuts, "键盘快捷键", "所有常用操作都可以脱离鼠标完成。"); }, "btn", iconSize: "14px"),
                         Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
                     ],
@@ -446,6 +712,8 @@ public sealed class SettingsOverlay : Component
         _ = store.ReduceMotion.Value;
         _ = store.SingleClickOpen.Value;
         _ = store.ViewMode.Value;
+        _ = store.AutoCheckUpdates.Value;
+        var updateSnap = store.Update.Value;
 
         var body = new Div { Class = (ClassValue)"settings-scroll" };
 
@@ -495,6 +763,37 @@ public sealed class SettingsOverlay : Component
         body.Children.Add(Section("预览窗格", "Preview",
             ToggleRow("set-preview", "显示预览窗格", "在文件列表右侧显示图片、文本与元数据预览。", store.ShowPreview.Value, store.TogglePreview)));
 
+        // Updates & GitHub
+        string updateLine = updateSnap.Phase switch
+        {
+            UpdatePhase.Available => $"发现新版本 v{updateSnap.Latest?.VersionText}，可前往更新中心下载。",
+            UpdatePhase.Ready => $"v{updateSnap.Latest?.VersionText} 已下载并通过校验，等待重启安装。",
+            UpdatePhase.UpToDate => $"已是最新版本 v{AwafStore.CurrentVersionText}。",
+            UpdatePhase.Checking => "正在检查更新…",
+            UpdatePhase.Downloading => "正在后台下载更新…",
+            UpdatePhase.Failed => string.IsNullOrEmpty(updateSnap.Error) ? "上次检查未完成，可重试或打开发布页。" : updateSnap.Error!,
+            _ => $"当前版本 v{AwafStore.CurrentVersionText}；启动后自动查询 GitHub Releases，仅提示可用更新。",
+        };
+        var updateActions = new Div { Class = (ClassValue)"settings-update-actions" };
+        updateActions.Children.Add(Ui.IconTextButton("settings-check-update", UiIcons.Refresh, "检查更新", _ => store.OpenUpdateDialog(), "btn sm", iconSize: "13px"));
+        updateActions.Children.Add(Ui.IconTextButton("settings-open-releases", UiIcons.Github, "GitHub Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"));
+        updateActions.Children.Add(Ui.IconTextButton("settings-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"));
+        body.Children.Add(Section("软件更新与 GitHub", "Updates & GitHub",
+            ToggleRow("set-auto-update", "启动时自动检查更新", "启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本仅提示，不自动安装。", store.AutoCheckUpdates.Value, store.ToggleAutoCheckUpdates),
+            new Div
+            {
+                Class = (ClassValue)"set-row vertical",
+                Children =
+                [
+                    new Div
+                    {
+                        Class = (ClassValue)"set-text",
+                        Children = [new Text("版本与发布") { Class = (ClassValue)"set-title" }, new Text(updateLine) { Class = (ClassValue)"set-desc" }],
+                    },
+                    updateActions,
+                ],
+            }));
+
         // About card
         body.Children.Add(new Div
         {
@@ -508,7 +807,7 @@ public sealed class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.2.1 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.2.2 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

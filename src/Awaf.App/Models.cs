@@ -5,7 +5,21 @@ namespace Awaf.App;
 
 public enum ViewMode { Details, Icons }
 public enum NoticeKind { Info, Success, Warning, Error }
-public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About }
+public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About, Update }
+
+public enum UpdatePhase { Idle, Checking, UpToDate, Available, Downloading, Ready, Failed }
+
+public sealed record UpdateSnapshot(
+    UpdatePhase Phase,
+    ReleaseInfo? Latest,
+    double Progress,
+    long BytesReceived,
+    long BytesTotal,
+    string Message,
+    DateTime? CheckedAt = null,
+    string? DownloadPath = null,
+    string? ExpectedSha256 = null,
+    string? Error = null);
 
 public sealed record NoticeState(int Id, string Text, NoticeKind Kind, string? ActionLabel = null, Action? Action = null);
 

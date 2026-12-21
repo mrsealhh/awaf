@@ -15,8 +15,12 @@ public sealed partial class AwafStore : IDisposable
     readonly FileOperationService _ops = new();
     readonly bool _persist;
     readonly bool _autoLoadRequested;
+    readonly bool _checkUpdatesOnStart;
     readonly string _settingsPath;
+    readonly HttpClient? _injectedUpdateHttp;
+    readonly string _updateDirectory;
     bool _started;
+    HttpClient? _updateHttp;
 
     readonly List<WorkspaceTab> _tabs = [];
     readonly HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
@@ -61,6 +65,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> ShowPreview { get; } = new(true);
     public State<bool> ReduceMotion { get; } = new(false);
     public State<bool> SingleClickOpen { get; } = new(false);
+    public State<string?> SkippedUpdateVersion { get; } = new((string?)null);
     public State<ViewMode> ViewMode { get; } = new(Awaf.App.ViewMode.Details);
     public State<SortColumn> SortColumn { get; } = new(Awaf.Core.SortColumn.Name);
     public State<bool> SortDescending { get; } = new(false);
@@ -106,10 +111,16 @@ public sealed partial class AwafStore : IDisposable
         string? settingsPath = null,
         bool restoreSession = true,
         string? initialLocation = null,
-        bool autoLoad = true)
+        bool autoLoad = true,
+        bool checkUpdatesOnStart = false,
+        HttpClient? updateHttp = null,
+        string? updateDirectory = null)
     {
         _persist = persist;
         _autoLoadRequested = autoLoad;
+        _checkUpdatesOnStart = checkUpdatesOnStart;
+        _injectedUpdateHttp = updateHttp;
+        _updateDirectory = updateDirectory ?? UpdateInstaller.UpdateDirectory;
         _settingsPath = settingsPath ?? AppPaths.SettingsFile;
         AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
         ApplySettings(settings);
@@ -156,6 +167,7 @@ public sealed partial class AwafStore : IDisposable
         if (_started || !_autoLoadRequested || _disposed) return;
         _started = true;
         _ = LoadActiveTabAsync(_startupSelectPath);
+        if (_checkUpdatesOnStart && AutoCheckUpdates.Peek()) ScheduleStartupUpdateCheck();
     }
 
     void ApplySettings(AwafSettings s)
@@ -168,6 +180,8 @@ public sealed partial class AwafStore : IDisposable
         ShowPreview.Value = s.ShowPreview;
         ReduceMotion.Value = s.ReduceMotion;
         SingleClickOpen.Value = s.SingleClickOpen;
+        AutoCheckUpdates.Value = s.AutoCheckUpdates;
+        SkippedUpdateVersion.Value = string.IsNullOrWhiteSpace(s.SkippedUpdateVersion) ? null : s.SkippedUpdateVersion.Trim();
         ViewMode.Value = string.Equals(s.DefaultView, "icons", StringComparison.OrdinalIgnoreCase) ? Awaf.App.ViewMode.Icons : Awaf.App.ViewMode.Details;
         SortColumn.Value = Enum.TryParse<SortColumn>(s.SortColumn, true, out var sort) ? sort : Awaf.Core.SortColumn.Name;
         SortDescending.Value = s.SortDescending;
@@ -193,6 +207,8 @@ public sealed partial class AwafStore : IDisposable
             ShowPreview = ShowPreview.Peek(),
             ReduceMotion = ReduceMotion.Peek(),
             SingleClickOpen = SingleClickOpen.Peek(),
+            AutoCheckUpdates = AutoCheckUpdates.Peek(),
+            SkippedUpdateVersion = SkippedUpdateVersion.Peek(),
             RestoreSession = true,
             DefaultView = ViewMode.Peek() == Awaf.App.ViewMode.Icons ? "icons" : "details",
             SortColumn = SortColumn.Peek().ToString(),
@@ -211,6 +227,7 @@ public sealed partial class AwafStore : IDisposable
     {
         if (_disposed) return;
         DisposeWatcher();
+        DisposeUpdates();
         Persist();
         _disposed = true;
         CancelLoad();

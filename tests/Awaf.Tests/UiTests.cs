@@ -439,4 +439,46 @@ public sealed class UiTests
         Assert.False(store.QuickLookOpen.Peek());
         Assert.Equal(0, app.ErrorCount);
     }
+
+    [Fact]
+    public void UpdateDialog_ChecksAndDownloadsWithFakeGitHub_AndExposesGuidanceLinks()
+    {
+        using var ws = new TempWorkspace("ui-update");
+        string data = MakeData(ws);
+        byte[] payload = new byte[96_000];
+        new Random(9).NextBytes(payload);
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+        string assetUrl = "https://github.com/mrsealhh/awaf/releases/download/v9.9.9/Awaf.exe";
+        string json = "{\"tag_name\":\"v9.9.9\",\"name\":\"Awaf v9.9.9 test\",\"body\":\"## Notes\\n- fake update payload\",\"html_url\":\"https://github.com/mrsealhh/awaf/releases/tag/v9.9.9\",\"published_at\":\"2026-12-21T08:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Awaf.exe\",\"size\":" + payload.Length + ",\"browser_download_url\":\"" + assetUrl + "\",\"digest\":\"sha256:" + sha + "\"}]}";
+        var handler = new FakeHttpHandler(new()
+        {
+            ["https://api.github.com/repos/mrsealhh/awaf/releases/latest"] = () => FakeHttpHandler.Text(json),
+            [assetUrl] = () => FakeHttpHandler.Bytes(payload),
+        });
+        using var http = new HttpClient(handler);
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, updateHttp: http, updateDirectory: ws.PathOf("updates"));
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(2);
+
+        store.OpenUpdateDialog();
+        app.Pump(2);
+        Assert.True(app.WaitUntil(() => store.Update.Peek().Phase == UpdatePhase.Available && store.Dialog.Peek()?.Kind == DialogKind.Update));
+        app.Pump(3);
+        Assert.NotNull(app.FindById("update-download"));
+        Assert.NotNull(app.FindById("update-open-release"));
+        Assert.NotNull(app.FindById("update-open-pages"));
+
+        app.Click(app.RequireById("update-download"));
+        Assert.True(app.WaitUntil(() => store.Update.Peek().Phase == UpdatePhase.Ready));
+        app.Pump(3);
+        Assert.NotNull(app.FindById("update-install"));
+        Assert.Equal(sha, store.Update.Peek().ExpectedSha256);
+        Assert.True(File.Exists(store.Update.Peek().DownloadPath));
+
+        app.Click(app.RequireById("dialog-x"));
+        app.Pump(2);
+        Assert.Null(store.Dialog.Peek());
+        Assert.Equal(0, app.ErrorCount);
+    }
 }

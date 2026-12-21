@@ -13,19 +13,26 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Self-update helper mode: the downloaded new Awaf.exe replaces the old one after it exits, relaunches it,
+        // and rolls back automatically if the new process fails its startup grace period. Never initializes UI here.
+        if (args.Length >= 3 && string.Equals(args[0], UpdateInstaller.ApplyArgument, StringComparison.OrdinalIgnoreCase))
+            return UpdateInstaller.RunApplyUpdate(args[1], args[2]);
+
         RegisterErrorHandlers();
         bool preferGpu = Array.IndexOf(args, "--gpu") >= 0 && Array.IndexOf(args, "--software") < 0;
         bool noRestore = Array.IndexOf(args, "--no-restore") >= 0;
+        bool noUpdateCheck = Array.IndexOf(args, "--no-update-check") >= 0;
         string? initialLocation = null;
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
-            if (arg.StartsWith("--", StringComparison.Ordinal)) { i += arg is "--software" or "--gpu" or "--light" or "--dark" or "--no-restore" ? 0 : 1; continue; }
+            if (arg.StartsWith("--", StringComparison.Ordinal)) continue;
             initialLocation = arg;
             break;
         }
 
-        var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true);
+        var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
+            checkUpdatesOnStart: !noUpdateCheck);
         if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
         if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;
 

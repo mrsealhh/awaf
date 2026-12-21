@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.2.1；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.2.2；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -32,7 +32,9 @@ Awaf.Tests   (xUnit) ─► Awaf.Core + Awaf.App + AwAUI.Headless + SoftwareRend
 | `PathUtil.cs` | 路径规范化（引号、环境变量、`~`、相对路径、正反斜杠）、面包屑拆分、后代判断、唯一命名 | `C:\Data` 与 `C:\Database` 不误判为后代；根目录末字符保留 |
 | `ShellPlaces.cs` | 已知文件夹（含 `SHGetKnownFolderPath` 读取下载目录）、驱动器与容量 | 驱动器枚举失败不影响其余盘；容量读取异常降级为 0 |
 | `NavigationHistory.cs` | 每个标签页独立的前进/后退栈 | 新导航丢弃前进项；重复导航到当前位置不产生重复项 |
-| `AwafSettings.cs` | 设置 POCO、`System.Text.Json` 源生成上下文、原子写入 | 损坏 JSON 回退默认值；列表数量归一化；临时文件写完后 `File.Move(overwrite)` |
+| `UpdateService.cs` | GitHub Releases 解析、SemVer 比较、SHA-256 提取与 HTTPS 流式下载、外链白名单 | 只接受稳定版；仅 `github.com` / `mrsealhh.github.io` HTTPS；资产 ≤160 MB；无摘要或摘要不匹配即删除下载文件并拒绝更新；下载用 `.part` 临时文件 |
+| `UpdateInstaller.cs` | 更新助手（`--apply-update <pid> <target>`）、替换 `/` 备份 / 恢复 | 仅替换名为 `Awaf.exe` 且不在 `bin\Debug` / `bin\Release` 下的程序；先备份 → 带重试移动 → SHA-256 复验；新进程 2.5 秒内非零退出或启动失败则恢复备份并重启旧版；日志写 `%LocalAppData%\Awaf\update.log` |
+| `AwafSettings.cs` | 设置 POCO、`System.Text.Json` 源生成上下文、原子写入 | 损坏 JSON 回退默认值；列表数量归一化；临时文件写完后 `File.Move(overwrite)`；含 `AutoCheckUpdates` 与 `SkippedUpdateVersion` |
 
 ## 3. App 与组件树
 
@@ -59,6 +61,8 @@ AwafApp (Provide store; root focus; keydown)
   选择变化只重建行、预览与状态栏；`TitleBarView` 只在标签、主题、筛选文本变化时重建。
 - 列表行 / 图标卡片以路径设置 `Key`，筛选或重排时优先复用；行显式 `flex-shrink: 0`，滚动容器负责溢出滚动。
 - 当前版本分页渲染 400 项（`VisibleLimit`），避免一次性构建巨大节点树；虚拟滚动列入 v0.3.0。
+- 更新相关 UI：`TitleBarView` 在 `Update.Phase` 为 `Available` / `Ready` 时显示更新按钮；`HomeView` 底部有 GitHub 引导条带；
+  `SettingsOverlay` 有“软件更新与 GitHub”区块；`About` 与 `UpdateDialogView` 提供检查更新、打开发布页 / 仓库 / 主页按钮。
 
 ## 4. 主题与 CSS
 
@@ -89,9 +93,11 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
    哈希与全部文件操作在后台任务完成后先回到宿主 Dispatcher，再读写响应式状态、启动后续流程。
    典型修复场景：首屏自动选中文件夹时，`Listing.Value` 与 `_selected` 已同步可见，`RefreshPreviewForSelection()`
    不会再把选择过滤为空而永久停在“正在准备预览…”。
-5. 每个异步域带单调递增的 generation（`_navGeneration`、`_previewGeneration`、`_quickGeneration`、`_searchGeneration`），
-   结果回来时若代际已过期直接丢弃。
-6. 关闭时 `ClosingRequested` 持久化设置；`OnExit` 取消所有 CTS、释放监听与缓存。
+5. 每个异步域带单调递增的 generation（`_navGeneration`、`_previewGeneration`、`_quickGeneration`、`_searchGeneration`、
+   `_updateGeneration`），结果回来时若代际已过期直接丢弃。更新检查 / 下载同样在 await 后 `SwitchToUiThread()`，
+   再提交 `Update` 快照；下载进度通过 `IProgress<UpdateDownloadProgress>` 封送到响应式状态。
+6. 关闭时 `ClosingRequested` 持久化设置；`OnExit` 取消所有 CTS（含更新下载）、释放监听、HTTP 客户端与缓存。
+   更新助手模式在 `Program.Main` 最前分流，不初始化 UI 宿主。
 
 > 无头测试中 `SingleViewApplicationLifetime` 释放后不会自动清空线程局部调度器；`HeadlessApp` 在每次会话前后清空
 > `Reactive.CurrentThreadDispatcher` / `DefaultDispatcher`，确保每个测试的 Store 都绑定到新的 Headless 宿主。
@@ -159,6 +165,31 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
      更新而重载。
 5. `Watching` 状态驱动状态栏 `watch-chip`；离开文件夹、进入主页、切换标签页或释放 Store 时停止监听并释放去抖 CTS。
 
+## 8.2 自动更新与 GitHub 引导（v0.2.2）
+
+- **启动检查**：`AwafStore.Start()` 在 `checkUpdatesOnStart && AutoCheckUpdates` 时调度 `DelayedStartupUpdateCheckAsync`：
+  延迟 3.2 秒 → `SwitchToUiThread` → 再次检查开关 → `CheckForUpdatesAsync(userInitiated: false)`。仅当发现更新、
+  版本未被跳过、没有其他更新对话框且未在安装中时发 Toast（动作“查看更新”）。用户在设置中重新开启开关时同样走
+  `CheckAndNotifyAsync`。
+- **状态机**：`UpdateSnapshot(Phase, Latest, Progress, BytesReceived, BytesTotal, Message, CheckedAt, DownloadPath, ExpectedSha256, Error)`；
+  `UpdatePhase = Idle | Checking | UpToDate | Available | Downloading | Ready | Failed`。`Failed` 状态保留 `Latest`，
+  但 UI 仅在其版本高于当前版本（`UpdateService.IsNewer`）时提供“重试下载”，否则只给“重新检查”，避免重复下载当前版本。
+- **检查**：`UpdateService.FetchLatestAsync` 请求 `https://api.github.com/repos/mrsealhh/awaf/releases/latest`，
+  `ParseLatestRelease` 拒绝 draft / prerelease / 无法解析的 tag；资产列表读取 `name`、`size`、`browser_download_url` 与
+  可选 `digest: sha256:…`。403 且 `X-RateLimit-Remaining=0` 返回限流说明；超时（45 秒）与其他 HTTP 错误返回中文消息，
+  不影响当前版本。`Update` 仅在测试或显式注入时使用 `HttpClient`，否则懒创建并由 Store 释放。
+- **下载与校验**：`DownloadPortableAssetAsync` 只取 `Awaf.exe`，要求 HTTPS 且大小 ≤160 MB。若资产无摘要，则读取
+  `SHA256SUMS.txt` 并解析 64 位十六进制哈希；都没有就直接失败。流式写入 `Awaf-<版本>.exe.part`，每 64 KB 报告进度，
+  完成后计算全文件 SHA-256；不匹配或不足 64 位则删除 `.part` 并失败；成功 `File.Move` 为最终文件。取消 / 任一异常
+  在 `finally` 清理 `.part`。
+- **安装**：`InstallUpdateAndRestart` 复验本地文件哈希，启动下载文件（作为助手）并传入 `--apply-update <当前PID> <目标路径>`，
+  然后关闭窗口。`Program.Main` 在创建任何 UI 前识别该模式并调用 `UpdateInstaller.RunApplyUpdate`：等待旧进程退出
+  （20 秒）→ `ReplaceExecutable`（备份 → 重试替换 → SHA-256 复验）→ 启动目标并观察 2.5 秒；非零提前退出或启动异常时
+  `TryRestoreBackup` 并重新启动旧版本。开发构建（`ResolveSelfUpdateTarget` 返回 null）只下载校验，不替换。
+- **GitHub 引导**：`OpenExternalUrl` 用 `UpdateService.IsAllowedExternalUrl` 限制为 `https://github.com/**` 或
+  `https://mrsealhh.github.io/**`，经 `Process.Start(UseShellExecute = true)` 打开默认浏览器；被拒绝的链接给出提示。
+  首页条带、设置区块、关于、更新中心、命令面板均调用这些方法，不依赖用户手动复制 URL。
+
 ## 9. 命令面板与快捷键
 
 - `AwafStore.Palette.cs` 每次构建“位置 + 命令”列表（主页、固定收藏、快速访问、最近 5 个位置、驱动器、命令），
@@ -187,10 +218,13 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   非法模板保护、永久删除确认、持久化与会话恢复、命令面板、Quick Look。
 - `UiTests.cs` + `HeadlessApp.cs`：真实 `AwafDesktopApplication` 在 `HeadlessPlatform` + `SoftwareRenderBackend` 上运行；
   通过 `SendPointer` / `TypeKey` / `SendText` 驱动真实组件事件，覆盖首项文件夹预览回归、ZIP 摘要预览 + Quick Look、
-  双击打开、键盘导航、Space 预览、Ctrl+K 命令、右键属性、Toolbar 新建 + 输入框 + Toast 撤销、批量重命名
+  更新中心（假 GitHub 检查 → 点击下载 → Ready 状态与对话框关闭）、双击打开、键盘导航、Space 预览、Ctrl+K 命令、右键属性、Toolbar 新建 + 输入框 + Toast 撤销、批量重命名
   `Ctrl+A → F2 → 模板 → 确认 → Toast 撤销`、文件监听外部新增 / 删除静默刷新与筛选保留、设置抽屉、搜索框筛选 +
   递归搜索 + 清除。
-- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|properties|about|shortcuts`
+- `UpdateServiceTests.cs`：版本解析与比较、GitHub Release JSON 解析 / 拒绝 draft、prerelease、畸形标签、SHA256SUMS 解析、
+  外链白名单、流式下载进度与校验、哈希不匹配清理、SUMS 回退与缺失哈希拒绝、跳过版本持久化往返、替换与恢复备份、
+  Store 检查 → 下载 → Ready、已是最新 / 失败状态、以及无头 UI 更新中心完整流程。
+- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点
@@ -202,6 +236,8 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 新命令 | `AwafStore.Palette.BuildPaletteItems` + 快捷键映射 + `ShortcutList` | 同步更新 README / KEYBOARD 与 UI 测试 |
 | 新预览格式 | `PreviewService.Load`、`PreviewData`、`PreviewUi.Hero` | 先做大小上限与取消，再接入解析器；ZIP 摘要（v0.2.1）可作模板：只读、有界条目列表、友好失败状态 |
 | 安装器 / 发布 | `installer/Awaf.iss`、`scripts/publish-*.ps1` | 安装器只打包 `Awaf.exe` + 许可证/声明；新运行时文件需同步 `[Files]` 与 `[Icons]` |
+| 更新通道 / 更多资产 | `UpdateService.cs`、`AwafStore.Update.cs`、`Program.cs` | 当前仅取最新稳定版与 `Awaf.exe`；扩展渠道或安装版更新时保持 HTTPS、白名单、SHA-256 强制校验与失败回滚不变，并补 Release JSON 与下载测试 |
+| GitHub 引导页 | `docs/index.html`、`HomeView.cs`、`Dialogs.cs`、`Chrome.cs` | Pages 源文件在 `docs/`；应用内链接只能经 `OpenExternalUrl` 白名单，版本与测试数需随 Release 更新 |
 | 新持久化选项 | `AwafSettings`、`ApplySettings`、`Persist`、`SettingsOverlay` | 更新 `SettingsStoreTests` 往返断言与 `Normalize` |
 | 子目录 / 大规模监听（v0.3） | `AwafStore.Watch.cs` | 当前仅监听活动文件夹一层；递归监听需先做规模上限、目录过滤与降级策略，继续走静默刷新，勿调用 `ResetTransientForNavigation` |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

@@ -16,6 +16,8 @@ public sealed class AwafSettings
     public bool ShowPreview { get; set; } = true;
     public bool ReduceMotion { get; set; }
     public bool RestoreSession { get; set; } = true;
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
     public string DefaultView { get; set; } = "details";
     public string SortColumn { get; set; } = "Name";
     public bool SortDescending { get; set; }

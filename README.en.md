@@ -12,18 +12,31 @@
 
 ![Awaf dark file view](docs/assets/screenshot-files-dark.png)
 
+**Project page:** [mrsealhh.github.io/awaf](https://mrsealhh.github.io/awaf/) · **Repository:** [github.com/mrsealhh/awaf](https://github.com/mrsealhh/awaf) · **Releases:** [latest](https://github.com/mrsealhh/awaf/releases/latest) · **Feedback:** [Issues](https://github.com/mrsealhh/awaf/issues)
+
 ## Download
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.2.1 Pulse)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~6.3 MB, per-user install, Start Menu, optional desktop icon, uninstall) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file for Windows 10/11 x64. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
+- **Latest (v0.2.2 Pulse)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.0 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
+- **v0.2.1 Pulse**: preview fix, ZIP preview, first Windows installer. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
 - **v0.2.0 Pulse**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.2.0/Awaf.exe) — live sync + batch rename. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
-- Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
+- Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.2.1 · Pulse)
+## Highlights (v0.2.2 · Pulse)
 
-**New in v0.2.1 — product polish**
+**New in v0.2.2 — in-app auto-update + GitHub guide**
+
+- **Software update center**: about 3 seconds after startup Awaf queries GitHub Releases `latest` over HTTPS and only accepts stable releases (draft/prerelease payloads are rejected). An available update never installs itself: the title bar gains an update button and a toast offers "查看更新". Check manually from Settings → 软件更新与 GitHub, About, or the palette (`Ctrl+K` → check update / open releases / open project page / open repository). Startup auto-check can be disabled in settings or for one run with `--no-update-check`.
+- **Verified downloads**: `Awaf.exe` streams over HTTPS into `%LocalAppData%\Awaf\updates\` with live progress, cancel support and a 160 MB cap. The expected SHA-256 is taken from the GitHub asset `digest` (`sha256:…`) or `SHA256SUMS.txt`; missing checksums or mismatches delete the file and refuse the update. GitHub timeouts and rate limits surface friendly Chinese messages and leave the current version untouched.
+- **Safe restart & rollback**: the verified new binary runs as an update helper (`--apply-update <oldPid> <targetPath>`), waits for the old window to exit, backs up `Awaf.exe` to `Awaf.exe.awaf-backup`, swaps the binary with retries and SHA-256 verification, then launches it. If the new process exits non-zero within 2.5 seconds or fails to launch, the backup is restored and the old version relaunched. Logs: `%LocalAppData%\Awaf\update.log`.
+- **Skip a version**: "跳过此版本" suppresses the startup toast for that release (manual checks still show it) and can be undone; persisted as `SkippedUpdateVersion`.
+- **GitHub guidance everywhere**: home has an "开源协作 · GitHub 发布与引导" strip (project page / Releases / repository), settings has an update & GitHub section, About has check-update / repository / project-page buttons, and the update dialog links to the release page and GitHub home. Buttons open the default browser and external URLs are restricted to HTTPS on `github.com` / `mrsealhh.github.io`.
+- **GitHub Pages landing page**: [mrsealhh.github.io/awaf](https://mrsealhh.github.io/awaf/) (`docs/index.html`) with downloads, update flow, screenshots, FAQ and checksum guidance.
+- **Quality**: **92/92 tests pass** (14 new update tests including a real headless UI flow from opening the update center through downloading from a fake GitHub to the verified Ready state), **15 dark + 4 light** headless scenes with zero diagnostics (new `update` scene). Verified a real upgrade from the published v0.2.1 binary to v0.2.2 (helper exit 0, target replaced with `0.2.2.0`, new process alive, backup/staging cleaned), plus silent installer install/uninstall.
+
+**v0.2.1 — preview fix, ZIP preview, installer**
 
 - **Fixed**: the first auto-selected folder could stay on "正在准备预览…" forever. Background continuations in production resumed on the thread pool and read stale reactive state before the listing update was dispatched. `AwafStore.UiThread.cs` now awaits a dispatcher switch after background work (`RunOnUiAsync` / `AwaitOnUiAsync`), so navigation, previews, search, thumbnails, hashing and file operations always commit and read state on the UI thread. Covered by a headless regression test and verified on `E:\`.
 - **ZIP archive preview**: selecting a `.zip` shows entry count, uncompressed/compressed totals, compression ratio and an entry list (pane: first 6; Quick Look: first 24). Corrupt or >1 GB archives show clear messages; archives are only read, never extracted or modified.
@@ -71,6 +84,8 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 | ![Context menu](docs/assets/screenshot-context-dark.png) | ![Light theme](docs/assets/screenshot-files-light.png) |
 | **Batch rename (v0.2.0)** | **About** |
 | ![Batch rename](docs/assets/screenshot-batch-dark.png) | ![About](docs/assets/screenshot-about-dark.png) |
+| **Software update center (v0.2.2)** | **ZIP archive preview (v0.2.1)** |
+| ![Update center](docs/assets/screenshot-update-dark.png) | ![ZIP preview](docs/assets/screenshot-archive-dark.png) |
 
 ## Build & run
 
@@ -78,28 +93,33 @@ Requires **.NET 11 SDK** (C# 15, targets `net10.0-windows`) on Windows 10/11 x64
 
 ```powershell
 dotnet run --project src\Awaf.App -c Release -- "F:\gitlab\awa-fm\demo\Studio"
-# optional flags: --gpu, --software, --light, --dark, --no-restore
+# optional flags: --gpu, --software, --light, --dark, --no-restore, --no-update-check
 
 python tools\make_demo.py            # synthetic demo workspace
 python tools\make_icons.py           # transparent PNG + multi-size ICO from the supplied artwork
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
+powershell -File scripts\publish-installer.ps1 -Version 0.2.2
 ```
 
-## Quality (v0.2.1)
+## Quality (v0.2.2)
 
-- 78 xUnit tests passing: core, file operations (batch rename conflicts/rollback, ZIP preview), settings, store flows,
-  live folder watching with filter preservation, initial-folder preview regression, and headless UI pointer/keyboard/input flows.
-- Headless software-rendered visual checks: 14 dark scenes + 4 light scenes with zero diagnostics.
-- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~12.4 MiB) launches.
+- 92 xUnit tests passing: core, file operations (batch rename conflicts/rollback, ZIP preview), settings, store flows,
+  live folder watching with filter preservation, initial-folder preview regression, update version parsing / GitHub
+  release parsing / checksum extraction / verified streaming download / skip persistence / replacement & rollback,
+  and real headless UI flows including opening the update center and downloading a fake release to Ready.
+- Headless software-rendered visual checks: 15 dark scenes + 4 light scenes with zero diagnostics.
+- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~15.0 MiB) launches.
+- Real in-place upgrade from published v0.2.1 to v0.2.2 verified with the update helper (exit 0, binary replaced, new
+  process alive, backup/staging cleaned, `update.log` success).
 - Installer verified end-to-end: silent per-user install, bundled LICENSE/notices present, silent uninstall with no leftovers.
 - Recycle Bin integration manually verified for both files and non-empty folders.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer (current) → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
-- [Arke research & comparison](docs/ARKE_RESEARCH.md)
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide (current) → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
+- [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)
 - [Changelog](CHANGELOG.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)

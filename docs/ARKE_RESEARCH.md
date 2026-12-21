@@ -59,12 +59,12 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 | --- | --- |
 | code-first AwAUI 组件树，`Component` + `State<T>` + `Provide/Use` | `AwafApp` 及 20 余个组件；Store 通过 `Provide(store, ...)` 注入，子组件 `Use<AwafStore>()` 订阅所需状态 |
 | 单一全局 CSS（raw string）+ 主题 class + 根级 CSS 变量 | `AppStyles.Css` + `ThemeRuntime`；Portal 根使用 `app-scope` 共享 token |
-| `AwamStore` 集中编排异步任务、取消、通知、对话框 | `AwafStore.cs` + `.Commands` + `.Palette` + `.Shortcuts` 四个 partial 文件 |
-| 后台 `Task.Run` + 代际号 + `.ConfigureAwait(true)` | 导航、预览、Quick Look、搜索均带 generation 丢弃过期结果 |
-| 无头 Preview 工具（HeadlessPlatform + ManualUIClock + SoftwareRenderBackend + `host.Root.Diagnostic`） | `tools/Awaf.Preview` 支持 14 个场景、主题 / 强调色 / 尺寸参数，诊断非零即失败；v0.2.1 用其复现并验证了首项文件夹预览卡住问题 |
-| xUnit 核心 + 无头 UI 测试，`HeadlessSession` 真实 `SendPointer` / `TypeKey` / `SendText` | `HeadlessApp` + 12 组 UI 交互测试；同时修复了 Portal 内 Esc 不冒泡、线程调度器跨会话残留两个实际问题 |
-| `scripts/verify.ps1` 构建 + 测试 + 截图门禁 | `scripts/verify.ps1`、`scripts/capture.ps1`、`scripts/publish-aot.ps1` |
-| NativeAOT 单文件发布 | Awaf 已验证 `PublishAot=true`，产物约 12.8 MB，可独立启动 |
+| `AwamStore` 集中编排异步任务、取消、通知、对话框 | `AwafStore.cs` + `.Commands` / `.Palette` / `.Shortcuts` / `.UiThread` / `.Watch` / `.Update` 六个 partial 文件 |
+| 后台 `Task.Run` + 代际号 + `.ConfigureAwait(true)` | 导航、预览、Quick Look、搜索、更新检查 / 下载均带 generation 丢弃过期结果，并在 await 后显式切回 UI 调度器 |
+| 无头 Preview 工具（HeadlessPlatform + ManualUIClock + SoftwareRenderBackend + `host.Root.Diagnostic`） | `tools/Awaf.Preview` 支持 15 个场景、主题 / 强调色 / 尺寸参数，诊断非零即失败；v0.2.1 用其复现并验证了首项文件夹预览卡住问题，v0.2.2 新增 `update` 更新中心场景 |
+| xUnit 核心 + 无头 UI 测试，`HeadlessSession` 真实 `SendPointer` / `TypeKey` / `SendText` | `HeadlessApp` + 无头 UI 交互测试；同时修复了 Portal 内 Esc 不冒泡、线程调度器跨会话残留两个实际问题 |
+| `scripts/verify.ps1` 构建 + 测试 + 截图门禁 | `scripts/verify.ps1`、`scripts/capture.ps1`、`scripts/publish-aot.ps1`、`scripts/publish-installer.ps1` |
+| NativeAOT 单文件发布 | Awaf 已验证 `PublishAot=true`，v0.2.2 产物约 15.0 MB，可独立启动并作为更新助手自替换 |
 
 没有照搬的 Awam 部分：Arc 设计系统、托盘 / 桌宠 / 性能图表 / 服务与启动项等任务管理器功能；Awaf 的 `ArcDesign`
 只保留了一个轻量 `Ui` 辅助类。
@@ -73,7 +73,7 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 
 状态记号：✅ 已实现并测试；🟡 部分实现或有明确上限；⏳ 已排期；❌ 暂未实现。
 
-| 能力 | Arke | Awaf v0.2.1 | 目标版本 |
+| 能力 | Arke | Awaf v0.2.2 | 目标版本 |
 | --- | --- | --- | --- |
 | 原生自绘、无边框窗口、自绘窗口按钮 | ✅ | ✅ | — |
 | 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 侧边 / 顶部 / 标题栏 | 🟡 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3 重命名 / 复制 / 分栏与工作区 |
@@ -91,9 +91,9 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 | 主题 / 强调色 | ✅ 3 主题 + 强调色 + 背景图 | 🟡 2 主题 + 4 强调色 + 减少动效 | v0.5 背景 / 主题包 |
 | 布局编辑器、命令面板、可改键 | ✅ | 🟡 命令面板；快捷键固定 | v0.5 布局编辑器与可改键 |
 | 归档 / 远程 / 手机 / WSL / OneDrive | ✅ | ❌ | v0.4 归档 / 远程；后续评估 |
-| 多窗口 / 托盘 / 系统集成 / 自动更新 | ✅ | ❌ | v0.4 多窗口 / 托盘；v1.0 安装与更新 |
+| 多窗口 / 托盘 / 系统集成 / 自动更新 | ✅ | 🟡 内置自动更新（GitHub Releases + SHA-256 + 重启替换 / 失败回滚，需确认）；无多窗口 / 托盘 / Shell 扩展 | v0.4 多窗口 / 托盘 / Shell；v0.5 签名与更新渠道 |
 | 可访问性 / 多语言 / 屏幕阅读器 | ✅ 多语言 + NVDA 验证 | ❌ 中文单语；已用语义 role 标记部分控件 | v0.5 双语与屏幕阅读器 |
-| 发布形态 | 单 exe / 安装器 / 多平台 | 🟡 NativeAOT 单 exe + Inno Setup 安装器（v0.2.1）已发布并验证；未签名、无自动更新 | v1.0 签名与自动更新 |
+| 发布形态 | 单 exe / 安装器 / 多平台 | 🟡 NativeAOT 单 exe + Inno Setup 安装器 + GitHub Pages 引导（v0.2.2）已发布并验证；内置自动更新可用，仍为未签名构建 | v0.5 Authenticode 签名 / 更多渠道 |
 
 ## 6. 复刻策略与边界
 

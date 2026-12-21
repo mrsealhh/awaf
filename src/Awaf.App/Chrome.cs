@@ -106,16 +106,17 @@ public sealed class TitleBarView : Component
 
         var dragFlex = new Div { Class = (ClassValue)"title-drag-flex", OnPointerDown = Drag };
 
-        var actions = new Div
+        var updateSnap = store.Update.Value;
+        var actionChildren = new NodeList();
+        if (updateSnap.Phase is UpdatePhase.Available or UpdatePhase.Ready)
         {
-            Class = (ClassValue)"title-actions",
-            Children =
-            [
-                Ui.IconButton("title-theme", store.IsLight.Value ? UiIcons.Moon : UiIcons.Sun,
-                    store.IsLight.Value ? "切换到深色主题" : "切换到浅色主题", _ => store.ToggleTheme(), "icon-btn title-icon"),
-                Ui.IconButton("title-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "icon-btn title-icon"),
-            ],
-        };
+            string version = updateSnap.Latest?.VersionText ?? "";
+            actionChildren.Add(Ui.IconButton("title-update", UiIcons.Download, $"发现新版本 v{version}，点击查看更新", _ => store.OpenUpdateDialog(), "icon-btn title-icon has-update"));
+        }
+        actionChildren.Add(Ui.IconButton("title-theme", store.IsLight.Value ? UiIcons.Moon : UiIcons.Sun,
+            store.IsLight.Value ? "切换到深色主题" : "切换到浅色主题", _ => store.ToggleTheme(), "icon-btn title-icon"));
+        actionChildren.Add(Ui.IconButton("title-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "icon-btn title-icon"));
+        var actions = new Div { Class = (ClassValue)"title-actions", Children = actionChildren };
 
         var captionChildren = new NodeList
         {
@@ -360,7 +361,7 @@ public sealed class SidebarView : Component
             [
                 Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", iconSize: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("v0.2.1") { Class = (ClassValue)"side-version" },
+                new Text("v0.2.2") { Class = (ClassValue)"side-version" },
             ],
         };
 

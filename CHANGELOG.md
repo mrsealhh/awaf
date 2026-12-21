@@ -7,6 +7,60 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - v0.3.0 · Lens work in progress (virtual scrolling, split view, richer previews).
 
+## [0.2.2] - 2026-12-21
+
+**Pulse updater release: built-in GitHub Releases auto-update with SHA-256 verification and safe rollback, plus GitHub guidance across the app and a GitHub Pages site.**
+
+### Added
+
+- **Software update center** (`Awaf.Core/UpdateService.cs`, `UpdateInstaller.cs`, `Awaf.App/AwafStore.Update.cs`):
+  - Startup check about 3 seconds after launch against GitHub Releases `latest` over HTTPS (`Awaf-Updater/1.0`,
+    45 s timeout); drafts and prereleases are rejected. Auto-check can be disabled in settings or with
+    `--no-update-check`.
+  - Manual checks from Settings → 软件更新与 GitHub, About, and the command palette (check update / open releases /
+    open project page / open repository). Update dialog shows version, release date, notes, size, checksum chips,
+    loading / up-to-date / available / downloading / verified-ready / error states.
+  - Streamed HTTPS download of the portable `Awaf.exe` to `%LocalAppData%\Awaf\updates\Awaf-<version>.exe` with
+    `.part` staging, live percentage/byte progress, cancel, 160 MB cap and 64 KB buffer. SHA-256 is taken from the
+    release asset `digest` (`sha256:…`) or falls back to `SHA256SUMS.txt`; missing or mismatched checksums delete
+    the download and refuse the update. Friendly Chinese errors for timeouts, API rate limits, HTTP failures and
+    malformed payloads.
+  - Self-replacement helper (`Awaf.exe --apply-update <oldPid> <targetPath>`): waits for the old process, backs up
+    `Awaf.exe` to `Awaf.exe.awaf-backup`, swaps with retries and SHA-256 verification, launches the new version,
+    rolls back to the backup and relaunches the old version if the new process exits non-zero within 2.5 s or fails
+    to start. Logs to `%LocalAppData%\Awaf\update.log`. Dev builds (`dotnet run`, `bin\Debug`, `bin\Release`) never
+    self-replace; read-only/protected installs keep the old version.
+  - “跳过此版本”: suppresses the startup toast for that release (manual checks still show it) and can be undone;
+    persisted as `SkippedUpdateVersion`. External links are restricted to HTTPS on `github.com` and
+    `mrsealhh.github.io`.
+- **GitHub guidance in-app**: home strip (项目主页 / Releases / GitHub 仓库), Settings section with auto-check toggle
+  and update status + buttons, About buttons (检查更新 / GitHub 仓库 / 项目主页), update dialog buttons, palette entries
+  and title-bar update indicator; every button opens the default browser.
+- **GitHub Pages landing page** (`docs/index.html`): hero downloads, update workflow, screenshot gallery, capabilities,
+  download cards with checksums, install/update/verification FAQ.
+- New headless `update` scene + screenshot, `README`/`README.en`/release notes updates, `update` added to
+  `verify.ps1`, `capture.ps1` and CI scene lists.
+
+### Changed
+
+- Version bumped to `0.2.2` (`Awaf.App.csproj`, sidebar footer, home hero, About, settings about card, installer).
+  `IncludeSourceRevisionInInformationalVersion=false` so ProductVersion stays `0.2.2`.
+- Settings model gains `AutoCheckUpdates` (default true) and `SkippedUpdateVersion`.
+- Installer defaults and scripts now target `0.2.2`; packaged `Awaf.exe` grew to ~15.0 MiB and `Awaf-Setup.exe` to ~7.1 MB.
+
+### Quality
+
+- **92 / 92** xUnit tests pass (14 new update tests): version parsing/comparison, GitHub release JSON (assets, digest,
+  notes, draft/prerelease/malformed rejection), SHA256SUMS parsing, allowed-URL filtering, streamed download progress
+  and checksum, hash-mismatch cleanup, checksum-file fallback and missing-hash refusal, skip-version persistence,
+  replacement/restore rollback primitives, Store check → download → ready + up-to-date/failed states, and a real
+  headless UI flow opening the update dialog, downloading from a fake GitHub and reaching Ready.
+- **15 dark + 4 light** headless scenes with zero diagnostics; Release build 0 warnings/0 errors.
+- Real upgrade test from published v0.2.1 to v0.2.2: helper exit 0, target replaced (`0.2.2.0`), backup/staging
+  removed, relaunched process alive. Installer silent install/uninstall re-verified.
+- Release assets: `Awaf.exe` 15,710,720 bytes (`01D8C70C…ECE5F`), `Awaf-Setup.exe` 7,411,136 bytes
+  (`78912BDA…82BC8`), 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS.txt`.
+
 ## [0.2.1] - 2026-12-21
 
 **Pulse product-polish release: preview fix, ZIP preview, Windows installer.**
@@ -136,7 +190,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.2
 [0.2.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.1
 [0.2.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.1.0

@@ -82,6 +82,8 @@ public static class UiIcons
     public static SvgDocument Eye { get; } = Stroke("<path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>");
     public static SvgDocument EyeOff { get; } = Stroke("<path d=\"M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.3M6.5 6.8C3.8 8.6 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2\"/>");
     public static SvgDocument ExternalLink { get; } = Stroke("<path d=\"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5\"/>");
+    public static SvgDocument Globe { get; } = Stroke("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18\"/>");
+    public static SvgDocument Github { get; } = Stroke("<path d=\"M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.2 12.2 0 0 0-6.2 0C7.5 3.7 6.4 4 6.4 4a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 5 10.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22\"/>");
     public static SvgDocument Sliders { get; } = Stroke("<path d=\"M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4\"/><circle cx=\"16\" cy=\"6\" r=\"2\"/><circle cx=\"8\" cy=\"12\" r=\"2\"/><circle cx=\"14\" cy=\"18\" r=\"2\"/>");
     public static SvgDocument Shield { get; } = Stroke("<path d=\"M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>");
     public static SvgDocument Zap { get; } = Stroke("<path d=\"M13 2L4 14h7l-1 8 9-12h-7z\"/>");
@@ -172,6 +174,8 @@ public static class UiIcons
         "lock" => Lock,
         "clock" => Clock,
         "mouse" => Mouse,
+        "github" => Github,
+        "globe" => Globe,
         _ => Folder,
     };
 }

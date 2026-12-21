@@ -10,14 +10,17 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.2.1%20Pulse-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.2.2%20Pulse-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
+  <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/%E9%A1%B9%E7%9B%AE%E4%B8%BB%E9%A1%B5-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
 </p>
 
 ![Awaf 深色文件视图](docs/assets/screenshot-files-dark.png)
+
+> 项目主页：[mrsealhh.github.io/awaf](https://mrsealhh.github.io/awaf/) · 仓库：[github.com/mrsealhh/awaf](https://github.com/mrsealhh/awaf) · 发布：[Releases](https://github.com/mrsealhh/awaf/releases) · 反馈：[Issues](https://github.com/mrsealhh/awaf/issues)
 
 ## 这是什么
 
@@ -39,15 +42,41 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.2.1 Pulse** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 6.3 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf` |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.2.1 Pulse** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 12.4 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.2.2 Pulse** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.1 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.2.2 Pulse** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.0 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
-| v0.2.1 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.1) | `Awaf.exe`、`Awaf-Setup.exe`、12 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)） |
+| v0.2.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.1) | `Awaf.exe`、`Awaf-Setup.exe`、12 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)） |
+| v0.2.2 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.2) | `Awaf.exe`、`Awaf-Setup.exe`、13 张截图（含更新中心）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.2.1 · 产品化修订（当前最新）
+## v0.2.2 · 自动更新与 GitHub 引导（当前最新）
+
+- **软件更新中心**：启动约 3 秒后自动查询 GitHub Releases 最新稳定版（可关闭，`--no-update-check` 可临时禁用）；
+  也可在 **设置 → 软件更新与 GitHub**、**关于**、命令面板（`Ctrl+K` → “检查更新” / “打开发布页面” / “打开项目主页” / “打开 GitHub 仓库”）
+  手动检查。发现新版本**不自动安装**：标题栏出现更新按钮，Toast 提示“查看更新”，由用户确认下载。
+- **安全下载与校验**：仅从 GitHub HTTPS 资产地址下载 `Awaf.exe` 到 `%LocalAppData%\Awaf\updates\`，流式进度、可取消、
+  160 MB 上限；优先读取 Release 资产 `digest`（`sha256:…`），缺失时回退 `SHA256SUMS.txt`，无校验信息或 SHA-256 不一致
+  立即删除文件并拒绝更新。GitHub 超时 / 限流 / 返回异常时保持当前版本可用并给出中文说明。
+- **一键重启安装与回滚**：已校验的新版本以更新助手模式运行（`--apply-update <旧PID> <目标路径>`），等待旧进程退出后
+  备份当前 `Awaf.exe`、替换并复查 SHA-256、启动新版本；若新版本在 2.5 秒宽限期内非零退出或无法启动，自动恢复备份并
+  重新启动旧版本。过程写入 `%LocalAppData%\Awaf\update.log`。便携版与默认当前用户安装版可应用内更新；`dotnet run`
+  等开发方式仅下载校验并提示手动运行；受保护目录无写权限时保留旧版本。
+- **跳过版本**：“跳过此版本”只抑制该版本的启动提示（手动检查仍可安装），可在 Toast / 更新对话框恢复；持久化为
+  `SkippedUpdateVersion`。
+- **GitHub 页引导**：首页新增“开源协作 · GitHub 发布与引导”条带（项目主页 / Releases / GitHub 仓库）；设置新增
+  “软件更新与 GitHub”区块（自动检查开关、版本状态、检查更新 / GitHub Releases / GitHub 主页）；关于新增检查更新、
+  GitHub 仓库、项目主页；更新对话框提供打开发布页与 GitHub 主页。所有外链按钮通过默认浏览器打开，且仅允许
+  `github.com` 与 `mrsealhh.github.io` 的 HTTPS 地址。
+- **GitHub Pages 项目主页**：[mrsealhh.github.io/awaf](https://mrsealhh.github.io/awaf/)（源文件 `docs/index.html`）：
+  下载入口、更新流程、截图库、能力总览、带校验值的下载卡片与安装 / 更新 / 校验 FAQ。
+- **质量**：**92 / 92** 测试通过（新增 14 个更新相关测试，含真实无头界面打开更新中心 → 假 GitHub 下载 → Ready 流程），
+  无头场景 **15 深 + 4 浅** 零诊断（新增 `update` 场景与截图）；用已发布的 v0.2.1 实测升级到 v0.2.2：助手退出码 0、
+  目标文件替换为 `0.2.2.0`、备份 / 暂存清理、新进程成功启动；`Awaf-Setup.exe` 静默安装 / 卸载复测通过。
+
+## v0.2.1 · 产品化修订（预览修复 / ZIP / 安装器）
 
 - **修复：首个自动选中项一直显示“正在准备预览…”**。根因不是预览服务本身，而是异步续体线程：真实应用没有 `SynchronizationContext`，
   `Task.Run` 之后的代码在线程池继续执行，`Listing.Value` 的状态写入只是**排入** UI 调度器；在同一段代码里立即调用
@@ -92,8 +121,10 @@
 | **自有菜单** | 右键文件 / 多选 / 空白区域：顶部四宫格快捷动作（剪切、复制、重命名、删除）、打开、在新标签页打开、快速查看、复制完整路径、在资源管理器中显示、固定收藏、属性、移到回收站、永久删除；菜单自动避开窗口边缘 |
 | **属性** | 自绘属性对话框：类型、大小、时间、属性、位置、链接目标；文件在后台计算 SHA-256（大于 256 MB 时跳过）；一键复制路径 / 在资源管理器中显示 |
 | **外观** | 深色「深海极光」与浅色「晨雾白」、四套强调色（极光青 / 星云蓝 / 暮光紫 / 熔金橙）、玻璃面板、圆角卡片、减少动效、自定义无边框标题栏与八向拖拽调整窗口 |
-| **设置** | 右侧设置抽屉：主题、强调色、减少动效、隐藏文件、扩展名、文件夹优先、单击打开、默认视图、预览窗格；设置保存在 `%APPDATA%\Awaf\settings.json`，原子写入，不联网、无遥测 |
-| **安装与分发** | NativeAOT 单文件 `Awaf.exe`（约 12.4 MiB）；Inno Setup 安装器 `Awaf-Setup.exe`（约 6.3 MB，当前用户安装、开始菜单 / 可选桌面图标、卸载）；发布资产含 `SHA256SUMS.txt`、截图、`LICENSE`、`THIRD-PARTY-NOTICES.md` |
+| **设置** | 右侧设置抽屉：主题、强调色、减少动效、隐藏文件、扩展名、文件夹优先、单击打开、默认视图、预览窗格、**启动自动检查更新**、版本状态与 GitHub 引导按钮；设置保存在 `%APPDATA%\Awaf\settings.json`，原子写入，无遥测 |
+| **软件更新** | 启动延迟静默检查 + 手动检查（设置 / 关于 / 命令面板）；GitHub Releases 最新稳定版解析；HTTPS 流式下载与进度 / 取消；优先 `digest` 或回退 `SHA256SUMS.txt` 的 SHA-256 强校验；一键重启替换、失败自动恢复备份并重启旧版；跳过指定版本；仅允许 GitHub HTTPS 外链；`--no-update-check` 可临时禁用启动检查 |
+| **GitHub 引导** | 首页条带、设置“软件更新与 GitHub”区块、关于按钮、更新中心按钮、命令面板命令与 GitHub Pages 项目主页（下载 / 更新流程 / 截图 / FAQ）；覆盖仓库、Releases、项目主页与问题反馈入口 |
+| **安装与分发** | NativeAOT 单文件 `Awaf.exe`（约 15.0 MiB）；Inno Setup 安装器 `Awaf-Setup.exe`（约 7.1 MB，当前用户安装、开始菜单 / 可选桌面图标、卸载）；发布资产含 `SHA256SUMS.txt`、13 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`；GitHub Actions CI + Pages |
 
 ## 界面预览
 
@@ -108,8 +139,10 @@
 | ![浅色主题](docs/assets/screenshot-files-light.png) | ![设置](docs/assets/screenshot-settings-dark.png) |
 | **批量重命名（v0.2.0）** | **关于 Awaf** |
 | ![批量重命名](docs/assets/screenshot-batch-dark.png) | ![关于](docs/assets/screenshot-about-dark.png) |
-| **ZIP 摘要预览（v0.2.1）** | **首页（深色）** |
-| ![ZIP 摘要预览](docs/assets/screenshot-archive-dark.png) | ![首页深色](docs/assets/screenshot-home-dark.png) |
+| **ZIP 摘要预览（v0.2.1）** | **GitHub 开源协作引导（v0.2.2）** |
+| ![ZIP 摘要预览](docs/assets/screenshot-archive-dark.png) | ![首页 GitHub 引导](docs/assets/screenshot-home-dark.png) |
+| **软件更新中心（v0.2.2）** | **ZIP 摘要预览（v0.2.1）** |
+| ![软件更新中心](docs/assets/screenshot-update-dark.png) | ![ZIP 摘要预览](docs/assets/screenshot-archive-dark.png) |
 
 更多截图见 [`docs/assets/`](docs/assets/)。所有截图均由 `tools/Awaf.Preview` 通过 AwAUI 无头平台 + 软件渲染器
 真实渲染生成，不是设计稿；命令 `scripts/capture.ps1` 可重复产出，且对诊断错误与警告零容忍。
@@ -119,7 +152,7 @@
 Arke 是一个成熟度很高的 Rust + GPUI 项目。Awaf v0.1.0 先做出一个完整、好用、可验证的底座，v0.2.0 再叠加
 实时同步与批量重命名——而不是宣称功能数量已经追平。更完整的研究笔记与逐项对照见 [`docs/ARKE_RESEARCH.md`](docs/ARKE_RESEARCH.md)。
 
-| 能力 | Arke | Awaf v0.2.1 | 后续版本 |
+| 能力 | Arke | Awaf v0.2.2 | 后续版本 |
 | --- | --- | --- | --- |
 | 原生自绘界面、无边框窗口 | Rust + GPUI | C# 15 + AwAUI 0.2.26 | 持续跟随 AwAUI 最新版 |
 | 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 拆分 | ✅ 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3 重命名 / 复制 / 分栏与工作区 |
@@ -133,7 +166,7 @@ Arke 是一个成熟度很高的 Rust + GPUI 项目。Awaf v0.1.0 先做出一�
 | 自动刷新 | ✅ 文件夹监听 / 索引 | ✅ 当前文件夹 `FileSystemWatcher` 去抖静默刷新 + 状态栏“实时同步” | v0.3 子目录监听、极端规模降级策略 |
 | 性能上限 | ✅ 十万级目录虚拟化、百万文件索引 | ⚠️ 大目录分页加载（每页 400 项） | v0.3 虚拟滚动与后台增量枚举；v0.4 索引 |
 | 平台集成 | ✅ 默认文件管理器替换、托盘、跳转列表、SFTP / WebDAV / 手机 / 压缩包 | ❌ 仅本地文件系统 | v0.4 拖放 / Shell / 压缩包 / 多窗口 / 远程 |
-| 打包与发布 | ✅ 单文件、安装器、自动更新、签名 | ✅ NativeAOT 单文件 + Inno Setup 安装器 + `SHA256SUMS.txt`（未签名、暂无自动更新） | v1.0 签名、自动更新与发布流水线 |
+| 打包与发布 | ✅ 单文件、安装器、自动更新、签名 | ✅ NativeAOT 单文件 + Inno Setup 安装器 + `SHA256SUMS.txt` + **内置 GitHub Releases 自动更新（HTTPS / SHA-256 / 失败回滚）** + GitHub Pages 引导（未签名） | v0.5 签名与更多分发渠道 |
 
 ## 快速开始
 
@@ -149,6 +182,7 @@ dotnet run --project src/Awaf.App -c Release -- "F:\gitlab\awa-fm\demo\Studio"
 #   --software    强制软件渲染（默认）
 #   --light / --dark  本次启动覆盖主题（不写回设置）
 #   --no-restore  不恢复上次标签页会话
+#   --no-update-check  本次启动跳过自动检查更新
 #   文件夹或文件路径作为第一个位置参数：直接打开
 
 # 生成演示工作区（合成占位内容，用于截图与本地体验）
@@ -169,28 +203,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -Siz
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 
 # 构建 Inno Setup 安装器（需要 Inno Setup 6；输出 artifacts\Awaf-Setup.exe）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.2.1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.2.2
 ```
+
+> 自动更新助手：新版本下载并通过 SHA-256 校验后，由「立即重启并安装」以 `Awaf.exe --apply-update <旧PID> <目标路径>`
+> 启动；替换日志在 `%LocalAppData%\Awaf\update.log`，备份文件 `Awaf.exe.awaf-backup` 成功后清理。
+> 自动检查只访问 `https://api.github.com/repos/mrsealhh/awaf/releases/latest`，不发送本机信息。
 
 > 本机若为 NuGet 配置了 HTTP 代理，可能拖慢内网/外网还原；`scripts/*.ps1` 会在当前进程内清空
 > `HTTP_PROXY` / `HTTPS_PROXY` 并设置 `NO_PROXY`，不影响系统设置。
 
 ## 工程进展与质量
 
-| 项目 | v0.2.1 状态 |
+| 项目 | v0.2.2 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **78 / 78 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、文件监听静默刷新、ZIP 预览、首项文件夹预览回归、无头 UI 真实指针 / 键盘 / 输入事件 |
-| 无头可视化 | **14 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；`E:\` 根目录首项文件夹预览实测正常显示 |
-| 真实窗口 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过（`-SizeOptimized` 约 12–13 MB） |
+| 自动化测试 | **92 / 92 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、文件监听静默刷新、ZIP 预览、首项文件夹预览回归、更新版本比较 / GitHub 解析 / 下载校验 / 跳过版本持久化 / 替换回滚、真实无头更新中心下载流程与真实指针 / 键盘 / 输入事件 |
+| 无头可视化 | **15 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；新增 `update` 更新中心场景，`E:\` 根目录首项预览回归通过 |
+| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.2.1 实测自动更新助手升级到 v0.2.2（退出码 0、目标替换为 `0.2.2.0`、新进程启动、备份与暂存清理） |
 | 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验文件、静默卸载并确认目录无残留 |
 | 回收站 | 已用临时文件与文件夹实测：`DeleteToRecycleBinAsync` 成功移入回收站并保留文件夹结构 |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
 > 当前版本仍有的边界：大目录采用每页 400 项分页而非虚拟滚动；无持久化索引、整机搜索或内容搜索；
 > 无分栏 / 列表 / 照片视图；ZIP 仅提供摘要列表、不解压不编辑，其他归档与 PDF / Office / 媒体无内嵌预览；
-> 无拖放、Shell 扩展菜单、默认文件管理器替换、多窗口或托盘；安装器与便携版均未签名，暂无自动更新；界面仅简体中文。
+> 无拖放、Shell 扩展菜单、默认文件管理器替换、多窗口或托盘；安装器与便携版均未签名；自动更新仅替换便携包
+> `Awaf.exe` 且需用户确认下载与重启，不支持静默后台安装，受保护目录可能因无写权限而保留旧版本。
 > 完整清单见 [`ROADMAP.md`](ROADMAP.md)。
 >
 > 说明：`demo/Studio` 中的 `.pdf` / `.mp3` / `.mp4` 是用于展示类型识别与“不可内嵌预览”提示的合成占位文件，
@@ -213,11 +252,14 @@ awaf/
 │  │  ├─ PathUtil.cs             路径规范化、面包屑、冲突命名、后代判断
 │  │  ├─ ShellPlaces.cs          已知文件夹、驱动器与容量
 │  │  ├─ NavigationHistory.cs    标签页前进 / 后退栈
+│  │  ├─ UpdateService.cs        GitHub Releases 解析、版本比较、SHA-256 校验流式下载、外链白名单
+│  │  ├─ UpdateInstaller.cs      更新助手：等待旧进程、备份 / 替换 / 校验、启动失败恢复
 │  │  └─ AwafSettings.cs         设置模型、源生成 JSON、原子持久化
 │  └─ Awaf.App/                  AwAUI 桌面应用（net10.0-windows，WinExe）
-│     ├─ Program.cs              组合根、应用生命周期、错误日志
+│     ├─ Program.cs              组合根、应用生命周期、更新助手入口、错误日志
 │     ├─ AwafApp.cs              根组件、背景、标题栏、工作区与 Portal 浮层
 │     ├─ AwafStore.cs            响应式状态、设置、标签页、导航、选择、预览、搜索
+│     ├─ AwafStore.Update.cs     自动检查、更新中心状态机、下载 / 跳过版本、GitHub 外链打开
 │     ├─ AwafStore.UiThread.cs   await 后切回 UI 调度器，修复首项预览卡住等续体竞态
 │     ├─ AwafStore.Commands.cs   文件操作、对话框、撤销、属性、右键菜单、后台任务
 │     ├─ AwafStore.Watch.cs      FileSystemWatcher 实时同步、去抖与静默刷新
@@ -239,7 +281,7 @@ awaf/
 ├─ tools/make_demo.py            生成合成演示工作区
 ├─ demo/Studio/                  演示工作区
 ├─ installer/Awaf.iss            Inno Setup 6 安装器脚本（当前用户安装 / 快捷方式 / 卸载）
-├─ docs/                         架构、Arke 研究、路线图、键盘指南、发布说明与截图
+├─ docs/                         架构、Arke 研究、路线图、键盘指南、发布说明与 GitHub Pages 主页（index.html）
 ├─ scripts/                      verify.ps1 / capture.ps1 / publish-aot.ps1 / publish-installer.ps1
 └─ Awaf.slnx
 ```
@@ -268,8 +310,9 @@ awaf/
 
 ## 版本路线
 
-版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）与
-**v0.2.0 Pulse**（实时同步与批量重命名）；下一步 **v0.3.0 Lens** 聚焦虚拟滚动、分栏、列表 / 照片视图与预览深度，
+版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）、
+**v0.2.0 Pulse**（实时同步与批量重命名）、**v0.2.1**（首项预览修复 / ZIP 摘要预览 / 安装器）与
+**v0.2.2**（自动更新中心 / GitHub 引导 / Pages 主页）；下一步 **v0.3.0 Lens** 聚焦虚拟滚动、分栏、列表 / 照片视图与预览深度，
 随后是 **v0.4.0 Flow**（索引、操作队列、拖放、Shell 与远程）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
 
 ## 许可与致谢
