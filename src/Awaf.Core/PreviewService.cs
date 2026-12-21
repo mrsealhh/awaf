@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Awaf.Core;
 
-public enum PreviewKind { None, Folder, Image, Text, Archive, Unsupported, Error }
+public enum PreviewKind { None, Folder, Image, Text, Archive, Unsupported, Error, Media }
 
 public sealed record ArchivePreviewEntry(string Name, long UncompressedSize, long CompressedSize, bool IsDirectory);
 
@@ -29,7 +29,8 @@ public sealed record PreviewData(
     int ArchiveEntryCount = 0,
     long ArchiveTotalBytes = 0,
     long ArchiveCompressedBytes = 0,
-    bool ArchiveTruncated = false);
+    bool ArchiveTruncated = false,
+    MediaMetadata? Media = null);
 
 /// <summary>Reads bounded, safe previews without blocking the UI thread.</summary>
 public static class PreviewService
@@ -88,7 +89,10 @@ public static class PreviewService
         if (ext == ".zip")
             return LoadZipPreview(fi, full, link, ct);
 
-        if (kind is FileKind.Video or FileKind.Audio or FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
+        if (kind is FileKind.Video or FileKind.Audio || IsMediaExtension(ext))
+            return LoadMediaPreview(fi, full, kind, size, link, ct);
+
+        if (kind is FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
             return FilePreview(fi, kind, PreviewKind.Unsupported, kind == FileKind.Archive
                 ? "当前仅支持 ZIP 压缩包摘要预览；其他压缩格式请双击用默认应用打开。"
                 : "此格式暂不支持内嵌预览。双击用默认应用打开。");
@@ -136,6 +140,27 @@ public static class PreviewService
     }
 
     static bool IsInlineImage(string ext) => ext is ".png" or ".jpg" or ".jpeg" or ".jfif" or ".gif" or ".webp" or ".bmp" or ".ico";
+
+    static bool IsMediaExtension(string ext) => ext is
+        ".mp3" or ".wav" or ".flac" or ".m4a" or ".aac" or ".ogg" or ".opus" or
+        ".mp4" or ".m4v" or ".mov" or ".mkv" or ".webm";
+
+    static PreviewData LoadMediaPreview(FileInfo fi, string full, FileKind kind, long size, string? link, CancellationToken ct)
+    {
+        if (size == 0)
+            return FilePreview(fi, kind, PreviewKind.Unsupported, "音频或视频文件为空，无法解析元数据。双击用默认应用打开。");
+        MediaMetadata? media = null;
+        try
+        {
+            media = MediaMetadata.TryRead(full, size, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { media = null; }
+        if (media is null)
+            return FilePreview(fi, kind, PreviewKind.Unsupported, "无法解析此音频或视频的元数据，或容器格式暂不支持内嵌预览。双击用默认应用打开。");
+        return new PreviewData(full, fi.Name, PreviewKind.Media, kind, size, SafeModified(fi), SafeCreated(fi),
+            Message: "", LinkTarget: link, Media: media);
+    }
 
     const int MaxArchiveEntriesListed = 24;
     const long MaxArchivePreviewBytes = 1024L * 1024 * 1024;
