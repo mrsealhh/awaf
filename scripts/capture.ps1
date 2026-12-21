@@ -38,6 +38,7 @@ $shots = @(
     @{ Name = "screenshot-archive-dark.png";   Scene = "archive";   Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-markdown-dark.png";  Scene = "markdown";  Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-code-dark.png";      Scene = "code";      Theme = "dark";  Accent = "aurora" },
+    @{ Name = "screenshot-media-dark.png";     Scene = "media";     Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-tabs-dark.png";      Scene = "tabs";      Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-update-dark.png";    Scene = "update";    Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-about-dark.png";     Scene = "about";     Theme = "dark";  Accent = "aurora" }

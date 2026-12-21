@@ -5,7 +5,43 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.3.x Lens follow-ups (virtual scrolling, split view, Columns view, PDF & media previews, tab drag-reorder/split).
+- v0.4.x Flow follow-ups (persistent filename index, operation queue, drag & drop, extra archive/media formats, tab split/drag-reorder, virtual scrolling).
+
+## [0.4.0] - 2026-12-21
+
+**Flow milestone: Columns view, safe ZIP extraction and audio/video metadata previews (built via three parallel workstreams).**
+
+### Added
+
+- **Columns view** (`ViewMode.Columns`, `Ctrl+5`): Miller-style horizontal pane layout; current folder plus asynchronously
+  expanded child folders (max 5 panes, 200 rows per pane, bounded `DirectoryLister.List`), with loading/empty/error/truncation
+  states, child-pane selection/preview/context menu/Quick Look, double-click navigation reset, cancellation/generation guards,
+  new `ColumnsView` component and `AwafStore.Columns.cs`. Per-folder persistence, `DefaultView`/`FolderViews` `"columns"`,
+  palette command, toolbar button, five-way Settings selector, headless `columns` scene/screenshot.
+- **Safe ZIP extraction**: `ArchiveService` (Zip Slip protection, 20k entries/4 GB limits, Rename/Overwrite/Skip conflict
+  policies, progress, cancellation, atomic `.part` writes, cleanup) plus `AwafStore.Archives.cs` (background task/progress/
+  cancel, extract to unique sibling folder with Toast undo, extract here with auto-rename conflicts). Context menu items
+  解压到子文件夹 / 解压到当前文件夹 and palette commands `cmd-extract-subfolder` / `cmd-extract-here`.
+- **Audio/video metadata preview**: `MediaMetadata` bounded parsers for WAV, MP3 (ID3v2/Xing/VBRI/CBR), FLAC (STREAMINFO +
+  Vorbis comments) and MP4/M4A/M4V/MOV (bounded `moov` 4 MB, codecs/dimensions/tags); `PreviewKind.Media` and optional
+  `PreviewData.Media`; themed media card in preview pane + Quick Look with duration/resolution/codecs/bitrate/sample
+  rate/channels/tags. Real miniature demo MP3/MP4 samples in `tools/demo_media/`; headless `media` scene/screenshot.
+- ZIP extraction undo UI flow test; handler `ExtractSelectedArchive`; `package`/`archive` icon keys; `Columns` icon.
+
+### Changed
+
+- Bundle version bumped to `0.4.0` (`0.4.0.0`), About hero tag `v0.4.0 · Flow`, updated About feature grid, installer/scripts
+  and update preview defaults. README/CHANGELOG/ROADMAP/ARCHITECTURE/KEYBOARD/ARKE_RESEARCH/docs index and release notes
+  updated; screenshot set expanded to 20. `tools/make_demo.py` now seeds real MP3/MP4 from `tools/demo_media/`.
+
+### Quality
+
+- **159 / 159** xUnit tests pass (+27 vs 0.3.3): 10 archive, 10 media, 6 Columns, 1 headless ZIP undo UI flow.
+- **23 dark + 4 light** headless scenes with `warnings=0 errors=0`; Release build 0 warnings / 0 errors.
+- Real upgrade from v0.3.3 to v0.4.0 verified (helper exit 0, target `0.4.0.0`, relaunched process alive, backup/staging
+  cleaned); installer `0.4.0` silent install/uninstall verified with matching hash.
+- Assets: `Awaf.exe` 16,151,552 bytes (`0494A6B7…530356`), `Awaf-Setup.exe` 7,535,751 bytes (`FE19E1AD…1B8807`),
+  20 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS.txt` (25 assets total).
 
 ## [0.3.3] - 2026-12-21
 
@@ -333,7 +369,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.4.0
 [0.3.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.3
 [0.3.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.2
 [0.3.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.1

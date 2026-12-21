@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.3；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.4.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -30,7 +30,9 @@ Awaf.Tests   (xUnit) ─► Awaf.Core + Awaf.App + AwAUI.Headless + SoftwareRend
 | `FileOperationService.cs` | 新建文件夹/文件、重命名（含仅大小写变化）、批量重命名、复制、移动、回收站、永久删除、进度与取消 | 复制冲突用 `- Copy`；移动/重命名冲突用 `(2)`；复制/移动禁止进入自身子树；跨卷移动回退为复制后删除，复制阶段出错不删除源；批量重命名先整体校验（模板变量 / 非法名称 / 批次重复 / 与未选中项冲突），再两阶段改名（源→临时→目标），任一步失败回滚 |
 | `MarkdownRenderer.cs` | Markdown 块 / 行内解析：标题、段落、引用、列表、任务项、表格、分隔线、围栏代码块、链接 / 转义 | 纯函数无正则回溯；原始 HTML 仅作为纯文本；未闭合围栏保留至结尾；畸形/不平衡标记保持字面量；不抛异常 |
 | `SyntaxHighlighter.cs` | 16 类语言检测（扩展名 / 围栏提示）与行级分词；返回 `HighlightedLine` + `CodeToken` | 逐字符保持原文（拼接 token 等于原行）；多行块注释 / `<!-- -->` / Python 三引号跨行状态；未知语言回退 Plain；不抛异常 |
-| `PreviewService.cs` | 有界预览：图片字节 + 尺寸、文本解码与截断、文件夹子项计数、ZIP 条目 / 字节统计 / 条目列表、不可预览说明 | 文本最多 96 KB、图片最多 32 MB；ZIP 仅只读摘要，最多列出前 24 项，>1 GB 或损坏时给出说明；二进制判定；UTF-8/UTF-16/拉丁回退；不抛出 IO 异常 |
+| `ArchiveService.cs` | 安全 ZIP 解压：Zip Slip 防护、条目 / 总字节上限、冲突策略（Rename / Overwrite / Skip）、`.part` 原子写入、进度 / 取消 | 仅接受落到目标目录内的条目；20k 条目 / 4 GB 默认上限；取消与失败清理临时文件并保留已完成文件；不依赖第三方库 |
+| `MediaMetadata.cs` | 有界解析 WAV / MP3 / FLAC / MP4(M4A/M4V/MOV)：时长 / 分辨率 / 编解码 / 码率 / 采样率 / 声道 / 标题艺术家专辑年份 | 仅读头与上限 4 MB 的 `moov`；IO/解析异常吞掉返回 null；不读媒体正文；`PreviewKind.Media` 承载 |
+| `PreviewService.cs` | 有界预览：图片字节 + 尺寸、文本解码与截断、文件夹子项计数、ZIP 条目 / 字节统计 / 条目列表、媒体元数据、不可预览说明 | 文本最多 96 KB、图片最多 32 MB；ZIP 仅只读摘要，最多列出前 24 项，>1 GB 或损坏时给出说明；二进制判定；UTF-8/UTF-16/拉丁回退；不抛出 IO 异常 |
 | `PathUtil.cs` | 路径规范化（引号、环境变量、`~`、相对路径、正反斜杠）、面包屑拆分、后代判断、唯一命名 | `C:\Data` 与 `C:\Database` 不误判为后代；根目录末字符保留 |
 | `ShellPlaces.cs` | 已知文件夹（含 `SHGetKnownFolderPath` 读取下载目录）、驱动器与容量、快速访问合并 | 驱动器枚举失败不影响其余盘；容量读取异常降级为 0；快速访问按 Windows 固定顺序在前、按规范化路径去重、已知文件夹保留原 ID / 图标 |
 | `ShellPlaces.QuickAccess.cs` | 读取资源管理器快速访问固定项（文件夹 + 文件）；60 秒内存缓存 | 通过 `SHParseDisplayName` / `SHBindToObject` / `IShellFolder` / `IEnumIDList` 虚表函数指针原生遍历（无运行时 COM Interop，兼容 NativeAOT）；过滤 `::{GUID}` 虚拟项与相对路径；失败静默回退空列表 |
@@ -310,7 +312,13 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   虚拟项 / 空路径 / 相对路径过滤、文件类型图标映射、无固定项时默认顺序，以及系统读取器与 `GetQuickPlaces()` 的兜底检查。
 - `TabActionsTests.cs`（v0.3.2）：标签页重命名持久化 / 留空恢复默认、复制标签隔离、固定标签标题切换、关闭其他标签保留目标、
   右键菜单状态生命周期；`UiTests.cs` 增加真实无头 UI 右键标签菜单 → 重命名 → 复制 → 固定 → 关闭 → `Esc` 关闭全流程。
-- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|tabs|update|properties|about|shortcuts`
+- `ArchiveExtractionTests.cs`（v0.4.0，10 个用例）：正常嵌套解压 / 进度、Zip Slip、冲突 Rename / Overwrite / Skip、损坏 / 空归档 / 上限、
+  取消、目标目录唯一化、Store `CanExtractArchive` / 子文件夹解压撤销 / 当前目录解压。
+- `MediaMetadataTests.cs`（v0.4.0，10 个用例）：合成 WAV / MP3（Xing + CBR）/ FLAC / MP4 元数据解析、畸形 / 截断 / 取消边界、
+  `PreviewService` 媒体路由与无头媒体卡片 / Quick Look 渲染。
+- `ColumnsViewTests.cs`（v0.4.0，6 个用例）：嵌套子列加载、子列选择 / 关闭、视图切换 / 导航 / 搜索取消、不可访问目录恢复、列数
+  与每列 200 项上限；`UiTests.cs` 新增分栏工具栏 / `Ctrl+5` / 子列选择预览与 ZIP 解压撤销 UI 流程。
+- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点
@@ -327,4 +335,7 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 新持久化选项 | `AwafSettings`、`ApplySettings`、`Persist`、`SettingsOverlay` | 更新 `SettingsStoreTests` 往返断言与 `Normalize` |
 | 首页主视觉 / 快速访问 | `HomeView.HeroVisual`、`HomeView.OrbitArt`、`ShellPlaces.GetQuickPlaces` | 主视觉使用内嵌 `AppIcon.Source` + `DrawingSurface` 细轨道；快速访问来自原生 Shell 遍历，保持原始 ID（`desktop` / `downloads` 等）以兼容命令面板与测试 |
 | 子目录 / 大规模监听（v0.3） | `AwafStore.Watch.cs` | 当前仅监听活动文件夹一层；递归监听需先做规模上限、目录过滤与降级策略，继续走静默刷新，勿调用 `ResetTransientForNavigation` |
+| ZIP 解压（v0.4.0） | `ArchiveService.cs` + `AwafStore.Archives.cs` | 新 UI 入口直接调用 `ExtractArchiveToSubfolderAsync` / `ExtractArchiveHereAsync`；保持 Zip Slip 防护、临时文件清理与子文件夹撤销；新归档格式独立服务 |
+| Columns 分栏视图（v0.4.0） | `ColumnsView.cs` / `AwafStore.Columns.cs` | 子列通过 `DirectoryLister.List` 异步加载并校验代际；`MaxColumns=5`、`MaxColumnItems=200`；勿在 Build 中做 I/O |
+| 媒体元数据（v0.4.0） | `MediaMetadata.cs`、`PreviewService.cs`、`PreviewUi.Hero` | 只读头 / 有界数据，失败返回 null；新增容器需补解析测试与 `PreviewKind.Media` 卡片 |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

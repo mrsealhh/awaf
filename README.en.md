@@ -18,9 +18,9 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.3.3 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md).
+- **Latest (v0.4.0 Flow)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.2 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.4 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
+- **v0.3.3 Lens**: List & Photos views. Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md).
 - **v0.3.2 Lens**: tab rename, duplicate, pin and close-others via context menu and palette. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md).
-- **v0.3.1 Lens**: refreshed hero artwork and Windows Quick Access favorites. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md).
 - **v0.3.0 Lens**: rich Markdown rendering, 16-language syntax highlighting and per-folder view/sort memory. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 - **v0.2.2 Pulse**: in-app auto-update with SHA-256 verification and rollback, GitHub guidance and Pages site. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
 - **v0.2.1 Pulse**: preview fix, ZIP preview, first Windows installer. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
@@ -28,9 +28,18 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
+## Highlights (v0.4.0 · Flow)
+
+**New in v0.4.0 — Columns, ZIP extraction & media metadata**
+
+- **Columns view (`Ctrl+5`)**: Miller-style horizontal panes — current folder plus asynchronously expanded child folders (up to 5 panes, 200 entries/column) with loading/empty/error/truncation states. Child-column files support selection/preview/context menu/Quick Look; double-click navigates and resets. Persisted per folder and in Settings alongside the other four views.
+- **Safe ZIP extraction**: `ArchiveService` blocks Zip Slip, enforces entry/total-size limits, supports Rename/Overwrite/Skip conflicts, progress, cancellation, atomic `.part` writes and cleanup. Context menu / palette offer 解压到子文件夹 (select new folder + Toast undo deletes it) and 解压到当前文件夹 (auto-renamed conflicts).
+- **Audio/video metadata preview**: dependency-free bounded parsers for WAV, MP3, FLAC and MP4/M4A/M4V/MOV showing duration, resolution, codecs, bitrate, sample rate, channels and title/artist/album/year in a themed preview card + Quick Look (no payload loaded). Real miniature demo MP3/MP4 samples included.
+- **Quality**: **159/159 tests pass** (+27: archive safety/limits/cancel, media parsers/UI, Columns async/selection/caps, ZIP UI undo), **23 dark + 4 light** scenes with zero diagnostics, 20 screenshots, real v0.3.3 → v0.4.0 upgrade and installer verified.
+
 ## Highlights (v0.3.3 · Lens)
 
-**New in v0.3.3 — List & Photos views**
+**In v0.3.3 — List & Photos views**
 
 - **List view (`Ctrl+3`)**: compact multi-column 228 px rows with tinted type icon, display name and muted type hint (or search location); context menu, Quick Look and keyboard navigation behave like other views.
 - **Photos view (`Ctrl+4`)**: 212 px cards with 148 px cover thumbnails from the bounded async thumbnail pipeline (≤16 MB images), large tinted glyph + extension badge fallback for folders/non-images, name + type/size metadata and accent-ring selection.
@@ -139,20 +148,22 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.3.3
+powershell -File scripts\publish-installer.ps1 -Version 0.4.0
 ```
 
-## Quality (v0.3.3)
+## Quality (v0.4.0)
 
-- 132 xUnit tests passing, including List/Photos folder-memory persistence and a real headless UI flow for four toolbar
-  view buttons, pointer selection/preview updates and Ctrl+1 / Ctrl+4 switching, plus all earlier coverage.
-- Headless software-rendered visual checks: 20 dark scenes + 4 light scenes with zero diagnostics; 18 screenshots.
+- 159 xUnit tests passing: archive extraction safety/conflicts/limits/cancellation/undo, media parsers and preview card,
+  Columns nested loading/cancellation/caps and headless UI flows, plus all earlier coverage.
+- Headless software-rendered visual checks: 23 dark scenes + 4 light scenes with zero diagnostics; 20 screenshots.
+- NativeAOT single exe (~15.4 MiB) launches; real in-place upgrade from v0.3.3 to v0.4.0 and installer `0.4.0`
+  silent install/uninstall verified with matching hash.
 - NativeAOT single exe (~15.2 MiB) launches; real in-place upgrade from v0.3.1 to v0.3.2 verified with the update helper.
 - Installer `0.3.2` silent install/uninstall verified with matching hash; D3D11 (`--gpu`) and software renderers re-verified.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos views (current) → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata (current) → v0.5 Prism → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

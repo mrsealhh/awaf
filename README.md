@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.3.3%20Lens-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.4.0%20Flow-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.3 Lens** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.1 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.3 Lens** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.2 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.4.0 Flow** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.2 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.4.0 Flow** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.4 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -52,11 +52,27 @@
 | v0.3.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.0) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含 Markdown 渲染与语法高亮）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)） |
 | v0.3.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.1) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含新首页主视觉与导入的快速访问）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)） |
 | v0.3.2 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.2) | `Awaf.exe`、`Awaf-Setup.exe`、16 张截图（含标签页右键菜单）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)） |
-| v0.3.3 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.3) | `Awaf.exe`、`Awaf-Setup.exe`、18 张截图（含列表视图与照片视图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)） |
+| v0.3.3 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.3) | `Awaf.exe`、`Awaf-Setup.exe`、18 张截图（含列表视图与照片视图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)） |
+| v0.4.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.4.0) | `Awaf.exe`、`Awaf-Setup.exe`、20 张截图（含分栏视图与媒体预览）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.3.3 · 列表视图与照片视图（当前最新）
+## v0.4.0 · Flow：分栏视图 / 安全 ZIP 解压 / 媒体元数据（当前最新）
+
+- **Columns 分栏视图（`Ctrl+5`）**：第五种视图。左侧当前文件夹列表 + 右侧逐级展开的子文件夹列（异步加载，最多 5 列、每列
+  200 项，带加载 / 空 / 错误 / 截断状态）；可在子列中选中文件预览、右键与空格预览，双击文件夹导航并重置列；支持搜索、
+  文件夹视图记忆 / 最近祖先继承与设置五选一默认视图。
+- **安全 ZIP 解压**：`ArchiveService` 防 Zip Slip（越界 / 绝对路径 / `..` 条目跳过并报告）、条目数与总大小上限、冲突策略
+  （自动重命名 / 覆盖 / 跳过）、进度 / 取消、`.part` 原子落盘与失败清理；右键 ZIP 或命令面板可“解压到子文件夹”
+  （刷新并选中新目录，Toast 一键撤销删除）或“解压到当前文件夹”（冲突自动改名）。
+- **音频 / 视频元数据预览**：内置无依赖有界解析器支持 WAV / MP3 / FLAC / MP4（含 M4A / M4V / MOV）：时长、分辨率、
+  视频 / 音频编码、码率、采样率、声道与标题 / 艺术家 / 专辑 / 年份；预览窗格与 Quick Look 以媒体卡片呈现；不加载媒体正文，
+  损坏或不支持容器给出清晰提示。
+- **质量**：**159 / 159** 测试通过（新增 10 个解压、10 个媒体、6 个分栏及 1 个无头 ZIP 解压 UI 流程测试）；
+  **23 深 + 4 浅** 无头场景零诊断（新增 `columns`、`media` 场景与截图，共 20 张）；实测已发布 v0.3.3 → v0.4.0 自动更新与
+  `Awaf-Setup.exe` 静默安装 / 卸载通过。
+
+## v0.3.3 · 列表视图与照片视图
 
 - **列表视图（`Ctrl+3`）**：紧凑多列列表，每行显示类型着色图标、文件名与类型提示（搜索时显示所在位置）；预览窗格
   打开时每行 228 px、自动换行成多列，隐藏预览后可显示更多列；右键、空格、方向键与选中样式和其他视图一致。
@@ -174,14 +190,14 @@
 | **浏览** | 真实文件夹读取（后台线程）、面包屑路径栏（点击空白或 `Ctrl+L` 直接编辑）、后退 / 前进 / 上一级、刷新、文件夹优先、自然排序、按名称 / 修改时间 / 类型 / 大小排序、当前位置即时筛选、隐藏文件开关、扩展名显示开关、快捷键打开地址与驱动器 |
 | **标签页** | 侧边栏垂直标签页、新建 / 切换 / 关闭、固定、**右键菜单重命名 / 复制 / 固定 / 关闭其他**、关闭最后一个标签时回到主页、会话恢复（标签、自定义标题、活动标签、固定收藏、最近位置、主题、排序、视图、文件夹视图记忆） |
 | **首页** | 轨道主题主视觉（真实应用图标 + 细轨道弧线 + 功能胶囊 + 深浅主题自适应）、快速访问（Windows 快速访问置顶 + 已知文件夹，首页展示前 8 项）、最近访问与最近文件、驱动器容量总览、已固定文件夹、快捷键提示 |
-| **视图** | 四种视图：详细信息表格（列头排序）、图标网格（中等图标 + 图片缩略图）、**列表视图（紧凑多列）**、**照片视图（大缩略图画廊）**；`Ctrl+1..4`、工具栏与命令面板切换；按文件夹记忆视图 / 排序 / 方向；大目录按 400 项分页并可继续加载 |
-| **预览** | 右侧预览窗格：PNG / JPEG / GIF / WebP / BMP / ICO 图片与尺寸、**富 Markdown（标题 / 列表 / 任务 / 引用 / 表格 / 代码块）**、**16 类源码 / 配置语法高亮**、纯文本、文件夹摘要、**ZIP 摘要（条目 / 解压后 / 压缩数据 / 压缩率，窗格前 6 项、Quick Look 前 24 项）**、不可预览格式提示；带类型、大小、时间、位置与链接目标元数据 |
+| **视图** | 五种视图：详细信息表格、图标网格、**列表视图（紧凑多列）**、**照片视图（大缩略图画廊）**、**Columns 分栏视图（Miller 分栏，逐级展开最多 5 列）**；`Ctrl+1..5`、工具栏与命令面板切换；按文件夹记忆视图 / 排序 / 方向；大目录按 400 项分页并可继续加载 |
+| **预览** | 右侧预览窗格：PNG / JPEG / GIF / WebP / BMP / ICO 图片与尺寸、**富 Markdown（标题 / 列表 / 任务 / 引用 / 表格 / 代码块）**、**16 类源码 / 配置语法高亮**、**WAV / MP3 / FLAC / MP4 音视频元数据卡片（时长 / 分辨率 / 编码 / 码率 / 采样率 / 声道 / 标签）**、纯文本、文件夹摘要、**ZIP 摘要**、不可预览提示；带类型、大小、时间、位置与链接目标元数据 |
 | **Quick Look** | `Space` 打开居中大预览，左右方向键在相邻项目间切换，`Enter` 用默认应用打开，`Space` / `Esc` 关闭；即使焦点在浮层按钮上也能用 `Esc` 退出 |
 | **搜索** | 输入即筛选当前文件夹；`Enter` 在后台递归搜索子文件夹，扫描目录数、耗时、截断状态可见；结果列表显示所在位置，可继续预览与右键操作 |
 | **实时同步** | 当前文件夹 `FileSystemWatcher` 监听 + 320ms 去抖 + 静默重新枚举；筛选 / 搜索 / 选择 / 预览保留；状态栏“实时同步”指示；隐藏项过滤；受限目录自动降级；自身操作期间延迟刷新 |
-| **文件操作** | 新建文件夹 / 文件、单个重命名、**批量重命名模板（`{name}` `{n}` `{nn}` `{ext}`，两阶段改名 + 冲突校验 + 回滚）**、复制 / 剪切 / 粘贴、移到回收站（Windows Shell 回收站）、永久删除二次确认；复制自动使用 `name - Copy`，移动 / 重命名冲突使用 `name (2)`；后台任务显示进度并可取消；复制 / 移动 / 重命名 / 批量重命名 / 新建 / 永久删除支持撤销 |
+| **文件操作** | 新建文件夹 / 文件、单个重命名、**批量重命名模板（`{name}` `{n}` `{nn}` `{ext}`，两阶段改名 + 冲突校验 + 回滚）**、复制 / 剪切 / 粘贴、移到回收站（Windows Shell 回收站）、永久删除二次确认；**ZIP 安全解压到子文件夹（可撤销）/ 当前文件夹**（防路径穿越、冲突重命名、进度 / 取消 / 大小上限）；复制自动使用 `name - Copy`，移动 / 重命名冲突使用 `name (2)`；后台任务显示进度并可取消；复制 / 移动 / 重命名 / 批量重命名 / 新建 / 永久删除 / 解压子文件夹支持撤销 |
 | **命令面板** | `Ctrl+K` / `Ctrl+Shift+P`：搜索命令、主页、收藏、固定目录、最近位置与驱动器；输入即过滤，方向键选择，`Enter` 执行 |
-| **自有菜单** | 右键文件 / 多选 / 空白区域：顶部四宫格快捷动作（剪切、复制、重命名、删除）、打开、在新标签页打开、快速查看、复制完整路径、在资源管理器中显示、固定收藏、属性、移到回收站、永久删除；菜单自动避开窗口边缘 |
+| **自有菜单** | 右键文件 / 多选 / 空白区域：顶部四宫格快捷动作（剪切、复制、重命名、删除）、打开、在新标签页打开、快速查看、**ZIP 解压到子文件夹 / 当前文件夹**、复制完整路径、在资源管理器中显示、固定收藏、属性、移到回收站、永久删除；菜单自动避开窗口边缘 |
 | **属性** | 自绘属性对话框：类型、大小、时间、属性、位置、链接目标；文件在后台计算 SHA-256（大于 256 MB 时跳过）；一键复制路径 / 在资源管理器中显示 |
 | **外观** | 深色「深海极光」与浅色「晨雾白」、四套强调色（极光青 / 星云蓝 / 暮光紫 / 熔金橙）、玻璃面板、圆角卡片、减少动效、自定义无边框标题栏与八向拖拽调整窗口 |
 | **设置** | 右侧设置抽屉：主题、强调色、减少动效、隐藏文件、扩展名、文件夹优先、单击打开、默认视图、**按文件夹视图 / 排序记忆（最近祖先继承，可清除）**、预览窗格、**启动自动检查更新**、版本状态与 GitHub 引导按钮；设置保存在 `%APPDATA%\Awaf\settings.json`，原子写入，无遥测 |
@@ -212,6 +228,8 @@
 | ![标签页右键菜单](docs/assets/screenshot-tabs-dark.png) | ![首页主视觉](docs/assets/screenshot-home-dark.png) |
 | **列表视图（v0.3.3）** | **照片视图（v0.3.3）** |
 | ![列表视图](docs/assets/screenshot-list-dark.png) | ![照片视图](docs/assets/screenshot-photos-dark.png) |
+| **Columns 分栏视图（v0.4.0）** | **音视频元数据预览（v0.4.0）** |
+| ![Columns 分栏视图](docs/assets/screenshot-columns-dark.png) | ![媒体元数据预览](docs/assets/screenshot-media-dark.png) |
 
 更多截图见 [`docs/assets/`](docs/assets/)。所有截图均由 `tools/Awaf.Preview` 通过 AwAUI 无头平台 + 软件渲染器
 真实渲染生成，不是设计稿；命令 `scripts/capture.ps1` 可重复产出，且对诊断错误与警告零容忍。
@@ -272,7 +290,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -Siz
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 
 # 构建 Inno Setup 安装器（需要 Inno Setup 6；输出 artifacts\Awaf-Setup.exe）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.3.3
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.4.0
 ```
 
 > 自动更新助手：新版本下载并通过 SHA-256 校验后，由「立即重启并安装」以 `Awaf.exe --apply-update <旧PID> <目标路径>`
@@ -284,26 +302,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 
 ## 工程进展与质量
 
-| 项目 | v0.3.3 状态 |
+| 项目 | v0.4.0 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **132 / 132 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、监听静默刷新、ZIP 预览、首项预览回归、更新全链路、Markdown / 语法高亮、文件夹视图记忆（含 **列表 / 照片视图持久化**）、Windows 快速访问合并 / 原生读取、标签页菜单，以及 **四种视图工具栏 / 指针选择 / 快捷键的无头 UI 流程** |
-| 无头可视化 | **20 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；新增 `list`、`photos` 场景与截图 |
-| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.3.2 实测更新助手升级到 v0.3.3（退出码 0、目标替换为 `0.3.3.0`、新进程启动、备份与暂存清理） |
-| 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验 `0.3.3.0` 与哈希、静默卸载并确认目录无残留 |
+| 自动化测试 | **159 / 159 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、监听静默刷新、ZIP 摘要与 **安全解压（Zip Slip / 冲突 / 取消 / 上限）**、**音视频元数据解析**、Markdown / 语法高亮、文件夹视图记忆（含列表 / 照片 / 分栏）、Windows 快速访问、标签页管理、**Columns 分栏嵌套加载 / 选择 / 取消**，以及真实无头 UI 流程（含 ZIP 解压撤销、媒体卡片、分栏选择） |
+| 无头可视化 | **23 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；新增 `columns`、`media` 场景与截图（共 20 张截图） |
+| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.3.3 实测更新助手升级到 v0.4.0（退出码 0、目标替换为 `0.4.0.0`、新进程启动、备份与暂存清理） |
+| 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验 `0.4.0.0` 与哈希、静默卸载并确认目录无残留 |
 | 回收站 | 已用临时文件与文件夹实测：`DeleteToRecycleBinAsync` 成功移入回收站并保留文件夹结构 |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
 > 当前版本仍有的边界：大目录采用每页 400 项分页而非虚拟滚动；无持久化索引、整机搜索或内容搜索；
-> 无分栏 / 列表 / 照片视图（视图记忆覆盖详细信息与图标视图）；ZIP 仅提供摘要列表、不解压不编辑，PDF / Office / 音视频
-> 仍无内嵌预览；Markdown 表格与代码块为原生自绘渲染，图片以占位提示呈现、链接不可点击；Quick Look 的代码高亮最多
-> 前 600 行、Markdown 最多 360 块。无拖放、Shell 扩展菜单、默认文件管理器替换、多窗口或托盘；安装器与便携版
-> 均未签名；自动更新仅替换便携包 `Awaf.exe` 且需用户确认下载与重启，不支持静默后台安装，受保护目录可能因无写权限
-> 而保留旧版本。收藏只读取 Windows 快速访问的固定文件夹 / 文件，不读取其“最近使用的文件”历史；清理该历史不影响 Awaf 收藏。完整清单见 [`ROADMAP.md`](ROADMAP.md)。
+> Columns 子列目前最多 5 列 / 每列 200 项，排序变化只重排主列，Quick Look 左右键沿主列步进；ZIP 可安全解压但暂不支持 7z /
+> TAR 等其他归档格式，PDF / Office 无内嵌预览；音视频元数据支持 WAV / MP3 / FLAC / MP4（M4A/M4V/MOV），Ogg / Opus /
+> MKV / WebM 仅给出不可预览提示且不播放；Markdown 表格与代码块为原生自绘渲染，图片以占位提示呈现、链接不可点击；
+> Quick Look 的代码高亮最多前 600 行、Markdown 最多 360 块。无拖放、Shell 扩展菜单、默认文件管理器替换、多窗口或托盘；
+> 安装器与便携版均未签名；自动更新仅替换便携包 `Awaf.exe` 且需用户确认下载与重启，不支持静默后台安装，受保护目录
+> 可能因无写权限而保留旧版本。收藏只读取 Windows 快速访问的固定文件夹 / 文件，不读取其“最近使用的文件”历史。
+> 完整清单见 [`ROADMAP.md`](ROADMAP.md)。
 >
-> 说明：`demo/Studio` 中的 `.pdf` / `.mp3` / `.mp4` 是用于展示类型识别与“不可内嵌预览”提示的合成占位文件，
-> 不保证能被对应应用正常打开；`.zip` 是真实可解压归档，图片为脚本生成的渐变风景。
+> 说明：`demo/Studio` 中的 `Interview.mp3` 与 `Product teaser.mp4` 现为真实微型媒体样例（由 `tools/demo_media/` 种子文件提供），
+> `Contract (signed).pdf` 仍是占位文件；`.zip` 是真实可解压归档，图片为脚本生成的渐变风景。
 
 ## 技术栈与项目结构
 
@@ -318,7 +338,9 @@ awaf/
 │  │  ├─ DirectoryLister.cs      异步目录枚举（忽略不可访问项）
 │  │  ├─ FileSearchService.cs    递归文件名搜索（BFS，不跟随重解析点）
 │  │  ├─ FileOperationService.cs 新建 / 重命名 / 复制 / 移动 / 回收站 / 永久删除 / 进度
-│  │  ├─ PreviewService.cs       有界文本 / 图片 / 文件夹预览与尺寸解析
+│  │  ├─ ArchiveService.cs       ZIP 安全解压（Zip Slip 防护 / 冲突策略 / 上限 / 进度 / 取消）
+│  │  ├─ MediaMetadata.cs        WAV / MP3 / FLAC / MP4 有界元数据解析
+│  │  ├─ PreviewService.cs       有界文本 / 图片 / 媒体 / 文件夹 / ZIP 摘要预览
 │  │  ├─ PathUtil.cs             路径规范化、面包屑、冲突命名、后代判断
 │  │  ├─ ShellPlaces.cs          已知文件夹、驱动器与容量
 │  │  ├─ ShellPlaces.QuickAccess.cs  Windows 快速访问固定项读取（原生 PIDL 遍历，NativeAOT 可用）
@@ -335,12 +357,15 @@ awaf/
 │     ├─ AwafStore.Update.cs     自动检查、更新中心状态机、下载 / 跳过版本、GitHub 外链打开
 │     ├─ AwafStore.UiThread.cs   await 后切回 UI 调度器，修复首项预览卡住等续体竞态
 │     ├─ AwafStore.Commands.cs   文件操作、对话框、撤销、属性、右键菜单、后台任务
+│     ├─ AwafStore.Archives.cs   ZIP 解压任务、进度 / 取消、子文件夹撤销、Toast
+│     ├─ AwafStore.Columns.cs    Columns 分栏视图状态、子目录异步加载、代际取消
 │     ├─ AwafStore.Watch.cs      FileSystemWatcher 实时同步、去抖与静默刷新
 │     ├─ AwafStore.Palette.cs    命令面板条目构建、过滤与执行
 │     ├─ AwafStore.Shortcuts.cs  全局快捷键与列表键盘导航
 │     ├─ Chrome.cs               标题栏与侧边栏
-│     ├─ Browser.cs              路径栏、文件卡片、表格 / 图标网格
-│     ├─ PreviewViews.cs         预览窗格与基础预览渲染
+│     ├─ Browser.cs              路径栏、文件卡片、详细信息 / 图标 / 列表 / 照片视图路由
+│     ├─ ColumnsView.cs          Columns 分栏视图组件（多列水平滚动、状态与选择）
+│     ├─ PreviewViews.cs         预览窗格与 Markdown / 媒体等预览渲染
 │     ├─ PreviewRichUi.cs        Markdown 文档块渲染与语法高亮代码行（含 Quick Look 大图样式）
 │     ├─ HomeView.cs             首页与 DrawingSurface 轨道插画
 │     ├─ Overlays.cs             Toast、命令面板、Quick Look、右键菜单
@@ -377,7 +402,7 @@ awaf/
 | `Ctrl + C / X / V`、`Ctrl + Z` | 复制 / 剪切 / 粘贴、撤销上一步文件操作 |
 | `Ctrl + A`、`Ctrl + D`、`Alt + Enter` | 全选、固定 / 取消固定当前目录、属性 |
 | `Ctrl + T / W`、`Ctrl + Tab` | 新建 / 关闭标签页、切换标签页 |
-| `Ctrl + 1 / Ctrl + 2 / Ctrl + 3 / Ctrl + 4` | 详细信息 / 图标 / 列表 / 照片视图 |
+| `Ctrl + 1 / 2 / 3 / 4 / 5` | 详细信息 / 图标 / 列表 / 照片 / Columns 分栏视图 |
 | `Ctrl + Shift + H`、`F5`、`F1` | 隐藏文件开关、刷新、快捷键帮助 |
 
 完整列表见 [`docs/KEYBOARD.md`](docs/KEYBOARD.md)，应用内按 `F1` 也能查看。
@@ -387,8 +412,8 @@ awaf/
 版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）、
 **v0.2.0 Pulse**（实时同步与批量重命名）、**v0.2.1**（首项预览修复 / ZIP 摘要预览 / 安装器）、
 **v0.2.2**（自动更新中心 / GitHub 引导 / Pages 主页）、**v0.3.0 Lens 预览深度**（富 Markdown / 语法高亮 / 按文件夹视图记忆）
-与 **v0.3.1**（首页主视觉重做 / Windows 快速访问导入）、**v0.3.2**（标签页管理）与 **v0.3.3**（列表 / 照片视图）；下一步继续补齐 Lens 的虚拟滚动、分栏、Columns 视图与 PDF / 媒体预览，随后是 **v0.4.0 Flow**
-（索引、操作队列、拖放、Shell 与远程）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
+与 **v0.3.1**（首页主视觉重做 / Windows 快速访问导入）、**v0.3.2**（标签页管理）、**v0.3.3**（列表 / 照片视图）与 **v0.4.0 Flow**（Columns 分栏视图 / 安全 ZIP 解压 / 音视频元数据预览）；
+下一步继续推进 **v0.4.x Flow**（索引、操作队列、拖放、Shell 与更多归档 / 媒体格式）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
 
 ## 许可与致谢
 
