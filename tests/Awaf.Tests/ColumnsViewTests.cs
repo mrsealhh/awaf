@@ -5,11 +5,11 @@ namespace Awaf.Tests;
 
 public sealed class ColumnsViewTests
 {
-    static AwafStore NewStore()
+    static AwafStore NewStore(string? indexDirectory = null)
     {
         AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
         AwAUI.UI.Reactive.DefaultDispatcher = null;
-        return new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        return new AwafStore(persist: false, restoreSession: false, autoLoad: false, indexDirectory: indexDirectory);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class ColumnsViewTests
         string other = ws.Dir("other");
         ws.Write("other/other.txt", "o");
 
-        using var store = NewStore();
+        using var store = NewStore(ws.Dir("index"));
         Assert.True(await store.NavigateAsync(root));
         Assert.True(store.SelectPath(Path.Combine(root, "root.txt")));
         store.SetViewMode(Awaf.App.ViewMode.Columns);

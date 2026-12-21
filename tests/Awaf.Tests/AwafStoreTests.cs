@@ -9,7 +9,7 @@ public sealed class AwafStoreTests
 
     static async Task<AwafStore> OpenAsync(TempWorkspace ws, string folder, bool restore = false)
     {
-        var store = new AwafStore(persist: true, settingsPath: SettingsPath(ws), restoreSession: restore, autoLoad: false);
+        var store = new AwafStore(persist: true, settingsPath: SettingsPath(ws), restoreSession: restore, autoLoad: false, indexDirectory: ws.Dir("profile/index"));
         await store.NavigateAsync(folder);
         await TempWorkspace.WaitAsync(() => !store.Listing.Peek().Loading && store.Listing.Peek().LoadedAt != DateTime.MinValue && string.Equals(store.Listing.Peek().Path, Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase));
         return store;

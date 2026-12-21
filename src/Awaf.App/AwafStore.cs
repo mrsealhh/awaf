@@ -19,6 +19,7 @@ public sealed partial class AwafStore : IDisposable
     readonly string _settingsPath;
     readonly HttpClient? _injectedUpdateHttp;
     readonly string _updateDirectory;
+    readonly string _searchIndexDirectory;
     bool _started;
     HttpClient? _updateHttp;
 
@@ -118,13 +119,15 @@ public sealed partial class AwafStore : IDisposable
         bool autoLoad = true,
         bool checkUpdatesOnStart = false,
         HttpClient? updateHttp = null,
-        string? updateDirectory = null)
+        string? updateDirectory = null,
+        string? indexDirectory = null)
     {
         _persist = persist;
         _autoLoadRequested = autoLoad;
         _checkUpdatesOnStart = checkUpdatesOnStart;
         _injectedUpdateHttp = updateHttp;
         _updateDirectory = updateDirectory ?? UpdateInstaller.UpdateDirectory;
+        _searchIndexDirectory = string.IsNullOrWhiteSpace(indexDirectory) ? FilenameIndex.DefaultDirectory : indexDirectory!;
         _settingsPath = settingsPath ?? AppPaths.SettingsFile;
         AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
         ApplySettings(settings);
@@ -161,6 +164,9 @@ public sealed partial class AwafStore : IDisposable
         }
         ActiveTab.Value = active;
     }
+
+    /// <summary>Directory holding persistent search index files (tests inject a temp directory).</summary>
+    public string SearchIndexDirectory => _searchIndexDirectory;
 
     /// <summary>
     /// Begins the initial load. Called by the mounted app (and only after the host dispatcher is registered) so
@@ -1408,7 +1414,10 @@ public sealed partial class AwafStore : IDisposable
         try
         {
             bool hidden = ShowHidden.Peek();
-            outcome = await RunOnUiAsync(() => FileSearchService.Search(state.Root, state.Query, hidden, maxResults: 1000, ct: ct), ct);
+            var progress = new SearchIndexProgress(p => OnSearchIndexProgress(state, generation, p));
+            outcome = await FileIndexService.SearchUsingIndexAsync(
+                state.Root, state.Query, hidden, maxResults: 1000, progress: progress, ct: ct, indexDirectory: _searchIndexDirectory).ConfigureAwait(false);
+            await SwitchToUiThread();
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex)
@@ -1417,10 +1426,34 @@ public sealed partial class AwafStore : IDisposable
         }
         if (generation != _searchGeneration || _disposed) return;
         state.Running = false;
+        state.BuildingIndex = false;
         state.Outcome = outcome;
         Search.Value = null; // force State change notification
         Search.Value = state;
         if (outcome.Error is not null) Notify("搜索未完成：" + outcome.Error, NoticeKind.Error);
+    }
+
+    void OnSearchIndexProgress(SearchState state, int generation, IndexBuildProgress progress)
+    {
+        void Apply()
+        {
+            if (_disposed || generation != _searchGeneration || !state.Running || Search.Peek() != state) return;
+            state.BuildingIndex = true;
+            state.IndexedEntries = progress.EntriesFound;
+            state.IndexedDirectories = progress.DirectoriesScanned;
+            state.ProgressFolder = progress.CurrentFolder;
+            Search.Value = null; // force State change notification
+            Search.Value = state;
+        }
+
+        var dispatcher = _uiRoot?.Host?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(Apply);
+        else Apply();
+    }
+
+    sealed class SearchIndexProgress(Action<IndexBuildProgress> onProgress) : IProgress<IndexBuildProgress>
+    {
+        public void Report(IndexBuildProgress value) => onProgress(value);
     }
 
     public void ClearSearch()

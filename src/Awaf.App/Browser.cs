@@ -279,34 +279,47 @@ public sealed class FileAreaView : Component
     {
         var outcome = search.Outcome;
         string title = search.Running ? $"正在搜索 “{search.Query}”…" : $"搜索 “{search.Query}” · {(outcome is null ? 0 : outcome.Hits.Count)} 个结果";
+        if (search.Running && search.BuildingIndex) title = $"正在建立索引 “{search.Query}”…";
         string detail;
         if (search.Running)
         {
-            detail = "在 " + search.Root + " 及其子文件夹中查找";
+            detail = search.BuildingIndex
+                ? $"已索引 {Formatting.Count(search.IndexedEntries)} 项 · 扫描 {Formatting.Count(search.IndexedDirectories)} 个文件夹"
+                : "在 " + search.Root + " 及其子文件夹中查找";
         }
         else if (outcome is not null)
         {
-            detail = $"扫描 {Formatting.Count(outcome.DirectoriesScanned)} 个文件夹 · 用时 {Formatting.Duration(outcome.Elapsed)}";
+            detail = (outcome.FromIndex ? "索引命中 · " : "") +
+                     $"扫描 {Formatting.Count(outcome.DirectoriesScanned)} 个文件夹 · 用时 {Formatting.Duration(outcome.Elapsed)}";
             if (outcome.Truncated) detail += " · 结果已截断，请输入更精确的关键字";
             if (!string.IsNullOrEmpty(outcome.Error)) detail += " · " + outcome.Error;
         }
         else detail = "";
 
+        var textColumn = new Div { Class = (ClassValue)"search-banner-text" };
+        textColumn.Children.Add(new Text(title) { Class = (ClassValue)"search-banner-title" });
+        textColumn.Children.Add(new Text(detail) { Class = (ClassValue)"search-banner-sub" });
+        if (!search.Running && outcome is not null)
+        {
+            if (outcome.FilterLabels is { Count: > 0 } labels)
+            {
+                var chips = new Div { Id = "search-filter-chips", Class = (ClassValue)"search-banner-chips" };
+                foreach (string label in labels)
+                    chips.Children.Add(new Text(label) { Class = (ClassValue)"search-chip" });
+                textColumn.Children.Add(chips);
+            }
+            if (outcome.Warnings is { Count: > 0 } warnings)
+                textColumn.Children.Add(new Text(string.Join(" ", warnings)) { Id = "search-warning", Class = (ClassValue)"search-banner-warning" });
+        }
+
         return new Div
         {
+            Id = "search-banner",
             Class = (ClassValue)"search-banner",
             Children =
             [
                 new Div { Class = (ClassValue)"search-banner-icon", Children = [Ui.Glyph(UiIcons.Search, "16px")] },
-                new Div
-                {
-                    Class = (ClassValue)"search-banner-text",
-                    Children =
-                    [
-                        new Text(title) { Class = (ClassValue)"search-banner-title" },
-                        new Text(detail) { Class = (ClassValue)"search-banner-sub" },
-                    ],
-                },
+                textColumn,
                 new Div { Class = (ClassValue)"flex-spacer" },
                 Ui.Button("search-clear-btn", "清除搜索 (Esc)", _ => store.ClearSearch(), "btn sm"),
             ],
