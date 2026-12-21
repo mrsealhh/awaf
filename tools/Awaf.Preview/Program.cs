@@ -244,13 +244,13 @@ public static class Program
             }
             case "update":
             {
-                UpdateService.TryParseVersion("v0.4.1", out var latestVersion);
+                UpdateService.TryParseVersion("v0.5.1", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
-                    "v0.4.1", latestVersion, "Awaf v0.4.1 · Flow",
-                    "## Added\n- Persistent filename index prototype for instant folder and file search.\n- Operation queue with pause, resume and retry.\n\n## Improved\n- Faster large-folder enumeration and richer archive format coverage.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
-                    "https://github.com/mrsealhh/awaf/releases/tag/v0.4.1", "2026-12-21T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 16_800_000, "https://github.com/mrsealhh/awaf/releases/download/v0.4.1/Awaf.exe", new string('A', 64)),
-                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 1_700, "https://github.com/mrsealhh/awaf/releases/download/v0.4.1/SHA256SUMS.txt", null)]);
+                    "v0.5.1", latestVersion, "Awaf v0.5.1 · Flow+",
+                    "## Added\n- Content search and saved smart-filter presets.\n- Split tabs and archive browsing inside the tab workspace.\n\n## Improved\n- Faster large-folder rendering with windowed UI and background indexing.\n- Further memory reductions while browsing large photo folders.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
+                    "https://github.com/mrsealhh/awaf/releases/tag/v0.5.1", "2026-12-22T12:00:00Z",
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 17_200_000, "https://github.com/mrsealhh/awaf/releases/download/v0.5.1/Awaf.exe", new string('A', 64)),
+                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 1_900, "https://github.com/mrsealhh/awaf/releases/download/v0.5.1/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;
             }

@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.4.0 Flow)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.2 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.4 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
+- **Latest (v0.5.0 Flow+)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.3 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.8 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
+- **v0.4.0 Flow**: Columns view, safe ZIP extraction and media metadata. Release notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
 - **v0.3.3 Lens**: List & Photos views. Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md).
 - **v0.3.2 Lens**: tab rename, duplicate, pin and close-others via context menu and palette. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md).
 - **v0.3.0 Lens**: rich Markdown rendering, 16-language syntax highlighting and per-folder view/sort memory. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
@@ -27,6 +28,17 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **v0.2.0 Pulse**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.2.0/Awaf.exe) — live sync + batch rename. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
+
+## Highlights (v0.5.0 · Flow+)
+
+**New in v0.5.0 — smart search, pausable task queue, archive workflow and measured performance/memory pass**
+
+- **Smart search & persistent filename index**: `type:` / `ext:` / `size:` / `modified:` filters (English/Chinese aliases, ranges, relative days/dates) mixed with keywords; bounded index under `%LOCALAPPDATA%\Awaf\index` (200k entries, 50k folders, 10-minute TTL, checksum, corrupt/mismatched files ignored); in-memory hot LRU for up to 8 roots with on-disk stamp validation; banner shows indexing progress, `索引命中`, filter chips and warnings.
+- **Pausable operation queue + Task Center (`Ctrl+Shift+J`)**: copy / move / delete / extract / ZIP compression run through a sequenced queue with true cooperative pause/resume checkpoints (streaming copy 256 KB chunks, partial target cleanup on cancel), cancel, retry, retry-all-failed, bounded 30-entry history, per-task pause/resume/cancel and status-bar quick controls.
+- **Archive workflow**: unified `ZIP / TAR / TAR.GZ / TGZ / GZ` extraction with Zip Slip protection, bounded sizes, conflict policies, progress/cancel and atomic writes; **compress to ZIP** from context menu / palette with unique naming, progress, cancel and Toast undo.
+- **Quick Look polish**: image zoom 50%–400% (`+` `-` `0` and toolbar, live percent chip, scroll-panning stage), copy preview text (`Ctrl+C` / buttons, 96 KB cap), copy path, PageUp/PageDown/Home/End scrolling and focus restoration on close.
+- **Measured performance & memory**: `FileSystemEnumerable<FileEntry>` enumeration cuts 12k flat-folder listing 42.9 → 27.9 ms and allocations 5.84 → 4.69 MB; warm indexed search 4.8 → 1.36 ms (-85% allocations) and filtered indexed search 3.1 → 0.30 ms (-99.6% allocations); thumbnail/preview caches are bounded LRUs (decoded thumbs 120 entries / 48 MiB, pending raw 64 / 24 MiB, preview 16 / 64 MiB, failures 512), max 4 concurrent reads, generation cancellation and view-switch cleanup.
+- **Quality**: **278/278 tests pass** (+119 vs v0.4.0), **23 dark + 4 light** scenes with zero diagnostics, 20 screenshots, real published v0.4.0 → v0.5.0 upgrade and installer `0.5.0` silent install/uninstall verified.
 
 ## Highlights (v0.4.0 · Flow)
 
@@ -148,22 +160,19 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.4.0
+powershell -File scripts\publish-installer.ps1 -Version 0.5.0
 ```
 
-## Quality (v0.4.0)
+## Quality (v0.5.0)
 
-- 159 xUnit tests passing: archive extraction safety/conflicts/limits/cancellation/undo, media parsers and preview card,
-  Columns nested loading/cancellation/caps and headless UI flows, plus all earlier coverage.
+- 278 xUnit tests passing: search filters + persistent index/cache, pausable queue/Task Center, archive formats + TAR/GZ extraction + ZIP creation, bounded thumbnail/preview LRU + load pipeline, Quick Look zoom/copy/scroll, plus all earlier coverage.
 - Headless software-rendered visual checks: 23 dark scenes + 4 light scenes with zero diagnostics; 20 screenshots.
-- NativeAOT single exe (~15.4 MiB) launches; real in-place upgrade from v0.3.3 to v0.4.0 and installer `0.4.0`
-  silent install/uninstall verified with matching hash.
-- NativeAOT single exe (~15.2 MiB) launches; real in-place upgrade from v0.3.1 to v0.3.2 verified with the update helper.
-- Installer `0.3.2` silent install/uninstall verified with matching hash; D3D11 (`--gpu`) and software renderers re-verified.
+- NativeAOT single exe (~15.8 MiB) launches; real in-place upgrade from published v0.4.0 to v0.5.0 and installer `0.5.0` silent install/uninstall verified with matching hash.
+- Benchmarks (same machine/data): flat 12k listing 42.9 → 27.9 ms, warm indexed search 4.8 → 1.36 ms, filtered indexed search 3.1 → 0.30 ms.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata (current) → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata → v0.5.0 Flow+: smart search/index, operation queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish, measured performance/memory (current) → v0.6 Prism → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

@@ -76,7 +76,7 @@ public sealed class TitleBarView : Component
                 }
             },
         };
-        searchInput.Attributes["title"] = "输入即筛选当前文件夹；按 Enter 递归搜索子文件夹";
+        searchInput.Attributes["title"] = "输入即筛选当前文件夹；按 Enter 递归搜索子文件夹并加速索引。支持过滤：type:image / ext:png / size:>10mb / modified:<7d";
         searchChildren.Add(searchInput);
         if (query.Length > 0)
         {
@@ -368,7 +368,7 @@ public sealed class SidebarView : Component
             [
                 Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", iconSize: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("v0.4.0") { Class = (ClassValue)"side-version" },
+                new Text("v0.5.0") { Class = (ClassValue)"side-version" },
             ],
         };
 

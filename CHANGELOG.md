@@ -5,7 +5,34 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.4.x Flow follow-ups (persistent filename index, operation queue, drag & drop, extra archive/media formats, tab split/drag-reorder, virtual scrolling).
+- v0.5.x follow-ups: virtual scrolling/windowing for large folders, drag & drop, split tabs, more archive/media formats, Shell integration, bilingual UI and theme customization.
+
+## [0.5.0] - 2026-12-22
+
+**Flow+ milestone: smart search with persistent index, pausable operation queue + Task Center, TAR/TGZ/GZ extraction + ZIP creation, Quick Look polish and a measured performance/memory pass (built via four parallel workstreams, then optimized).**
+
+### Added
+
+- **Smart search filters** (`SearchQuery`): `type:` / `ext:` / `size:` / `modified:` filters with Chinese/English aliases, ranges (`1mb..50mb`), comparison operators and relative dates (`<7d`, `today`); malformed known filters are kept as literal terms with a friendly warning; unknown `key:value` stays plain text.
+- **Persistent filename index** (`FilenameIndex`, `FileIndexService`): breadth-first index stored atomically under `%LOCALAPPDATA%\Awaf\index` (`idx-<leaf>-<hash>.awafidx`, magic + version + checksum); bounded 200k entries / 50k folders / depth 64; TTL 10 minutes with stale rebuild; corrupt, truncated, version- or root-mismatched files ignored without throwing; fresh index searches bypass disk enumeration and fall back to direct scans on any failure. Search banner shows indexing progress, `索引命中`, filter chips and warnings.
+- **Bounded in-memory index hot cache**: up to 8 roots kept hot with on-disk length/mtime stamp validation; repeat searches skip index file reads/deserialization.
+- **Pausable operation queue + Task Center**: `OperationPauseGate` (thread-safe `TaskCompletionSource` pause gate, cancellation while paused) and cooperative pause checkpoints in copy/move/delete/extract/compress (streaming 256 KB chunks, partial target cleanup on cancel). Copy, move, delete, extraction and ZIP compression are sequenced through `AwafStore.Queue.cs` with statuses Queued/Running/Paused/Cancelling/Cancelled/Succeeded/Failed, `MaxConcurrentTasks=1`, 30-entry history, per-task pause/resume/cancel, pause-all/resume-all, retry and retry-all-failed, clear finished, and a `TaskCenterOverlay` (`Ctrl+Shift+J` or status-bar task chip) with status pills, percent, errors and history; status bar shows running/paused/queued counts with quick controls.
+- **TAR / TAR.GZ / TGZ / GZ extraction**: unified `ArchiveService.IsSupportedArchive` / `DetectFormat` / `ExtractAsync` handles `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.gz` via extension + magic/content sniffing, Zip Slip/path-traversal protection, special-entry and symlink skipping, two-pass TAR validation, CRC/ISIZE gzip checks, size limits, conflict policies, progress, cancellation and `.part` atomic writes.
+- **ZIP creation**: `ArchiveService.CreateZipAsync` recursively compresses selected files/folders (preserving root folder names and empty directories, normalizing `/`, skipping reparse points, atomic `.part` then move) with progress/cancellation; store/palette/context-menu entry `压缩为 ZIP` with unique naming, refresh + select new archive and Toast undo deleting the archive.
+- **Quick Look enhancements**: image zoom 50%–400% in 25% steps via `+`/`=`/`-`/`0`/`1` and toolbar buttons (`ql-zoom-in`, `ql-zoom-out`, `ql-zoom-reset`, live `ql-zoom-percent`), scrollable panning stage when zoomed; copy preview text (`Ctrl+C`, `preview-copy-text`, `ql-copy-text`, 96 KB cap) and copy path (`ql-copy-path`); PageUp/PageDown/Home/End scrolling; focus restoration to workspace on close; focused Quick Look buttons activate with Enter/Space.
+
+### Changed / Performance & Memory
+
+- **Allocation-light enumeration**: `DirectoryLister.List`, recursive search fallback and filename index build use `System.IO.Enumeration.FileSystemEnumerable<FileEntry>` directly, eliminating per-entry `FileInfo`/`DirectoryInfo` allocations while preserving reparse-point `LinkTarget` resolution.
+- **Benchmarks (12,000-file synthetic set, Release, same machine; `tools/Awaf.Bench`)**: flat folder listing 42.91 ms / 5,839,544 B → 27.87 ms / 4,687,448 B (-35% time, -20% allocations); recursive direct search allocations 5.56 MB → 4.40 MB (-21%); cold index build + first search 84.54 ms → 63.98 ms; warm indexed search 4.80 ms / 2,434,582 B → 1.36 ms / 372,208 B (-72% time, -85% allocations); warm filtered indexed search 3.10 ms / 2,070,493 B → 0.30 ms / 8,328 B (-90% time, -99.6% allocations).
+- **Bounded thumbnail/preview memory** (`ThumbnailMemoryCache`, `AwafStore.Thumbnails.cs`): decoded thumbnails LRU max 120 entries / 48 MiB (pixel-based estimate via `ImageDimensions.TryRead`), pending raw bytes max 64 entries / 24 MiB, failures max 512, preview images max 16 entries / 64 MiB; thumbnail reads limited to 4 concurrent operations with background raw reads, UI-thread decoding, generation-aware cancellation and stale-result dropping, and cleanup on navigation/view switch/disposal.
+- **启动与常驻对照（多轮各 3 次实测）**：到首个窗口 v0.4.0 中位数 183 ms → v0.5.0 稳态 170–186 ms（首次冷启动 374 ms，合计中位 176 ms，同一量级无实质回退）；启动 3 秒后首页工作集约 78.3 → 79.1–79.3 MB、私有内存 51.0 → 51.6–51.9 MB（约 +0.8 MB 常驻增量，来自新增能力；缓存设有硬上限）。
+- Version bumped to `0.5.0` (`0.5.0.0`), About/hero labels and preview sample updated, 20 screenshots regenerated.
+
+### Quality
+
+- **278 / 278** tests pass: +68 search/index, +15 operation queue, +15 archive formats, +16 thumbnail memory, +5 Quick Look, plus existing 159.
+- Headless scenes: **23 dark + 4 light**, zero diagnostics; real published v0.4.0 → v0.5.0 upgrade (helper exit 0, target `0.5.0.0`, relaunched process alive, backup/staging cleaned) and silent `Awaf-Setup.exe` `0.5.0.0` install/uninstall verified with matching hash.
 
 ## [0.4.0] - 2026-12-21
 
@@ -369,7 +396,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.5.0
 [0.4.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.4.0
 [0.3.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.3
 [0.3.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.2

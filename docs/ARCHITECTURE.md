@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.4.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.5.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -312,6 +312,13 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   虚拟项 / 空路径 / 相对路径过滤、文件类型图标映射、无固定项时默认顺序，以及系统读取器与 `GetQuickPlaces()` 的兜底检查。
 - `TabActionsTests.cs`（v0.3.2）：标签页重命名持久化 / 留空恢复默认、复制标签隔离、固定标签标题切换、关闭其他标签保留目标、
   右键菜单状态生命周期；`UiTests.cs` 增加真实无头 UI 右键标签菜单 → 重命名 → 复制 → 固定 → 关闭 → `Esc` 关闭全流程。
+- `SearchTests.cs`（v0.5.0，68 个用例）：搜索过滤语法解析（type / ext / size / modified、范围、相对日期、中文别名与畸形回退）、
+  `FilenameIndex` 构建 / 保存加载 / 校验 / 损坏截断回退、`FileIndexService` TTL 重建、内存热缓存与结果排序。
+- `OperationQueueTests.cs`（v0.5.0，15 个用例）：`OperationPauseGate` 暂停恢复与取消安全、复制 / 解压暂停边界与取消清理、
+  顺序队列、单任务 / 全部暂停恢复取消、重试、历史上限与 Task Center 无头 UI。
+- `ArchiveFormatsTests.cs`（v0.5.0，15 个用例）：TAR / TAR.GZ / TGZ / GZ 构建与解压、格式识别、路径穿越防护与 ZIP 压缩创建。
+- `ThumbnailMemoryTests.cs`（v0.5.0，16 个用例）：LRU 条目 / 字节预算、像素估算、缩略图与预览图缓存上限、并发限制与代际取消。
+- `QuickLookEnhancementsTests.cs`（v0.5.0，5 个用例）：缩放 50%–400%、文本复制上限、滚动与焦点恢复。
 - `ArchiveExtractionTests.cs`（v0.4.0，10 个用例）：正常嵌套解压 / 进度、Zip Slip、冲突 Rename / Overwrite / Skip、损坏 / 空归档 / 上限、
   取消、目标目录唯一化、Store `CanExtractArchive` / 子文件夹解压撤销 / 当前目录解压。
 - `MediaMetadataTests.cs`（v0.4.0，10 个用例）：合成 WAV / MP3（Xing + CBR）/ FLAC / MP4 元数据解析、畸形 / 截断 / 取消边界、
@@ -338,4 +345,8 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | ZIP 解压（v0.4.0） | `ArchiveService.cs` + `AwafStore.Archives.cs` | 新 UI 入口直接调用 `ExtractArchiveToSubfolderAsync` / `ExtractArchiveHereAsync`；保持 Zip Slip 防护、临时文件清理与子文件夹撤销；新归档格式独立服务 |
 | Columns 分栏视图（v0.4.0） | `ColumnsView.cs` / `AwafStore.Columns.cs` | 子列通过 `DirectoryLister.List` 异步加载并校验代际；`MaxColumns=5`、`MaxColumnItems=200`；勿在 Build 中做 I/O |
 | 媒体元数据（v0.4.0） | `MediaMetadata.cs`、`PreviewService.cs`、`PreviewUi.Hero` | 只读头 / 有界数据，失败返回 null；新增容器需补解析测试与 `PreviewKind.Media` 卡片 |
+| 智能搜索 / 索引（v0.5.0） | `SearchQuery.cs`、`FilenameIndex.cs`、`FileIndexService.cs`、`FileSearchService.cs` | 过滤字段与别名集中在 `SearchQuery`；索引写入先落临时文件再原子替换；`FileIndexService` 内存热缓存最多 8 根并校验长度 / mtime，失败一律回退直扫 |
+| 操作队列（v0.5.0） | `PausableGate.cs`、`AwafStore.Queue.cs`、`TaskCenterOverlay.cs` | 新文件操作接 `EnqueueOperationAsync` 并每块调用 `gate.Wait` / `Checkpoint`；取消前清理 `.part`；历史与活动任务有界，队列默认顺序执行 |
+| 归档格式（v0.5.0） | `ArchiveService.cs`、`AwafStore.Archives.cs` | 解压统一走 `ExtractAsync`（支持 TAR/GZ + 失败回退），创建走 `CreateZipAsync`；路径穿越防护与 `.part` 原子落盘不可绕过；新格式需补 `ArchiveFormatsTests` |
+| 缩略图 / 预览内存（v0.5.0） | `ThumbnailMemoryCache.cs`、`AwafStore.Thumbnails.cs` | 缓存上限与 LRU 集中管理；原始字节后台读取、UI 线程解码；通过代际号与取消令牌丢弃过期结果；不要恢复无界字典 |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

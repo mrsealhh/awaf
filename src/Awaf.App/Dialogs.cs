@@ -616,10 +616,10 @@ public sealed class DialogOverlay : Component
         var features = new Div { Class = (ClassValue)"about-features" };
         foreach (var (icon, title, text) in new (AwAUI.Svg.SvgDocument, string, string)[]
         {
-            (UiIcons.Zap, "实时同步与异步浏览", "目录枚举、搜索与预览均离开 UI 线程；外部变更去抖后静默刷新，不打断筛选与预览。"),
+            (UiIcons.Zap, "智能搜索、队列与实时同步", "持久化文件名索引与 type / ext / size / modified 过滤；文件操作可暂停、恢复、取消与重试；实时同步静默刷新。"),
             (UiIcons.Eye, "Markdown、语法高亮与媒体", "Markdown 标题、列表、引用、表格与代码块原生渲染；16 类源码高亮；音视频显示时长、分辨率、编码与标签。"),
             (UiIcons.Layers, "五种视图、快速访问与标签页", "详细信息 / 图标 / 列表 / 照片 / 分栏按文件夹记忆；带出 Windows 快速访问；标签页右键重命名、复制、固定或关闭其他。"),
-            (UiIcons.Shield, "本地优先与安全归档", "无账号、无遥测；设置、视图记忆与最近记录只在本机；ZIP 安全解压防路径穿越，带进度、取消与撤销。"),
+            (UiIcons.Shield, "本地优先与安全归档", "无账号、无遥测；ZIP / TAR / TGZ / GZ 安全解压（防路径穿越、进度、取消、撤销）并可一键压缩为 ZIP。"),
             (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
             (UiIcons.Github, "主页 · 发布页 · 反馈", "GitHub Pages 项目主页、全部 Release、校验清单与 Issues 均可在应用内一键打开；所有外链仅限 GitHub HTTPS 域名。"),
         })
@@ -665,7 +665,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.4.0 · Flow") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.5.0 · Flow+") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -815,7 +815,7 @@ public sealed class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.4.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.5.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

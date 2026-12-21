@@ -134,9 +134,13 @@ public static class FileIndexService
         public long Length;
         public long StampTicks;
         public long LastUsedTicks;
+        public byte[] Prefix = [];
+        public byte[] Trailer = [];
     }
 
     const int MaxCachedIndexes = 8;
+    const int PrefixSampleBytes = 32;
+    const int TrailerSampleBytes = 8;
     static readonly object s_cacheGate = new();
     static readonly List<CachedIndex> s_cache = [];
 
@@ -162,12 +166,29 @@ public static class FileIndexService
                     bool valid;
                     try
                     {
-                        var info = new FileInfo(item.FilePath);
-                        valid = info.Exists && info.Length == item.Length &&
-                                (info.LastWriteTimeUtc.Ticks == item.StampTicks ||
-                                 // FAT volumes can round timestamps; tolerate files written within the last second.
-                                 (utcNow - info.LastWriteTimeUtc).TotalSeconds < 1.0 &&
-                                 info.LastWriteTimeUtc.Ticks == item.StampTicks);
+                        DateTime stamp = File.GetLastWriteTimeUtc(item.FilePath);
+                        valid = stamp.Ticks == item.StampTicks;
+                        if (valid)
+                        {
+                            using var fs = new FileStream(item.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            valid = fs.Length == item.Length;
+                            if (valid)
+                            {
+                                // Timestamps on some volumes have coarse granularity; sample the header, trailer and
+                                // version bytes so an in-place rewrite of the same length within the same tick is
+                                // still noticed (and the cache invalidated instead of serving a stale index).
+                                Span<byte> prefix = stackalloc byte[PrefixSampleBytes];
+                                fs.ReadExactly(prefix);
+                                valid = prefix.SequenceEqual(item.Prefix);
+                                if (valid)
+                                {
+                                    fs.Seek(-TrailerSampleBytes, SeekOrigin.End);
+                                    Span<byte> trailer = stackalloc byte[TrailerSampleBytes];
+                                    fs.ReadExactly(trailer);
+                                    valid = trailer.SequenceEqual(item.Trailer);
+                                }
+                            }
+                        }
                     }
                     catch
                     {
@@ -191,15 +212,21 @@ public static class FileIndexService
     {
         string path = FilenameIndex.FilePathForRoot(root, directory);
         long length = 0, ticks = 0;
+        byte[] prefix = [], trailer = [];
         if (hasFile)
         {
             try
             {
-                var info = new FileInfo(path);
-                if (info.Exists)
+                ticks = File.GetLastWriteTimeUtc(path).Ticks;
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                length = fs.Length;
+                if (length >= PrefixSampleBytes + TrailerSampleBytes)
                 {
-                    length = info.Length;
-                    ticks = info.LastWriteTimeUtc.Ticks;
+                    prefix = new byte[PrefixSampleBytes];
+                    trailer = new byte[TrailerSampleBytes];
+                    fs.ReadExactly(prefix);
+                    fs.Seek(-TrailerSampleBytes, SeekOrigin.End);
+                    fs.ReadExactly(trailer);
                 }
                 else
                 {
@@ -209,6 +236,8 @@ public static class FileIndexService
             catch
             {
                 hasFile = false;
+                prefix = [];
+                trailer = [];
             }
         }
         long nowTick = Environment.TickCount64;
@@ -234,6 +263,8 @@ public static class FileIndexService
                 Length = length,
                 StampTicks = ticks,
                 LastUsedTicks = nowTick,
+                Prefix = prefix,
+                Trailer = trailer,
             });
         }
     }

@@ -61,3 +61,17 @@
 - **ZIP 解压**：选中 `.zip` 后右键“解压到子文件夹 / 解压到当前文件夹”，或 `Ctrl+K` 搜索“解压”；后台任务显示进度、可取消；解压到子文件夹后可点击 Toast“撤销”删除新目录。
 
 > Windows 系统级 `Win + E` 等快捷键不会被 Awaf 拦截；当前版本不会替换系统文件管理器。
+
+## v0.5.0 搜索语法、任务中心与 Quick Look 增强
+
+- **搜索过滤**：搜索框输入即筛选当前目录；`Enter` 递归搜索并优先使用持久化索引。可混用关键词与过滤条件：
+  - `type:image|video|audio|document|doc|archive|code|folder|text|spreadsheet|pdf`（别名：`图片` `视频` `音频` `文档` `代码` `压缩包` `文件夹`）
+  - `ext:png,jpg` / `ext:.cs`
+  - `size:>10mb`、`size:<500kb`、`size:1mb..50mb`（`b/kb/mb/gb`）
+  - `modified:<7d`、`modified:>30d`、`modified:today`、`modified:2026-01-01..2026-12-31`、`modified:<2026-06-01`
+- **操作队列 / Task Center**：`Ctrl + Shift + J` 或点击状态栏“任务”chip 打开任务中心；支持逐任务与全部暂停 / 继续、取消、失败重试、
+  清除已完成；任务历史保留最近 30 条。
+- **Quick Look**：`Space` 打开/关闭；`+` / `=` 放大、`-` 缩小、`0` / `1` 重置图片缩放（50%–400%）；`Ctrl + C` 复制预览文本
+  （上限 96 KB）；面板按钮可复制预览路径；`PageUp` / `PageDown` / `Home` / `End` 滚动内容；关闭后焦点回到工作区。
+- **归档**：选中 ZIP / TAR / TAR.GZ / TGZ / GZ 后右键或 `Ctrl+K` 执行“解压到子文件夹 / 解压到当前文件夹”；选中文件或多选后
+  “压缩为 ZIP”，完成 Toast 可一键撤销新建归档。
