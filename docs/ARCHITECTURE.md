@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.2；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.3；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -254,6 +254,19 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - `TabContextMenuOverlay` 的菜单项为 `tab-menu-rename` / `tab-menu-duplicate` / `tab-menu-pin` / `tab-menu-close-others` /
   `tab-menu-close`（只有一个标签时关闭其他禁用）；点击后先 `CloseTabMenu()` 再执行动作。
 
+## 8.6 列表视图与照片视图（v0.3.3）
+
+- `ViewMode` 扩展为 `Details | Icons | List | Photos`；`AwafStore` 用 `ViewModeKey` / `ParseViewMode` 在 `DefaultView` 与
+  `FolderViewPreference.View` 中持久化 `details` / `icons` / `list` / `photos`，`AwafSettings.Normalize` 仅接受这四个值。
+- `Browser.AppendFileBody` 按视图分流：`AppendDetails`（表格）、`AppendIconGrid`（图标）、`AppendListGrid`（`list-grid` +
+  `list-item-N`，228 px 紧凑多列行）与 `AppendPhotoGrid`（`photo-grid` + `photo-N`，212 px 卡片、148 px 缩略图）。
+  `BuildHeader` 为非详细信息视图输出视图专属标题与提示；搜索命中时仍复用同一行 / 卡片 ID 规则。
+- 缩略图只会在 Icons / Photos 视图触发：`ThumbnailFor` 在 Details / List 直接返回 null；照片卡片继续使用 16 MB 上限、
+  24 项缓存的异步缩略图管线，非图片 / 文件夹回退为类型着色图标 + 扩展名角标。`AttachRowHandlers` 为列表项与照片卡片统一
+  绑定双击 / 单击打开、选中与右键菜单。
+- 工具栏 `view-details/icons/list/photos`、设置四段 `set-view-*`、命令面板 `cmd-view-*`、`Ctrl+1..4` 与方向键（非
+  Details 视图允许 Left/Right ±1）共同切换视图；Settings “默认视图”为垂直行以容纳四个分段选项。
+
 ## 9. 命令面板与快捷键
 
 - `AwafStore.Palette.cs` 每次构建“位置 + 命令”列表（主页、固定收藏、快速访问、最近 5 个位置、驱动器、命令），
@@ -297,7 +310,7 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   虚拟项 / 空路径 / 相对路径过滤、文件类型图标映射、无固定项时默认顺序，以及系统读取器与 `GetQuickPlaces()` 的兜底检查。
 - `TabActionsTests.cs`（v0.3.2）：标签页重命名持久化 / 留空恢复默认、复制标签隔离、固定标签标题切换、关闭其他标签保留目标、
   右键菜单状态生命周期；`UiTests.cs` 增加真实无头 UI 右键标签菜单 → 重命名 → 复制 → 固定 → 关闭 → `Esc` 关闭全流程。
-- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|tabs|update|properties|about|shortcuts`
+- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|tabs|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点

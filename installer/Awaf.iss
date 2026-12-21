@@ -1,8 +1,8 @@
 ; Inno Setup script for Awaf (Awa File Explorer).
-; Build: ISCC.exe installer\Awaf.iss /DAwafExe=artifacts\publish-aot\Awaf.exe /DAwafVersion=0.3.2
+; Build: ISCC.exe installer\Awaf.iss /DAwafExe=artifacts\publish-aot\Awaf.exe /DAwafVersion=0.3.3
 
 #ifndef AwafVersion
-#define AwafVersion "0.3.2"
+#define AwafVersion "0.3.3"
 #endif
 #ifndef AwafExe
 #define AwafExe "..\artifacts\publish-aot\Awaf.exe"

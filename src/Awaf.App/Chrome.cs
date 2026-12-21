@@ -368,7 +368,7 @@ public sealed class SidebarView : Component
             [
                 Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", iconSize: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("v0.3.2") { Class = (ClassValue)"side-version" },
+                new Text("v0.3.3") { Class = (ClassValue)"side-version" },
             ],
         };
 

@@ -148,8 +148,10 @@ public sealed partial class AwafStore
         Add("cmd-copy-path", "复制完整路径", "把所选项目的完整路径复制到剪贴板", "link", "文件", "", "copy path 路径", () => { var s = SelectedEntries(); if (s.Count > 0) CopyPathToClipboard(s[0].Path); });
         Add("cmd-quicklook", "快速预览", "用 Quick Look 预览所选项目", "eye", "视图", "Space", "quick look preview 预览 快速查看", OpenQuickLook);
         Add("cmd-preview", "切换预览窗格", ShowPreview.Peek() ? "当前：显示" : "当前：隐藏", "panels", "视图", "", "preview pane 预览 窗格", TogglePreview);
-        Add("cmd-view-details", "详细信息视图", "以表格显示文件与列", "list", "视图", "Ctrl+1", "details list 详细 列表 视图", () => SetViewMode(Awaf.App.ViewMode.Details));
-        Add("cmd-view-icons", "图标视图", "以大图标和缩略图显示", "grid", "视图", "Ctrl+2", "icons grid 图标 网格 缩略图", () => SetViewMode(Awaf.App.ViewMode.Icons));
+        Add("cmd-view-details", "详细信息视图", "以表格显示文件名、时间、类型与大小", "list", "视图", "Ctrl+1", "details table 详细 列表 视图", () => SetViewMode(Awaf.App.ViewMode.Details));
+        Add("cmd-view-icons", "图标视图", "以中等图标网格显示，图片文件展示缩略图", "grid", "视图", "Ctrl+2", "icons grid 图标 网格 缩略图 视图", () => SetViewMode(Awaf.App.ViewMode.Icons));
+        Add("cmd-view-list", "列表视图", "紧凑的多列名称列表，适合快速浏览大量项目", "panels", "视图", "Ctrl+3", "list compact columns 列表 紧凑 多列 视图", () => SetViewMode(Awaf.App.ViewMode.List));
+        Add("cmd-view-photos", "照片视图", "大缩略图网格，以照片墙展示图片与文件夹", "image", "视图", "Ctrl+4", "photos gallery thumbnails 照片 图片 画廊 缩略图 视图", () => SetViewMode(Awaf.App.ViewMode.Photos));
         Add("cmd-sort-name", "按名称排序", "切换名称升序/降序", "sort", "视图", "", "sort name 排序 名称", () => SetSort(Awaf.Core.SortColumn.Name));
         Add("cmd-sort-modified", "按修改时间排序", "切换修改时间升序/降序", "clock", "视图", "", "sort modified date time 排序 修改 时间", () => SetSort(Awaf.Core.SortColumn.Modified));
         Add("cmd-sort-type", "按类型排序", "切换类型升序/降序", "layers", "视图", "", "sort type kind 排序 类型", () => SetSort(Awaf.Core.SortColumn.Type));

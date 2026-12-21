@@ -185,7 +185,7 @@ public sealed partial class AwafStore : IDisposable
         SingleClickOpen.Value = s.SingleClickOpen;
         AutoCheckUpdates.Value = s.AutoCheckUpdates;
         SkippedUpdateVersion.Value = string.IsNullOrWhiteSpace(s.SkippedUpdateVersion) ? null : s.SkippedUpdateVersion.Trim();
-        ViewMode.Value = string.Equals(s.DefaultView, "icons", StringComparison.OrdinalIgnoreCase) ? Awaf.App.ViewMode.Icons : Awaf.App.ViewMode.Details;
+        ViewMode.Value = ParseViewMode(s.DefaultView);
         SortColumn.Value = Enum.TryParse<SortColumn>(s.SortColumn, true, out var sort) ? sort : Awaf.Core.SortColumn.Name;
         SortDescending.Value = s.SortDescending;
         _pinnedFavorites.Clear();
@@ -216,7 +216,7 @@ public sealed partial class AwafStore : IDisposable
             AutoCheckUpdates = AutoCheckUpdates.Peek(),
             SkippedUpdateVersion = SkippedUpdateVersion.Peek(),
             RestoreSession = true,
-            DefaultView = ViewMode.Peek() == Awaf.App.ViewMode.Icons ? "icons" : "details",
+            DefaultView = ViewModeKey(ViewMode.Peek()),
             SortColumn = SortColumn.Peek().ToString(),
             SortDescending = SortDescending.Peek(),
             PinnedFavorites = [.. _pinnedFavorites],
@@ -1166,7 +1166,7 @@ public sealed partial class AwafStore : IDisposable
         }
         _folderViews[key] = new FolderViewPreference
         {
-            View = ViewMode.Peek() == Awaf.App.ViewMode.Icons ? "icons" : "details",
+            View = ViewModeKey(ViewMode.Peek()),
             SortColumn = SortColumn.Peek().ToString(),
             SortDescending = SortDescending.Peek(),
         };
@@ -1195,10 +1195,26 @@ public sealed partial class AwafStore : IDisposable
         if (Locations.IsHome(location)) return;
         string? key = FindSavedFolderViewKey(location);
         if (key is null || !_folderViews.TryGetValue(key, out var pref)) return;
-        ViewMode.Value = string.Equals(pref.View, "icons", StringComparison.OrdinalIgnoreCase) ? Awaf.App.ViewMode.Icons : Awaf.App.ViewMode.Details;
+        ViewMode.Value = ParseViewMode(pref.View);
         SortColumn.Value = Enum.TryParse<SortColumn>(pref.SortColumn, true, out var sort) ? sort : Awaf.Core.SortColumn.Name;
         SortDescending.Value = pref.SortDescending;
     }
+
+    static string ViewModeKey(Awaf.App.ViewMode mode) => mode switch
+    {
+        Awaf.App.ViewMode.Icons => "icons",
+        Awaf.App.ViewMode.List => "list",
+        Awaf.App.ViewMode.Photos => "photos",
+        _ => "details",
+    };
+
+    static Awaf.App.ViewMode ParseViewMode(string? value) => (value ?? "").Trim().ToLowerInvariant() switch
+    {
+        "icons" => Awaf.App.ViewMode.Icons,
+        "list" => Awaf.App.ViewMode.List,
+        "photos" => Awaf.App.ViewMode.Photos,
+        _ => Awaf.App.ViewMode.Details,
+    };
 
     public int FolderViewCount => _folderViews.Count;
 
@@ -1426,7 +1442,8 @@ public sealed partial class AwafStore : IDisposable
 
     public ImageSource? ThumbnailFor(FileEntry entry)
     {
-        if (ViewMode.Peek() != Awaf.App.ViewMode.Icons || entry.IsDirectory || entry.Size <= 0 || entry.Size > 16L * 1024 * 1024) return null;
+        if (ViewMode.Peek() is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List ||
+            entry.IsDirectory || entry.Size <= 0 || entry.Size > 16L * 1024 * 1024) return null;
         if (!FileClassifier.IsPreviewableRasterImage(entry.Name)) return null;
         if (_thumbFailed.Contains(entry.Path)) return null;
         if (_thumbSources.TryGetValue(entry.Path, out var source)) return source;

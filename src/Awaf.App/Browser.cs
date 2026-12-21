@@ -178,6 +178,10 @@ public sealed class PathBarView : Component
             store.ViewMode.Value == ViewMode.Details ? "seg-btn is-active" : "seg-btn", size: "15px"));
         viewSeg.Children.Add(Ui.IconButton("view-icons", UiIcons.Grid, "图标视图 (Ctrl+2)", _ => store.SetViewMode(ViewMode.Icons),
             store.ViewMode.Value == ViewMode.Icons ? "seg-btn is-active" : "seg-btn", size: "15px"));
+        viewSeg.Children.Add(Ui.IconButton("view-list", UiIcons.PanelLeft, "列表视图 (Ctrl+3)", _ => store.SetViewMode(ViewMode.List),
+            store.ViewMode.Value == ViewMode.List ? "seg-btn is-active" : "seg-btn", size: "15px"));
+        viewSeg.Children.Add(Ui.IconButton("view-photos", UiIcons.Image, "照片视图 (Ctrl+4)", _ => store.SetViewMode(ViewMode.Photos),
+            store.ViewMode.Value == ViewMode.Photos ? "seg-btn is-active" : "seg-btn", size: "15px"));
         actions.Children.Add(viewSeg);
         actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
             store.ShowPreview.Value ? "icon-btn tb-icon is-active" : "icon-btn tb-icon", size: "16px"));
@@ -326,12 +330,14 @@ public sealed class FileAreaView : Component
 
     void AppendFileBody(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
     {
-        bool icons = store.ViewMode.Value == ViewMode.Icons;
-        card.Children.Add(BuildHeader(store, search, icons));
+        var mode = store.ViewMode.Value;
+        card.Children.Add(BuildHeader(store, search, mode));
         int limit = store.VisibleLimit.Value;
         int count = Math.Min(rows.Count, limit);
 
-        if (icons) AppendIconGrid(store, card, rows, count, search);
+        if (mode == ViewMode.Icons) AppendIconGrid(store, card, rows, count, search);
+        else if (mode == ViewMode.List) AppendListGrid(store, card, rows, count, search);
+        else if (mode == ViewMode.Photos) AppendPhotoGrid(store, card, rows, count, search);
         else AppendDetails(store, card, rows, count, search);
 
         if (rows.Count > count)
@@ -348,18 +354,31 @@ public sealed class FileAreaView : Component
         }
     }
 
-    static Node BuildHeader(AwafStore store, bool search, bool icons)
+    static Node BuildHeader(AwafStore store, bool search, ViewMode mode)
     {
-        if (icons)
+        if (mode != ViewMode.Details)
         {
+            string title = search ? "搜索结果" : mode switch
+            {
+                ViewMode.Icons => "图标视图",
+                ViewMode.List => "列表视图",
+                ViewMode.Photos => "照片视图",
+                _ => "文件视图",
+            };
+            string hint = search ? "双击打开 · 右键更多操作" : mode switch
+            {
+                ViewMode.List => "紧凑多列 · 方向键切换 · 空格快速预览",
+                ViewMode.Photos => "照片墙缩略图 · 双击打开 · 空格快速预览",
+                _ => "双击打开 · 单击选中 · 空格快速预览",
+            };
             return new Div
             {
-                Class = (ClassValue)"icons-head",
+                Class = (ClassValue)("icons-head view-head tone-head-" + mode.ToString().ToLowerInvariant()),
                 Children =
                 [
-                    new Text(search ? "搜索结果" : "图标视图") { Class = (ClassValue)"icons-head-title" },
+                    new Text(title) { Class = (ClassValue)"icons-head-title" },
                     new Div { Class = (ClassValue)"flex-spacer" },
-                    new Text(search ? "双击打开 · 右键更多操作" : "双击打开 · 单击选中 · 空格快速预览") { Class = (ClassValue)"icons-head-hint" },
+                    new Text(hint) { Class = (ClassValue)"icons-head-hint" },
                 ],
             };
         }
@@ -413,6 +432,28 @@ public sealed class FileAreaView : Component
         var grid = new Div { Class = (ClassValue)"icon-grid" };
         for (int i = 0; i < count; i++)
             grid.Children.Add(BuildIconCard(store, rows[i], i, search));
+        scroll.Children.Add(grid);
+        card.Children.Add(scroll);
+    }
+
+    static void AppendListGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    {
+        var scroll = new Div { Class = (ClassValue)"file-scroll list-scroll" };
+        AttachBackgroundHandlers(store, scroll);
+        var grid = new Div { Class = (ClassValue)"list-grid" };
+        for (int i = 0; i < count; i++)
+            grid.Children.Add(BuildListItem(store, rows[i], i, search));
+        scroll.Children.Add(grid);
+        card.Children.Add(scroll);
+    }
+
+    static void AppendPhotoGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    {
+        var scroll = new Div { Class = (ClassValue)"file-scroll photos-scroll" };
+        AttachBackgroundHandlers(store, scroll);
+        var grid = new Div { Class = (ClassValue)"photo-grid" };
+        for (int i = 0; i < count; i++)
+            grid.Children.Add(BuildPhotoCard(store, rows[i], i, search));
         scroll.Children.Add(grid);
         card.Children.Add(scroll);
     }
@@ -551,6 +592,84 @@ public sealed class FileAreaView : Component
         card.Attributes["role"] = "option";
         card.Attributes["aria-selected"] = selected ? "true" : "false";
         card.Attributes["title"] = entry.Path;
+        AttachRowHandlers(store, card, entry, index);
+        return card;
+    }
+
+    static Div BuildListItem(AwafStore store, FileEntry entry, int index, bool search)
+    {
+        bool selected = store.IsSelected(entry.Path);
+        bool cut = store.IsCut(entry.Path);
+        string cls = Ui.Cx(("list-item", true), ("is-selected", selected), ("is-cut", cut));
+        string display = entry.DisplayName(store.ShowExtensions.Value);
+        string meta = search ? store.SearchFolderHint(entry.Path) : entry.IsDirectory ? "文件夹" : entry.TypeName;
+        var children = new NodeList
+        {
+            new Div
+            {
+                Class = (ClassValue)("list-icon tone-" + FileVisuals.Tone(entry.Kind)),
+                Children = [Ui.Glyph(UiIcons.ForKind(entry.Kind), "14px")],
+            },
+            new Text(display) { Class = (ClassValue)"list-name" },
+            new Text(meta) { Class = (ClassValue)"list-meta" },
+        };
+        if (entry.IsReparsePoint) children.Add(Ui.Glyph(UiIcons.Link, "11px", "list-link"));
+        if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill" });
+        var item = new Div
+        {
+            Id = "list-item-" + index,
+            Key = (search ? "sl:" : "fl:") + entry.Path,
+            Class = (ClassValue)cls,
+            Children = children,
+        };
+        item.Attributes["role"] = "option";
+        item.Attributes["aria-selected"] = selected ? "true" : "false";
+        item.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
+        AttachRowHandlers(store, item, entry, index);
+        return item;
+    }
+
+    static Div BuildPhotoCard(AwafStore store, FileEntry entry, int index, bool search)
+    {
+        bool selected = store.IsSelected(entry.Path);
+        bool cut = store.IsCut(entry.Path);
+        string cls = Ui.Cx(("photo-card", true), ("is-selected", selected), ("is-cut", cut));
+        string display = entry.DisplayName(store.ShowExtensions.Value);
+        var thumb = new Div { Class = (ClassValue)("photo-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
+        var image = entry.IsDirectory ? null : store.ThumbnailFor(entry);
+        if (image is not null)
+        {
+            thumb.Class = (ClassValue)"photo-thumb has-image";
+            thumb.Children.Add(new Image { Source = image, Width = 196, Height = 146, Alt = display, Class = (ClassValue)"photo-image" });
+        }
+        else
+        {
+            thumb.Children.Add(Ui.Glyph(UiIcons.ForKind(entry.Kind), "44px", "photo-glyph"));
+            if (!entry.IsDirectory && entry.Extension is { Length: > 1 })
+            {
+                string label = entry.Extension.TrimStart('.').ToUpperInvariant();
+                if (label.Length > 4) label = label[..4];
+                thumb.Children.Add(new Text(label) { Class = (ClassValue)"photo-ext" });
+            }
+        }
+        string meta = search ? store.SearchFolderHint(entry.Path) : entry.IsDirectory ? "文件夹" : $"{entry.TypeName} · {Formatting.Size(entry.Size)}";
+        var children = new NodeList
+        {
+            thumb,
+            new Text(display) { Class = (ClassValue)"photo-name" },
+            new Text(meta) { Class = (ClassValue)"photo-meta" },
+        };
+        if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill photo-cut" });
+        var card = new Div
+        {
+            Id = "photo-" + index,
+            Key = (search ? "sp:" : "fp:") + entry.Path,
+            Class = (ClassValue)cls,
+            Children = children,
+        };
+        card.Attributes["role"] = "option";
+        card.Attributes["aria-selected"] = selected ? "true" : "false";
+        card.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
         AttachRowHandlers(store, card, entry, index);
         return card;
     }

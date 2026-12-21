@@ -113,14 +113,46 @@ public sealed class FolderViewMemoryTests
     }
 
     [Fact]
+    public async Task Store_ListAndPhotosViews_PersistAndRestorePerFolder()
+    {
+        using var ws = new TempWorkspace("folder-view-modes");
+        string a = ws.Dir("GalleryA");
+        string b = ws.Dir("GalleryB");
+        string settingsPath = ws.PathOf("settings.json");
+        using (var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.True(await store.NavigateAsync(a));
+            store.SetViewMode(Awaf.App.ViewMode.List);
+            Assert.Equal(Awaf.App.ViewMode.List, store.ViewMode.Peek());
+            var saved = SettingsStore.Load(settingsPath);
+            Assert.Equal("list", saved.DefaultView);
+            Assert.Equal("list", saved.FolderViews[AwafSettings.NormalizeFolderKey(a)].View);
+
+            Assert.True(await store.NavigateAsync(b));
+            store.SetViewMode(Awaf.App.ViewMode.Photos);
+            Assert.Equal("photos", SettingsStore.Load(settingsPath).FolderViews[AwafSettings.NormalizeFolderKey(b)].View);
+            store.Persist();
+        }
+        using (var reloaded = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.True(await reloaded.NavigateAsync(a));
+            Assert.Equal(Awaf.App.ViewMode.List, reloaded.ViewMode.Peek());
+            Assert.True(await reloaded.NavigateAsync(b));
+            Assert.Equal(Awaf.App.ViewMode.Photos, reloaded.ViewMode.Peek());
+        }
+    }
+
+    [Fact]
     public void Settings_NormalizeFolderViews_CleansInvalidKeysAndBoundsCount()
     {
         using var ws = new TempWorkspace("folder-view-normalize");
         string a = ws.Dir("A");
         var settings = new AwafSettings();
+        settings.DefaultView = "photos";
         settings.FolderViews[a + "\\"] = new FolderViewPreference { View = "weird", SortColumn = "Bogus", SortDescending = true };
         settings.FolderViews[""] = new FolderViewPreference();
         settings.Normalize();
+        Assert.Equal("photos", settings.DefaultView);
         Assert.Single(settings.FolderViews);
         string key = Assert.Single(settings.FolderViews.Keys);
         Assert.Equal(a, key);
@@ -128,6 +160,9 @@ public sealed class FolderViewMemoryTests
         Assert.Equal("details", pref.View);
         Assert.Equal("Name", pref.SortColumn);
         Assert.True(pref.SortDescending);
+        settings.DefaultView = "list";
+        settings.Normalize();
+        Assert.Equal("list", settings.DefaultView);
 
         for (int i = 0; i < 160; i++)
             settings.FolderViews[ws.Dir("bulk/f" + i)] = new FolderViewPreference { View = "icons", SortColumn = "Size" };

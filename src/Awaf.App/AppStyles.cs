@@ -549,6 +549,30 @@ public static class AppStyles
         .icon-name { width: 100%; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .icon-meta { width: 100%; text-align: center; font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .icon-cut { position: absolute; top: 8px; right: 8px; }
+        /* Compact multi-column list view */
+        .list-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px 6px; padding: 12px 12px 18px 12px; }
+        .list-item { width: 228px; height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 6px; border-radius: 9px; border: 1px solid transparent; cursor: default; }
+        .list-item:hover { background-color: var(--row-hover); border-color: var(--border-soft); }
+        .list-item.is-selected { background-color: var(--row-selected); border-color: var(--accent-border); }
+        .list-item.is-cut { opacity: 0.55; }
+        .list-icon { width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .list-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .list-meta { flex-shrink: 0; max-width: 76px; font-size: 9px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .list-link { color: var(--faint); flex-shrink: 0; }
+        /* Photos gallery view */
+        .photo-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; padding: 14px 14px 18px 14px; }
+        .photo-card { width: 212px; height: 212px; flex-shrink: 0; position: relative; display: flex; flex-direction: column; gap: 5px; padding: 8px 8px 9px 8px; border-radius: 18px; border: 1px solid var(--border-soft); background-color: var(--glass-1); cursor: default; }
+        .photo-card:hover { background-color: var(--glass-2); border-color: var(--border-strong); }
+        .photo-card.is-selected { background-color: var(--row-selected); border-color: var(--accent-border); box-shadow: 0 10px 28px var(--accent-shadow); }
+        .photo-card.is-cut { opacity: 0.55; }
+        .photo-thumb { position: relative; width: 100%; height: 148px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 13px; border: 1px solid var(--border-soft); }
+        .photo-thumb.has-image { padding: 0; background-color: var(--glass-2); }
+        .photo-image { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+        .photo-glyph { flex-shrink: 0; }
+        .photo-ext { position: absolute; right: 7px; bottom: 7px; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--border-soft); background-color: var(--bg); color: var(--text-2); font-size: 8px; font-weight: 800; letter-spacing: 0.2px; }
+        .photo-name { width: 100%; font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .photo-meta { width: 100%; font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .photo-cut { position: absolute; top: 14px; right: 14px; }
 
         /* ---------- Preview pane ---------- */
         .preview-pane {
@@ -976,6 +1000,8 @@ public static class AppStyles
         .set-title { font-size: 12px; font-weight: 700; color: var(--text); }
         .set-desc { font-size: 10.5px; line-height: 16px; color: var(--muted); white-space: normal; }
         .settings-seg { padding: 3px; border-radius: 11px; background-color: var(--glass-2); }
+        .settings-view-seg { width: 100%; }
+        .settings-view-seg .seg-opt { flex: 1; justify-content: center; min-width: 0; padding: 0 8px; }
         .accent-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
         .accent-swatch { height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
         .accent-swatch:hover { border-color: var(--border-strong); color: var(--text); }

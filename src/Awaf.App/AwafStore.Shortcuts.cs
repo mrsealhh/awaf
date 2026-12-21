@@ -137,6 +137,8 @@ public sealed partial class AwafStore
             if (key.Equals("Tab", StringComparison.OrdinalIgnoreCase)) { _ = CycleTabAsync(shift ? -1 : 1); return true; }
             if (lower == "1" && !shift) { SetViewMode(Awaf.App.ViewMode.Details); return true; }
             if (lower == "2" && !shift) { SetViewMode(Awaf.App.ViewMode.Icons); return true; }
+            if (lower == "3" && !shift) { SetViewMode(Awaf.App.ViewMode.List); return true; }
+            if (lower == "4" && !shift) { SetViewMode(Awaf.App.ViewMode.Photos); return true; }
             if (lower == "d" && !shift) { TogglePinCurrentFolder(); return true; }
             if (lower == "h" && shift) { ToggleHidden(); return true; }
             if (lower == "n" && shift) { PromptNewFolder(); return true; }
@@ -173,8 +175,8 @@ public sealed partial class AwafStore
         if (key.Equals("PageUp", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-9, shift); return true; }
         if (key.Equals("Home", StringComparison.OrdinalIgnoreCase)) { MoveSelectionTo(0, shift); return true; }
         if (key.Equals("End", StringComparison.OrdinalIgnoreCase)) { MoveSelectionTo(int.MaxValue, shift); return true; }
-        if (ViewMode.Peek() == Awaf.App.ViewMode.Icons && key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(1, shift); return true; }
-        if (ViewMode.Peek() == Awaf.App.ViewMode.Icons && key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-1, shift); return true; }
+        if (ViewMode.Peek() != Awaf.App.ViewMode.Details && key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(1, shift); return true; }
+        if (ViewMode.Peek() != Awaf.App.ViewMode.Details && key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-1, shift); return true; }
         return false;
     }
 

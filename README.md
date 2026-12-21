@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.3.2%20Lens-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.3.3%20Lens-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.2 Lens** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.1 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.2 Lens** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.2 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.3 Lens** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.1 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.3 Lens** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.2 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -51,11 +51,23 @@
 | v0.2.2 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.2) | `Awaf.exe`、`Awaf-Setup.exe`、13 张截图（含更新中心）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)） |
 | v0.3.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.0) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含 Markdown 渲染与语法高亮）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)） |
 | v0.3.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.1) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含新首页主视觉与导入的快速访问）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)） |
-| v0.3.2 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.2) | `Awaf.exe`、`Awaf-Setup.exe`、16 张截图（含标签页右键菜单）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)） |
+| v0.3.2 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.2) | `Awaf.exe`、`Awaf-Setup.exe`、16 张截图（含标签页右键菜单）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md)） |
+| v0.3.3 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.3) | `Awaf.exe`、`Awaf-Setup.exe`、18 张截图（含列表视图与照片视图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.3.2 · 标签页管理（当前最新）
+## v0.3.3 · 列表视图与照片视图（当前最新）
+
+- **列表视图（`Ctrl+3`）**：紧凑多列列表，每行显示类型着色图标、文件名与类型提示（搜索时显示所在位置）；预览窗格
+  打开时每行 228 px、自动换行成多列，隐藏预览后可显示更多列；右键、空格、方向键与选中样式和其他视图一致。
+- **照片视图（`Ctrl+4`）**：212 px 大卡片 + 148 px 封面缩略图，图片复用既有的有界异步缩略图管线（≤16 MB）并以
+  `object-fit: cover` 呈现；文件夹与非图片文件回退为类型图标色块 + 扩展名角标，卡片显示类型与大小；选中时强调色描边。
+- **四种视图统一**：工具栏分段按钮（详细信息 / 图标 / 列表 / 照片）、`Ctrl+1..4` 与命令面板均可切换；设置 “默认视图”
+  改为四选项分段，`DefaultView` 与按文件夹 `FolderViews` 均支持 `list` / `photos` 并继承最近祖先；详细信息与列表不加载缩略图。
+- **质量**：**132 / 132** 测试通过（新增列表 / 照片持久化与真实无头 UI 切换 / 指针选择 / `Ctrl+1`、`Ctrl+4` 流程）；
+  **20 深 + 4 浅** 无头场景零诊断（新增 `list`、`photos` 场景与截图）；实测 v0.3.2 → v0.3.3 自动更新与安装器静默安装 / 卸载通过。
+
+## v0.3.2 · 标签页管理
 
 - **标签页右键菜单**：在侧边栏标签上右键，弹出以标签标题为标题的菜单：**重命名标签页… / 复制标签页 / 固定或取消固定 /
   关闭其他标签页 / 关闭标签页**；只有单个标签时“关闭其他标签页”禁用；`Esc`、点击遮罩或执行动作都会关闭，焦点回到工作区。
@@ -162,7 +174,7 @@
 | **浏览** | 真实文件夹读取（后台线程）、面包屑路径栏（点击空白或 `Ctrl+L` 直接编辑）、后退 / 前进 / 上一级、刷新、文件夹优先、自然排序、按名称 / 修改时间 / 类型 / 大小排序、当前位置即时筛选、隐藏文件开关、扩展名显示开关、快捷键打开地址与驱动器 |
 | **标签页** | 侧边栏垂直标签页、新建 / 切换 / 关闭、固定、**右键菜单重命名 / 复制 / 固定 / 关闭其他**、关闭最后一个标签时回到主页、会话恢复（标签、自定义标题、活动标签、固定收藏、最近位置、主题、排序、视图、文件夹视图记忆） |
 | **首页** | 轨道主题主视觉（真实应用图标 + 细轨道弧线 + 功能胶囊 + 深浅主题自适应）、快速访问（Windows 快速访问置顶 + 已知文件夹，首页展示前 8 项）、最近访问与最近文件、驱动器容量总览、已固定文件夹、快捷键提示 |
-| **视图** | 详细信息表格（列头排序）与图标网格；图标视图为受支持的图片异步生成真实缩略图；大目录按 400 项分页并可继续加载 |
+| **视图** | 四种视图：详细信息表格（列头排序）、图标网格（中等图标 + 图片缩略图）、**列表视图（紧凑多列）**、**照片视图（大缩略图画廊）**；`Ctrl+1..4`、工具栏与命令面板切换；按文件夹记忆视图 / 排序 / 方向；大目录按 400 项分页并可继续加载 |
 | **预览** | 右侧预览窗格：PNG / JPEG / GIF / WebP / BMP / ICO 图片与尺寸、**富 Markdown（标题 / 列表 / 任务 / 引用 / 表格 / 代码块）**、**16 类源码 / 配置语法高亮**、纯文本、文件夹摘要、**ZIP 摘要（条目 / 解压后 / 压缩数据 / 压缩率，窗格前 6 项、Quick Look 前 24 项）**、不可预览格式提示；带类型、大小、时间、位置与链接目标元数据 |
 | **Quick Look** | `Space` 打开居中大预览，左右方向键在相邻项目间切换，`Enter` 用默认应用打开，`Space` / `Esc` 关闭；即使焦点在浮层按钮上也能用 `Esc` 退出 |
 | **搜索** | 输入即筛选当前文件夹；`Enter` 在后台递归搜索子文件夹，扫描目录数、耗时、截断状态可见；结果列表显示所在位置，可继续预览与右键操作 |
@@ -198,6 +210,8 @@
 | ![Markdown 渲染](docs/assets/screenshot-markdown-dark.png) | ![C# 语法高亮](docs/assets/screenshot-code-dark.png) |
 | **标签页右键菜单（v0.3.2）** | **首页主视觉（v0.3.1）** |
 | ![标签页右键菜单](docs/assets/screenshot-tabs-dark.png) | ![首页主视觉](docs/assets/screenshot-home-dark.png) |
+| **列表视图（v0.3.3）** | **照片视图（v0.3.3）** |
+| ![列表视图](docs/assets/screenshot-list-dark.png) | ![照片视图](docs/assets/screenshot-photos-dark.png) |
 
 更多截图见 [`docs/assets/`](docs/assets/)。所有截图均由 `tools/Awaf.Preview` 通过 AwAUI 无头平台 + 软件渲染器
 真实渲染生成，不是设计稿；命令 `scripts/capture.ps1` 可重复产出，且对诊断错误与警告零容忍。
@@ -258,7 +272,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -Siz
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 
 # 构建 Inno Setup 安装器（需要 Inno Setup 6；输出 artifacts\Awaf-Setup.exe）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.3.2
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.3.3
 ```
 
 > 自动更新助手：新版本下载并通过 SHA-256 校验后，由「立即重启并安装」以 `Awaf.exe --apply-update <旧PID> <目标路径>`
@@ -270,14 +284,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 
 ## 工程进展与质量
 
-| 项目 | v0.3.2 状态 |
+| 项目 | v0.3.3 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **130 / 130 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、监听静默刷新、ZIP 预览、首项文件夹预览回归、更新全链路、Markdown / 语法高亮、文件夹视图记忆、Windows 快速访问合并 / 原生读取，以及 **标签页重命名 / 复制 / 固定 / 关闭其他与右键菜单 UI 流程** |
-| 无头可视化 | **18 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；新增 `tabs` 标签页右键菜单场景与截图 |
-| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.3.1 实测更新助手升级到 v0.3.2（退出码 0、目标替换为 `0.3.2.0`、新进程启动、备份与暂存清理） |
-| 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验 `0.3.2.0` 与哈希、静默卸载并确认目录无残留 |
+| 自动化测试 | **132 / 132 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、监听静默刷新、ZIP 预览、首项预览回归、更新全链路、Markdown / 语法高亮、文件夹视图记忆（含 **列表 / 照片视图持久化**）、Windows 快速访问合并 / 原生读取、标签页菜单，以及 **四种视图工具栏 / 指针选择 / 快捷键的无头 UI 流程** |
+| 无头可视化 | **20 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；新增 `list`、`photos` 场景与截图 |
+| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.3.2 实测更新助手升级到 v0.3.3（退出码 0、目标替换为 `0.3.3.0`、新进程启动、备份与暂存清理） |
+| 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验 `0.3.3.0` 与哈希、静默卸载并确认目录无残留 |
 | 回收站 | 已用临时文件与文件夹实测：`DeleteToRecycleBinAsync` 成功移入回收站并保留文件夹结构 |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
@@ -363,7 +377,7 @@ awaf/
 | `Ctrl + C / X / V`、`Ctrl + Z` | 复制 / 剪切 / 粘贴、撤销上一步文件操作 |
 | `Ctrl + A`、`Ctrl + D`、`Alt + Enter` | 全选、固定 / 取消固定当前目录、属性 |
 | `Ctrl + T / W`、`Ctrl + Tab` | 新建 / 关闭标签页、切换标签页 |
-| `Ctrl + 1 / Ctrl + 2` | 详细信息 / 图标视图 |
+| `Ctrl + 1 / Ctrl + 2 / Ctrl + 3 / Ctrl + 4` | 详细信息 / 图标 / 列表 / 照片视图 |
 | `Ctrl + Shift + H`、`F5`、`F1` | 隐藏文件开关、刷新、快捷键帮助 |
 
 完整列表见 [`docs/KEYBOARD.md`](docs/KEYBOARD.md)，应用内按 `F1` 也能查看。
@@ -373,7 +387,7 @@ awaf/
 版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）、
 **v0.2.0 Pulse**（实时同步与批量重命名）、**v0.2.1**（首项预览修复 / ZIP 摘要预览 / 安装器）、
 **v0.2.2**（自动更新中心 / GitHub 引导 / Pages 主页）、**v0.3.0 Lens 预览深度**（富 Markdown / 语法高亮 / 按文件夹视图记忆）
-与 **v0.3.1**（首页主视觉重做 / Windows 快速访问导入）、**v0.3.2**（标签页重命名 / 复制 / 固定 / 关闭其他）；下一步继续补齐 Lens 的虚拟滚动、分栏、列表 / 照片视图与 PDF / 媒体预览，随后是 **v0.4.0 Flow**
+与 **v0.3.1**（首页主视觉重做 / Windows 快速访问导入）、**v0.3.2**（标签页管理）与 **v0.3.3**（列表 / 照片视图）；下一步继续补齐 Lens 的虚拟滚动、分栏、Columns 视图与 PDF / 媒体预览，随后是 **v0.4.0 Flow**
 （索引、操作队列、拖放、Shell 与远程）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
 
 ## 许可与致谢

@@ -44,7 +44,7 @@ public sealed class AwafSettings
     public void Normalize()
     {
         if (string.IsNullOrWhiteSpace(Accent)) Accent = "aurora";
-        if (DefaultView is not ("details" or "icons")) DefaultView = "details";
+        if (DefaultView is not ("details" or "icons" or "list" or "photos")) DefaultView = "details";
         if (SortColumn is not ("Name" or "Modified" or "Type" or "Size")) SortColumn = "Name";
         PinnedFavorites ??= [];
         RecentLocations ??= [];
@@ -63,7 +63,7 @@ public sealed class AwafSettings
             if (pref is null || string.IsNullOrWhiteSpace(rawKey)) continue;
             string key = NormalizeFolderKey(rawKey);
             if (key.Length == 0) continue;
-            string view = pref.View is "icons" ? "icons" : "details";
+            string view = pref.View is "icons" or "list" or "photos" ? pref.View : "details";
             string sort = pref.SortColumn is "Name" or "Modified" or "Type" or "Size" ? pref.SortColumn : "Name";
             normalized[key] = new FolderViewPreference { View = view, SortColumn = sort, SortDescending = pref.SortDescending };
         }

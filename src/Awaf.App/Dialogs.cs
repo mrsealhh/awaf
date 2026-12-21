@@ -618,7 +618,7 @@ public sealed class DialogOverlay : Component
         {
             (UiIcons.Zap, "实时同步与异步浏览", "目录枚举、搜索与预览均离开 UI 线程；外部变更去抖后静默刷新，不打断筛选与预览。"),
             (UiIcons.Eye, "Markdown 渲染与语法高亮", "Markdown 标题、列表、任务项、引用、表格与代码块排版呈现；源码、配置与 JSON 按语言着色，Quick Look 同步生效。"),
-            (UiIcons.Layers, "快速访问、视图记忆与标签页", "带出 Windows 快速访问及按文件夹视图记忆；标签页可右键重命名、复制、固定或关闭其他；多选可批量重命名。"),
+            (UiIcons.Layers, "四种视图、快速访问与标签页", "详细信息 / 图标 / 列表 / 照片视图按文件夹记忆；带出 Windows 快速访问；标签页可右键重命名、复制、固定或关闭其他。"),
             (UiIcons.Shield, "本地优先", "没有账号、遥测或广告；设置、文件夹视图记忆与最近记录只保存在本机。"),
             (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
             (UiIcons.Github, "主页 · 发布页 · 反馈", "GitHub Pages 项目主页、全部 Release、校验清单与 Issues 均可在应用内一键打开；所有外链仅限 GitHub HTTPS 域名。"),
@@ -665,7 +665,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.3.2 · Lens") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.3.3 · Lens") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -750,15 +750,17 @@ public sealed class SettingsOverlay : Component
             ToggleRow("set-reduce-motion", "减少动效", "关闭装饰性过渡与动画。", store.ReduceMotion.Value, store.ToggleReduceMotion)));
 
         // Browsing
-        var viewSeg = new Div { Class = (ClassValue)"seg settings-seg" };
+        var viewSeg = new Div { Class = (ClassValue)"seg settings-seg settings-view-seg" };
         viewSeg.Children.Add(SegButton("set-view-details", UiIcons.List, "详细信息", store.ViewMode.Value == ViewMode.Details, () => store.SetViewMode(ViewMode.Details)));
         viewSeg.Children.Add(SegButton("set-view-icons", UiIcons.Grid, "图标", store.ViewMode.Value == ViewMode.Icons, () => store.SetViewMode(ViewMode.Icons)));
+        viewSeg.Children.Add(SegButton("set-view-list", UiIcons.PanelLeft, "列表", store.ViewMode.Value == ViewMode.List, () => store.SetViewMode(ViewMode.List)));
+        viewSeg.Children.Add(SegButton("set-view-photos", UiIcons.Image, "照片", store.ViewMode.Value == ViewMode.Photos, () => store.SetViewMode(ViewMode.Photos)));
         body.Children.Add(Section("浏览", "Browsing",
             ToggleRow("set-hidden", "显示隐藏文件", "显示具有“隐藏”或“系统”属性的项目。", store.ShowHidden.Value, store.ToggleHidden),
             ToggleRow("set-ext", "显示文件扩展名", "关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。", store.ShowExtensions.Value, store.ToggleShowExtensions),
             ToggleRow("set-folders", "文件夹优先", "排序时始终把文件夹放在文件之前。", store.FoldersFirst.Value, store.ToggleFoldersFirst),
             ToggleRow("set-single-click", "单击打开项目", "无需双击，单击即可打开文件夹与文件。", store.SingleClickOpen.Value, store.ToggleSingleClickOpen),
-            Row("默认视图", "切换标签页时使用的浏览方式。", viewSeg),
+            new Div { Class = (ClassValue)"set-row vertical", Children = [new Div { Class = (ClassValue)"set-text", Children = [new Text("默认视图") { Class = (ClassValue)"set-title" }, new Text("切换标签页或未记忆目录时使用的浏览方式。") { Class = (ClassValue)"set-desc" }] }, viewSeg] },
             Row("文件夹视图记忆", store.FolderViewCount == 0
                     ? "已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。"
                     : $"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。",
@@ -812,7 +814,7 @@ public sealed class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.3.2 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.3.3 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

@@ -5,7 +5,37 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.3.x Lens follow-ups (virtual scrolling, split view, list / columns / photos views, PDF & media previews, tab drag-reorder).
+- v0.3.x Lens follow-ups (virtual scrolling, split view, Columns view, PDF & media previews, tab drag-reorder/split).
+
+## [0.3.3] - 2026-12-21
+
+**Lens views release: compact List view, large-thumbnail Photos gallery and four-view persistence.**
+
+### Added
+
+- **List view** (`ViewMode.List`, `Ctrl+3`): 228 px compact multi-column rows with tinted type icon, name and muted type
+  hint (folder hint in search results), link glyph, cut pill and accent selection. Added toolbar button (`view-list`),
+  command palette entry, settings option and headless `list` scene (`list-dark.png`).
+- **Photos view** (`ViewMode.Photos`, `Ctrl+4`): 212 px cards with 148 px cover thumbnails loaded through the existing
+  bounded async thumbnail pipeline (≤16 MB, image formats), glyph + extension badge fallback for folders and other files,
+  name + type/size metadata, accent ring selection, cut dimming and photo-side context/Quick Look support. Added toolbar
+  button (`view-photos`), palette entry, settings option and headless `photos` scene (`photos-dark.png`).
+- `BuildHeader` now has view-specific titles/hints; `AppendFileBody` routes Details / Icons / List / Photos; List and
+  Photos support search results and pointer/keyboard selection. `ThumbnailFor` decodes only in Icons and Photos views.
+- Settings “默认视图” became a vertical row with four segment options; `DefaultView` and `FolderViewPreference.View` accept
+  `details` / `icons` / `list` / `photos` (invalid values normalize to `details`); `Ctrl+1..4`, left/right arrows in all
+  non-Details views and folder-memory persistence cover the new modes.
+
+### Quality
+
+- **132 / 132** xUnit tests pass (2 new: List/Photos per-folder persistence + `DefaultView` normalization, and a headless
+  UI flow covering four toolbar view buttons, `list-item-*` / `photo-*` rendering, pointer selection with preview updates
+  and `Ctrl+1` / `Ctrl+4` shortcuts).
+- **20 dark + 4 light** headless scenes with zero diagnostics; `capture.ps1` emits 18 screenshots.
+- Real upgrade from published v0.3.2 to v0.3.3 verified (helper exit 0, target `0.3.3.0`, relaunched process alive,
+  backup/staging cleaned). Installer `0.3.3` silent install/uninstall verified with matching hash.
+- Release assets: `Awaf.exe` 15,953,920 bytes (`AF4AA4E6…6DC221`), `Awaf-Setup.exe` 7,471,387 bytes (`039C83B9…E0544`),
+  18 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS.txt`.
 
 ## [0.3.2] - 2026-12-21
 
@@ -303,7 +333,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.3
 [0.3.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.2
 [0.3.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.1
 [0.3.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.0

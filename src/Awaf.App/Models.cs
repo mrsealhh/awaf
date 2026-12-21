@@ -3,7 +3,7 @@ using AwAUI.UI;
 
 namespace Awaf.App;
 
-public enum ViewMode { Details, Icons }
+public enum ViewMode { Details, Icons, List, Photos }
 public enum NoticeKind { Info, Success, Warning, Error }
 public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About, Update }
 

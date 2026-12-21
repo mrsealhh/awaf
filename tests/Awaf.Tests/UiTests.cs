@@ -483,6 +483,58 @@ public sealed class UiTests
     }
 
     [Fact]
+    public void ListAndPhotosViews_RenderWithPointerSelection_AndToolbarSwitches()
+    {
+        using var ws = new TempWorkspace("ui-new-views");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        // Start on details table: four view buttons exist in the toolbar.
+        app.Pump(3);
+        Assert.NotNull(app.FindById("view-details"));
+        Assert.NotNull(app.FindById("view-icons"));
+        Assert.NotNull(app.FindById("view-list"));
+        Assert.NotNull(app.FindById("view-photos"));
+        Assert.NotNull(app.FindById("row-0"));
+
+        app.Click(app.RequireById("view-list"));
+        app.Pump(4);
+        Assert.Equal(Awaf.App.ViewMode.List, store.ViewMode.Peek());
+        Assert.Null(app.FindById("row-0"));
+        Assert.NotNull(app.FindById("list-item-0"));
+        Assert.NotNull(app.FindById("list-item-2"));
+
+        app.Click(app.RequireById("list-item-1"));
+        app.Pump(2);
+        var listRows = store.CurrentRows;
+        Assert.True(store.IsSelected(listRows[1].Path));
+        Assert.True(app.WaitUntil(() => store.Preview.Peek().Data?.Path == listRows[1].Path));
+
+        app.Click(app.RequireById("view-photos"));
+        app.Pump(4);
+        Assert.Equal(Awaf.App.ViewMode.Photos, store.ViewMode.Peek());
+        Assert.Null(app.FindById("list-item-0"));
+        Assert.NotNull(app.FindById("photo-0"));
+        Assert.NotNull(app.FindById("photo-2"));
+        app.Click(app.RequireById("photo-0"));
+        app.Pump(2);
+        Assert.True(store.IsSelected(listRows[0].Path));
+        Assert.True(app.WaitUntil(() => store.Preview.Peek().Data?.Path == listRows[0].Path));
+
+        // Ctrl+1 returns to details; Ctrl+4 jumps straight back to photos.
+        app.PressKey(PhysicalKey.Digit1, KeyModifiers.Control);
+        app.Pump(3);
+        Assert.Equal(Awaf.App.ViewMode.Details, store.ViewMode.Peek());
+        Assert.NotNull(app.FindById("row-0"));
+        app.PressKey(PhysicalKey.Digit4, KeyModifiers.Control);
+        app.Pump(3);
+        Assert.Equal(Awaf.App.ViewMode.Photos, store.ViewMode.Peek());
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
     public void TabContextMenu_RenameDuplicatePinAndClose_WorkThroughHeadlessUI()
     {
         using var ws = new TempWorkspace("ui-tab-menu");

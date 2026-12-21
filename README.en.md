@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.3.2 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md).
+- **Latest (v0.3.3 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md).
+- **v0.3.2 Lens**: tab rename, duplicate, pin and close-others via context menu and palette. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md).
 - **v0.3.1 Lens**: refreshed hero artwork and Windows Quick Access favorites. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md).
 - **v0.3.0 Lens**: rich Markdown rendering, 16-language syntax highlighting and per-folder view/sort memory. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 - **v0.2.2 Pulse**: in-app auto-update with SHA-256 verification and rollback, GitHub guidance and Pages site. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
@@ -27,9 +28,17 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
+## Highlights (v0.3.3 · Lens)
+
+**New in v0.3.3 — List & Photos views**
+
+- **List view (`Ctrl+3`)**: compact multi-column 228 px rows with tinted type icon, display name and muted type hint (or search location); context menu, Quick Look and keyboard navigation behave like other views.
+- **Photos view (`Ctrl+4`)**: 212 px cards with 148 px cover thumbnails from the bounded async thumbnail pipeline (≤16 MB images), large tinted glyph + extension badge fallback for folders/non-images, name + type/size metadata and accent-ring selection.
+- **Unified switcher**: four toolbar segment buttons, `Ctrl+1..4`, command palette commands, four-option Settings segment, and per-folder `FolderViews` + `DefaultView` support for `details` / `icons` / `list` / `photos` with nearest-ancestor inheritance. **132/132 tests**, 20 dark + 4 light scenes, 18 screenshots; v0.3.2 → v0.3.3 real upgrade and installer verified.
+
 ## Highlights (v0.3.2 · Lens)
 
-**New in v0.3.2 — tab management**
+**In v0.3.2 — tab management**
 
 - **Tab context menu**: right-click a sidebar tab for 重命名标签页… / 复制标签页 / 固定或取消固定 / 关闭其他标签页 / 关闭标签页. Disabled entries grey out; `Esc`, backdrop click or any action closes the menu; focus returns to the workspace.
 - **Rename / duplicate**: custom titles persist in `SavedTab.Title` (trimmed, max 48 chars; empty or the automatic title restores the default). Duplicating inserts a copy next to the source with the same location, title and pin, activates it and reloads the folder. The command palette gains rename / duplicate / pin / close-others commands.
@@ -130,20 +139,20 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.3.2
+powershell -File scripts\publish-installer.ps1 -Version 0.3.3
 ```
 
-## Quality (v0.3.2)
+## Quality (v0.3.3)
 
-- 130 xUnit tests passing, including tab rename/duplicate/pin/close-others store flows and a real headless right-click tab
-  menu UI test, plus all earlier Quick Access, Markdown, syntax highlighting, folder memory and updater coverage.
-- Headless software-rendered visual checks: 18 dark scenes + 4 light scenes with zero diagnostics; 16 screenshots.
+- 132 xUnit tests passing, including List/Photos folder-memory persistence and a real headless UI flow for four toolbar
+  view buttons, pointer selection/preview updates and Ctrl+1 / Ctrl+4 switching, plus all earlier coverage.
+- Headless software-rendered visual checks: 20 dark scenes + 4 light scenes with zero diagnostics; 18 screenshots.
 - NativeAOT single exe (~15.2 MiB) launches; real in-place upgrade from v0.3.1 to v0.3.2 verified with the update helper.
 - Installer `0.3.2` silent install/uninstall verified with matching hash; D3D11 (`--gpu`) and software renderers re-verified.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tab management (current) → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos views (current) → v0.4 Flow → v0.5 Prism → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)
