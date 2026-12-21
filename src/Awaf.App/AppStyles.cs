@@ -627,6 +627,9 @@ public static class AppStyles
             background-image: radial-gradient(circle at 28% 18%, var(--accent-soft), transparent 55%), linear-gradient(135deg, var(--glass-1), var(--glass-2));
         }
         .preview-image { width: 100%; height: 100%; object-fit: contain; }
+        .preview-image-stage { width: 100%; height: 100%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .preview-media.is-zoomed-in { align-items: flex-start; justify-content: flex-start; overflow: auto; }
+        .preview-media.is-zoomed-out { align-items: center; justify-content: center; overflow: hidden; }
         .preview-media-badge { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background-color: rgba(0, 0, 0, 0.58); color: #effeff; font-size: 9.5px; font-weight: 600; }
         /* Audio & video metadata card */
         .preview-media-card { flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
@@ -768,9 +771,10 @@ public static class AppStyles
         .preview-identity-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .preview-name { font-size: 14px; line-height: 19px; font-weight: 700; color: var(--text); white-space: normal; word-break: break-all; }
         .preview-type { font-size: 10.5px; color: var(--muted); }
-        .preview-actions { display: flex; align-items: center; gap: 6px; }
-        .preview-open-btn { flex: 1; height: 34px; padding: 0 8px; }
+        .preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .preview-open-btn { flex: 1; min-width: 68px; height: 34px; padding: 0 8px; }
         .preview-quick-btn { height: 34px; padding: 0 10px; }
+        .preview-copy-text-btn { height: 26px; padding: 0 9px; font-size: 10px; }
         .preview-copy-btn { width: 34px; height: 34px; border: 1px solid var(--border); background-color: var(--glass-1); }
         .preview-meta { display: flex; flex-direction: column; gap: 7px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
         .preview-meta-title { margin-bottom: 2px; font-size: 10px; font-weight: 800; color: var(--faint); letter-spacing: 0.8px; }
@@ -946,9 +950,17 @@ public static class AppStyles
         .ql-window { width: 960px; max-width: 88vw; height: 720px; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; border: 1px solid var(--border-strong); background-color: var(--panel-solid); box-shadow: 0 34px 110px rgba(0, 0, 0, 0.62); }
         .ql-head { min-height: 62px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--border-soft); }
         .ql-icon { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-        .ql-head-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        .ql-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
         .ql-title { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .ql-meta { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ql-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .ql-zoom { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+        .ql-zoom-btn { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .ql-zoom-chip { min-width: 46px; height: 26px; padding: 0 8px; display: flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .ql-zoom-reset { height: 26px; padding: 0 9px; border-radius: 999px; font-size: 10px; }
+        .ql-action { height: 30px; }
+        .ql-copy-text { padding: 0 10px; }
+        .ql-copy-path { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .ql-open { height: 30px; }
         .ql-close { width: 30px; height: 30px; border-radius: 9px; }
         .ql-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background-color: var(--ql-bg); }
@@ -963,7 +975,7 @@ public static class AppStyles
         .ql-foot { height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 5px; padding: 0 12px; border-top: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .ql-nav { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .ql-counter { margin-left: 5px; font-size: 11px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
-        .ql-hints { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+        .ql-hints { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font-size: 10px; color: var(--muted); white-space: nowrap; }
 
         /* ---------- Context menu ---------- */
         .ctx-backdrop { background-color: transparent; }

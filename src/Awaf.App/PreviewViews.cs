@@ -6,10 +6,10 @@ namespace Awaf.App;
 
 public static partial class PreviewUi
 {
-    public static Node DataContent(AwafStore store, PreviewData data, bool large)
+    public static Node DataContent(AwafStore store, PreviewData data, bool large, int zoomPercent = 100)
     {
         var root = new Div { Class = (ClassValue)("preview-data" + (large ? " is-large" : "")) };
-        root.Children.Add(Hero(store, data, large));
+        root.Children.Add(Hero(store, data, large, zoomPercent));
         if (!large)
         {
             root.Children.Add(Identity(store, data));
@@ -18,7 +18,7 @@ public static partial class PreviewUi
         return root;
     }
 
-    static Node Hero(AwafStore store, PreviewData data, bool large)
+    static Node Hero(AwafStore store, PreviewData data, bool large, int zoomPercent)
     {
         switch (data.Kind)
         {
@@ -26,10 +26,32 @@ public static partial class PreviewUi
             {
                 var source = store.PreviewImage(data);
                 if (source is null) return StateCard(UiIcons.ImageOff, "无法解码这张图片", "文件可能已损坏，或使用了暂不支持的编码。");
-                var mediaChildren = new NodeList
+                int zoom = large ? Math.Clamp(zoomPercent, AwafStore.QuickLookZoomMin, AwafStore.QuickLookZoomMax) : AwafStore.QuickLookZoomDefault;
+                var image = new Image
                 {
-                    new Image { Source = source, Alt = data.Name, Class = (ClassValue)"preview-image" },
+                    Id = large ? "ql-image" : "preview-image",
+                    Source = source,
+                    Alt = data.Name,
+                    Class = (ClassValue)"preview-image",
                 };
+                Node visual = image;
+                if (large)
+                {
+                    // The stage scales the fitted image while the flexible container keeps the aspect ratio via object-fit.
+                    // Zooming in turns the stage into a scrollable viewport so the enlarged image can be panned.
+                    visual = new Div
+                    {
+                        Id = "ql-image-stage",
+                        Class = (ClassValue)"preview-image-stage",
+                        Style = zoom == AwafStore.QuickLookZoomDefault ? "" : $"width:{zoom}%;height:{zoom}%;",
+                        Children = [image],
+                    };
+                }
+                string containerClass = "preview-media"
+                    + (large ? " is-large" : "")
+                    + (large && zoom > AwafStore.QuickLookZoomDefault ? " is-zoomed-in" : "")
+                    + (large && zoom < AwafStore.QuickLookZoomDefault ? " is-zoomed-out" : "");
+                var mediaChildren = new NodeList { visual };
                 if (data.PixelWidth > 0 && data.PixelHeight > 0)
                 {
                     mediaChildren.Add(new Div
@@ -38,7 +60,7 @@ public static partial class PreviewUi
                         Children = [new Text($"{data.PixelWidth} × {data.PixelHeight}")],
                     });
                 }
-                return new Div { Class = (ClassValue)"preview-media", Children = mediaChildren };
+                return new Div { Class = (ClassValue)containerClass, Children = mediaChildren };
             }
             case PreviewKind.Text:
                 return BuildTextHero(data, large);
@@ -242,6 +264,14 @@ public static partial class PreviewUi
         return new Div { Class = (ClassValue)"preview-identity-wrap", Children = [identity, actions] };
     }
 
+    public static string CopyTextTooltip(PreviewData data)
+    {
+        string ext = Path.GetExtension(data.Path).ToLowerInvariant();
+        bool markdown = data.FileKind == FileKind.Markdown || ext is ".md" or ".markdown" or ".mdx";
+        string label = markdown ? "复制文本（Markdown 源文本）" : "复制文本（当前预览的原始文本）";
+        return data.Truncated ? label + " · 文件较大，仅复制已加载的开头部分" : label;
+    }
+
     static Node Meta(PreviewData data)
     {
         // Media codecs, duration, resolution and tags live in the hero card; Meta stays file-level to avoid duplication.
@@ -331,6 +361,9 @@ public sealed class PreviewPaneView : Component
         _ = store.ShowPreview.Value;
         var target = store.Preview.Value;
         var selected = store.SelectedEntries();
+        bool singleLoaded = selected.Count == 1 && !target.Loading && target.Data is not null &&
+            string.Equals(target.Data.Path, selected[0].Path, StringComparison.OrdinalIgnoreCase);
+        var loadedData = singleLoaded ? target.Data : null;
 
         var children = new NodeList
         {
@@ -343,6 +376,9 @@ public sealed class PreviewPaneView : Component
                     new Text("预览") { Class = (ClassValue)"preview-head-title" },
                     new Text("PREVIEW") { Class = (ClassValue)"preview-head-tag" },
                     new Div { Class = (ClassValue)"flex-spacer" },
+                    loadedData is { Kind: PreviewKind.Text } textData
+                        ? Ui.IconTextButton("preview-copy-text", UiIcons.Copy, "复制文本", _ => store.CopyPreviewText(textData), "btn preview-copy-text-btn", disabled: string.IsNullOrEmpty(textData.Text), tooltip: PreviewUi.CopyTextTooltip(textData), iconSize: "12px")
+                        : null,
                     Ui.IconButton("preview-close", UiIcons.Close, "隐藏预览窗格", _ => store.TogglePreview(), "icon-btn preview-close", size: "14px"),
                 ],
             },

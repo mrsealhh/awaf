@@ -1113,15 +1113,19 @@ public sealed partial class AwafStore : IDisposable
             return;
         }
         QuickLookOpen.Value = true;
+        ResetQuickLookZoom();
         _ = LoadQuickAsync(selected[0].Path);
     }
 
     public void CloseQuickLook()
     {
-        if (!QuickLookOpen.Peek() && _quickCts is null && QuickLook.Value.Data is null) return;
+        ResetQuickLookZoom();
+        bool wasOpen = QuickLookOpen.Peek();
+        if (!wasOpen && _quickCts is null && QuickLook.Value.Data is null) return;
         QuickLookOpen.Value = false;
         CancelQuick();
         QuickLook.Value = new PreviewTargetState(null, false);
+        if (wasOpen) RestoreAppFocusSoon();
     }
 
     void CancelQuick()
@@ -1135,6 +1139,7 @@ public sealed partial class AwafStore : IDisposable
     async Task LoadQuickAsync(string path)
     {
         CancelQuick();
+        ResetQuickLookZoom();
         int generation = _quickGeneration;
         var cts = new CancellationTokenSource();
         _quickCts = cts;
