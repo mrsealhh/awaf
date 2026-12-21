@@ -6,6 +6,19 @@ public sealed partial class AwafStore
 {
     const string ExtractCanceledMessage = "解压已取消。";
 
+    /// <summary>Context-menu / palette entry: extract the single selected ZIP to a sibling folder or its own folder.</summary>
+    public void ExtractSelectedArchive(bool toSubfolder)
+    {
+        var selected = SelectedEntries();
+        if (selected.Count != 1 || !CanExtractArchive(selected[0]))
+        {
+            Notify("请先选择一个 .zip 压缩包。", NoticeKind.Info);
+            return;
+        }
+        if (toSubfolder) _ = ExtractArchiveToSubfolderAsync(selected[0]);
+        else _ = ExtractArchiveHereAsync(selected[0]);
+    }
+
     /// <summary>True for non-directory ZIP entries that carry a usable name and path.</summary>
     public bool CanExtractArchive(FileEntry? entry)
     {

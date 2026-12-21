@@ -167,6 +167,8 @@ public static class UiIcons
         "theme" => Moon,
         "hidden" => EyeOff,
         "extensions" => FileText,
+        "package" => Package,
+        "archive" => FileArchive,
         "undo" => Undo,
         "refresh" => Refresh,
         "info" => Info,

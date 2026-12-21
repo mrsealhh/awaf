@@ -145,6 +145,8 @@ public sealed partial class AwafStore
         Add("cmd-rename", "重命名 / 批量重命名", "单个项目直接改名；多选时按 {name}_{n} 等模板批量重命名", "pencil", "文件", "F2", "rename batch 重命名 批量", PromptRename);
         Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", "Delete", "delete recycle 删除 回收站", () => DeleteSelection(false));
         Add("cmd-properties", "属性", "查看大小、时间、路径与 SHA-256", "info", "文件", "Alt+Enter", "properties info 属性 信息", ShowSelectedProperties);
+        Add("cmd-extract-subfolder", "解压到子文件夹", "将所选 ZIP 解压到同目录下的同名文件夹，可撤销", "package", "文件", "", "extract unzip zip archive 解压 压缩包 子文件夹", () => ExtractSelectedArchive(true));
+        Add("cmd-extract-here", "解压到当前文件夹", "将所选 ZIP 直接解压到所在文件夹（冲突文件自动重命名）", "archive", "文件", "", "extract unzip zip archive 解压 压缩包 当前文件夹", () => ExtractSelectedArchive(false));
         Add("cmd-copy-path", "复制完整路径", "把所选项目的完整路径复制到剪贴板", "link", "文件", "", "copy path 路径", () => { var s = SelectedEntries(); if (s.Count > 0) CopyPathToClipboard(s[0].Path); });
         Add("cmd-quicklook", "快速预览", "用 Quick Look 预览所选项目", "eye", "视图", "Space", "quick look preview 预览 快速查看", OpenQuickLook);
         Add("cmd-preview", "切换预览窗格", ShowPreview.Peek() ? "当前：显示" : "当前：隐藏", "panels", "视图", "", "preview pane 预览 窗格", TogglePreview);

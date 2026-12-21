@@ -306,7 +306,7 @@ public sealed class ContextMenuOverlay : Component
         else
         {
             BuildEntryMenu(store, menu, items);
-            estimatedHeight = 440;
+            estimatedHeight = 510;
         }
 
         double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 292));
@@ -413,6 +413,11 @@ public sealed class ContextMenuOverlay : Component
                     string? parent = Path.GetDirectoryName(entry.Path);
                     if (!string.IsNullOrEmpty(parent)) _ = store.NavigateAsync(parent, true, false, entry.Path);
                 }));
+            if (store.CanExtractArchive(entry))
+            {
+                items.Add(Item(store, "ctx-extract-subfolder", "解压到子文件夹", UiIcons.FolderPlus, () => _ = store.ExtractArchiveToSubfolderAsync(entry)));
+                items.Add(Item(store, "ctx-extract-here", "解压到当前文件夹", UiIcons.Package, () => _ = store.ExtractArchiveHereAsync(entry)));
+            }
         }
         else
         {
