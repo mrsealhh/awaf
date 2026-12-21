@@ -479,6 +479,8 @@ public sealed class ContextMenuOverlay : Component
             items.Add(Item(store, "ctx-cut-multi", $"剪切 {targets.Count} 个项目", UiIcons.Scissors, () => store.CopySelection(true), hint: "Ctrl+X"));
             items.Add(Item(store, "ctx-batch-rename", "批量重命名…", UiIcons.Pencil, store.PromptRename, hint: "F2"));
         }
+        if (targets.Count > 0 && store.CanCompressSelection(targets))
+            items.Add(Item(store, "ctx-compress-zip", targets.Count == 1 ? "压缩为 ZIP" : $"压缩 {targets.Count} 项为 ZIP", UiIcons.Package, () => _ = store.CompressSelectionToZipAsync(targets)));
         items.Add(Separator());
         if (single)
         {
