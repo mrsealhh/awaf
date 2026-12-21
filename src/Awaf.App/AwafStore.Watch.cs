@@ -181,6 +181,13 @@ public sealed partial class AwafStore
         if (!searching)
         {
             var visible = new HashSet<string>(entries.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
+            // Columns view selections may point inside a child pane; keep them while that pane still lists the entry.
+            foreach (var pane in Columns.Peek().Panes)
+            {
+                if (pane.Loading || pane.Error is not null) continue;
+                foreach (var entry in pane.Entries)
+                    if (!entry.IsDirectory || Directory.Exists(entry.Path)) visible.Add(entry.Path);
+            }
             int removed = _selected.RemoveWhere(p => !visible.Contains(p));
             if (removed > 0)
             {

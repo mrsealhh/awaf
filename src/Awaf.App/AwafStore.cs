@@ -68,6 +68,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> SingleClickOpen { get; } = new(false);
     public State<string?> SkippedUpdateVersion { get; } = new((string?)null);
     public State<ViewMode> ViewMode { get; } = new(Awaf.App.ViewMode.Details);
+    public State<ColumnsState> Columns { get; } = new(ColumnsState.Empty);
     public State<SortColumn> SortColumn { get; } = new(Awaf.Core.SortColumn.Name);
     public State<bool> SortDescending { get; } = new(false);
     public State<string> Filter { get; } = new("");
@@ -241,6 +242,7 @@ public sealed partial class AwafStore : IDisposable
         CancelPreview();
         CancelQuick();
         CancelSearchCts();
+        CancelColumnLoad();
         foreach (var task in _tasks) task.Cts.Cancel();
         _tasks.Clear();
         _thumbBytes.Clear();
@@ -317,11 +319,27 @@ public sealed partial class AwafStore : IDisposable
 
     public IReadOnlyList<FileEntry> SelectedEntries()
     {
+        if (_selected.Count == 0) return [];
         var rows = CurrentRows;
-        if (_selected.Count == 0 || rows.Count == 0) return [];
         var result = new List<FileEntry>(_selected.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in rows)
-            if (_selected.Contains(entry.Path)) result.Add(entry);
+        {
+            if (!_selected.Contains(entry.Path)) continue;
+            result.Add(entry);
+            seen.Add(entry.Path);
+        }
+        if (result.Count < _selected.Count)
+        {
+            foreach (var pane in Columns.Peek().Panes)
+            {
+                foreach (var entry in pane.Entries)
+                {
+                    if (!_selected.Contains(entry.Path) || !seen.Add(entry.Path)) continue;
+                    result.Add(entry);
+                }
+            }
+        }
         return result;
     }
 
@@ -407,6 +425,7 @@ public sealed partial class AwafStore : IDisposable
         CloseContextMenu();
         CloseQuickLook();
         ClearSelectionInternal(updatePreview: false);
+        ResetColumnPanes();
         ClearThumbnails();
     }
 
@@ -998,6 +1017,7 @@ public sealed partial class AwafStore : IDisposable
             Preview.Value = new PreviewTargetState(null, false);
             if (QuickLookOpen.Peek()) CloseQuickLook();
         }
+        SyncColumnsForSelection();
     }
 
     void OnSelectionChanged()
@@ -1009,6 +1029,7 @@ public sealed partial class AwafStore : IDisposable
             var selected = SelectedEntries();
             if (selected.Count == 1) _ = LoadQuickAsync(selected[0].Path); else CloseQuickLook();
         }
+        SyncColumnsForSelection();
     }
 
     // ---- Preview pane & Quick Look ---------------------------------------------------------------------
@@ -1205,6 +1226,7 @@ public sealed partial class AwafStore : IDisposable
         Awaf.App.ViewMode.Icons => "icons",
         Awaf.App.ViewMode.List => "list",
         Awaf.App.ViewMode.Photos => "photos",
+        Awaf.App.ViewMode.Columns => "columns",
         _ => "details",
     };
 
@@ -1213,6 +1235,7 @@ public sealed partial class AwafStore : IDisposable
         "icons" => Awaf.App.ViewMode.Icons,
         "list" => Awaf.App.ViewMode.List,
         "photos" => Awaf.App.ViewMode.Photos,
+        "columns" => Awaf.App.ViewMode.Columns,
         _ => Awaf.App.ViewMode.Details,
     };
 
@@ -1245,6 +1268,8 @@ public sealed partial class AwafStore : IDisposable
     {
         if (ViewMode.Peek() == mode) return;
         ViewMode.Value = mode;
+        if (mode == Awaf.App.ViewMode.Columns) SyncColumnsForSelection();
+        else ResetColumnPanes();
         RememberCurrentFolderView();
         Persist();
     }
@@ -1282,6 +1307,7 @@ public sealed partial class AwafStore : IDisposable
         {
             // keep free selection after filtering; the user can pick a result.
         }
+        if (ViewMode.Peek() == Awaf.App.ViewMode.Columns) SyncColumnsForSelection();
     }
 
     public void ToggleHidden()
@@ -1372,6 +1398,7 @@ public sealed partial class AwafStore : IDisposable
         CancelPreview();
         Preview.Value = new PreviewTargetState(null, false);
         ClearThumbnails();
+        ResetColumnPanes();
         _ = RunSearchAsync(state, generation, cts.Token);
     }
 
@@ -1403,6 +1430,7 @@ public sealed partial class AwafStore : IDisposable
         RecomputeListingEntries();
         SelectionVersion.Value++;
         RefreshPreviewForSelection();
+        SyncColumnsForSelection();
     }
 
     void CancelSearchInternal(bool clearState)
@@ -1442,7 +1470,7 @@ public sealed partial class AwafStore : IDisposable
 
     public ImageSource? ThumbnailFor(FileEntry entry)
     {
-        if (ViewMode.Peek() is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List ||
+        if (ViewMode.Peek() is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Columns ||
             entry.IsDirectory || entry.Size <= 0 || entry.Size > 16L * 1024 * 1024) return null;
         if (!FileClassifier.IsPreviewableRasterImage(entry.Name)) return null;
         if (_thumbFailed.Contains(entry.Path)) return null;

@@ -573,6 +573,41 @@ public static class AppStyles
         .photo-name { width: 100%; font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .photo-meta { width: 100%; font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .photo-cut { position: absolute; top: 14px; right: 14px; }
+        /* Miller columns view */
+        .columns-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: 0; }
+        .columns-strip { display: flex; flex-direction: row; align-items: stretch; height: 100%; min-width: 100%; }
+        .column-pane { flex: 1 0 244px; min-width: 244px; max-width: 380px; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border-soft); }
+        .column-pane.is-root { flex-basis: 268px; min-width: 268px; max-width: 400px; }
+        .column-pane.is-child { background-color: var(--glass-1); }
+        .column-pane.is-child.is-loading { background-image: linear-gradient(180deg, var(--accent-faint), transparent 55%); }
+        .column-pane-head { height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 11px; border-bottom: 1px solid var(--border-soft); background-color: var(--table-head); }
+        .column-pane-head-icon { color: var(--accent); flex-shrink: 0; }
+        .column-pane-title { flex: 1; min-width: 0; font-size: 10.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .column-pane-count { flex-shrink: 0; font-size: 9px; color: var(--faint); white-space: nowrap; }
+        .column-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; padding: 5px 4px 8px 4px; }
+        .column-row { height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 7px 0 6px; margin-bottom: 1px; border-radius: 8px; border: 1px solid transparent; cursor: default; }
+        .column-row:hover { background-color: var(--row-hover); border-color: var(--border-soft); }
+        .column-row.is-trail { background-color: var(--accent-faint); border-color: var(--border-soft); }
+        .column-row.is-selected { background-image: linear-gradient(90deg, var(--row-selected), var(--accent-faint)); border-color: var(--accent-border); box-shadow: inset 2px 0 0 var(--accent); }
+        .column-row.is-cut { opacity: 0.55; }
+        .column-row-icon { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .column-row-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .column-row.is-selected .column-row-name { font-weight: 700; }
+        .column-row.is-trail .column-row-name { color: var(--text-2); }
+        .column-row-link { color: var(--faint); flex-shrink: 0; }
+        .column-row-chevron { color: var(--faint); flex-shrink: 0; }
+        .column-row.is-selected .column-row-chevron { color: var(--accent); }
+        .column-state { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 18px 14px; text-align: center; }
+        .column-state-icon { width: 40px; height: 40px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background-color: var(--glass-1); border: 1px solid var(--border-soft); color: var(--muted); }
+        .column-state-icon.is-error { color: var(--danger); border-color: rgba(255, 117, 117, 0.28); }
+        .column-state-title { font-size: 11px; font-weight: 700; color: var(--text-2); }
+        .column-state-detail { font-size: 10px; line-height: 15px; color: var(--muted); white-space: normal; word-break: break-word; }
+        .column-spinner { width: 20px; height: 20px; border-radius: 999px; border: 2px solid var(--accent-border); border-top-color: var(--accent); flex-shrink: 0; animation: awaf-spin 1.1s linear infinite; }
+        .column-truncated { flex-shrink: 0; padding: 8px 10px 4px 10px; margin-top: 2px; border-top: 1px solid var(--border-soft); font-size: 9.5px; line-height: 14px; color: var(--faint); text-align: center; white-space: normal; }
+        .column-cap { flex: 0 0 178px; width: 178px; min-width: 178px; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; background-color: var(--glass-1); }
+        .column-cap-icon { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background-color: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
+        .column-cap-title { font-size: 11px; font-weight: 700; color: var(--text-2); }
+        .column-cap-detail { font-size: 10px; line-height: 15px; color: var(--muted); white-space: normal; }
 
         /* ---------- Preview pane ---------- */
         .preview-pane {
@@ -1000,8 +1035,8 @@ public static class AppStyles
         .set-title { font-size: 12px; font-weight: 700; color: var(--text); }
         .set-desc { font-size: 10.5px; line-height: 16px; color: var(--muted); white-space: normal; }
         .settings-seg { padding: 3px; border-radius: 11px; background-color: var(--glass-2); }
-        .settings-view-seg { width: 100%; }
-        .settings-view-seg .seg-opt { flex: 1; justify-content: center; min-width: 0; padding: 0 8px; }
+        .settings-view-seg { width: 100%; flex-wrap: wrap; gap: 3px; }
+        .settings-view-seg .seg-opt { flex: 1 1 30%; justify-content: center; min-width: 0; padding: 0 6px; }
         .accent-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
         .accent-swatch { height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
         .accent-swatch:hover { border-color: var(--border-strong); color: var(--text); }

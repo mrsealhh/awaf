@@ -755,6 +755,7 @@ public sealed class SettingsOverlay : Component
         viewSeg.Children.Add(SegButton("set-view-icons", UiIcons.Grid, "图标", store.ViewMode.Value == ViewMode.Icons, () => store.SetViewMode(ViewMode.Icons)));
         viewSeg.Children.Add(SegButton("set-view-list", UiIcons.PanelLeft, "列表", store.ViewMode.Value == ViewMode.List, () => store.SetViewMode(ViewMode.List)));
         viewSeg.Children.Add(SegButton("set-view-photos", UiIcons.Image, "照片", store.ViewMode.Value == ViewMode.Photos, () => store.SetViewMode(ViewMode.Photos)));
+        viewSeg.Children.Add(SegButton("set-view-columns", UiIcons.Columns, "分栏", store.ViewMode.Value == ViewMode.Columns, () => store.SetViewMode(ViewMode.Columns)));
         body.Children.Add(Section("浏览", "Browsing",
             ToggleRow("set-hidden", "显示隐藏文件", "显示具有“隐藏”或“系统”属性的项目。", store.ShowHidden.Value, store.ToggleHidden),
             ToggleRow("set-ext", "显示文件扩展名", "关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。", store.ShowExtensions.Value, store.ToggleShowExtensions),
