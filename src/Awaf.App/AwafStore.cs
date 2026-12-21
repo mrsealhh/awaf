@@ -31,11 +31,6 @@ public sealed partial class AwafStore : IDisposable
     readonly List<string> _recentLocations = [];
     readonly List<string> _recentFiles = [];
     readonly Dictionary<string, FolderViewPreference> _folderViews = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, byte[]> _thumbBytes = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, ImageSource> _thumbSources = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, ImageSource> _previewImageSources = new(StringComparer.OrdinalIgnoreCase);
-    readonly HashSet<string> _thumbLoading = new(StringComparer.OrdinalIgnoreCase);
-    readonly HashSet<string> _thumbFailed = new(StringComparer.OrdinalIgnoreCase);
 
     ClipboardState? _clipboard;
     CancellationTokenSource? _loadCts;
@@ -250,8 +245,7 @@ public sealed partial class AwafStore : IDisposable
         CancelSearchCts();
         CancelColumnLoad();
         DisposeQueue();
-        _thumbBytes.Clear();
-        _thumbSources.Clear();
+        DisposeThumbnailMemory();
         GC.SuppressFinalize(this);
     }
 
@@ -1276,7 +1270,10 @@ public sealed partial class AwafStore : IDisposable
     public void SetViewMode(ViewMode mode)
     {
         if (ViewMode.Peek() == mode) return;
+        bool wasThumbnailView = ViewMode.Peek() is Awaf.App.ViewMode.Icons or Awaf.App.ViewMode.Photos;
         ViewMode.Value = mode;
+        if (wasThumbnailView && mode is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Columns)
+            ClearThumbnails();
         if (mode == Awaf.App.ViewMode.Columns) SyncColumnsForSelection();
         else ResetColumnPanes();
         RememberCurrentFolderView();
@@ -1483,78 +1480,5 @@ public sealed partial class AwafStore : IDisposable
         if (cts is null) return;
         try { cts.Cancel(); } catch { }
         // Do not dispose immediately: a background search may still be unwinding.
-    }
-
-    // ---- Thumbnails & preview images -------------------------------------------------------------------
-
-    public ImageSource? PreviewImage(PreviewData data)
-    {
-        if (data.ImageBytes is null || data.ImageBytes.Length == 0) return null;
-        if (_previewImageSources.TryGetValue(data.Path, out var existing)) return existing;
-        try
-        {
-            if (_previewImageSources.Count >= 24) _previewImageSources.Clear();
-            var source = ImageSource.FromBytes(data.ImageBytes, "awaf-preview:" + data.Path.ToLowerInvariant());
-            _previewImageSources[data.Path] = source;
-            return source;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    public ImageSource? ThumbnailFor(FileEntry entry)
-    {
-        if (ViewMode.Peek() is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Columns ||
-            entry.IsDirectory || entry.Size <= 0 || entry.Size > 16L * 1024 * 1024) return null;
-        if (!FileClassifier.IsPreviewableRasterImage(entry.Name)) return null;
-        if (_thumbFailed.Contains(entry.Path)) return null;
-        if (_thumbSources.TryGetValue(entry.Path, out var source)) return source;
-        if (_thumbBytes.TryGetValue(entry.Path, out var bytes))
-        {
-            try
-            {
-                source = ImageSource.FromBytes(bytes, "awaf-thumb:" + entry.Path.ToLowerInvariant());
-                _thumbSources[entry.Path] = source;
-                _thumbBytes.Remove(entry.Path);
-                return source;
-            }
-            catch
-            {
-                _thumbFailed.Add(entry.Path);
-                return null;
-            }
-        }
-        if (_thumbLoading.Add(entry.Path)) _ = LoadThumbnailAsync(entry.Path);
-        return null;
-    }
-
-    async Task LoadThumbnailAsync(string path)
-    {
-        try
-        {
-            byte[] bytes = await RunOnUiAsync(() => File.ReadAllBytes(path));
-            if (_disposed) return;
-            _thumbBytes[path] = bytes;
-            ThumbnailVersion.Value++;
-        }
-        catch
-        {
-            _thumbFailed.Add(path);
-        }
-        finally
-        {
-            _thumbLoading.Remove(path);
-        }
-    }
-
-    void ClearThumbnails()
-    {
-        _thumbBytes.Clear();
-        _thumbSources.Clear();
-        _thumbLoading.Clear();
-        _thumbFailed.Clear();
-        ThumbnailVersion.Value++;
     }
 }
