@@ -529,6 +529,9 @@ public static class AppStyles
         .search-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .search-banner-title { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .search-banner-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .search-banner-chips { display: flex; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+        .search-chip { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--accent-border); background-color: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; white-space: nowrap; }
+        .search-banner-warning { font-size: 10.5px; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .icons-head { height: 42px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 18px; border-bottom: 1px solid var(--border-soft); }
         .icons-head-title { font-size: 11px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
         .icons-head-hint { font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

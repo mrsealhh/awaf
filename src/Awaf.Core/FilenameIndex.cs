@@ -1,0 +1,509 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Awaf.Core;
+
+/// <summary>
+/// One indexed file-system entry. Relative folders and extensions are interned by <see cref="FilenameIndex"/>
+/// to keep the on-disk index compact.
+/// </summary>
+public readonly record struct IndexEntry(
+    string Name,
+    string RelativeFolder,
+    string? Extension,
+    bool IsDirectory,
+    bool IsHidden,
+    bool IsSystem,
+    bool IsReparsePoint,
+    bool InHiddenFolder,
+    long Size,
+    long ModifiedTicks,
+    long CreatedTicks,
+    FileKind Kind)
+{
+    /// <summary>True when the entry itself is hidden/system or lives under a hidden/system folder.</summary>
+    public bool IsEffectivelyHidden => IsHidden || IsSystem || InHiddenFolder;
+
+    public DateTime Modified => new(ModifiedTicks);
+
+    public DateTime Created => new(CreatedTicks);
+
+    public FileEntry ToFileEntry(string root)
+    {
+        string folder = RelativeFolder.Length == 0 ? root : Path.Combine(root, RelativeFolder);
+        string path = Path.Combine(folder, Name);
+        string? extension = IsDirectory ? null : Path.GetExtension(Name);
+        return new FileEntry(path, Name, extension, IsDirectory, IsHidden, IsSystem, IsReparsePoint, Size, Modified, Created, Kind, null);
+    }
+}
+
+/// <summary>Progress snapshot reported while a filename index is being built.</summary>
+public sealed record IndexBuildProgress(int DirectoriesScanned, int EntriesFound, string CurrentFolder);
+
+/// <summary>
+/// Persistent filename index for one root folder. The index is an immutable snapshot built off the UI thread,
+/// stored under <c>%LOCALAPPDATA%\Awaf\index</c> (or an injected directory) in a versioned, checksummed binary
+/// format. Reparse points are recorded but never followed. Refresh policy lives in <see cref="FileIndexService"/>:
+/// a fresh index (within TTL) answers queries without touching the file system; a stale index is rebuilt by a
+/// full rescan and atomically replaced.
+/// </summary>
+public sealed class FilenameIndex
+{
+    public const int FormatVersion = 1;
+    public const int DefaultMaxEntries = 200_000;
+    public const int DefaultMaxDirectories = 50_000;
+    public const int DefaultMaxDepth = 64;
+    public static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(10);
+
+    const int MaxPayloadBytes = 256 * 1024 * 1024;
+    const int HeaderOverhead = 16 + 8; // magic + version + payload length + checksum
+    const int MaxTableCount = 1_000_000;
+    const int MaxEntryCount = 5_000_000;
+    static readonly byte[] s_magic = "AWAFIDX\u0000"u8.ToArray();
+    static readonly ConcurrentDictionary<string, object> s_fileLocks = new(StringComparer.OrdinalIgnoreCase);
+    static readonly EnumerationOptions s_enumeration = new()
+    {
+        IgnoreInaccessible = true,
+        AttributesToSkip = 0,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+    };
+
+    readonly IndexEntry[] _entries;
+
+    FilenameIndex(string root, DateTime builtAtUtc, bool truncated, int directoriesScanned, IndexEntry[] entries)
+    {
+        Root = root;
+        BuiltAtUtc = builtAtUtc;
+        Truncated = truncated;
+        DirectoriesScanned = directoriesScanned;
+        _entries = entries;
+    }
+
+    public string Root { get; }
+    public DateTime BuiltAtUtc { get; }
+    public bool Truncated { get; }
+    public int DirectoriesScanned { get; }
+    public IReadOnlyList<IndexEntry> Entries => _entries;
+    public int EntryCount => _entries.Length;
+
+    /// <summary>Default index directory: <c>%LOCALAPPDATA%\Awaf\index</c>.</summary>
+    public static string DefaultDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Awaf", "index");
+
+    /// <summary>Deterministic index file name for a root: readable leaf prefix plus a hash of the normalized path.</summary>
+    public static string FileNameForRoot(string root)
+    {
+        string full = PathUtil.NormalizeOrThrow(root);
+        string key = full.Replace('/', Path.DirectorySeparatorChar).ToUpperInvariant();
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        string hashHex = Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
+
+        string leaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(full));
+        if (string.IsNullOrEmpty(leaf))
+        {
+            string? pathRoot = Path.GetPathRoot(full);
+            leaf = string.IsNullOrEmpty(pathRoot) ? "root" : pathRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, ':');
+        }
+        var sb = new StringBuilder(16);
+        foreach (char c in leaf)
+        {
+            if (sb.Length >= 16) break;
+            sb.Append(char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '_');
+        }
+        string prefix = sb.Length > 0 ? sb.ToString().ToLowerInvariant() : "root";
+        return $"idx-{prefix}-{hashHex}.awafidx";
+    }
+
+    public static string FilePathForRoot(string root, string? directory = null)
+    {
+        string dir = string.IsNullOrWhiteSpace(directory) ? DefaultDirectory : directory!;
+        return Path.Combine(dir, FileNameForRoot(root));
+    }
+
+    /// <summary>True when the snapshot was taken within <paramref name="ttl"/> (default 10 minutes) of <paramref name="utcNow"/>.</summary>
+    public bool IsFresh(DateTime utcNow, TimeSpan? ttl = null)
+    {
+        TimeSpan window = ttl ?? DefaultTtl;
+        if (window < TimeSpan.Zero) window = TimeSpan.Zero;
+        TimeSpan age = utcNow - BuiltAtUtc;
+        return age >= TimeSpan.Zero && age <= window;
+    }
+
+    /// <summary>
+    /// Walks <paramref name="root"/> breadth-first (same order as <see cref="FileSearchService"/>), collecting
+    /// metadata for files and folders. Hidden entries are indexed and flagged for query-time filtering; reparse
+    /// directories are recorded but never descended. Bounded by <paramref name="maxEntries"/>,
+    /// <paramref name="maxDirectories"/> and <paramref name="maxDepth"/>; hitting a bound sets <see cref="Truncated"/>.
+    /// </summary>
+    public static FilenameIndex Build(
+        string root,
+        int maxEntries = DefaultMaxEntries,
+        int maxDirectories = DefaultMaxDirectories,
+        int maxDepth = DefaultMaxDepth,
+        IProgress<IndexBuildProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
+        if (maxDirectories < 1) throw new ArgumentOutOfRangeException(nameof(maxDirectories));
+        if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
+
+        string fullRoot = PathUtil.NormalizeOrThrow(root);
+        if (!Directory.Exists(fullRoot)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
+
+        var entries = new List<IndexEntry>();
+        var queue = new Queue<(string Path, int Depth, bool InHiddenFolder)>();
+        queue.Enqueue((fullRoot, 0, false));
+        int dirs = 0;
+        bool truncated = false;
+        int lastReportDirs = -1;
+        int lastReportEntries = -1;
+
+        while (queue.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (dirs >= maxDirectories)
+            {
+                truncated = true;
+                break;
+            }
+
+            var (dir, depth, inheritedHidden) = queue.Dequeue();
+            dirs++;
+            IEnumerable<FileSystemInfo> children;
+            try
+            {
+                children = new DirectoryInfo(dir).EnumerateFileSystemInfos("*", s_enumeration);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+                continue;
+            }
+
+            string relative = Path.GetRelativePath(fullRoot, dir);
+            if (relative == ".") relative = "";
+
+            foreach (var info in children)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (entries.Count >= maxEntries)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                FileAttributes attrs;
+                try { attrs = info.Attributes; } catch { continue; }
+                var entry = DirectoryLister.FromInfo(info, attrs);
+                bool isDir = entry.IsDirectory;
+                entries.Add(new IndexEntry(
+                    entry.Name,
+                    relative,
+                    isDir ? null : entry.Extension?.ToLowerInvariant(),
+                    isDir,
+                    entry.IsHidden,
+                    entry.IsSystem,
+                    entry.IsReparsePoint,
+                    inheritedHidden,
+                    isDir ? 0 : entry.Size,
+                    entry.Modified.Ticks,
+                    entry.Created.Ticks,
+                    entry.Kind));
+
+                if (isDir && !entry.IsReparsePoint && depth < maxDepth)
+                    queue.Enqueue((entry.Path, depth + 1, inheritedHidden || entry.IsHidden || entry.IsSystem));
+            }
+
+            if (truncated) break;
+            if (progress is not null && (dirs == 1 || dirs - lastReportDirs >= 32 || entries.Count - lastReportEntries >= 4096))
+            {
+                lastReportDirs = dirs;
+                lastReportEntries = entries.Count;
+                ReportProgress(progress, new IndexBuildProgress(dirs, entries.Count, dir));
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        ReportProgress(progress, new IndexBuildProgress(dirs, entries.Count, fullRoot));
+        return new FilenameIndex(fullRoot, DateTime.UtcNow, truncated, dirs, [.. entries]);
+    }
+
+    /// <summary>Builds an index on a background thread.</summary>
+    public static Task<FilenameIndex> BuildAsync(
+        string root,
+        int maxEntries = DefaultMaxEntries,
+        int maxDirectories = DefaultMaxDirectories,
+        int maxDepth = DefaultMaxDepth,
+        IProgress<IndexBuildProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        return Task.Run(() => Build(root, maxEntries, maxDirectories, maxDepth, progress, ct), ct);
+    }
+
+    /// <summary>
+    /// Atomically writes the snapshot into <paramref name="directory"/> (default <see cref="DefaultDirectory"/>).
+    /// Writes a temporary <c>.tmp</c> file first and replaces the final file under a per-file lock; on failure
+    /// the temporary file is removed.
+    /// </summary>
+    public void Save(string? directory = null)
+    {
+        string dir = string.IsNullOrWhiteSpace(directory) ? DefaultDirectory : directory!;
+        Directory.CreateDirectory(dir);
+        string path = FilePathForRoot(Root, dir);
+        byte[] payload = SerializePayload();
+        if (payload.Length > MaxPayloadBytes) throw new InvalidOperationException("索引数据过大，无法保存。");
+        ulong checksum = Fnv1a64(payload);
+
+        lock (LockFor(path))
+        {
+            string tmp = path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
+            try
+            {
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
+                using (var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: true))
+                {
+                    writer.Write(s_magic);
+                    writer.Write(FormatVersion);
+                    writer.Write(payload.Length);
+                    writer.Write(payload);
+                    writer.Write(checksum);
+                    writer.Flush();
+                    fs.Flush(flushToDisk: false);
+                }
+                File.Move(tmp, path, overwrite: true);
+            }
+            catch
+            {
+                TryDeleteFile(tmp);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Loads the index for <paramref name="root"/> from the default index directory.</summary>
+    public static FilenameIndex? TryLoad(string root, out string error) => TryLoad(root, null, out error);
+
+    /// <summary>
+    /// Loads and validates the index for <paramref name="root"/> from <paramref name="directory"/>.
+    /// Returns null for missing, corrupt, truncated, mismatched or incompatible-version files; never throws.
+    /// </summary>
+    public static FilenameIndex? TryLoad(string root, string? directory, out string error)
+    {
+        error = "";
+        string fullRoot;
+        try { fullRoot = PathUtil.NormalizeOrThrow(root); }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return null;
+        }
+
+        string path = FilePathForRoot(fullRoot, directory);
+        try
+        {
+            if (!File.Exists(path))
+            {
+                error = "索引文件不存在。";
+                return null;
+            }
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long length = fs.Length;
+            if (length < HeaderOverhead || length > HeaderOverhead + (long)MaxPayloadBytes)
+            {
+                error = "索引文件已损坏或截断。";
+                return null;
+            }
+
+            Span<byte> header = stackalloc byte[16];
+            fs.ReadExactly(header);
+            if (!header[..s_magic.Length].SequenceEqual(s_magic))
+            {
+                error = "索引文件格式无效。";
+                return null;
+            }
+            int version = BinaryPrimitives.ReadInt32LittleEndian(header[8..12]);
+            if (version != FormatVersion)
+            {
+                error = "索引版本不兼容，已忽略。";
+                return null;
+            }
+            int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header[12..16]);
+            if (payloadLength <= 0 || payloadLength > MaxPayloadBytes || HeaderOverhead + (long)payloadLength != length)
+            {
+                error = "索引文件已损坏或截断。";
+                return null;
+            }
+
+            byte[] payload = new byte[payloadLength];
+            fs.ReadExactly(payload);
+            Span<byte> trailer = stackalloc byte[8];
+            fs.ReadExactly(trailer);
+            ulong stored = BinaryPrimitives.ReadUInt64LittleEndian(trailer);
+            if (stored != Fnv1a64(payload))
+            {
+                error = "索引校验失败，文件可能已损坏。";
+                return null;
+            }
+            return ParsePayload(payload, fullRoot);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            error = "索引文件无法读取：" + ex.Message;
+            return null;
+        }
+    }
+
+    byte[] SerializePayload()
+    {
+        var folderIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        var extIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        var folderList = new List<string>();
+        var extList = new List<string>();
+        foreach (var entry in _entries)
+        {
+            if (!folderIds.ContainsKey(entry.RelativeFolder))
+            {
+                folderIds[entry.RelativeFolder] = folderList.Count;
+                folderList.Add(entry.RelativeFolder);
+            }
+            if (entry.Extension is not null && !extIds.ContainsKey(entry.Extension))
+            {
+                extIds[entry.Extension] = extList.Count;
+                extList.Add(entry.Extension);
+            }
+        }
+
+        using var ms = new MemoryStream(Math.Max(256, _entries.Length * 32));
+        using (var writer = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(Root);
+            writer.Write(BuiltAtUtc.Ticks);
+            writer.Write((byte)(Truncated ? 1 : 0));
+            writer.Write(DirectoriesScanned);
+
+            writer.Write(folderList.Count);
+            foreach (string folder in folderList) writer.Write(folder);
+            writer.Write(extList.Count);
+            foreach (string ext in extList) writer.Write(ext);
+
+            writer.Write(_entries.Length);
+            foreach (var entry in _entries)
+            {
+                writer.Write(folderIds[entry.RelativeFolder]);
+                writer.Write(entry.Name);
+                writer.Write(entry.Extension is not null && extIds.TryGetValue(entry.Extension, out int extId) ? extId : -1);
+                byte flags = 0;
+                if (entry.IsDirectory) flags |= 1 << 0;
+                if (entry.IsHidden) flags |= 1 << 1;
+                if (entry.IsSystem) flags |= 1 << 2;
+                if (entry.IsReparsePoint) flags |= 1 << 3;
+                if (entry.InHiddenFolder) flags |= 1 << 4;
+                writer.Write(flags);
+                writer.Write((byte)entry.Kind);
+                writer.Write(entry.Size);
+                writer.Write(entry.ModifiedTicks);
+                writer.Write(entry.CreatedTicks);
+            }
+            writer.Flush();
+        }
+        return ms.ToArray();
+    }
+
+    static FilenameIndex ParsePayload(byte[] payload, string expectedRoot)
+    {
+        using var ms = new MemoryStream(payload, writable: false);
+        using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
+
+        string root = reader.ReadString();
+        if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("索引与当前文件夹不匹配。");
+
+        long builtTicks = reader.ReadInt64();
+        if (builtTicks < 0 || builtTicks > DateTime.MaxValue.Ticks)
+            throw new InvalidDataException("索引时间无效。");
+        DateTime builtAtUtc = new(builtTicks, DateTimeKind.Utc);
+
+        byte flags = reader.ReadByte();
+        if ((flags & ~1) != 0) throw new InvalidDataException("索引标志无效。");
+        bool truncated = (flags & 1) != 0;
+
+        int dirsScanned = reader.ReadInt32();
+        if (dirsScanned < 0) throw new InvalidDataException("索引目录计数无效。");
+
+        int folderCount = reader.ReadInt32();
+        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException("索引文件夹表无效。");
+        var folders = new string[folderCount];
+        for (int i = 0; i < folderCount; i++) folders[i] = reader.ReadString();
+
+        int extCount = reader.ReadInt32();
+        if (extCount < 0 || extCount > MaxTableCount) throw new InvalidDataException("索引扩展名表无效。");
+        var exts = new string[extCount];
+        for (int i = 0; i < extCount; i++) exts[i] = reader.ReadString();
+
+        int count = reader.ReadInt32();
+        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException("索引条目计数无效。");
+        var entries = new IndexEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            int folderId = reader.ReadInt32();
+            if (folderId < 0 || folderId >= folderCount) throw new InvalidDataException("索引条目文件夹无效。");
+            string name = reader.ReadString();
+            int extId = reader.ReadInt32();
+            if (extId < -1 || extId >= extCount) throw new InvalidDataException("索引条目扩展名无效。");
+            byte entryFlags = reader.ReadByte();
+            if ((entryFlags & ~0x1F) != 0) throw new InvalidDataException("索引条目标志无效。");
+            byte kindValue = reader.ReadByte();
+            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException("索引条目类型无效。");
+            long size = reader.ReadInt64();
+            long modifiedTicks = reader.ReadInt64();
+            long createdTicks = reader.ReadInt64();
+            if (size < 0 || modifiedTicks < 0 || modifiedTicks > DateTime.MaxValue.Ticks ||
+                createdTicks < 0 || createdTicks > DateTime.MaxValue.Ticks)
+                throw new InvalidDataException("索引条目数值无效。");
+
+            entries[i] = new IndexEntry(
+                name, folders[folderId], extId >= 0 ? exts[extId] : null,
+                (entryFlags & 1) != 0, (entryFlags & 2) != 0, (entryFlags & 4) != 0,
+                (entryFlags & 8) != 0, (entryFlags & 16) != 0,
+                size, modifiedTicks, createdTicks, (FileKind)kindValue);
+        }
+
+        if (ms.Position != payload.Length) throw new InvalidDataException("索引包含多余数据。");
+        return new FilenameIndex(root, builtAtUtc, truncated, dirsScanned, entries);
+    }
+
+    static void ReportProgress(IProgress<IndexBuildProgress>? progress, IndexBuildProgress value)
+    {
+        if (progress is null) return;
+        try { progress.Report(value); }
+        catch { /* progress observers must never break indexing */ }
+    }
+
+    static object LockFor(string path) => s_fileLocks.GetOrAdd(Path.GetFullPath(path), static _ => new object());
+
+    static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
+            // Best-effort cleanup of temporary index files.
+        }
+    }
+
+    static ulong Fnv1a64(ReadOnlySpan<byte> data)
+    {
+        ulong hash = 14695981039346656037UL;
+        foreach (byte b in data)
+        {
+            hash ^= b;
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
+}

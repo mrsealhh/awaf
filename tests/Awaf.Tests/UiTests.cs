@@ -7,13 +7,13 @@ namespace Awaf.Tests;
 
 public sealed class UiTests
 {
-    static AwafStore NewStore()
+    static AwafStore NewStore(string? indexDirectory = null)
     {
         // SingleViewApplicationLifetime does not clear the thread-local reactive dispatcher on dispose;
         // clear it so this store's State fields bind to the upcoming headless host instead of a previous session.
         AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
         AwAUI.UI.Reactive.DefaultDispatcher = null;
-        return new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        return new AwafStore(persist: false, restoreSession: false, autoLoad: false, indexDirectory: indexDirectory);
     }
 
     static string MakeData(TempWorkspace ws)
@@ -95,7 +95,7 @@ public sealed class UiTests
     {
         using var ws = new TempWorkspace("ui-keys");
         string data = MakeData(ws);
-        using var store = NewStore();
+        using var store = NewStore(ws.Dir("profile/index"));
         using var app = HeadlessApp.Start(store);
         Assert.True(app.Navigate(data));
         app.Pump(3);
@@ -270,7 +270,7 @@ public sealed class UiTests
         using var ws = new TempWorkspace("ui-search");
         string data = MakeData(ws);
         ws.Write("profile/data/Projects/note-deep.md", "# deep note");
-        using var store = NewStore();
+        using var store = NewStore(ws.Dir("profile/index"));
         using var app = HeadlessApp.Start(store);
         Assert.True(app.Navigate(data));
         app.Pump(3);

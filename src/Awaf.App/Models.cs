@@ -86,6 +86,11 @@ public sealed class SearchState
     public bool Running { get; set; }
     public SearchOutcome? Outcome { get; set; }
     public CancellationTokenSource Cts { get; init; } = new();
+    // Transient index build progress reported while the search runs (UI thread writes).
+    public bool BuildingIndex { get; set; }
+    public int IndexedEntries { get; set; }
+    public int IndexedDirectories { get; set; }
+    public string ProgressFolder { get; set; } = "";
 }
 
 public sealed class TaskState
