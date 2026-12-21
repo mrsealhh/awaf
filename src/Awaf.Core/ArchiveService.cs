@@ -45,15 +45,24 @@ public static class ArchiveService
 
     sealed class ArchiveLimitExceededException(string message) : Exception(message);
 
+#pragma warning disable CA1068 // Optional gate trails the token to preserve the existing source-compatible parameter order.
     public static Task<ArchiveExtractResult> ExtractZipAsync(
         string zipPath,
         string destinationDirectory,
         ArchiveExtractOptions? options = null,
         IProgress<FileOperationProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        OperationPauseGate? gate = null)
     {
         options ??= new ArchiveExtractOptions();
-        return Task.Run(() => ExtractCore(zipPath, destinationDirectory, options, progress, ct), ct);
+        return Task.Run(() => ExtractCore(zipPath, destinationDirectory, options, progress, gate, ct), ct);
+    }
+#pragma warning restore CA1068
+
+    static void Checkpoint(OperationPauseGate? gate, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (gate is not null) gate.WaitIfPaused(ct);
     }
 
     /// <summary>
@@ -95,6 +104,7 @@ public static class ArchiveService
         string destinationDirectory,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
+        OperationPauseGate? gate,
         CancellationToken ct)
     {
         string dest = destinationDirectory ?? "";
@@ -127,13 +137,13 @@ public static class ArchiveService
         if (File.Exists(dest))
             return Failure(dest, $"目标位置“{Path.GetFileName(dest)}”是同名文件，无法作为解压文件夹。");
 
-        ct.ThrowIfCancellationRequested();
+        Checkpoint(gate, ct);
 
         try
         {
             using var stream = new FileStream(zipFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-            return ExtractOpened(archive, dest, options, progress, ct);
+            return ExtractOpened(archive, dest, options, progress, gate, ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidDataException)
@@ -151,6 +161,7 @@ public static class ArchiveService
         string dest,
         ArchiveExtractOptions options,
         IProgress<FileOperationProgress>? progress,
+        OperationPauseGate? gate,
         CancellationToken ct)
     {
         var planned = new List<PlannedEntry>();
@@ -168,7 +179,7 @@ public static class ArchiveService
         long totalDeclared = 0;
         foreach (var entry in entries)
         {
-            ct.ThrowIfCancellationRequested();
+            Checkpoint(gate, ct);
             string raw = entry.FullName ?? "";
             bool isDir = raw.EndsWith('/') || raw.EndsWith('\\');
             long length = 0;
@@ -201,7 +212,7 @@ public static class ArchiveService
             }
         }
 
-        ct.ThrowIfCancellationRequested();
+        Checkpoint(gate, ct);
 
         if (!planned.Any(p => !p.Unsafe))
         {
@@ -248,7 +259,7 @@ public static class ArchiveService
             foreach (var item in planned)
             {
                 if (item.Unsafe) continue;
-                ct.ThrowIfCancellationRequested();
+                Checkpoint(gate, ct);
 
                 if (item.IsDirectory)
                 {
@@ -326,10 +337,13 @@ public static class ArchiveService
                     using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.SequentialScan))
                     {
                         byte[] buffer = new byte[BufferSize];
-                        int read;
-                        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                        while (true)
                         {
-                            ct.ThrowIfCancellationRequested();
+                            Checkpoint(gate, ct);
+                            int read = input.Read(buffer, 0, buffer.Length);
+                            if (read <= 0) break;
+                            // Check again after reading: pausing must stop writes until resumed.
+                            Checkpoint(gate, ct);
                             entryBytes += read;
                             if (entryBytes > options.MaxTotalBytes || bytesExtracted > options.MaxTotalBytes - entryBytes)
                                 throw new ArchiveLimitExceededException($"压缩包实际解压大小超过上限（{Formatting.Size(options.MaxTotalBytes)}），已停止解压。");
@@ -338,7 +352,7 @@ public static class ArchiveService
                         }
                     }
 
-                    ct.ThrowIfCancellationRequested();
+                    Checkpoint(gate, ct);
                     try { File.SetLastWriteTime(tempPath, item.Entry.LastWriteTime.LocalDateTime); } catch { }
 
                     if (options.Conflicts == ArchiveConflictPolicy.Overwrite && File.Exists(target))

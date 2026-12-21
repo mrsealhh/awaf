@@ -243,8 +243,7 @@ public sealed partial class AwafStore : IDisposable
         CancelQuick();
         CancelSearchCts();
         CancelColumnLoad();
-        foreach (var task in _tasks) task.Cts.Cancel();
-        _tasks.Clear();
+        DisposeQueue();
         _thumbBytes.Clear();
         _thumbSources.Clear();
         GC.SuppressFinalize(this);
@@ -292,7 +291,6 @@ public sealed partial class AwafStore : IDisposable
     public IReadOnlyList<string> RecentLocations => _recentLocations;
     public IReadOnlyList<string> RecentFiles => _recentFiles;
     public ClipboardState? Clipboard => _clipboard;
-    public IReadOnlyList<TaskState> ActiveTasks => _tasks;
     public WorkspaceTab ActiveTabModel => _tabs[Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1))];
     public bool IsHome => Locations.IsHome(ActiveTabModel.Location);
     public string CurrentFolder => IsHome ? "" : ActiveTabModel.Location;

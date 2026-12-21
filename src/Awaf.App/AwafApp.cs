@@ -94,6 +94,8 @@ public sealed class AwafApp : Component
             rootChildren.Add(new Portal { ZOrder = 30, Children = [new DialogOverlay()] });
         if (store.QuickLookOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 40, Children = [new QuickLookOverlay()] });
+        if (store.TaskCenterOpen.Value)
+            rootChildren.Add(new Portal { ZOrder = 45, Children = [new TaskCenterOverlay()] });
         if (store.CommandOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 50, Children = [new CommandPaletteOverlay()] });
         if (store.Notice.Value is not null)

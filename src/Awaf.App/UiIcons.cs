@@ -59,6 +59,8 @@ public static class UiIcons
     public static SvgDocument Package { get; } = Stroke("<path d=\"M21 8l-9-5-9 5 9 5 9-5z\"/><path d=\"M3 8v8l9 5 9-5V8M12 13v8M7.5 5.5l9 5\"/>");
     public static SvgDocument Terminal { get; } = Stroke("<path d=\"M4 6l5 6-5 6M12 18h8\"/>");
     public static SvgDocument Play { get; } = Stroke("<path d=\"M7 4l13 8-13 8z\"/>");
+    public static SvgDocument Pause { get; } = Stroke("<rect x=\"6\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/><rect x=\"14\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/>");
+    public static SvgDocument RotateCcw { get; } = Stroke("<path d=\"M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5\"/>");
     public static SvgDocument Trash { get; } = Stroke("<path d=\"M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6\"/>");
     public static SvgDocument Pencil { get; } = Stroke("<path d=\"M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10zM14 6l4 4M4 20l1-4.5\"/>");
     public static SvgDocument Scissors { get; } = Stroke("<circle cx=\"6\" cy=\"7\" r=\"3\"/><circle cx=\"6\" cy=\"17\" r=\"3\"/><path d=\"M8.5 8.5L20 19M20 5L8.5 15.5\"/>");

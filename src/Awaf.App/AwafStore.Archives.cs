@@ -177,28 +177,67 @@ public sealed partial class AwafStore
             return FailureResult(requestedDestination, message);
         }
 
-        var task = AddTask("正在解压", entry.Name, indeterminate: true);
-        var progress = new Progress<FileOperationProgress>(p => UpdateTask(task, p));
+        ArchiveExtractResult? published = null;
+        await EnqueueOperationAsync(
+            "正在解压",
+            entry.Name,
+            "解压",
+            (task, ct, progress) => RunExtractArchiveAsync(zipPath, destination, policy, task, progress, r => published = r, ct),
+            indeterminate: true).ConfigureAwait(true);
+        return published ?? FailureResult(destination, "操作已结束。");
+    }
+
+    async Task<OperationOutcome> RunExtractArchiveAsync(
+        string zipPath,
+        string destination,
+        ArchiveConflictPolicy policy,
+        TaskState task,
+        IProgress<FileOperationProgress> progress,
+        Action<ArchiveExtractResult> publish,
+        CancellationToken ct)
+    {
         ArchiveExtractResult result;
         try
         {
             var options = new ArchiveExtractOptions(Conflicts: policy);
-            result = await AwaitOnUiAsync(ArchiveService.ExtractZipAsync(zipPath, destination, options, progress, task.Cts.Token)).ConfigureAwait(true);
+            result = await AwaitOnUiAsync(ArchiveService.ExtractZipAsync(zipPath, destination, options, progress, ct, task.Gate));
         }
         catch (OperationCanceledException)
         {
-            RemoveTask(task);
-            return new ArchiveExtractResult(false, destination, 0, 0, 0, 0, ExtractCanceledMessage, [ExtractCanceledMessage]);
+            result = new ArchiveExtractResult(false, destination, 0, 0, 0, 0, ExtractCanceledMessage, [ExtractCanceledMessage]);
+            publish(result);
+            return OperationOutcome.Cancel(ExtractCanceledMessage);
         }
         catch (Exception ex)
         {
-            RemoveTask(task);
             string message = "解压失败：" + ex.Message;
             Notify(message, NoticeKind.Error);
-            return FailureResult(destination, message);
+            result = FailureResult(destination, message);
+            publish(result);
+            return OperationOutcome.Failure(message, result.Errors);
         }
-        RemoveTask(task);
-        return result;
+
+        // A retry from Task Center re-runs only this queued core; repeat a light completion refresh/notice
+        // because the high-level caller (e.g. ExtractArchiveToSubfolderAsync) has already returned.
+        if (task.RetryCount > 0)
+        {
+            if (result.Succeeded)
+            {
+                if (!IsHome) await RefreshParentSelectingAsync(result.DestinationDirectory);
+                Notify($"已解压 {result.FilesExtracted} 个文件", NoticeKind.Success);
+            }
+            else if (!IsExtractCanceled(result))
+            {
+                Notify("解压未完成：" + FirstError(result), NoticeKind.Warning);
+            }
+        }
+
+        publish(result);
+        if (result.Succeeded)
+            return OperationOutcome.Success(result.Message, result.FilesExtracted, result.FilesExtracted, result.BytesExtracted, result.BytesExtracted);
+        if (IsExtractCanceled(result))
+            return OperationOutcome.Cancel(result.Message);
+        return OperationOutcome.Failure(result.Message, result.Errors, result.FilesExtracted, result.FilesExtracted, result.BytesExtracted, result.BytesExtracted);
     }
 
     ArchiveExtractResult? ValidateArchiveEntry(FileEntry? entry, out string zipPath, out string error)

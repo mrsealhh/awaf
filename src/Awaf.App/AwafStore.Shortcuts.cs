@@ -9,6 +9,7 @@ public sealed partial class AwafStore
     public static readonly ShortcutInfo[] ShortcutList =
     [
         new("Ctrl + K / Ctrl + Shift + P", "打开命令面板"),
+        new("Ctrl + Shift + J", "打开 / 关闭任务中心"),
         new("Ctrl + F", "搜索当前文件夹"),
         new("Enter（搜索框）", "递归搜索子文件夹"),
         new("Esc", "关闭浮层 / 清除筛选 / 退出编辑"),
@@ -55,6 +56,16 @@ public sealed partial class AwafStore
         string lower = key.ToLowerInvariant();
 
         // Overlays get first refusal so their keys never leak into the file list.
+        if (TaskCenterOpen.Peek())
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseTaskCenter();
+                return true;
+            }
+            // The modal Task Center swallows shortcuts except its own toggle.
+            if (!(ctrl && shift && lower == "j")) return true;
+        }
         if (CommandOpen.Peek()) return HandleCommandKeyDown(e);
         if (QuickLookOpen.Peek()) return HandleQuickLookKey(key);
 
@@ -132,6 +143,7 @@ public sealed partial class AwafStore
             if (lower == "f") { if (shift) CommitSearch(); else FocusSearch(); return true; }
             if (lower == "l") { BeginEditAddress(); return true; }
             if (lower == "k" || (lower == "p" && shift)) { OpenCommandPalette(); return true; }
+            if (lower == "j" && shift) { ToggleTaskCenter(); return true; }
             if (lower == "t" && !shift) { _ = NewTabAsync(); return true; }
             if (lower == "w") { _ = CloseTabAsync(ActiveTab.Peek()); return true; }
             if (key.Equals("Tab", StringComparison.OrdinalIgnoreCase)) { _ = CycleTabAsync(shift ? -1 : 1); return true; }

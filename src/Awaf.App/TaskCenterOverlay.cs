@@ -1,0 +1,347 @@
+using System.Globalization;
+using Awaf.Core;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>Small presentation helpers shared by the status bar chip and the Task Center overlay.</summary>
+public static class TaskDisplay
+{
+    public static string StatusLabel(OperationTaskStatus status) => status switch
+    {
+        OperationTaskStatus.Queued => "排队中",
+        OperationTaskStatus.Running => "进行中",
+        OperationTaskStatus.Paused => "已暂停",
+        OperationTaskStatus.Cancelling => "正在取消",
+        OperationTaskStatus.Completed => "已完成",
+        OperationTaskStatus.Failed => "失败",
+        OperationTaskStatus.Cancelled => "已取消",
+        _ => "",
+    };
+
+    public static string StatusKey(OperationTaskStatus status) => status.ToString().ToLowerInvariant();
+
+    /// <summary>Short status line used in the compact status-bar chip.</summary>
+    public static string ChipLabel(TaskState task) => task.Status switch
+    {
+        OperationTaskStatus.Queued => "排队中",
+        OperationTaskStatus.Paused => "已暂停",
+        OperationTaskStatus.Cancelling => "正在取消",
+        _ => task.Label,
+    };
+
+    /// <summary>Headline shown on an active/queued Task Center row.</summary>
+    public static string Headline(TaskState task) => task.Status switch
+    {
+        OperationTaskStatus.Queued => string.IsNullOrEmpty(task.KindLabel) ? task.Label : task.KindLabel + " · 排队中",
+        OperationTaskStatus.Paused => (string.IsNullOrEmpty(task.KindLabel) ? task.Label : task.KindLabel) + " · 已暂停",
+        OperationTaskStatus.Cancelling => (string.IsNullOrEmpty(task.KindLabel) ? task.Label : task.KindLabel) + " · 正在取消",
+        _ => task.Label,
+    };
+
+    public static string HistoryTitle(TaskState task) =>
+        string.IsNullOrEmpty(task.KindLabel) ? task.Label : task.KindLabel;
+
+    public static string Metrics(TaskState task)
+    {
+        if (task.KindLabel is "复制" or "移动" or "解压")
+        {
+            if (task.BytesTotal > 0) return $"{Formatting.Size(task.BytesDone)} / {Formatting.Size(task.BytesTotal)}";
+            if (task.BytesDone > 0) return Formatting.Size(task.BytesDone);
+        }
+        if (task.Total > 0) return $"{task.Completed}/{task.Total} 项";
+        return "";
+    }
+
+    public static string Clock(DateTime value) => value.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// Compact Task Center overlay: active/queued operations with pause/resume/cancel controls plus a bounded
+/// history of completed, failed and cancelled tasks with retry. Opened with Ctrl+Shift+J or the status bar.
+/// </summary>
+public sealed class TaskCenterOverlay : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        if (!store.TaskCenterOpen.Value) return new Div();
+        _ = store.TasksVersion.Value;
+
+        var active = store.ActiveTasks;
+        var history = store.TaskHistory;
+        int queued = store.QueuedTaskCount;
+        int paused = store.PausedTaskCount;
+        bool canPauseAny = active.Any(t => t.Status == OperationTaskStatus.Running);
+        bool canResumeAny = paused > 0 || store.IsQueuePausedAll;
+
+        string summary = active.Count == 0
+            ? (history.Count == 0 ? "暂无任务记录" : $"空闲 · {history.Count} 条历史记录")
+            : $"{active.Count} 个任务 · {queued} 排队 · {paused} 已暂停 · {history.Count} 条历史";
+
+        var head = new Div
+        {
+            Class = (ClassValue)"tc-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)"tc-head-icon", Children = [Ui.Glyph(UiIcons.Clock, "18px")] },
+                new Div
+                {
+                    Class = (ClassValue)"tc-head-text",
+                    Children =
+                    [
+                        new Text("任务中心") { Class = (ClassValue)"tc-title" },
+                        new Text(summary) { Class = (ClassValue)"tc-sub", Id = "task-center-summary" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.Button("task-center-pause-all", "全部暂停", e =>
+                {
+                    e.StopPropagation();
+                    store.PauseAll();
+                }, "btn sm tc-head-btn", disabled: !canPauseAny, tooltip: "暂停所有正在进行的任务"),
+                Ui.Button("task-center-resume-all", "全部继续", e =>
+                {
+                    e.StopPropagation();
+                    store.ResumeAll();
+                }, "btn sm tc-head-btn", disabled: !canResumeAny, tooltip: "继续所有已暂停的任务"),
+                Ui.Button("task-center-clear-finished", "清除已完成", e =>
+                {
+                    e.StopPropagation();
+                    store.ClearFinishedTasks();
+                }, "btn sm tc-head-btn", disabled: history.Count == 0, tooltip: "清除已完成、失败和已取消的历史记录"),
+                Ui.IconButton("task-center-close", UiIcons.Close, "关闭任务中心 (Esc)", e =>
+                {
+                    e.StopPropagation();
+                    store.CloseTaskCenter();
+                }, "icon-btn tc-close", size: "15px"),
+            ],
+        };
+
+        var body = new Div { Class = (ClassValue)"tc-body" };
+        if (active.Count > 0)
+        {
+            body.Children.Add(BuildSectionHeader("进行中与排队", $"{active.Count}", "active"));
+            foreach (var task in active) body.Children.Add(BuildActiveRow(store, task));
+        }
+        else
+        {
+            body.Children.Add(new Div
+            {
+                Class = (ClassValue)"tc-empty",
+                Children =
+                [
+                    Ui.Glyph(UiIcons.CheckCircle, "22px", "tc-empty-icon"),
+                    new Text("当前没有正在进行的任务") { Class = (ClassValue)"tc-empty-title" },
+                    new Text("复制、移动、删除或解压文件时，任务会出现在这里；可按 Ctrl+Shift+J 随时打开。") { Class = (ClassValue)"tc-empty-sub" },
+                ],
+            });
+        }
+
+        if (history.Count > 0)
+        {
+            body.Children.Add(BuildSectionHeader("历史记录", $"{history.Count}", "history"));
+            foreach (var task in history) body.Children.Add(BuildHistoryRow(store, task));
+        }
+
+        var foot = new Div
+        {
+            Class = (ClassValue)"tc-foot",
+            Children =
+            [
+                new Text("Ctrl+Shift+J 打开 / 关闭") { Class = (ClassValue)"tc-foot-hint" },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                new Text("暂停会在数据块之间停止磁盘读写，继续后从原位置恢复") { Class = (ClassValue)"tc-foot-hint" },
+                new Text("Esc 关闭") { Class = (ClassValue)"tc-foot-hint tc-foot-key" },
+            ],
+        };
+
+        return new Div
+        {
+            Id = "task-center-overlay",
+            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer tc-backdrop"),
+            OnPointerDown = _ => store.CloseTaskCenter(),
+            Children =
+            [
+                new Div
+                {
+                    Id = "task-center-panel",
+                    Class = (ClassValue)"tc-panel",
+                    OnPointerDown = e => e.StopPropagation(),
+                    OnClick = e => e.StopPropagation(),
+                    OnKeyDown = e =>
+                    {
+                        // Portal surfaces live outside app-root, so focused Task Center buttons need a local key route.
+                        if (store.HandleShortcut(e))
+                        {
+                            e.PreventDefault();
+                            e.StopPropagation();
+                        }
+                    },
+                    Children = [head, body, foot],
+                },
+            ],
+        };
+    }
+
+    static Node BuildSectionHeader(string title, string count, string kind)
+    {
+        return new Div
+        {
+            Class = (ClassValue)("tc-section tc-section-" + kind),
+            Children =
+            [
+                new Text(title) { Class = (ClassValue)"tc-section-title" },
+                new Text(count) { Class = (ClassValue)"tc-section-count" },
+            ],
+        };
+    }
+
+    static Node BuildActiveRow(AwafStore store, TaskState task)
+    {
+        string key = TaskDisplay.StatusKey(task.Status);
+        int percent = (int)Math.Round(Math.Clamp(task.Fraction, 0, 1) * 100);
+        string percentText = task.Indeterminate ? "准备中" : $"{percent}%";
+
+        var actions = new Div { Class = (ClassValue)"tc-row-actions" };
+        if (task.Status == OperationTaskStatus.Running)
+        {
+            actions.Children.Add(Ui.IconButton("task-center-pause-" + task.Id, UiIcons.Pause, "暂停任务", e =>
+            {
+                e.StopPropagation();
+                store.PauseTask(task.Id);
+            }, "icon-btn tc-action", size: "13px"));
+        }
+        else if (task.Status == OperationTaskStatus.Paused)
+        {
+            actions.Children.Add(Ui.IconButton("task-center-resume-" + task.Id, UiIcons.Play, "继续任务", e =>
+            {
+                e.StopPropagation();
+                store.ResumeTask(task.Id);
+            }, "icon-btn tc-action tc-action-resume", size: "13px"));
+        }
+        actions.Children.Add(Ui.IconButton("task-center-cancel-" + task.Id, UiIcons.Close,
+            task.Status == OperationTaskStatus.Queued ? "取消排队" : "取消任务", e =>
+            {
+                e.StopPropagation();
+                store.CancelTask(task.Id);
+            }, "icon-btn tc-action tc-action-danger", disabled: task.Status == OperationTaskStatus.Cancelling, size: "13px"));
+
+        var progressFill = new Div
+        {
+            Class = (ClassValue)"tc-fill",
+            Style = task.Indeterminate ? "width:35%;" : $"width:{percent}%;",
+        };
+        var track = new Div
+        {
+            Class = (ClassValue)("tc-track" + (task.Indeterminate ? " is-indeterminate" : "")),
+            Children = [progressFill],
+        };
+
+        string detail = task.Detail;
+        if (task.Status == OperationTaskStatus.Queued && string.IsNullOrWhiteSpace(detail)) detail = "等待当前任务完成";
+        string metaLine = string.IsNullOrEmpty(task.KindLabel) ? detail : (detail.Length > 0 ? $"{task.KindLabel} · {detail}" : task.KindLabel);
+
+        return new Div
+        {
+            Id = "task-center-row-" + task.Id,
+            Key = "tc-active:" + task.Id,
+            Class = (ClassValue)("tc-row status-" + key),
+            Children =
+            [
+                new Div { Class = (ClassValue)("tc-status-icon status-" + key), Children = [Ui.Glyph(StatusGlyph(task.Status), "15px")] },
+                new Div
+                {
+                    Class = (ClassValue)"tc-row-main",
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = (ClassValue)"tc-row-top",
+                            Children =
+                            [
+                                new Text(TaskDisplay.Headline(task)) { Class = (ClassValue)"tc-row-title", Id = "task-center-title-" + task.Id },
+                                new Text(TaskDisplay.StatusLabel(task.Status)) { Class = (ClassValue)"tc-pill", Id = "task-center-status-" + task.Id },
+                                new Div { Class = (ClassValue)"flex-spacer" },
+                                new Text(percentText) { Class = (ClassValue)"tc-percent", Id = "task-center-percent-" + task.Id },
+                                actions,
+                            ],
+                        },
+                        new Text(metaLine) { Class = (ClassValue)"tc-row-meta" },
+                        track,
+                    ],
+                },
+            ],
+        };
+    }
+
+    static Node BuildHistoryRow(AwafStore store, TaskState task)
+    {
+        string key = TaskDisplay.StatusKey(task.Status);
+        var actions = new Div { Class = (ClassValue)"tc-row-actions" };
+        if (task.CanRetry)
+        {
+            actions.Children.Add(Ui.IconButton("task-center-retry-" + task.Id, UiIcons.RotateCcw,
+                task.RetryCount > 0 ? "再次重试" : "重试任务", e =>
+                {
+                    e.StopPropagation();
+                    store.RetryTask(task.Id);
+                }, "icon-btn tc-action tc-action-retry", size: "13px"));
+        }
+
+        string summary = string.IsNullOrWhiteSpace(task.Summary) ? (task.Status == OperationTaskStatus.Cancelled ? "已取消" : "—") : task.Summary;
+        string metrics = TaskDisplay.Metrics(task);
+        DateTime start = task.StartedAt ?? task.CreatedAt;
+        DateTime end = task.FinishedAt ?? DateTime.Now;
+        string meta = $"耗时 {Formatting.Duration(task.Duration)}";
+        if (metrics.Length > 0) meta += " · " + metrics;
+        meta += $" · {TaskDisplay.Clock(start)} → {TaskDisplay.Clock(end)}";
+        if (task.RetryCount > 0) meta += $" · 已重试 {task.RetryCount} 次";
+
+        var summaryText = new Div
+        {
+            Class = (ClassValue)"tc-row-main",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"tc-row-top",
+                    Children =
+                    [
+                        new Text(TaskDisplay.HistoryTitle(task)) { Class = (ClassValue)"tc-row-title" },
+                        new Text(TaskDisplay.StatusLabel(task.Status)) { Class = (ClassValue)"tc-pill", Id = "task-center-history-status-" + task.Id },
+                        new Div { Class = (ClassValue)"flex-spacer" },
+                        actions,
+                    ],
+                },
+                new Text(summary) { Class = (ClassValue)"tc-history-summary" },
+                new Text(meta) { Class = (ClassValue)"tc-row-meta" },
+            ],
+        };
+        if (task.Errors.Count > 0) summaryText.Attributes["title"] = string.Join("\n", task.Errors);
+        var children = new NodeList
+        {
+            new Div { Class = (ClassValue)("tc-status-icon status-" + key), Children = [Ui.Glyph(StatusGlyph(task.Status), "15px")] },
+            summaryText,
+        };
+        return new Div
+        {
+            Id = "task-center-history-" + task.Id,
+            Key = "tc-history:" + task.Id,
+            Class = (ClassValue)("tc-row tc-history-row status-" + key),
+            Children = children,
+        };
+    }
+
+    static AwAUI.Svg.SvgDocument StatusGlyph(OperationTaskStatus status) => status switch
+    {
+        OperationTaskStatus.Queued => UiIcons.Clock,
+        OperationTaskStatus.Running => UiIcons.Refresh,
+        OperationTaskStatus.Paused => UiIcons.Pause,
+        OperationTaskStatus.Cancelling => UiIcons.Close,
+        OperationTaskStatus.Completed => UiIcons.CheckCircle,
+        OperationTaskStatus.Failed => UiIcons.AlertCircle,
+        OperationTaskStatus.Cancelled => UiIcons.Close,
+        _ => UiIcons.InfoCircle,
+    };
+}
