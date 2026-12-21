@@ -1,0 +1,182 @@
+﻿using Awaf.Core;
+
+namespace Awaf.App;
+
+public sealed partial class AwafStore
+{
+    public void OpenCommandPalette()
+    {
+        if (CommandOpen.Peek()) return;
+        CloseContextMenu();
+        CommandQuery.Value = "";
+        CommandIndex.Value = 0;
+        CommandOpen.Value = true;
+        CommandVersion.Value++;
+        FocusLater(CommandInputRef);
+    }
+
+    public void CloseCommandPalette()
+    {
+        if (!CommandOpen.Peek()) return;
+        CommandOpen.Value = false;
+        CommandQuery.Value = "";
+        CommandVersion.Value++;
+        FocusLater(AppRootRef);
+    }
+
+    public void SetCommandQuery(string value)
+    {
+        CommandQuery.Value = value ?? "";
+        CommandIndex.Value = 0;
+        CommandVersion.Value++;
+        _ = BuildPaletteItems(CommandQuery.Peek());
+    }
+
+    public void MoveCommandSelection(int delta)
+    {
+        var items = BuildPaletteItems(CommandQuery.Peek());
+        if (items.Count == 0) return;
+        int index = Math.Clamp(CommandIndex.Peek(), 0, items.Count - 1);
+        index = (index + delta + items.Count) % items.Count;
+        CommandIndex.Value = index;
+        CommandVersion.Value++;
+    }
+
+    public void SetCommandIndex(int index)
+    {
+        var items = BuildPaletteItems(CommandQuery.Peek());
+        if (items.Count == 0) return;
+        CommandIndex.Value = Math.Clamp(index, 0, items.Count - 1);
+        CommandVersion.Value++;
+    }
+
+    public PaletteItem? ExecuteSelectedPaletteItem()
+    {
+        var items = BuildPaletteItems(CommandQuery.Peek());
+        if (items.Count == 0) return null;
+        var item = items[Math.Clamp(CommandIndex.Peek(), 0, items.Count - 1)];
+        ExecutePaletteItem(item);
+        return item;
+    }
+
+    public void ExecutePaletteItem(PaletteItem item)
+    {
+        CloseCommandPalette();
+        item.Run();
+    }
+
+    public bool HandleCommandKeyDown(AwAUI.UI.KeyEvent e)
+    {
+        string key = e.Key;
+        if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) { CloseCommandPalette(); return true; }
+        if (key.Equals("ArrowDown", StringComparison.OrdinalIgnoreCase)) { MoveCommandSelection(1); return true; }
+        if (key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { MoveCommandSelection(-1); return true; }
+        if (key.Equals("PageDown", StringComparison.OrdinalIgnoreCase)) { MoveCommandSelection(6); return true; }
+        if (key.Equals("PageUp", StringComparison.OrdinalIgnoreCase)) { MoveCommandSelection(-6); return true; }
+        if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase)) { ExecuteSelectedPaletteItem(); return true; }
+        return false;
+    }
+
+    public List<PaletteItem> BuildPaletteItems(string query)
+    {
+        var all = new List<PaletteItem>(64);
+
+        void Add(string id, string title, string subtitle, string icon, string category, string shortcut, string keywords, Action run)
+        {
+            all.Add(new PaletteItem(id, title, subtitle, icon, category, shortcut, () =>
+            {
+                CloseCommandPalette();
+                run();
+            }, keywords));
+        }
+
+        // Places first: navigation is the most frequent palette intent.
+        Add("place-home", "主页", "快速访问、最近位置与驱动器", "home", "位置", "", "home 主页 开始", () => _ = NavigateAsync(Locations.Home));
+        foreach (string pinned in _pinnedFavorites)
+        {
+            string path = pinned;
+            string name = PathUtil.GetDisplayName(path);
+            Add("place-pin:" + path, name, path, ShellPlaces.IconKeyForPath(path), "位置 · 已固定", "", "pinned favorite 收藏 固定", () => _ = NavigateAsync(path));
+        }
+        foreach (var place in ShellPlaces.GetQuickPlaces())
+        {
+            string path = place.Path;
+            Add("place:" + place.Id, place.Label, path, place.IconKey, "位置", "", place.Label + " " + place.Id + " quick access", () => _ = NavigateAsync(path));
+        }
+        int recentCount = 0;
+        foreach (string recent in _recentLocations)
+        {
+            if (recentCount >= 5) break;
+            if (!Directory.Exists(recent)) continue;
+            string path = recent;
+            if (string.Equals(path, PathUtil.HomeDirectory, StringComparison.OrdinalIgnoreCase) && _recentLocations.IndexOf(path) == 0)
+                Add("place-user", "个人文件夹", path, "user", "位置", "", "home user profile 用户 主目录", () => _ = NavigateAsync(path));
+            else
+                Add("place-recent:" + path, PathUtil.GetDisplayName(path), path, ShellPlaces.IconKeyForPath(path), "最近访问", "", "recent 最近", () => _ = NavigateAsync(path));
+            recentCount++;
+        }
+        int driveCount = 0;
+        foreach (var drive in ShellPlaces.GetDrives())
+        {
+            if (driveCount++ >= 4) break;
+            string path = drive.RootPath;
+            Add("place-drive:" + path, drive.DisplayName, $"{(drive.Format.Length > 0 ? drive.Format + " · " : "")}{drive.CapacityText}", "drive", "驱动器", "", "drive disk 磁盘 驱动器 " + path, () => _ = NavigateAsync(path));
+        }
+
+        // Commands
+        Add("cmd-new-tab", "新建标签页", "打开一个新的主页标签", "folder-plus", "操作", "Ctrl+T", "new tab 新建 标签", () => _ = NewTabAsync());
+        Add("cmd-new-folder", "新建文件夹", "在当前文件夹中创建文件夹", "folder-plus", "文件", "Ctrl+Shift+N", "new folder mkdir 新建 文件夹", PromptNewFolder);
+        Add("cmd-new-file", "新建文件", "创建空白文本文件", "file-plus", "文件", "", "new file touch 新建 文件", PromptNewFile);
+        Add("cmd-search", "搜索当前文件夹", "输入关键字筛选，按 Enter 递归搜索子文件夹", "search", "导航", "Ctrl+F", "search find 搜索 查找", FocusSearch);
+        Add("cmd-address", "编辑地址栏", "输入路径、环境变量或 ~ 快速跳转", "link", "导航", "Ctrl+L", "address path go 地址 路径 跳转", BeginEditAddress);
+        Add("cmd-refresh", "刷新", "重新读取当前文件夹", "refresh", "导航", "F5", "refresh reload 刷新", () => _ = RefreshAsync());
+        Add("cmd-back", "后退", "回到上一个访问位置", "arrow-left", "导航", "Alt+Left", "back 后退", () => _ = GoBackAsync());
+        Add("cmd-forward", "前进", "前往下一个访问位置", "arrow-right", "导航", "Alt+Right", "forward 前进", () => _ = GoForwardAsync());
+        Add("cmd-up", "上一级", "返回父文件夹", "arrow-up", "导航", "Alt+Up", "up parent 上一级 父目录", () => _ = NavigateUpAsync());
+        Add("cmd-undo", "撤销上一步文件操作", CanUndo ? "撤销：" + UndoLabel : "没有可撤销的操作", "undo", "文件", "Ctrl+Z", "undo 撤销", () => _ = UndoAsync());
+        Add("cmd-copy", "复制所选项目", "复制到 Awaf 剪贴板", "copy", "文件", "Ctrl+C", "copy 复制", () => CopySelection(false));
+        Add("cmd-cut", "剪切所选项目", "移动到 Awaf 剪贴板", "scissors", "文件", "Ctrl+X", "cut 剪切 移动", () => CopySelection(true));
+        Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", "Ctrl+V", "paste 粘贴", () => _ = PasteAsync());
+        Add("cmd-rename", "重命名", "修改所选项目名称", "pencil", "文件", "F2", "rename 重命名", PromptRename);
+        Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", "Delete", "delete recycle 删除 回收站", () => DeleteSelection(false));
+        Add("cmd-properties", "属性", "查看大小、时间、路径与 SHA-256", "info", "文件", "Alt+Enter", "properties info 属性 信息", ShowSelectedProperties);
+        Add("cmd-copy-path", "复制完整路径", "把所选项目的完整路径复制到剪贴板", "link", "文件", "", "copy path 路径", () => { var s = SelectedEntries(); if (s.Count > 0) CopyPathToClipboard(s[0].Path); });
+        Add("cmd-quicklook", "快速预览", "用 Quick Look 预览所选项目", "eye", "视图", "Space", "quick look preview 预览 快速查看", OpenQuickLook);
+        Add("cmd-preview", "切换预览窗格", ShowPreview.Peek() ? "当前：显示" : "当前：隐藏", "panels", "视图", "", "preview pane 预览 窗格", TogglePreview);
+        Add("cmd-view-details", "详细信息视图", "以表格显示文件与列", "list", "视图", "Ctrl+1", "details list 详细 列表 视图", () => SetViewMode(Awaf.App.ViewMode.Details));
+        Add("cmd-view-icons", "图标视图", "以大图标和缩略图显示", "grid", "视图", "Ctrl+2", "icons grid 图标 网格 缩略图", () => SetViewMode(Awaf.App.ViewMode.Icons));
+        Add("cmd-sort-name", "按名称排序", "切换名称升序/降序", "sort", "视图", "", "sort name 排序 名称", () => SetSort(Awaf.Core.SortColumn.Name));
+        Add("cmd-sort-modified", "按修改时间排序", "切换修改时间升序/降序", "clock", "视图", "", "sort modified date time 排序 修改 时间", () => SetSort(Awaf.Core.SortColumn.Modified));
+        Add("cmd-sort-type", "按类型排序", "切换类型升序/降序", "layers", "视图", "", "sort type kind 排序 类型", () => SetSort(Awaf.Core.SortColumn.Type));
+        Add("cmd-sort-size", "按大小排序", "切换大小升序/降序", "hard-drive", "视图", "", "sort size 排序 大小", () => SetSort(Awaf.Core.SortColumn.Size));
+        Add("cmd-folders-first", "文件夹优先", FoldersFirst.Peek() ? "当前：开启" : "当前：关闭", "folder", "视图", "", "folders first 文件夹 优先", ToggleFoldersFirst);
+        Add("cmd-hidden", "显示隐藏文件", ShowHidden.Peek() ? "当前：显示" : "当前：隐藏", "hidden", "视图", "Ctrl+Shift+H", "hidden system files 隐藏 文件", ToggleHidden);
+        Add("cmd-extensions", "显示文件扩展名", ShowExtensions.Peek() ? "当前：显示" : "当前：隐藏", "extensions", "视图", "", "extension 扩展名 后缀", ToggleShowExtensions);
+        Add("cmd-pin", IsHome ? "固定到收藏" : IsPinnedFavorite(ActiveTabModel.Location) ? "从收藏取消固定" : "固定当前文件夹到收藏", "把常用目录放进侧边栏", "star", "位置", "Ctrl+D", "pin favorite 收藏 固定", TogglePinCurrentFolder);
+        Add("cmd-terminal", "在终端中打开", IsHome ? "需要先打开一个文件夹" : CurrentFolder, "terminal", "工具", "", "terminal powershell 终端 命令行", () => OpenInTerminal());
+        Add("cmd-theme", IsLight.Peek() ? "切换到深色主题" : "切换到浅色主题", "在深海极光与晨雾白之间切换", "theme", "外观", "", "theme dark light 主题 深色 浅色", ToggleTheme);
+        Add("cmd-settings", "设置", "外观、浏览、预览与关于", "settings", "应用", "Ctrl+,", "settings preferences 设置 偏好", OpenSettings);
+        Add("cmd-shortcuts", "键盘快捷键", "查看完整快捷键列表", "keyboard", "帮助", "F1", "keyboard shortcuts 快捷键 帮助", OpenShortcutsDialog);
+        Add("cmd-about", "关于 Awaf", "版本信息与技术栈", "orbit", "帮助", "", "about version 关于 版本 信息", OpenAboutDialog);
+
+        string[] tokens = FileSorter.SplitFilter(query);
+        if (tokens.Length == 0) return all;
+
+        var ranked = new List<(PaletteItem Item, int Score, int Order)>();
+        for (int i = 0; i < all.Count; i++)
+        {
+            var item = all[i];
+            string haystack = $"{item.Title} {item.Subtitle} {item.Category} {item.Keywords} {item.Shortcut}";
+            bool matches = true;
+            for (int t = 0; t < tokens.Length; t++)
+                if (haystack.IndexOf(tokens[t], StringComparison.OrdinalIgnoreCase) < 0) { matches = false; break; }
+            if (!matches) continue;
+            string titleAndKeys = $"{item.Title} {item.Keywords}";
+            int score = titleAndKeys.StartsWith(tokens[0], StringComparison.OrdinalIgnoreCase) ? 0
+                : item.Title.IndexOf(tokens[0], StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 2;
+            ranked.Add((item, score, i));
+        }
+        ranked.Sort((a, b) => { int c = a.Score.CompareTo(b.Score); return c != 0 ? c : a.Order.CompareTo(b.Order); });
+        return ranked.Select(r => r.Item).ToList();
+    }
+}

@@ -1,0 +1,103 @@
+using Awaf.Core;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+public enum ViewMode { Details, Icons }
+public enum NoticeKind { Info, Success, Warning, Error }
+public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About }
+
+public sealed record NoticeState(int Id, string Text, NoticeKind Kind, string? ActionLabel = null, Action? Action = null);
+
+public sealed record DialogState(
+    DialogKind Kind,
+    string Title,
+    string Message = "",
+    string ConfirmLabel = "确定",
+    bool Danger = false,
+    string InitialValue = "",
+    string? Placeholder = null,
+    Func<string, Task>? OnConfirm = null,
+    string? PropertyPath = null,
+    bool IsFolder = false,
+    string? PropertyName = null);
+
+public sealed record ContextMenuState(double X, double Y, FileEntry? Entry, IReadOnlyList<FileEntry> Targets, bool OnEmpty);
+
+public sealed record UndoEntry(string Label, Func<Task> Undo);
+
+public sealed record ListingState(
+    string Path,
+    IReadOnlyList<FileEntry> AllEntries,
+    IReadOnlyList<FileEntry> Entries,
+    int HiddenCount,
+    bool Loading,
+    string? Error,
+    TimeSpan Elapsed,
+    DateTime LoadedAt)
+{
+    public static ListingState Empty(string path) => new(path, [], [], 0, false, null, TimeSpan.Zero, DateTime.MinValue);
+    public bool Success => Error is null;
+}
+
+public sealed record PreviewTargetState(PreviewData? Data, bool Loading, string Path = "");
+
+public sealed class SearchState
+{
+    public required string Root { get; init; }
+    public required string Query { get; init; }
+    public bool Running { get; set; }
+    public SearchOutcome? Outcome { get; set; }
+    public CancellationTokenSource Cts { get; init; } = new();
+}
+
+public sealed class TaskState
+{
+    public int Id { get; init; }
+    public required string Label { get; set; }
+    public string Detail { get; set; } = "";
+    public double Fraction { get; set; }
+    public bool Indeterminate { get; set; }
+    public bool Cancelling { get; set; }
+    public CancellationTokenSource Cts { get; init; } = new();
+}
+
+public sealed class WorkspaceTab
+{
+    public NavigationHistory History { get; }
+    public bool Pinned { get; set; }
+    public string? CustomTitle { get; set; }
+
+    public WorkspaceTab(string location, bool pinned = false, string? customTitle = null)
+    {
+        History = new NavigationHistory(location);
+        Pinned = pinned;
+        CustomTitle = customTitle;
+    }
+
+    public string Location => History.Current;
+    public bool IsHome => Locations.IsHome(Location);
+    public string Title => !string.IsNullOrWhiteSpace(CustomTitle) ? CustomTitle! : PathUtil.GetDisplayName(Location);
+    public string PathHint => IsHome ? "快速访问、最近位置与驱动器" : Location;
+    public string IconKey => IsHome ? "home" : ShellPlaces.IconKeyForPath(Location);
+}
+
+public sealed record PaletteItem(
+    string Id,
+    string Title,
+    string Subtitle,
+    string IconKey,
+    string Category,
+    string Shortcut,
+    Action Run,
+    string Keywords = "");
+
+public sealed record ClipboardState(IReadOnlyList<string> Paths, bool Cut)
+{
+    public int Count => Paths.Count;
+    public string Label => Cut ? $"已剪切 {Count} 项" : $"已复制 {Count} 项";
+}
+
+public sealed record HashState(string? Value, bool Computing, string? Error = null);
+
+public sealed record ShortcutInfo(string Keys, string Description);

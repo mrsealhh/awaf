@@ -1,0 +1,132 @@
+using System.Diagnostics;
+
+namespace Awaf.Core;
+
+public sealed record DirectoryListing(
+    string Path,
+    IReadOnlyList<FileEntry> AllEntries,
+    IReadOnlyList<FileEntry> Entries,
+    int HiddenCount,
+    TimeSpan Elapsed,
+    string? Error)
+{
+    public bool Success => Error is null;
+    public int TotalCount => AllEntries.Count;
+}
+
+/// <summary>Enumerates a folder off the UI thread and builds immutable file entries.</summary>
+public static class DirectoryLister
+{
+    static readonly EnumerationOptions s_enumeration = new()
+    {
+        IgnoreInaccessible = true,
+        AttributesToSkip = 0,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+    };
+
+    public static DirectoryListing List(string path, FileListOptions options, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        string full;
+        try
+        {
+            full = PathUtil.NormalizeOrThrow(path);
+        }
+        catch (Exception ex)
+        {
+            return new DirectoryListing(path, [], [], 0, sw.Elapsed, ex.Message);
+        }
+
+        var directory = new DirectoryInfo(full);
+        if (!directory.Exists)
+        {
+            var file = new FileInfo(full);
+            if (file.Exists)
+            {
+                var single = FromInfo(file);
+                return new DirectoryListing(Path.GetDirectoryName(full) ?? full, [single], [single], 0, sw.Elapsed, null);
+            }
+            return new DirectoryListing(full, [], [], 0, sw.Elapsed, "文件夹不存在或已被移动。");
+        }
+
+        var all = new List<FileEntry>(64);
+        int hidden = 0;
+        try
+        {
+            foreach (var info in directory.EnumerateFileSystemInfos("*", s_enumeration))
+            {
+                ct.ThrowIfCancellationRequested();
+                var attrs = info.Attributes;
+                bool isHidden = (attrs & FileAttributes.Hidden) != 0;
+                bool isSystem = (attrs & FileAttributes.System) != 0;
+                if (!options.ShowHidden && (isHidden || isSystem))
+                {
+                    hidden++;
+                    continue;
+                }
+                all.Add(FromInfo(info, attrs));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new DirectoryListing(full, [], [], hidden, sw.Elapsed, FriendlyError(ex));
+        }
+
+        var entries = FileSorter.Apply(all, options);
+        return new DirectoryListing(full, all, entries, hidden, sw.Elapsed, null);
+    }
+
+    public static FileEntry FromPath(string path)
+    {
+        string full = PathUtil.NormalizeOrThrow(path);
+        if (Directory.Exists(full))
+        {
+            var di = new DirectoryInfo(full);
+            return FromInfo(di, di.Attributes);
+        }
+        var fi = new FileInfo(full);
+        return FromInfo(fi, fi.Attributes);
+    }
+
+    public static FileEntry FromInfo(FileSystemInfo info, FileAttributes? knownAttributes = null)
+    {
+        FileAttributes attrs;
+        try { attrs = knownAttributes ?? info.Attributes; } catch { attrs = FileAttributes.Normal; }
+        bool isDirectory = (attrs & FileAttributes.Directory) != 0;
+        bool isReparse = (attrs & FileAttributes.ReparsePoint) != 0;
+        long size = 0;
+        if (!isDirectory && info is FileInfo fi)
+        {
+            try { size = fi.Length; } catch { size = 0; }
+        }
+        DateTime modified, created;
+        try { modified = info.LastWriteTime; } catch { modified = DateTime.MinValue; }
+        try { created = info.CreationTime; } catch { created = DateTime.MinValue; }
+
+        string? linkTarget = null;
+        if (isReparse)
+        {
+            try { linkTarget = info.LinkTarget; } catch { }
+        }
+        string name = info.Name;
+        string? extension = isDirectory ? null : Path.GetExtension(name);
+        return new FileEntry(
+            info.FullName, name, extension, isDirectory,
+            (attrs & FileAttributes.Hidden) != 0, (attrs & FileAttributes.System) != 0, isReparse,
+            size, modified, created, FileClassifier.Classify(name, isDirectory), linkTarget);
+    }
+
+    public static string FriendlyError(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => "没有权限访问此文件夹。",
+        DirectoryNotFoundException => "文件夹不存在或已被移动。",
+        DriveNotFoundException => "驱动器未就绪。",
+        IOException => "读取文件夹失败：" + ex.Message,
+        _ => ex.Message,
+    };
+}

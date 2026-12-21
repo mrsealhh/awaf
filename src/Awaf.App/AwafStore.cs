@@ -1,0 +1,1318 @@
+﻿using System.Diagnostics;
+using System.Globalization;
+using Awaf.Core;
+using AwAUI.Platform;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>
+/// Reactive application state and navigation for Awaf. File-system I/O always runs off the UI thread;
+/// results return through <see cref="State{T}"/> so stale generations are discarded safely.
+/// </summary>
+public sealed partial class AwafStore : IDisposable
+{
+    readonly FileOperationService _ops = new();
+    readonly bool _persist;
+    readonly bool _autoLoadRequested;
+    readonly string _settingsPath;
+    bool _started;
+
+    readonly List<WorkspaceTab> _tabs = [];
+    readonly HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<UndoEntry> _undoStack = [];
+    readonly List<TaskState> _tasks = [];
+    readonly List<string> _pinnedFavorites = [];
+    readonly List<string> _recentLocations = [];
+    readonly List<string> _recentFiles = [];
+    readonly Dictionary<string, byte[]> _thumbBytes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, ImageSource> _thumbSources = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, ImageSource> _previewImageSources = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _thumbLoading = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _thumbFailed = new(StringComparer.OrdinalIgnoreCase);
+
+    ClipboardState? _clipboard;
+    CancellationTokenSource? _loadCts;
+    CancellationTokenSource? _previewCts;
+    CancellationTokenSource? _quickCts;
+    CancellationTokenSource? _searchCts;
+    int _navGeneration;
+    int _previewGeneration;
+    int _quickGeneration;
+    int _searchGeneration;
+    int _taskSeq;
+    int _noticeSeq;
+    string _selectionAnchor = "";
+    int _selectionAnchorIndex = -1;
+    string? _startupSelectPath;
+    string _lastRowClickPath = "";
+    long _lastRowClickTick;
+    UIRoot? _uiRoot;
+    Window? _window;
+    bool _disposed;
+
+    // ---- Reactive state --------------------------------------------------------------------------------
+
+    public State<bool> IsLight { get; } = new(false);
+    public State<string> Accent { get; } = new("aurora");
+    public State<bool> ShowHidden { get; } = new(false);
+    public State<bool> ShowExtensions { get; } = new(true);
+    public State<bool> FoldersFirst { get; } = new(true);
+    public State<bool> ShowPreview { get; } = new(true);
+    public State<bool> ReduceMotion { get; } = new(false);
+    public State<bool> SingleClickOpen { get; } = new(false);
+    public State<ViewMode> ViewMode { get; } = new(Awaf.App.ViewMode.Details);
+    public State<SortColumn> SortColumn { get; } = new(Awaf.Core.SortColumn.Name);
+    public State<bool> SortDescending { get; } = new(false);
+    public State<string> Filter { get; } = new("");
+    public State<int> VisibleLimit { get; } = new(400);
+    public State<int> TabsVersion { get; } = new(0);
+    public State<int> ActiveTab { get; } = new(0);
+    public State<ListingState> Listing { get; } = new(ListingState.Empty(Locations.Home));
+    public State<int> SelectionVersion { get; } = new(0);
+    public State<PreviewTargetState> Preview { get; } = new(new PreviewTargetState(null, false));
+    public State<bool> QuickLookOpen { get; } = new(false);
+    public State<PreviewTargetState> QuickLook { get; } = new(new PreviewTargetState(null, false));
+    public State<SearchState?> Search { get; } = new((SearchState?)null);
+    public State<int> UndoVersion { get; } = new(0);
+    public State<NoticeState?> Notice { get; } = new((NoticeState?)null);
+    public State<DialogState?> Dialog { get; } = new((DialogState?)null);
+    public State<ContextMenuState?> ContextMenu { get; } = new((ContextMenuState?)null);
+    public State<bool> SettingsOpen { get; } = new(false);
+    public State<bool> CommandOpen { get; } = new(false);
+    public State<string> CommandQuery { get; } = new("");
+    public State<int> CommandIndex { get; } = new(0);
+    public State<int> CommandVersion { get; } = new(0);
+    public State<int> TasksVersion { get; } = new(0);
+    public State<int> SidebarVersion { get; } = new(0);
+    public State<int> ThumbnailVersion { get; } = new(0);
+    public State<int> ClipboardVersion { get; } = new(0);
+    public State<bool> AddressEditing { get; } = new(false);
+    public State<string> AddressDraft { get; } = new("");
+    public State<HashState?> HashState { get; } = new((HashState?)null);
+    public State<string> DialogInput { get; } = new("");
+    public State<bool> IsMaximized { get; } = new(false);
+
+    public Ref<Element> AppRootRef { get; } = new();
+    public Ref<Element> SearchInputRef { get; } = new();
+    public Ref<Element> AddressInputRef { get; } = new();
+    public Ref<Element> CommandInputRef { get; } = new();
+    public Ref<Element> DialogInputRef { get; } = new();
+
+    // ---- Construction ----------------------------------------------------------------------------------
+
+    public AwafStore(
+        bool persist = true,
+        string? settingsPath = null,
+        bool restoreSession = true,
+        string? initialLocation = null,
+        bool autoLoad = true)
+    {
+        _persist = persist;
+        _autoLoadRequested = autoLoad;
+        _settingsPath = settingsPath ?? AppPaths.SettingsFile;
+        AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
+        ApplySettings(settings);
+
+        if (restoreSession && settings.Tabs.Count > 0)
+        {
+            foreach (var saved in settings.Tabs)
+            {
+                string loc = Locations.IsHome(saved.Path) ? Locations.Home : saved.Path;
+                if (!Locations.IsHome(loc) && !Directory.Exists(loc)) continue;
+                _tabs.Add(new WorkspaceTab(loc, saved.Pinned, saved.Title));
+            }
+        }
+        if (_tabs.Count == 0) _tabs.Add(new WorkspaceTab(Locations.Home));
+
+        int active = Math.Clamp(settings.ActiveTab, 0, _tabs.Count - 1);
+        if (!string.IsNullOrWhiteSpace(initialLocation))
+        {
+            string? location = initialLocation;
+            if (!Locations.IsHome(location) && File.Exists(location) && !Directory.Exists(location))
+            {
+                _startupSelectPath = PathUtil.NormalizeOrThrow(location);
+                location = Path.GetDirectoryName(_startupSelectPath);
+            }
+            else if (!Locations.IsHome(location) && Directory.Exists(location))
+            {
+                location = PathUtil.NormalizeOrThrow(location);
+            }
+            if (!string.IsNullOrWhiteSpace(location))
+            {
+                _tabs.Add(new WorkspaceTab(location!));
+                active = _tabs.Count - 1;
+            }
+        }
+        ActiveTab.Value = active;
+    }
+
+    /// <summary>
+    /// Begins the initial load. Called by the mounted app (and only after the host dispatcher is registered) so
+    /// background state writes always marshal through the UI thread instead of racing the first render.
+    /// </summary>
+    public void Start()
+    {
+        if (_started || !_autoLoadRequested || _disposed) return;
+        _started = true;
+        _ = LoadActiveTabAsync(_startupSelectPath);
+    }
+
+    void ApplySettings(AwafSettings s)
+    {
+        IsLight.Value = s.IsLight;
+        Accent.Value = ThemeRuntime.NormalizeAccent(s.Accent);
+        ShowHidden.Value = s.ShowHidden;
+        ShowExtensions.Value = s.ShowExtensions;
+        FoldersFirst.Value = s.FoldersFirst;
+        ShowPreview.Value = s.ShowPreview;
+        ReduceMotion.Value = s.ReduceMotion;
+        SingleClickOpen.Value = s.SingleClickOpen;
+        ViewMode.Value = string.Equals(s.DefaultView, "icons", StringComparison.OrdinalIgnoreCase) ? Awaf.App.ViewMode.Icons : Awaf.App.ViewMode.Details;
+        SortColumn.Value = Enum.TryParse<SortColumn>(s.SortColumn, true, out var sort) ? sort : Awaf.Core.SortColumn.Name;
+        SortDescending.Value = s.SortDescending;
+        _pinnedFavorites.Clear();
+        foreach (string path in s.PinnedFavorites)
+            if (!string.IsNullOrWhiteSpace(path)) _pinnedFavorites.Add(path);
+        _recentLocations.Clear();
+        _recentLocations.AddRange(s.RecentLocations);
+        _recentFiles.Clear();
+        _recentFiles.AddRange(s.RecentFiles);
+    }
+
+    public void Persist()
+    {
+        if (!_persist || _disposed) return;
+        var s = new AwafSettings
+        {
+            IsLight = IsLight.Peek(),
+            Accent = Accent.Peek(),
+            ShowHidden = ShowHidden.Peek(),
+            ShowExtensions = ShowExtensions.Peek(),
+            FoldersFirst = FoldersFirst.Peek(),
+            ShowPreview = ShowPreview.Peek(),
+            ReduceMotion = ReduceMotion.Peek(),
+            SingleClickOpen = SingleClickOpen.Peek(),
+            RestoreSession = true,
+            DefaultView = ViewMode.Peek() == Awaf.App.ViewMode.Icons ? "icons" : "details",
+            SortColumn = SortColumn.Peek().ToString(),
+            SortDescending = SortDescending.Peek(),
+            PinnedFavorites = [.. _pinnedFavorites],
+            RecentLocations = [.. _recentLocations],
+            RecentFiles = [.. _recentFiles],
+            Tabs = [.. _tabs.Select(t => new SavedTab(t.Location, t.Pinned, t.CustomTitle))],
+            ActiveTab = Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1)),
+            LastFolder = IsHome ? _recentLocations.FirstOrDefault() : ActiveTabModel.Location,
+        };
+        SettingsStore.Save(s, _settingsPath);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        Persist();
+        _disposed = true;
+        CancelLoad();
+        CancelPreview();
+        CancelQuick();
+        CancelSearchCts();
+        foreach (var task in _tasks) task.Cts.Cancel();
+        _tasks.Clear();
+        _thumbBytes.Clear();
+        _thumbSources.Clear();
+        GC.SuppressFinalize(this);
+    }
+
+    // ---- Host wiring -----------------------------------------------------------------------------------
+
+    public void RegisterHost(UIRoot root)
+    {
+        _uiRoot = root;
+        if (root.Host?.Dispatcher is { } dispatcher)
+        {
+            // State<T> fields created before host attachment fall back to Reactive.DefaultDispatcher on every write.
+            // Pinning it to this host's dispatcher makes background continuations marshal safely to the UI thread.
+            Reactive.CurrentThreadDispatcher = dispatcher;
+            Reactive.DefaultDispatcher = dispatcher;
+        }
+    }
+
+    public void AttachWindow(Window window)
+    {
+        _window = window;
+        IsMaximized.Value = window.WindowState == WindowState.Maximized;
+        window.StateChanged += w => IsMaximized.Value = w.WindowState == WindowState.Maximized;
+    }
+
+    public Window? HostWindow => _window;
+    public UIRoot? UiRoot => _uiRoot;
+
+    public void FocusLater(Ref<Element> reference)
+    {
+        _uiRoot?.RequestAfterLayout(() => reference.Current?.Focus());
+    }
+
+    public void BeginDragMove() { if (_window is not null) _window.BeginDragMove(); }
+    public void MinimizeWindow() { _window?.Minimize(); }
+    public void ToggleMaximizeWindow() { _window?.ToggleMaximize(); }
+    public void CloseWindow() { _window?.Close(); }
+    public void BeginResize(WindowResizeEdge edge) { _window?.BeginDragResize(edge); }
+
+    // ---- Tabs & navigation -----------------------------------------------------------------------------
+
+    public IReadOnlyList<WorkspaceTab> Tabs => _tabs;
+    public IReadOnlyList<string> PinnedFavorites => _pinnedFavorites;
+    public IReadOnlyList<string> RecentLocations => _recentLocations;
+    public IReadOnlyList<string> RecentFiles => _recentFiles;
+    public ClipboardState? Clipboard => _clipboard;
+    public IReadOnlyList<TaskState> ActiveTasks => _tasks;
+    public WorkspaceTab ActiveTabModel => _tabs[Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1))];
+    public bool IsHome => Locations.IsHome(ActiveTabModel.Location);
+    public string CurrentFolder => IsHome ? "" : ActiveTabModel.Location;
+    public bool CanGoBack => ActiveTabModel.History.CanGoBack;
+    public bool CanGoForward => ActiveTabModel.History.CanGoForward;
+    public bool CanGoUp => !IsHome;
+    public bool CanUndo => _undoStack.Count > 0;
+    public string? UndoLabel => _undoStack.Count > 0 ? _undoStack[^1].Label : null;
+    public int SelectionCount => _selected.Count;
+    public bool QuickLookVisible => QuickLookOpen.Peek();
+
+    FileListOptions BuildListOptions(string? filter) => new(
+        ShowHidden.Peek(), SortColumn.Peek(), SortDescending.Peek(), FoldersFirst.Peek(), filter ?? Filter.Peek());
+
+    public IReadOnlyList<FileEntry> CurrentRows
+    {
+        get
+        {
+            var search = Search.Peek();
+            if (search?.Outcome is { } outcome) return outcome.Hits.Select(h => h.Entry).ToArray();
+            return Listing.Peek().Entries;
+        }
+    }
+
+    public IReadOnlyList<FileEntry> SelectedEntries()
+    {
+        var rows = CurrentRows;
+        if (_selected.Count == 0 || rows.Count == 0) return [];
+        var result = new List<FileEntry>(_selected.Count);
+        foreach (var entry in rows)
+            if (_selected.Contains(entry.Path)) result.Add(entry);
+        return result;
+    }
+
+    public bool IsSelected(string path) => _selected.Contains(path);
+
+    public bool IsCut(string path)
+    {
+        var clip = _clipboard;
+        if (clip is null || !clip.Cut) return false;
+        for (int i = 0; i < clip.Paths.Count; i++)
+            if (string.Equals(clip.Paths[i], path, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    public string SearchFolderHint(string path)
+    {
+        var outcome = Search.Peek()?.Outcome;
+        if (outcome is null) return "";
+        foreach (var hit in outcome.Hits)
+            if (string.Equals(hit.Entry.Path, path, StringComparison.OrdinalIgnoreCase))
+                return string.IsNullOrEmpty(hit.RelativeFolder) ? "当前文件夹" : hit.RelativeFolder;
+        return "";
+    }
+
+    public async Task<bool> NavigateAsync(
+        string location,
+        bool addToHistory = true,
+        bool forceReload = false,
+        string? selectPath = null,
+        bool notifyOnError = true)
+    {
+        if (_disposed) return false;
+        string loc;
+        if (Locations.IsHome(location))
+        {
+            loc = Locations.Home;
+        }
+        else
+        {
+            if (File.Exists(location) && !Directory.Exists(location))
+            {
+                selectPath ??= PathUtil.NormalizeOrThrow(location);
+                location = Path.GetDirectoryName(selectPath!) ?? "";
+            }
+            if (!PathUtil.TryNormalize(location, null, out loc, out string error))
+            {
+                if (notifyOnError) Notify(error, NoticeKind.Error);
+                return false;
+            }
+            if (!Directory.Exists(loc))
+            {
+                loc = Path.GetDirectoryName(loc) ?? "";
+                if (loc.Length == 0 || !Directory.Exists(loc))
+                {
+                    if (notifyOnError) Notify($"找不到文件夹“{Path.GetFileName(location)}”。", NoticeKind.Error);
+                    return false;
+                }
+                selectPath = null;
+            }
+        }
+
+        var tab = ActiveTabModel;
+        if (!forceReload && addToHistory && SameLocation(tab.Location, loc) && !Listing.Peek().Loading && (Listing.Peek().LoadedAt != DateTime.MinValue || Locations.IsHome(loc)))
+        {
+            // Same destination: keep the current listing and selection.
+            return true;
+        }
+        if (addToHistory) tab.History.Navigate(loc);
+        tab.CustomTitle = null;
+        ResetTransientForNavigation();
+        return await LoadLocationAsync(loc, selectPath).ConfigureAwait(true);
+    }
+
+    static bool SameLocation(string a, string b) =>
+        Locations.IsHome(a) && Locations.IsHome(b) || string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    void ResetTransientForNavigation()
+    {
+        CancelSearchInternal(clearState: true);
+        Filter.Value = "";
+        VisibleLimit.Value = 400;
+        AddressEditing.Value = false;
+        CloseContextMenu();
+        CloseQuickLook();
+        ClearSelectionInternal(updatePreview: false);
+        ClearThumbnails();
+    }
+
+    Task<bool> LoadActiveTabAsync(string? selectPath = null)
+    {
+        if (_disposed) return Task.FromResult(false);
+        ResetTransientForNavigation();
+        TabsVersion.Value++;
+        return LoadLocationAsync(ActiveTabModel.Location, selectPath);
+    }
+
+    async Task<bool> LoadLocationAsync(string location, string? selectPath = null)
+    {
+        if (Locations.IsHome(location))
+        {
+            _navGeneration++;
+            CancelLoad();
+            CancelPreview();
+            var homeTab = ActiveTabModel;
+            if (homeTab.IsHome)
+            {
+                Listing.Value = ListingState.Empty(Locations.Home);
+                Preview.Value = new PreviewTargetState(null, false);
+                TabsVersion.Value++;
+                return true;
+            }
+            return false;
+        }
+
+        int generation = ++_navGeneration;
+        CancelLoad();
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        var ct = cts.Token;
+        string path = location;
+        Listing.Value = new ListingState(path, [], [], 0, true, null, TimeSpan.Zero, DateTime.MinValue);
+        Preview.Value = new PreviewTargetState(null, false);
+        TabsVersion.Value++;
+
+        DirectoryListing result;
+        try
+        {
+            var options = BuildListOptions("");
+            result = await Task.Run(() => DirectoryLister.List(path, options, ct), ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception ex)
+        {
+            if (generation != _navGeneration || _disposed) return false;
+            Listing.Value = new ListingState(path, [], [], 0, false, DirectoryLister.FriendlyError(ex), TimeSpan.Zero, DateTime.Now);
+            TabsVersion.Value++;
+            return false;
+        }
+        if (generation != _navGeneration || _disposed) return false;
+
+        if (!result.Success)
+        {
+            Listing.Value = new ListingState(result.Path, [], [], result.HiddenCount, false, result.Error, result.Elapsed, DateTime.Now);
+            TabsVersion.Value++;
+            return false;
+        }
+
+        Listing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
+        AddRecentLocation(result.Path);
+        string? selected = null;
+        if (!string.IsNullOrEmpty(selectPath))
+        {
+            foreach (var entry in result.Entries)
+                if (string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase)) { selected = entry.Path; break; }
+        }
+        if (selected is null && result.Entries.Count > 0) selected = result.Entries[0].Path;
+        _selected.Clear();
+        if (selected is not null)
+        {
+            _selected.Add(selected);
+            _selectionAnchor = selected;
+            _selectionAnchorIndex = IndexOfRow(result.Entries, selected);
+        }
+        else
+        {
+            _selectionAnchor = "";
+            _selectionAnchorIndex = -1;
+        }
+        TabsVersion.Value++;
+        SelectionVersion.Value++;
+        RefreshPreviewForSelection();
+        Persist();
+        FocusListSoon();
+        return true;
+    }
+
+    static int IndexOfRow(IReadOnlyList<FileEntry> rows, string path)
+    {
+        for (int i = 0; i < rows.Count; i++)
+            if (string.Equals(rows[i].Path, path, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
+
+    public void FocusListSoon()
+    {
+        // Root focus keeps global shortcuts alive after rows or toolbar buttons were clicked.
+        _uiRoot?.RequestAfterLayout(() => AppRootRef.Current?.Focus());
+    }
+
+    void CancelLoad()
+    {
+        var cts = _loadCts;
+        _loadCts = null;
+        if (cts is null) return;
+        try { cts.Cancel(); } catch { }
+        cts.Dispose();
+    }
+
+    public async Task GoBackAsync()
+    {
+        var tab = ActiveTabModel;
+        if (!tab.History.GoBack(out string location)) return;
+        ResetTransientForNavigation();
+        await LoadLocationAsync(location).ConfigureAwait(true);
+    }
+
+    public async Task GoForwardAsync()
+    {
+        var tab = ActiveTabModel;
+        if (!tab.History.GoForward(out string location)) return;
+        ResetTransientForNavigation();
+        await LoadLocationAsync(location).ConfigureAwait(true);
+    }
+
+    public async Task NavigateUpAsync()
+    {
+        if (IsHome) return;
+        string current = ActiveTabModel.Location;
+        if (PathUtil.IsDriveRoot(current))
+        {
+            await NavigateAsync(Locations.Home).ConfigureAwait(true);
+            return;
+        }
+        string parent = PathUtil.GetParent(current);
+        if (!string.IsNullOrEmpty(parent) && !SameLocation(parent, current))
+            await NavigateAsync(parent).ConfigureAwait(true);
+    }
+
+    public Task RefreshAsync()
+    {
+        if (IsHome)
+        {
+            SidebarVersion.Value++;
+            TabsVersion.Value++;
+            return Task.CompletedTask;
+        }
+        var selectedNow = SelectedEntries();
+        string? selected = selectedNow.Count == 1 ? selectedNow[0].Path : null;
+        return NavigateAsync(ActiveTabModel.Location, addToHistory: false, forceReload: true, selectPath: selected);
+    }
+
+    public async Task SwitchTabAsync(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return;
+        if (index == ActiveTab.Peek() && !Listing.Peek().Loading) return;
+        ActiveTab.Value = index;
+        await LoadActiveTabAsync().ConfigureAwait(true);
+    }
+
+    public async Task NewTabAsync(string? location = null)
+    {
+        _tabs.Add(new WorkspaceTab(location ?? Locations.Home));
+        ActiveTab.Value = _tabs.Count - 1;
+        ResetTransientForNavigation();
+        TabsVersion.Value++;
+        if (Locations.IsHome(ActiveTabModel.Location))
+        {
+            _navGeneration++;
+            CancelLoad();
+            CancelPreview();
+            Listing.Value = ListingState.Empty(Locations.Home);
+            Preview.Value = new PreviewTargetState(null, false);
+        }
+        else await LoadLocationAsync(ActiveTabModel.Location).ConfigureAwait(true);
+    }
+
+    public async Task CloseTabAsync(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return;
+        int active = ActiveTab.Peek();
+        if (_tabs.Count == 1)
+        {
+            _tabs[0].History.Reset(Locations.Home);
+            _tabs[0].Pinned = false;
+            _tabs[0].CustomTitle = null;
+            ActiveTab.Value = 0;
+            await LoadActiveTabAsync().ConfigureAwait(true);
+            Persist();
+            return;
+        }
+        bool wasActive = index == active;
+        _tabs.RemoveAt(index);
+        if (wasActive)
+        {
+            active = Math.Clamp(index, 0, _tabs.Count - 1);
+            ActiveTab.Value = active;
+            await LoadActiveTabAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            if (index < active) active--;
+            ActiveTab.Value = Math.Clamp(active, 0, _tabs.Count - 1);
+            TabsVersion.Value++;
+            Persist();
+        }
+    }
+
+    public void TogglePinTab(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return;
+        _tabs[index].Pinned = !_tabs[index].Pinned;
+        TabsVersion.Value++;
+        Persist();
+    }
+
+    public async Task CycleTabAsync(int delta)
+    {
+        if (_tabs.Count <= 1) return;
+        int next = (ActiveTab.Peek() + delta + _tabs.Count) % _tabs.Count;
+        await SwitchTabAsync(next).ConfigureAwait(true);
+    }
+
+    public async Task SubmitAddressAsync()
+    {
+        string input = AddressDraft.Peek().Trim();
+        if (input.Length == 0 || input.Equals("home", StringComparison.OrdinalIgnoreCase) || input == "主页")
+        {
+            AddressEditing.Value = false;
+            await NavigateAsync(Locations.Home).ConfigureAwait(true);
+            return;
+        }
+        string? baseDir = IsHome ? PathUtil.HomeDirectory : ActiveTabModel.Location;
+        if (!PathUtil.TryNormalize(input, baseDir, out string path, out string error))
+        {
+            Notify(error, NoticeKind.Error);
+            return;
+        }
+        if (Directory.Exists(path))
+        {
+            AddressEditing.Value = false;
+            await NavigateAsync(path).ConfigureAwait(true);
+        }
+        else if (File.Exists(path))
+        {
+            AddressEditing.Value = false;
+            await NavigateAsync(Path.GetDirectoryName(path) ?? "", addToHistory: true, forceReload: false, selectPath: path).ConfigureAwait(true);
+        }
+        else
+        {
+            Notify($"找不到“{input}”。请检查名称后重试。", NoticeKind.Error);
+        }
+    }
+
+    public void BeginEditAddress()
+    {
+        AddressDraft.Value = IsHome ? "" : ActiveTabModel.Location;
+        AddressEditing.Value = true;
+        TabsVersion.Value++;
+        FocusLater(AddressInputRef);
+    }
+
+    public void CancelEditAddress()
+    {
+        if (!AddressEditing.Peek()) return;
+        AddressEditing.Value = false;
+        TabsVersion.Value++;
+    }
+
+    // ---- Favorites & recent ----------------------------------------------------------------------------
+
+    public void AddRecentLocation(string path)
+    {
+        _recentLocations.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        _recentLocations.Insert(0, path);
+        if (_recentLocations.Count > 12) _recentLocations.RemoveRange(12, _recentLocations.Count - 12);
+        SidebarVersion.Value++;
+    }
+
+    public void AddRecentFile(string path)
+    {
+        _recentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        _recentFiles.Insert(0, path);
+        if (_recentFiles.Count > 10) _recentFiles.RemoveRange(10, _recentFiles.Count - 10);
+    }
+
+    public bool IsPinnedFavorite(string path) =>
+        _pinnedFavorites.Any(p => string.Equals(Path.TrimEndingDirectorySeparator(p), Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase));
+
+    public void PinFavorite(string path)
+    {
+        if (IsHome || string.IsNullOrWhiteSpace(path)) return;
+        if (!IsPinnedFavorite(path))
+        {
+            _pinnedFavorites.Add(path);
+            SidebarVersion.Value++;
+            TabsVersion.Value++;
+            Notify("已固定到收藏", NoticeKind.Success);
+            Persist();
+        }
+    }
+
+    public void UnpinFavorite(string path)
+    {
+        int removed = _pinnedFavorites.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        if (removed > 0)
+        {
+            SidebarVersion.Value++;
+            TabsVersion.Value++;
+            Notify("已从收藏移除", NoticeKind.Info);
+            Persist();
+        }
+    }
+
+    public void TogglePinCurrentFolder()
+    {
+        if (IsHome) { Notify("主页不需要固定。", NoticeKind.Info); return; }
+        string path = ActiveTabModel.Location;
+        if (IsPinnedFavorite(path)) UnpinFavorite(path); else PinFavorite(path);
+    }
+
+    // ---- Opening entries -------------------------------------------------------------------------------
+
+    public async Task OpenEntryAsync(FileEntry entry)
+    {
+        if (entry.IsDirectory)
+        {
+            await NavigateAsync(entry.Path).ConfigureAwait(true);
+            return;
+        }
+        await OpenFileWithShellAsync(entry.Path).ConfigureAwait(true);
+    }
+
+    public async Task OpenFileWithShellAsync(string path)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(path) { UseShellExecute = true };
+            Process.Start(psi);
+            AddRecentFile(path);
+            SidebarVersion.Value++;
+            Persist();
+        }
+        catch (Exception ex)
+        {
+            Notify("无法打开此文件：" + ex.Message, NoticeKind.Error);
+        }
+        await Task.CompletedTask;
+    }
+
+    public async Task OpenEntryInNewTabAsync(FileEntry entry)
+    {
+        if (entry.IsDirectory)
+        {
+            await NewTabAsync(entry.Path).ConfigureAwait(true);
+            return;
+        }
+        await OpenFileWithShellAsync(entry.Path).ConfigureAwait(true);
+    }
+
+    public void OpenLocationInNewTab(string location) => _ = NewTabAsync(location);
+
+    public void RevealInExplorer(string path)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+            if (Directory.Exists(path)) psi.Arguments = $"\"{path}\"";
+            else psi.Arguments = $"/select,\"{path}\"";
+            Process.Start(psi);
+        }
+        catch (Exception ex) { Notify("无法打开文件资源管理器：" + ex.Message, NoticeKind.Error); }
+    }
+
+    public void OpenInTerminal(string? folder = null)
+    {
+        folder = folder ?? CurrentFolder;
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            Notify("当前没有可用的文件夹。请先打开一个文件夹。", NoticeKind.Info);
+            return;
+        }
+        try
+        {
+            string escaped = folder.Replace("'", "''");
+            var psi = new ProcessStartInfo("powershell.exe", $"-NoExit -Command \"Set-Location -LiteralPath '{escaped}'\"")
+            {
+                UseShellExecute = true,
+                WorkingDirectory = folder,
+            };
+            Process.Start(psi);
+        }
+        catch (Exception ex) { Notify("无法打开终端：" + ex.Message, NoticeKind.Error); }
+    }
+
+    public void CopyPathToClipboard(string path) => _ = CopyTextAsync(path, "路径已复制到剪贴板");
+
+    public async Task CopyTextAsync(string text, string? successMessage = null)
+    {
+        try
+        {
+            var clipboard = _uiRoot?.Input.Clipboard;
+            if (clipboard is not null)
+            {
+                bool ok = await clipboard.SetTextAsync(text).ConfigureAwait(true);
+                if (ok) { if (successMessage is not null) Notify(successMessage, NoticeKind.Success); return; }
+            }
+            var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"Set-Clipboard -Value '{text.Replace("'", "''")}'\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            Process.Start(psi);
+            if (successMessage is not null) Notify(successMessage, NoticeKind.Success);
+        }
+        catch (Exception ex) { Notify("复制失败：" + ex.Message, NoticeKind.Error); }
+    }
+
+    // ---- Selection -------------------------------------------------------------------------------------
+
+    public bool HandleRowClick(FileEntry entry, int index, KeyModifiers mods)
+    {
+        bool ctrl = (mods & KeyModifiers.Control) != 0;
+        bool shift = (mods & KeyModifiers.Shift) != 0;
+        long now = Environment.TickCount64;
+        bool isDouble = !ctrl && !shift && _lastRowClickPath.Length > 0 &&
+            string.Equals(_lastRowClickPath, entry.Path, StringComparison.OrdinalIgnoreCase) &&
+            now - _lastRowClickTick < 430;
+        _lastRowClickTick = now;
+        _lastRowClickPath = entry.Path;
+
+        if (ctrl) ToggleSelection(entry.Path, index);
+        else if (shift) SelectRange(index);
+        else if (!isDouble) SelectSingle(entry.Path, index);
+
+        if (isDouble) return true;
+        return SingleClickOpen.Peek() && !ctrl && !shift;
+    }
+
+    public void SelectSingle(string path, int index = -1)
+    {
+        _selected.Clear();
+        _selected.Add(path);
+        _selectionAnchor = path;
+        _selectionAnchorIndex = index >= 0 ? index : IndexOfRow(CurrentRows, path);
+        OnSelectionChanged();
+    }
+
+    public bool SelectPath(string path)
+    {
+        var rows = CurrentRows;
+        int index = IndexOfRow(rows, path);
+        if (index < 0) return false;
+        SelectSingle(rows[index].Path, index);
+        return true;
+    }
+
+    void ToggleSelection(string path, int index)
+    {
+        if (!_selected.Remove(path)) _selected.Add(path);
+        _selectionAnchor = path;
+        _selectionAnchorIndex = index;
+        OnSelectionChanged();
+    }
+
+    void SelectRange(int index)
+    {
+        var rows = CurrentRows;
+        if (rows.Count == 0 || index < 0 || index >= rows.Count) return;
+        int anchor = _selectionAnchorIndex;
+        if (anchor < 0 || anchor >= rows.Count) anchor = index;
+        _selected.Clear();
+        int from = Math.Min(anchor, index);
+        int to = Math.Max(anchor, index);
+        for (int i = from; i <= to; i++) _selected.Add(rows[i].Path);
+        OnSelectionChanged();
+    }
+
+    public void SelectAll()
+    {
+        var rows = CurrentRows;
+        _selected.Clear();
+        foreach (var entry in rows) _selected.Add(entry.Path);
+        if (rows.Count > 0)
+        {
+            _selectionAnchor = rows[0].Path;
+            _selectionAnchorIndex = 0;
+        }
+        OnSelectionChanged();
+    }
+
+    public void ClearSelection()
+    {
+        if (_selected.Count == 0) return;
+        ClearSelectionInternal(updatePreview: true);
+    }
+
+    void ClearSelectionInternal(bool updatePreview)
+    {
+        _selected.Clear();
+        _selectionAnchor = "";
+        _selectionAnchorIndex = -1;
+        SelectionVersion.Value++;
+        if (updatePreview)
+        {
+            CancelPreview();
+            Preview.Value = new PreviewTargetState(null, false);
+            if (QuickLookOpen.Peek()) CloseQuickLook();
+        }
+    }
+
+    void OnSelectionChanged()
+    {
+        SelectionVersion.Value++;
+        RefreshPreviewForSelection();
+        if (QuickLookOpen.Peek())
+        {
+            var selected = SelectedEntries();
+            if (selected.Count == 1) _ = LoadQuickAsync(selected[0].Path); else CloseQuickLook();
+        }
+    }
+
+    // ---- Preview pane & Quick Look ---------------------------------------------------------------------
+
+    void RefreshPreviewForSelection()
+    {
+        if (_selected.Count != 1)
+        {
+            CancelPreview();
+            Preview.Value = new PreviewTargetState(null, false);
+            return;
+        }
+        var selected = SelectedEntries();
+        if (selected.Count != 1)
+        {
+            CancelPreview();
+            Preview.Value = new PreviewTargetState(null, false);
+            return;
+        }
+        if (!ShowPreview.Peek())
+        {
+            CancelPreview();
+            Preview.Value = new PreviewTargetState(null, false);
+            return;
+        }
+        _ = LoadPreviewAsync(selected[0].Path);
+    }
+
+    void CancelPreview()
+    {
+        _previewGeneration++;
+        var cts = _previewCts;
+        _previewCts = null;
+        if (cts is not null) { try { cts.Cancel(); } catch { } cts.Dispose(); }
+    }
+
+    async Task LoadPreviewAsync(string path)
+    {
+        CancelPreview();
+        int generation = _previewGeneration;
+        var cts = new CancellationTokenSource();
+        _previewCts = cts;
+        Preview.Value = new PreviewTargetState(null, true, path);
+        PreviewData? data = null;
+        try
+        {
+            data = await Task.Run(() => PreviewService.Load(path, cts.Token), cts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
+        if (generation != _previewGeneration || _disposed) return;
+        Preview.Value = new PreviewTargetState(data, false, path);
+    }
+
+    public void TogglePreview()
+    {
+        ShowPreview.Value = !ShowPreview.Peek();
+        if (ShowPreview.Peek()) RefreshPreviewForSelection();
+        else
+        {
+            CancelPreview();
+            Preview.Value = new PreviewTargetState(null, false);
+        }
+        Persist();
+    }
+
+    public void OpenQuickLook()
+    {
+        if (QuickLookOpen.Peek()) return;
+        var selected = SelectedEntries();
+        if (selected.Count == 0)
+        {
+            var rows = CurrentRows;
+            if (rows.Count == 0) return;
+            SelectSingle(rows[0].Path, 0);
+            selected = SelectedEntries();
+        }
+        if (selected.Count != 1)
+        {
+            Notify("请选择一个项目进行快速预览。", NoticeKind.Info);
+            return;
+        }
+        QuickLookOpen.Value = true;
+        _ = LoadQuickAsync(selected[0].Path);
+    }
+
+    public void CloseQuickLook()
+    {
+        if (!QuickLookOpen.Peek() && _quickCts is null && QuickLook.Value.Data is null) return;
+        QuickLookOpen.Value = false;
+        CancelQuick();
+        QuickLook.Value = new PreviewTargetState(null, false);
+    }
+
+    void CancelQuick()
+    {
+        _quickGeneration++;
+        var cts = _quickCts;
+        _quickCts = null;
+        if (cts is not null) { try { cts.Cancel(); } catch { } cts.Dispose(); }
+    }
+
+    async Task LoadQuickAsync(string path)
+    {
+        CancelQuick();
+        int generation = _quickGeneration;
+        var cts = new CancellationTokenSource();
+        _quickCts = cts;
+        QuickLook.Value = new PreviewTargetState(null, true, path);
+        PreviewData? data = null;
+        try
+        {
+            data = await Task.Run(() => PreviewService.Load(path, cts.Token), cts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
+        if (generation != _quickGeneration || _disposed) return;
+        QuickLook.Value = new PreviewTargetState(data, false, path);
+    }
+
+    public void QuickLookStep(int delta)
+    {
+        var rows = CurrentRows;
+        if (rows.Count == 0) return;
+        var selectedNow = SelectedEntries();
+        string? currentPath = QuickLook.Value.Data?.Path ?? (selectedNow.Count > 0 ? selectedNow[0].Path : null);
+        int index = currentPath is null ? -1 : IndexOfRow(rows, currentPath);
+        if (index < 0) index = 0;
+        int next = (index + delta + rows.Count) % rows.Count;
+        SelectSingle(rows[next].Path, next);
+        var selected = SelectedEntries();
+        if (selected.Count == 1) _ = LoadQuickAsync(selected[0].Path);
+    }
+
+    public async Task ActivateQuickLookAsync()
+    {
+        var selected = SelectedEntries();
+        if (selected.Count != 1) return;
+        var entry = selected[0];
+        CloseQuickLook();
+        await OpenEntryAsync(entry).ConfigureAwait(true);
+    }
+
+    // ---- Sorting, filter & view ------------------------------------------------------------------------
+
+    public void SetSort(SortColumn column, bool? descending = null)
+    {
+        if (SortColumn.Peek() == column)
+            SortDescending.Value = descending ?? !SortDescending.Peek();
+        else
+        {
+            SortColumn.Value = column;
+            SortDescending.Value = descending ?? false;
+        }
+        RecomputeListingEntries();
+        Persist();
+    }
+
+    public void SetViewMode(ViewMode mode)
+    {
+        if (ViewMode.Peek() == mode) return;
+        ViewMode.Value = mode;
+        Persist();
+    }
+
+    public void SetFilter(string value)
+    {
+        value ??= "";
+        if (string.Equals(Filter.Peek(), value, StringComparison.Ordinal)) return;
+        if (Search.Peek() is not null) CancelSearchInternal(clearState: true);
+        Filter.Value = value;
+        RecomputeListingEntries();
+    }
+
+    public void ClearFilter()
+    {
+        if (Search.Peek() is not null) CancelSearchInternal(clearState: true);
+        if (Filter.Peek().Length == 0) return;
+        Filter.Value = "";
+        RecomputeListingEntries();
+    }
+
+    void RecomputeListingEntries()
+    {
+        var listing = Listing.Peek();
+        if (listing.Loading || listing.Error is not null || Locations.IsHome(listing.Path)) return;
+        var entries = FileSorter.Apply(listing.AllEntries, BuildListOptions(Filter.Peek()));
+        Listing.Value = listing with { Entries = entries };
+        // Drop hidden selections that no longer match the filter.
+        var visible = new HashSet<string>(entries.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
+        if (_selected.RemoveWhere(p => !visible.Contains(p)) > 0)
+        {
+            OnSelectionChanged();
+        }
+        else if (_selected.Count == 0 && entries.Count > 0)
+        {
+            // keep free selection after filtering; the user can pick a result.
+        }
+    }
+
+    public void ToggleHidden()
+    {
+        ShowHidden.Value = !ShowHidden.Peek();
+        Persist();
+        _ = RefreshAfterViewOptionChangeAsync();
+    }
+
+    public void ToggleShowExtensions()
+    {
+        ShowExtensions.Value = !ShowExtensions.Peek();
+        TabsVersion.Value++;
+        Persist();
+    }
+
+    public void ToggleFoldersFirst()
+    {
+        FoldersFirst.Value = !FoldersFirst.Peek();
+        RecomputeListingEntries();
+        Persist();
+    }
+
+    public void ToggleReduceMotion()
+    {
+        ReduceMotion.Value = !ReduceMotion.Peek();
+        Persist();
+    }
+
+    public void ToggleSingleClickOpen()
+    {
+        SingleClickOpen.Value = !SingleClickOpen.Peek();
+        Persist();
+    }
+
+    async Task RefreshAfterViewOptionChangeAsync()
+    {
+        if (IsHome) return;
+        await RefreshAsync().ConfigureAwait(true);
+    }
+
+    public void ToggleTheme()
+    {
+        IsLight.Value = !IsLight.Peek();
+        Persist();
+    }
+
+    public void SetLight(bool light)
+    {
+        if (IsLight.Peek() == light) return;
+        IsLight.Value = light;
+        Persist();
+    }
+
+    public void SetAccent(string accent)
+    {
+        accent = ThemeRuntime.NormalizeAccent(accent);
+        if (string.Equals(Accent.Peek(), accent, StringComparison.Ordinal)) return;
+        Accent.Value = accent;
+        Persist();
+    }
+
+    // ---- Search ----------------------------------------------------------------------------------------
+
+    public void CommitSearch()
+    {
+        string query = Filter.Peek().Trim();
+        if (query.Length == 0)
+        {
+            if (Search.Peek() is not null) ClearSearch();
+            return;
+        }
+        if (Search.Peek() is not null) CancelSearchInternal(clearState: true);
+        string root = IsHome ? PathUtil.HomeDirectory : ActiveTabModel.Location;
+        if (!Directory.Exists(root))
+        {
+            Notify("当前位置不存在，无法搜索。", NoticeKind.Error);
+            return;
+        }
+        CancelSearchCts();
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+        int generation = ++_searchGeneration;
+        var state = new SearchState { Root = root, Query = query, Running = true, Cts = cts };
+        Search.Value = state;
+        _selected.Clear();
+        SelectionVersion.Value++;
+        CancelPreview();
+        Preview.Value = new PreviewTargetState(null, false);
+        ClearThumbnails();
+        _ = RunSearchAsync(state, generation, cts.Token);
+    }
+
+    async Task RunSearchAsync(SearchState state, int generation, CancellationToken ct)
+    {
+        SearchOutcome outcome;
+        try
+        {
+            bool hidden = ShowHidden.Peek();
+            outcome = await Task.Run(() => FileSearchService.Search(state.Root, state.Query, hidden, maxResults: 1000, ct: ct), ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex)
+        {
+            outcome = new SearchOutcome(state.Root, state.Query, [], 0, false, TimeSpan.Zero, ex.Message);
+        }
+        if (generation != _searchGeneration || _disposed) return;
+        state.Running = false;
+        state.Outcome = outcome;
+        Search.Value = null; // force State change notification
+        Search.Value = state;
+        if (outcome.Error is not null) Notify("搜索未完成：" + outcome.Error, NoticeKind.Error);
+    }
+
+    public void ClearSearch()
+    {
+        CancelSearchInternal(clearState: true);
+        if (Filter.Peek().Length > 0) Filter.Value = "";
+        RecomputeListingEntries();
+        SelectionVersion.Value++;
+        RefreshPreviewForSelection();
+    }
+
+    void CancelSearchInternal(bool clearState)
+    {
+        CancelSearchCts();
+        _searchGeneration++;
+        if (clearState) Search.Value = null;
+    }
+
+    void CancelSearchCts()
+    {
+        var cts = _searchCts;
+        _searchCts = null;
+        if (cts is null) return;
+        try { cts.Cancel(); } catch { }
+        // Do not dispose immediately: a background search may still be unwinding.
+    }
+
+    // ---- Thumbnails & preview images -------------------------------------------------------------------
+
+    public ImageSource? PreviewImage(PreviewData data)
+    {
+        if (data.ImageBytes is null || data.ImageBytes.Length == 0) return null;
+        if (_previewImageSources.TryGetValue(data.Path, out var existing)) return existing;
+        try
+        {
+            if (_previewImageSources.Count >= 24) _previewImageSources.Clear();
+            var source = ImageSource.FromBytes(data.ImageBytes, "awaf-preview:" + data.Path.ToLowerInvariant());
+            _previewImageSources[data.Path] = source;
+            return source;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public ImageSource? ThumbnailFor(FileEntry entry)
+    {
+        if (ViewMode.Peek() != Awaf.App.ViewMode.Icons || entry.IsDirectory || entry.Size <= 0 || entry.Size > 16L * 1024 * 1024) return null;
+        if (!FileClassifier.IsPreviewableRasterImage(entry.Name)) return null;
+        if (_thumbFailed.Contains(entry.Path)) return null;
+        if (_thumbSources.TryGetValue(entry.Path, out var source)) return source;
+        if (_thumbBytes.TryGetValue(entry.Path, out var bytes))
+        {
+            try
+            {
+                source = ImageSource.FromBytes(bytes, "awaf-thumb:" + entry.Path.ToLowerInvariant());
+                _thumbSources[entry.Path] = source;
+                _thumbBytes.Remove(entry.Path);
+                return source;
+            }
+            catch
+            {
+                _thumbFailed.Add(entry.Path);
+                return null;
+            }
+        }
+        if (_thumbLoading.Add(entry.Path)) _ = LoadThumbnailAsync(entry.Path);
+        return null;
+    }
+
+    async Task LoadThumbnailAsync(string path)
+    {
+        try
+        {
+            byte[] bytes = await Task.Run(() => File.ReadAllBytes(path)).ConfigureAwait(true);
+            if (_disposed) return;
+            _thumbBytes[path] = bytes;
+            ThumbnailVersion.Value++;
+        }
+        catch
+        {
+            _thumbFailed.Add(path);
+        }
+        finally
+        {
+            _thumbLoading.Remove(path);
+        }
+    }
+
+    void ClearThumbnails()
+    {
+        _thumbBytes.Clear();
+        _thumbSources.Clear();
+        _thumbLoading.Clear();
+        _thumbFailed.Clear();
+        ThumbnailVersion.Value++;
+    }
+}

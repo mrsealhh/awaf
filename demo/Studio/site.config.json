@@ -1,0 +1,7 @@
+{
+  "name": "Studio",
+  "theme": "aurora",
+  "accent": "#5ff2e0",
+  "views": { "default": "details", "preview": true },
+  "shortcuts": { "palette": "Ctrl+K", "search": "Ctrl+F", "quickLook": "Space" }
+}

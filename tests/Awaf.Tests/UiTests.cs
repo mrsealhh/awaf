@@ -1,0 +1,299 @@
+using Awaf.App;
+using Awaf.Core;
+using AwAUI.Platform;
+
+namespace Awaf.Tests;
+
+public sealed class UiTests
+{
+    static AwafStore NewStore()
+    {
+        // SingleViewApplicationLifetime does not clear the thread-local reactive dispatcher on dispose;
+        // clear it so this store's State fields bind to the upcoming headless host instead of a previous session.
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        return new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+    }
+
+    static string MakeData(TempWorkspace ws)
+    {
+        string data = ws.Dir("profile/data");
+        ws.Dir("profile/data/Projects");
+        ws.Write("profile/data/Projects/inside.txt", "inside the project");
+        ws.Write("profile/data/Alpha.txt", "alpha body");
+        ws.Write("profile/data/note.txt", "hello note body");
+        return data;
+    }
+
+    [Fact]
+    public void Views_RenderWithoutDiagnostics_DarkLightAndIcons()
+    {
+        using var ws = new TempWorkspace("ui-views");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+
+        Assert.True(app.Navigate(data), "navigation did not settle");
+        app.Pump(4);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+        Assert.NotNull(app.FindById("tb-new-folder"));
+        Assert.NotNull(app.FindById("row-0"));
+        Assert.NotNull(app.FindById("preview-pane"));
+
+        store.SetLight(true);
+        app.Pump(4);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+
+        store.SetViewMode(ViewMode.Icons);
+        app.Pump(4);
+        Assert.NotNull(app.FindById("icon-0"));
+        Assert.Equal(0, app.ErrorCount);
+
+        store.SetLight(false);
+        store.SetAccent("azure");
+        app.Pump(4);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal("azure", store.Accent.Peek());
+    }
+
+    [Fact]
+    public void RowClick_SelectsAndPreviews_DoubleClickOpensFolder_BackReturns()
+    {
+        using var ws = new TempWorkspace("ui-double");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.Click(app.RequireById("row-2"));
+        app.Pump(2);
+        Assert.Equal("note.txt", store.SelectedEntries().Single().Name);
+        Assert.True(app.WaitUntil(() => !store.Preview.Peek().Loading && store.Preview.Peek().Data?.Name == "note.txt"));
+        Assert.Contains("hello note body", store.Preview.Peek().Data!.Text);
+
+        // Two clicks inside the double-click threshold open the folder in place.
+        app.Click(app.RequireById("row-0"));
+        app.Click(app.RequireById("row-0"));
+        Assert.True(app.WaitUntil(() => string.Equals(store.Listing.Peek().Path, Path.Combine(data, "Projects"), StringComparison.OrdinalIgnoreCase) && !store.Listing.Peek().Loading));
+        app.Pump(3);
+        Assert.True(store.CanGoBack);
+        Assert.Contains(store.Listing.Peek().Entries, e => e.Name == "inside.txt");
+
+        app.Click(app.RequireById("nav-back"));
+        Assert.True(app.WaitUntil(() => string.Equals(store.Listing.Peek().Path, data, StringComparison.OrdinalIgnoreCase) && !store.Listing.Peek().Loading));
+        app.Pump(2);
+        Assert.Equal(data, store.Listing.Peek().Path);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void Keyboard_ArrowsCopySearchAndQuickLook_WorkEndToEnd()
+    {
+        using var ws = new TempWorkspace("ui-keys");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+        Assert.Equal("Projects", store.SelectedEntries().Single().Name);
+
+        app.PressKey(PhysicalKey.ArrowDown);
+        Assert.Equal("Alpha.txt", store.SelectedEntries().Single().Name);
+        app.PressKey(PhysicalKey.ArrowDown);
+        Assert.Equal("note.txt", store.SelectedEntries().Single().Name);
+
+        app.PressKey(PhysicalKey.Space);
+        Assert.True(store.QuickLookOpen.Peek());
+        Assert.True(app.WaitUntil(() => !store.QuickLook.Peek().Loading && store.QuickLook.Peek().Data?.Name == "note.txt"));
+        app.Pump(2);
+        Assert.NotNull(app.FindById("ql-close"));
+
+        app.PressKey(PhysicalKey.ArrowLeft);
+        Assert.True(app.WaitUntil(() => store.QuickLook.Peek().Data?.Name == "Alpha.txt" && store.SelectedEntries().Single().Name == "Alpha.txt" && !store.QuickLook.Peek().Loading));
+        app.PressKey(PhysicalKey.Escape);
+        Assert.False(store.QuickLookOpen.Peek());
+        app.Pump(2);
+
+        app.PressKey(PhysicalKey.KeyC, KeyModifiers.Control);
+        Assert.NotNull(store.Clipboard);
+        Assert.Contains(ws.PathOf("profile/data/Alpha.txt"), store.Clipboard!.Paths);
+
+        // Ctrl+F focuses the real search field, typing filters immediately, Enter commits recursive search.
+        app.PressKey(PhysicalKey.KeyF, KeyModifiers.Control);
+        app.SendText("note");
+        Assert.Equal("note", store.Filter.Peek());
+        app.Pump(2);
+        Assert.Single(store.Listing.Peek().Entries);
+        Assert.Equal("note.txt", store.Listing.Peek().Entries[0].Name);
+        app.PressKey(PhysicalKey.Enter);
+        Assert.True(app.WaitUntil(() => store.Search.Peek() is { Running: false, Outcome: not null }));
+        Assert.Single(store.Search.Peek()!.Outcome!.Hits);
+
+        app.PressKey(PhysicalKey.Escape);
+        app.Pump(3);
+        Assert.Null(store.Search.Peek());
+        Assert.Equal("", store.Filter.Peek());
+        Assert.Equal(3, store.Listing.Peek().Entries.Count);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void CommandPalette_CtrlK_TypeQuery_EnterExecutes()
+    {
+        using var ws = new TempWorkspace("ui-palette");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.PressKey(PhysicalKey.KeyK, KeyModifiers.Control);
+        Assert.True(store.CommandOpen.Peek());
+        app.Pump(3);
+        Assert.NotNull(app.FindById("cmdk-input"));
+        Assert.NotNull(app.FindById("cmdk-item-0"));
+
+        app.SendText("浅色");
+        app.Pump(3);
+        Assert.Contains("浅色", store.CommandQuery.Peek());
+        app.PressKey(PhysicalKey.Enter);
+        app.Pump(3);
+
+        Assert.False(store.CommandOpen.Peek());
+        Assert.True(store.IsLight.Peek());
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void ContextMenu_RightClick_PropertiesDialogShowsHash_AndCloses()
+    {
+        using var ws = new TempWorkspace("ui-menu");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.RightClick(app.RequireById("row-2"));
+        app.Pump(2);
+        Assert.NotNull(store.ContextMenu.Peek());
+        var props = app.RequireById("ctx-properties");
+        app.Click(props);
+        app.Pump(2);
+        Assert.Equal(DialogKind.Properties, store.Dialog.Peek()?.Kind);
+        Assert.True(app.WaitUntil(() => store.HashState.Peek() is { Computing: false, Value: not null }));
+
+        string expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(ws.PathOf("profile/data/note.txt"))));
+        Assert.Equal(expected, store.HashState.Peek()!.Value);
+        Assert.Equal(64, store.HashState.Peek()!.Value!.Length);
+
+        app.Click(app.RequireById("dialog-close"));
+        app.Pump(3);
+        Assert.Null(store.Dialog.Peek());
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void NewFolder_TypeConfirm_CreatesFolder_AndToastUndoRemovesIt()
+    {
+        using var ws = new TempWorkspace("ui-newfolder");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.Click(app.RequireById("tb-new-folder"));
+        app.Pump(3);
+        Assert.Equal(DialogKind.Prompt, store.Dialog.Peek()?.Kind);
+        var input = app.RequireById("dialog-input");
+        Assert.NotNull(input);
+        app.Click(input);
+        app.PressKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        app.SendText("Created");
+        app.Pump(3);
+        Assert.Equal("Created", store.DialogInput.Peek());
+
+        app.Click(app.RequireById("dialog-confirm"));
+        string created = Path.Combine(data, "Created");
+        Assert.True(app.WaitUntil(() => Directory.Exists(created) && store.Dialog.Peek() is null));
+        Assert.True(app.WaitUntil(() => !store.Listing.Peek().Loading && store.Listing.Peek().Entries.Any(e => e.Name == "Created")));
+        app.Pump(3);
+
+        app.Click(app.RequireById("toast-action"));
+        Assert.True(app.WaitUntil(() => !Directory.Exists(created)));
+        app.Pump(3);
+        Assert.DoesNotContain(store.Listing.Peek().Entries, e => e.Name == "Created");
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void SettingsDrawer_AccentThemeToggle_AndEscapeClose()
+    {
+        using var ws = new TempWorkspace("ui-settings");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.Click(app.RequireById("title-settings"));
+        app.Pump(3);
+        Assert.True(store.SettingsOpen.Peek());
+
+        app.Click(app.RequireById("accent-azure"));
+        app.Pump(2);
+        Assert.Equal("azure", store.Accent.Peek());
+
+        app.Click(app.RequireById("set-theme-light"));
+        app.Pump(3);
+        Assert.True(store.IsLight.Peek());
+
+        app.Click(app.RequireById("set-hidden"));
+        app.Pump(3);
+        Assert.True(store.ShowHidden.Peek());
+
+        app.PressKey(PhysicalKey.Escape);
+        app.Pump(3);
+        Assert.False(store.SettingsOpen.Peek());
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void SearchField_FiltersThenCommitsRecursiveSearch_AndClearRestores()
+    {
+        using var ws = new TempWorkspace("ui-search");
+        string data = MakeData(ws);
+        ws.Write("profile/data/Projects/note-deep.md", "# deep note");
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.Click(app.RequireById("search-input"));
+        app.SendText("note");
+        app.Pump(3);
+        Assert.Equal("note", store.Filter.Peek());
+        Assert.Single(store.Listing.Peek().Entries); // only top-level note.txt matches before Enter
+
+        app.PressKey(PhysicalKey.Enter);
+        app.Pump(2);
+        Assert.True(app.WaitUntil(() => store.Search.Peek() is { Running: false, Outcome: not null }));
+        var outcome = store.Search.Peek()!.Outcome!;
+        Assert.Equal(2, outcome.Hits.Count);
+        Assert.Contains(outcome.Hits, h => h.RelativeFolder == "Projects" && h.Entry.Name == "note-deep.md");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("search-clear-btn"));
+
+        app.Click(app.RequireById("search-clear-btn"));
+        app.Pump(3);
+        Assert.Null(store.Search.Peek());
+        Assert.Equal("", store.Filter.Peek());
+        Assert.Equal(3, store.Listing.Peek().Entries.Count);
+        Assert.Equal(0, app.ErrorCount);
+    }
+}

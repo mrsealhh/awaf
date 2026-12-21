@@ -1,0 +1,178 @@
+using System.Runtime.InteropServices;
+
+namespace Awaf.Core;
+
+public sealed record QuickPlace(string Id, string Label, string Path, string IconKey, string AccentKey);
+
+public sealed record DriveItem(
+    string RootPath,
+    string DisplayName,
+    string DriveTypeLabel,
+    string Format,
+    long TotalBytes,
+    long FreeBytes,
+    bool IsReady,
+    bool IsRemovable)
+{
+    public long UsedBytes => Math.Max(0, TotalBytes - FreeBytes);
+    public double UsedFraction => TotalBytes > 0 ? Math.Clamp((double)UsedBytes / TotalBytes, 0, 1) : 0;
+    public string CapacityText => TotalBytes > 0
+        ? $"{Formatting.Size(FreeBytes)} 可用，共 {Formatting.Size(TotalBytes)}"
+        : "容量未知";
+}
+
+/// <summary>Quick-access user folders and mounted drives.</summary>
+public static partial class ShellPlaces
+{
+    static readonly Guid s_downloadsFolder = new("374DE290-123F-4565-9164-39C4925E467B");
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHGetKnownFolderPath(ref Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);
+
+    [LibraryImport("ole32.dll")]
+    private static partial void CoTaskMemFree(IntPtr pv);
+
+    static string? KnownFolder(Guid id)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        IntPtr ptr = IntPtr.Zero;
+        try
+        {
+            int hr = SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out ptr);
+            if (hr != 0 || ptr == IntPtr.Zero) return null;
+            return Marshal.PtrToStringUni(ptr);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (ptr != IntPtr.Zero) CoTaskMemFree(ptr);
+        }
+    }
+
+    static string UserFolder(Environment.SpecialFolder folder, params string[] fallbackParts)
+    {
+        string path = "";
+        try { path = Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify); } catch { }
+        if (string.IsNullOrWhiteSpace(path) && fallbackParts.Length > 0)
+            path = Path.Combine([PathUtil.HomeDirectory, .. fallbackParts]);
+        return path;
+    }
+
+    public static string DownloadsPath
+    {
+        get
+        {
+            string known = KnownFolder(s_downloadsFolder) ?? "";
+            if (!string.IsNullOrWhiteSpace(known)) return known;
+            string fallback = Path.Combine(PathUtil.HomeDirectory, "Downloads");
+            if (Directory.Exists(fallback)) return fallback;
+            try
+            {
+                string? fromRegistry = Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+                    "{374DE290-123F-4565-9164-39C4925E467B}", null) as string;
+                if (!string.IsNullOrWhiteSpace(fromRegistry))
+                    return Environment.ExpandEnvironmentVariables(fromRegistry);
+            }
+            catch { }
+            return fallback;
+        }
+    }
+
+    public static IReadOnlyList<QuickPlace> GetQuickPlaces()
+    {
+        var candidates = new (string Id, string Label, string Path, string IconKey, string AccentKey)[]
+        {
+            ("desktop", "桌面", UserFolder(Environment.SpecialFolder.DesktopDirectory, "Desktop"), "desktop", "sky"),
+            ("downloads", "下载", DownloadsPath, "download", "mint"),
+            ("documents", "文档", UserFolder(Environment.SpecialFolder.MyDocuments, "Documents"), "document", "amber"),
+            ("pictures", "图片", UserFolder(Environment.SpecialFolder.MyPictures, "Pictures"), "image", "violet"),
+            ("music", "音乐", UserFolder(Environment.SpecialFolder.MyMusic, "Music"), "audio", "rose"),
+            ("videos", "视频", UserFolder(Environment.SpecialFolder.MyVideos, "Videos"), "video", "orange"),
+        };
+
+        var result = new List<QuickPlace>(candidates.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(c.Path) || !seen.Add(c.Path)) continue;
+            // Keep the six canonical slots visible; missing folders still navigate and show a friendly error.
+            result.Add(new QuickPlace(c.Id, c.Label, c.Path, c.IconKey, c.AccentKey));
+        }
+        return result;
+    }
+
+    public static QuickPlace? FindQuickPlace(string path)
+    {
+        foreach (var place in GetQuickPlaces())
+        {
+            if (string.Equals(Path.TrimEndingDirectorySeparator(place.Path), Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase))
+                return place;
+        }
+        return null;
+    }
+
+    public static string IconKeyForPath(string path)
+    {
+        if (Locations.IsHome(path)) return "home";
+        var quick = FindQuickPlace(path);
+        if (quick is not null) return quick.IconKey;
+        try
+        {
+            if (PathUtil.IsDriveRoot(path)) return "drive";
+            if (string.Equals(Path.TrimEndingDirectorySeparator(path), Path.TrimEndingDirectorySeparator(PathUtil.HomeDirectory), StringComparison.OrdinalIgnoreCase)) return "user";
+        }
+        catch { }
+        return "folder";
+    }
+
+    public static IReadOnlyList<DriveItem> GetDrives()
+    {
+        var drives = new List<DriveItem>();
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!drive.IsReady) continue;
+                    string root = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
+                    string type = drive.DriveType switch
+                    {
+                        DriveType.Fixed => "本地磁盘",
+                        DriveType.Removable => "可移动磁盘",
+                        DriveType.Network => "网络驱动器",
+                        DriveType.CDRom => "光盘驱动器",
+                        DriveType.Ram => "RAM 磁盘",
+                        _ => "驱动器",
+                    };
+                    string letter = root.EndsWith(':') ? root : drive.Name.TrimEnd('\\');
+                    string label = "";
+                    try { label = drive.VolumeLabel; } catch { }
+                    string display = string.IsNullOrWhiteSpace(label) ? $"{type} ({letter})" : $"{label} ({letter})";
+                    drives.Add(new DriveItem(
+                        drive.RootDirectory.FullName, display, type,
+                        SafeFormat(drive), SafeTotal(drive), SafeFree(drive), true,
+                        drive.DriveType == DriveType.Removable));
+                }
+                catch
+                {
+                    // Ignore drives that disappear while enumerating.
+                }
+            }
+        }
+        catch
+        {
+            // Drive enumeration is best effort.
+        }
+        drives.Sort((a, b) => string.Compare(a.RootPath, b.RootPath, StringComparison.OrdinalIgnoreCase));
+        return drives;
+    }
+
+    static string SafeFormat(DriveInfo drive) { try { return drive.DriveFormat; } catch { return ""; } }
+    static long SafeTotal(DriveInfo drive) { try { return drive.TotalSize; } catch { return 0; } }
+    static long SafeFree(DriveInfo drive) { try { return drive.AvailableFreeSpace; } catch { return 0; } }
+}

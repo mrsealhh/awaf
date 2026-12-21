@@ -1,0 +1,224 @@
+﻿using Awaf.Core;
+using AwAUI.Platform;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+public sealed partial class AwafStore
+{
+    public static readonly ShortcutInfo[] ShortcutList =
+    [
+        new("Ctrl + K / Ctrl + Shift + P", "打开命令面板"),
+        new("Ctrl + F", "搜索当前文件夹"),
+        new("Enter（搜索框）", "递归搜索子文件夹"),
+        new("Esc", "关闭浮层 / 清除筛选 / 退出编辑"),
+        new("Ctrl + L", "编辑地址栏"),
+        new("Alt + ← / →", "后退 / 前进"),
+        new("Alt + ↑ 或 Backspace", "返回上一级"),
+        new("F5", "刷新当前文件夹"),
+        new("↑ / ↓ / Home / End", "移动选择；按住 Shift 连续多选"),
+        new("Ctrl / Shift + 单击", "切换多选 / 范围选择"),
+        new("Ctrl + A", "全选当前列表"),
+        new("Enter / 双击", "打开文件夹或文件"),
+        new("Space", "Quick Look 快速预览；左右方向键切换"),
+        new("F2", "重命名所选项目"),
+        new("Ctrl + C / X / V", "复制 / 剪切 / 粘贴"),
+        new("Delete", "移到回收站"),
+        new("Shift + Delete", "永久删除（会先确认）"),
+        new("Ctrl + Z", "撤销上一步文件操作"),
+        new("Alt + Enter", "查看属性与 SHA-256"),
+        new("Ctrl + T / W", "新建标签页 / 关闭当前标签页"),
+        new("Ctrl + Tab / Ctrl + Shift + Tab", "切换到下一个 / 上一个标签页"),
+        new("Ctrl + 1 / Ctrl + 2", "详细信息 / 图标视图"),
+        new("Ctrl + D", "固定 / 取消固定当前文件夹"),
+        new("Ctrl + Shift + H", "显示或隐藏隐藏文件"),
+        new("F1", "打开本快捷键列表"),
+    ];
+
+    static bool IsEditingTarget(KeyEvent e)
+    {
+        string? tag = e.Target?.Tag;
+        return string.Equals(tag, "input", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(tag, "textarea", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool IsButtonTarget(KeyEvent e) =>
+        string.Equals(e.Target?.Tag, "button", StringComparison.OrdinalIgnoreCase);
+
+    public bool HandleShortcut(KeyEvent e)
+    {
+        string key = e.Key;
+        if (string.IsNullOrEmpty(key)) return false;
+        bool ctrl = (e.Modifiers & KeyModifiers.Control) != 0;
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (e.Modifiers & KeyModifiers.Alt) != 0;
+        string lower = key.ToLowerInvariant();
+
+        // Overlays get first refusal so their keys never leak into the file list.
+        if (CommandOpen.Peek()) return HandleCommandKeyDown(e);
+        if (QuickLookOpen.Peek()) return HandleQuickLookKey(key);
+
+        if (Dialog.Peek() is not null)
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseDialog();
+                FocusListSoon();
+                return true;
+            }
+            return false;
+        }
+        if (SettingsOpen.Peek())
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseSettings();
+                FocusListSoon();
+                return true;
+            }
+            return false;
+        }
+        if (ContextMenu.Peek() is not null)
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseContextMenu();
+                return true;
+            }
+            CloseContextMenu();
+        }
+
+        bool editing = IsEditingTarget(e);
+        if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+        {
+            if (AddressEditing.Peek()) { CancelEditAddress(); FocusListSoon(); return true; }
+            if (Search.Peek() is not null) { ClearSearch(); return true; }
+            if (Filter.Peek().Length > 0) { ClearFilter(); return true; }
+            if (!editing && _selected.Count > 1) { ClearSelection(); return true; }
+            return false;
+        }
+        if (editing) return false;
+
+        // Function keys and non-modifier navigation.
+        if (key.Equals("F1", StringComparison.OrdinalIgnoreCase)) { OpenShortcutsDialog(); return true; }
+        if (key.Equals("F2", StringComparison.OrdinalIgnoreCase)) { PromptRename(); return true; }
+        if (key.Equals("F5", StringComparison.OrdinalIgnoreCase)) { _ = RefreshAsync(); return true; }
+
+        if (alt && !ctrl)
+        {
+            if (key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase)) { _ = GoBackAsync(); return true; }
+            if (key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase)) { _ = GoForwardAsync(); return true; }
+            if (key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { _ = NavigateUpAsync(); return true; }
+            if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase)) { ShowSelectedProperties(); return true; }
+            return false;
+        }
+
+        if (ctrl)
+        {
+            if (lower == "a") { SelectAll(); return true; }
+            if (lower == "c") { CopySelection(false); return true; }
+            if (lower == "x") { CopySelection(true); return true; }
+            if (lower == "v") { _ = PasteAsync(); return true; }
+            if (lower == "z") { _ = UndoAsync(); return true; }
+            if (lower == "f") { if (shift) CommitSearch(); else FocusSearch(); return true; }
+            if (lower == "l") { BeginEditAddress(); return true; }
+            if (lower == "k" || (lower == "p" && shift)) { OpenCommandPalette(); return true; }
+            if (lower == "t" && !shift) { _ = NewTabAsync(); return true; }
+            if (lower == "w") { _ = CloseTabAsync(ActiveTab.Peek()); return true; }
+            if (key.Equals("Tab", StringComparison.OrdinalIgnoreCase)) { _ = CycleTabAsync(shift ? -1 : 1); return true; }
+            if (lower == "1" && !shift) { SetViewMode(Awaf.App.ViewMode.Details); return true; }
+            if (lower == "2" && !shift) { SetViewMode(Awaf.App.ViewMode.Icons); return true; }
+            if (lower == "d" && !shift) { TogglePinCurrentFolder(); return true; }
+            if (lower == "h" && shift) { ToggleHidden(); return true; }
+            if (lower == "n" && shift) { PromptNewFolder(); return true; }
+            if (lower == ",") { OpenSettings(); return true; }
+            return false;
+        }
+
+        if (key.Equals("Backspace", StringComparison.OrdinalIgnoreCase)) { _ = NavigateUpAsync(); return true; }
+        if (key.Equals("Delete", StringComparison.OrdinalIgnoreCase)) { DeleteSelection(permanent: shift); return true; }
+
+        if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase))
+        {
+            if (IsButtonTarget(e)) return false;
+            var selected = SelectedEntries();
+            if (selected.Count == 1) { _ = OpenEntryAsync(selected[0]); return true; }
+            if (selected.Count > 1)
+            {
+                Notify("一次只能打开一个项目。请先缩小选择范围。", NoticeKind.Info);
+                return true;
+            }
+            return false;
+        }
+
+        if (key == " ")
+        {
+            if (IsButtonTarget(e)) return false;
+            OpenQuickLook();
+            return true;
+        }
+
+        if (key.Equals("ArrowDown", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(1, shift); return true; }
+        if (key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-1, shift); return true; }
+        if (key.Equals("PageDown", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(9, shift); return true; }
+        if (key.Equals("PageUp", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-9, shift); return true; }
+        if (key.Equals("Home", StringComparison.OrdinalIgnoreCase)) { MoveSelectionTo(0, shift); return true; }
+        if (key.Equals("End", StringComparison.OrdinalIgnoreCase)) { MoveSelectionTo(int.MaxValue, shift); return true; }
+        if (ViewMode.Peek() == Awaf.App.ViewMode.Icons && key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(1, shift); return true; }
+        if (ViewMode.Peek() == Awaf.App.ViewMode.Icons && key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-1, shift); return true; }
+        return false;
+    }
+
+    bool HandleQuickLookKey(string key)
+    {
+        if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase) || key == " ") { CloseQuickLook(); FocusListSoon(); return true; }
+        if (key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase) || key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { QuickLookStep(-1); return true; }
+        if (key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase) || key.Equals("ArrowDown", StringComparison.OrdinalIgnoreCase)) { QuickLookStep(1); return true; }
+        if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase)) { _ = ActivateQuickLookAsync(); return true; }
+        return true;
+    }
+
+    public void FocusSearch()
+    {
+        _uiRoot?.RequestAfterLayout(() => SearchInputRef.Current?.Focus());
+    }
+
+    void MoveSelectionBy(int delta, bool extendRange)
+    {
+        var rows = CurrentRows;
+        if (rows.Count == 0) return;
+        int current = _selectionAnchorIndex;
+        if (current < 0 || current >= rows.Count || _selected.Count == 0)
+            current = delta >= 0 ? 0 : rows.Count - 1;
+        else
+            current = Math.Clamp(current + delta, 0, rows.Count - 1);
+        ApplySelectionAt(rows, current, extendRange);
+    }
+
+    void MoveSelectionTo(int index, bool extendRange)
+    {
+        var rows = CurrentRows;
+        if (rows.Count == 0) return;
+        int target = Math.Clamp(index, 0, rows.Count - 1);
+        ApplySelectionAt(rows, target, extendRange);
+    }
+
+    void ApplySelectionAt(IReadOnlyList<FileEntry> rows, int index, bool extendRange)
+    {
+        if (!extendRange)
+        {
+            SelectSingle(rows[index].Path, index);
+            return;
+        }
+        if (_selectionAnchorIndex < 0 || _selectionAnchorIndex >= rows.Count)
+        {
+            _selectionAnchorIndex = index;
+            _selectionAnchor = rows[index].Path;
+        }
+        int anchor = _selectionAnchorIndex;
+        _selected.Clear();
+        int from = Math.Min(anchor, index), to = Math.Max(anchor, index);
+        for (int i = from; i <= to; i++) _selected.Add(rows[i].Path);
+        OnSelectionChanged();
+    }
+}

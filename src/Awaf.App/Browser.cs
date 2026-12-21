@@ -1,0 +1,557 @@
+﻿using System.Globalization;
+using Awaf.Core;
+using AwAUI.Platform;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+public static class FileVisuals
+{
+    public static string Tone(FileKind kind) => kind switch
+    {
+        FileKind.Folder => "teal",
+        FileKind.Code => "azure",
+        FileKind.Config => "slate",
+        FileKind.Text or FileKind.Markdown => "sky",
+        FileKind.Pdf => "coral",
+        FileKind.Document => "blue",
+        FileKind.Spreadsheet => "mint",
+        FileKind.Presentation => "orange",
+        FileKind.Image or FileKind.Vector => "violet",
+        FileKind.Video => "rose",
+        FileKind.Audio => "mint",
+        FileKind.Archive => "amber",
+        FileKind.Executable => "indigo",
+        FileKind.Shortcut => "cyan",
+        FileKind.Font => "amber",
+        FileKind.Database => "indigo",
+        FileKind.Design => "pink",
+        FileKind.Ebook => "amber",
+        _ => "slate",
+    };
+
+    public static string SortLabel(SortColumn column) => column switch
+    {
+        SortColumn.Modified => "修改时间",
+        SortColumn.Type => "类型",
+        SortColumn.Size => "大小",
+        _ => "名称",
+    };
+}
+
+/// <summary>Main workspace column: path bar, file area with optional preview, and status row.</summary>
+public sealed class MainAreaView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        _ = store.ActiveTab.Value;
+        _ = store.TabsVersion.Value;
+        bool home = store.IsHome;
+        bool preview = store.ShowPreview.Value;
+
+        Node body;
+        if (home)
+        {
+            body = new HomeView();
+        }
+        else
+        {
+            var split = new Div { Class = (ClassValue)"content-split", Children = [new FileAreaView()] };
+            if (preview) split.Children.Add(new PreviewPaneView());
+            body = split;
+        }
+
+        var areaChildren = new NodeList();
+        if (!home) areaChildren.Add(new PathBarView());
+        areaChildren.Add(body);
+        areaChildren.Add(new StatusBarView());
+
+        return new Div { Class = (ClassValue)"main-area", Children = areaChildren };
+    }
+}
+
+/// <summary>Breadcrumb / editable address row plus compact file action buttons.</summary>
+public sealed class PathBarView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        _ = store.TabsVersion.Value;
+        _ = store.ActiveTab.Value;
+        _ = store.Listing.Value;
+        _ = store.SelectionVersion.Value;
+        _ = store.ClipboardVersion.Value;
+        _ = store.ViewMode.Value;
+        _ = store.ShowPreview.Value;
+        _ = store.SortColumn.Value;
+        _ = store.SortDescending.Value;
+        _ = store.AddressEditing.Value;
+
+        var bar = new Div { Class = (ClassValue)"toolbar" };
+        if (store.AddressEditing.Value)
+        {
+            bar.Children.Add(new Div
+            {
+                Class = (ClassValue)"address-wrap",
+                Children =
+                [
+                    Ui.Glyph(UiIcons.Link, "15px", "address-icon"),
+                    new Input
+                    {
+                        Id = "address-input",
+                        Ref = store.AddressInputRef,
+                        Class = (ClassValue)"address-input",
+                        Value = store.AddressDraft.Value,
+                        Placeholder = "输入路径，例如 C:\\Users 或 ~\\Documents",
+                        OnInput = e => store.AddressDraft.Value = e.Value,
+                        OnSubmit = __ => _ = store.SubmitAddressAsync(),
+                        OnKeyDown = e =>
+                        {
+                            if (e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+                            {
+                                e.PreventDefault();
+                                e.StopPropagation();
+                                store.CancelEditAddress();
+                                store.FocusListSoon();
+                            }
+                        },
+                    },
+                    Ui.Button("address-go", "转到", __ => _ = store.SubmitAddressAsync(), "btn primary sm"),
+                ],
+            });
+        }
+        else
+        {
+            var crumbs = new Div { Class = (ClassValue)"breadcrumbs", OnClick = _ => store.BeginEditAddress() };
+            crumbs.Attributes["title"] = "点击编辑地址栏 (Ctrl+L)";
+            string path = store.ActiveTabModel.Location;
+            var segments = PathUtil.SplitSegments(path);
+            crumbs.Children.Add(Ui.Glyph(UiIcons.Home, "14px", "crumb-home-icon"));
+            for (int i = 0; i < segments.Count; i++)
+            {
+                var seg = segments[i];
+                if (i > 0) crumbs.Children.Add(Ui.Glyph(UiIcons.ChevronRight, "12px", "crumb-sep"));
+                string target = seg.Path;
+                var crumb = new AwAUI.UI.Button
+                {
+                    Class = (ClassValue)("crumb" + (i == segments.Count - 1 ? " is-current" : "")),
+                    OnClick = e =>
+                    {
+                        e.StopPropagation();
+                        _ = store.NavigateAsync(target);
+                    },
+                    Children = [new Text(seg.Label)],
+                };
+                crumb.Attributes["title"] = seg.Path;
+                crumbs.Children.Add(crumb);
+            }
+            crumbs.Children.Add(new Div { Class = (ClassValue)"flex-spacer" });
+            crumbs.Children.Add(Ui.IconButton("address-edit", UiIcons.Pencil, "编辑地址栏 (Ctrl+L)", e =>
+            {
+                e.StopPropagation();
+                store.BeginEditAddress();
+            }, "icon-btn crumb-edit", size: "13px"));
+            bar.Children.Add(crumbs);
+        }
+
+        int selectedCount = store.SelectionCount;
+        bool hasSelection = selectedCount > 0;
+        bool hasClipboard = store.Clipboard is not null;
+
+        var actions = new Div { Class = (ClassValue)"toolbar-actions" };
+        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", tooltip: "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
+        actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
+        actions.Children.Add(Ui.IconButton("tb-cut", UiIcons.Scissors, "剪切 (Ctrl+X)", _ => store.CopySelection(true), "icon-btn tb-icon", !hasSelection));
+        actions.Children.Add(Ui.IconButton("tb-copy", UiIcons.Copy, "复制 (Ctrl+C)", _ => store.CopySelection(false), "icon-btn tb-icon", !hasSelection));
+        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard));
+        actions.Children.Add(Ui.IconButton("tb-rename", UiIcons.Pencil, "重命名 (F2)", _ => store.PromptRename(), "icon-btn tb-icon", selectedCount != 1));
+        actions.Children.Add(Ui.IconButton("tb-delete", UiIcons.Trash, "移到回收站 (Delete)", _ => store.DeleteSelection(false), "icon-btn tb-icon danger-hover", !hasSelection));
+        actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
+
+        string sortName = FileVisuals.SortLabel(store.SortColumn.Value);
+        string sortTip = $"排序：{sortName}（{(store.SortDescending.Value ? "降序" : "升序")}）· 点击切换";
+        actions.Children.Add(Ui.IconButton("tb-sort", store.SortDescending.Value ? UiIcons.SortDesc : UiIcons.SortAsc, sortTip, _ => store.CycleSortColumn(), "icon-btn tb-icon", size: "17px"));
+
+        var viewSeg = new Div { Class = (ClassValue)"seg view-seg" };
+        viewSeg.Children.Add(Ui.IconButton("view-details", UiIcons.List, "详细信息视图 (Ctrl+1)", _ => store.SetViewMode(ViewMode.Details),
+            store.ViewMode.Value == ViewMode.Details ? "seg-btn is-active" : "seg-btn", size: "15px"));
+        viewSeg.Children.Add(Ui.IconButton("view-icons", UiIcons.Grid, "图标视图 (Ctrl+2)", _ => store.SetViewMode(ViewMode.Icons),
+            store.ViewMode.Value == ViewMode.Icons ? "seg-btn is-active" : "seg-btn", size: "15px"));
+        actions.Children.Add(viewSeg);
+        actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
+            store.ShowPreview.Value ? "icon-btn tb-icon is-active" : "icon-btn tb-icon", size: "16px"));
+        bar.Children.Add(actions);
+
+        return bar;
+    }
+}
+
+/// <summary>The file table / icon grid card. Reads listing, search, selection and view state independently of the chrome.</summary>
+public sealed class FileAreaView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        var listing = store.Listing.Value;
+        var search = store.Search.Value;
+        _ = store.ViewMode.Value;
+        _ = store.SelectionVersion.Value;
+        _ = store.SortColumn.Value;
+        _ = store.SortDescending.Value;
+        _ = store.Filter.Value;
+        _ = store.ThumbnailVersion.Value;
+        _ = store.VisibleLimit.Value;
+        _ = store.ClipboardVersion.Value;
+
+        var card = new Div { Class = (ClassValue)"file-card" };
+        bool isSearch = search is not null;
+
+        if (isSearch) card.Children.Add(BuildSearchBanner(store, search!));
+
+        if (isSearch)
+        {
+            if (search!.Running)
+            {
+                card.Children.Add(BuildState(UiIcons.Search, "正在搜索子文件夹…", "正在 “" + search.Root + "” 中查找名称包含 “" + search.Query + "” 的项目。", loading: true));
+                return card;
+            }
+            var outcome = search.Outcome;
+            if (outcome is null || outcome.Hits.Count == 0)
+            {
+                card.Children.Add(BuildState(UiIcons.Search, "没有找到匹配的项目", "尝试更短的关键字，或打开“显示隐藏文件”后再搜索。", actions:
+                [
+                    Ui.Button("search-empty-clear", "清除搜索", _ => store.ClearSearch(), "btn primary sm"),
+                    Ui.Button("search-empty-files", "在子文件夹中搜索", __ => store.CommitSearch(), "btn sm"),
+                ]));
+                return card;
+            }
+            var searchEntries = new List<FileEntry>(outcome.Hits.Count);
+            foreach (var hit in outcome.Hits) searchEntries.Add(hit.Entry);
+            AppendFileBody(store, card, searchEntries, search: true);
+            return card;
+        }
+
+        if (listing.Loading)
+        {
+            card.Children.Add(BuildState(UiIcons.Refresh, "正在读取文件夹…", listing.Path, loading: true));
+            return card;
+        }
+        if (!listing.Success)
+        {
+            card.Children.Add(BuildState(UiIcons.Alert, "无法访问此文件夹", listing.Error + "  " + listing.Path, actions:
+            [
+                Ui.Button("listing-retry", "重试", __ => _ = store.RefreshAsync(), "btn primary sm"),
+                Ui.Button("listing-home", "返回主页", __ => _ = store.NavigateAsync(Locations.Home), "btn sm"),
+            ], isError: true));
+            return card;
+        }
+        if (listing.AllEntries.Count == 0)
+        {
+            card.Children.Add(BuildState(UiIcons.FolderOpen, "此文件夹为空", "拖入文件，或在这里新建一个文件夹开始整理。", actions:
+            [
+                Ui.IconTextButton("empty-new-folder", UiIcons.FolderPlus, "新建文件夹", _ => store.PromptNewFolder(), "btn primary sm", iconSize: "14px"),
+                Ui.IconTextButton("empty-new-file", UiIcons.FilePlus, "新建文件", _ => store.PromptNewFile(), "btn sm", iconSize: "14px"),
+            ]));
+            return card;
+        }
+        if (listing.Entries.Count == 0)
+        {
+            card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"当前文件夹中没有名称包含 “{store.Filter.Value}” 的项目。按 Enter 可递归搜索子文件夹。", actions:
+            [
+                Ui.Button("filter-clear", "清除筛选", _ => store.ClearFilter(), "btn primary sm"),
+                Ui.Button("filter-deep-search", "搜索子文件夹", _ => store.CommitSearch(), "btn sm"),
+            ]));
+            return card;
+        }
+
+        AppendFileBody(store, card, listing.Entries, search: false);
+        return card;
+    }
+
+    static Node BuildSearchBanner(AwafStore store, SearchState search)
+    {
+        var outcome = search.Outcome;
+        string title = search.Running ? $"正在搜索 “{search.Query}”…" : $"搜索 “{search.Query}” · {(outcome is null ? 0 : outcome.Hits.Count)} 个结果";
+        string detail;
+        if (search.Running)
+        {
+            detail = "在 " + search.Root + " 及其子文件夹中查找";
+        }
+        else if (outcome is not null)
+        {
+            detail = $"扫描 {Formatting.Count(outcome.DirectoriesScanned)} 个文件夹 · 用时 {Formatting.Duration(outcome.Elapsed)}";
+            if (outcome.Truncated) detail += " · 结果已截断，请输入更精确的关键字";
+            if (!string.IsNullOrEmpty(outcome.Error)) detail += " · " + outcome.Error;
+        }
+        else detail = "";
+
+        return new Div
+        {
+            Class = (ClassValue)"search-banner",
+            Children =
+            [
+                new Div { Class = (ClassValue)"search-banner-icon", Children = [Ui.Glyph(UiIcons.Search, "16px")] },
+                new Div
+                {
+                    Class = (ClassValue)"search-banner-text",
+                    Children =
+                    [
+                        new Text(title) { Class = (ClassValue)"search-banner-title" },
+                        new Text(detail) { Class = (ClassValue)"search-banner-sub" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.Button("search-clear-btn", "清除搜索 (Esc)", _ => store.ClearSearch(), "btn sm"),
+            ],
+        };
+    }
+
+    static Node BuildState(AwAUI.Svg.SvgDocument icon, string title, string detail, bool loading = false, bool isError = false, Node[]? actions = null)
+    {
+        var children = new NodeList
+        {
+            new Div { Class = (ClassValue)("state-icon" + (loading ? " is-loading" : "") + (isError ? " is-error" : "")), Children = [Ui.Glyph(icon, "30px")] },
+            new Text(title) { Class = (ClassValue)"state-title" },
+            new Text(detail) { Class = (ClassValue)"state-detail" },
+        };
+        if (actions is { Length: > 0 })
+        {
+            var row = new Div { Class = (ClassValue)"state-actions" };
+            foreach (var action in actions) row.Children.Add(action);
+            children.Add(row);
+        }
+        return new Div { Class = (ClassValue)"file-state", Children = children };
+    }
+
+    void AppendFileBody(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
+    {
+        bool icons = store.ViewMode.Value == ViewMode.Icons;
+        card.Children.Add(BuildHeader(store, search, icons));
+        int limit = store.VisibleLimit.Value;
+        int count = Math.Min(rows.Count, limit);
+
+        if (icons) AppendIconGrid(store, card, rows, count, search);
+        else AppendDetails(store, card, rows, count, search);
+
+        if (rows.Count > count)
+        {
+            card.Children.Add(new Div
+            {
+                Class = (ClassValue)"load-more",
+                Children =
+                [
+                    new Text($"已显示前 {Formatting.Count(count)} 项，共 {Formatting.Count(rows.Count)} 项") { Class = (ClassValue)"load-more-text" },
+                    Ui.Button("load-more-btn", "再显示 400 项", _ => store.ShowMoreRows(), "btn sm"),
+                ],
+            });
+        }
+    }
+
+    static Node BuildHeader(AwafStore store, bool search, bool icons)
+    {
+        if (icons)
+        {
+            return new Div
+            {
+                Class = (ClassValue)"icons-head",
+                Children =
+                [
+                    new Text(search ? "搜索结果" : "图标视图") { Class = (ClassValue)"icons-head-title" },
+                    new Div { Class = (ClassValue)"flex-spacer" },
+                    new Text(search ? "双击打开 · 右键更多操作" : "双击打开 · 单击选中 · 空格快速预览") { Class = (ClassValue)"icons-head-hint" },
+                ],
+            };
+        }
+
+        var head = new Div { Class = (ClassValue)("file-head" + (search ? " is-search" : "")) };
+        if (search)
+        {
+            head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("名称")] });
+            head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("所在位置")] });
+            head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("修改时间")] });
+            head.Children.Add(new Div { Class = (ClassValue)"th static align-right", Children = [new Text("大小")] });
+            return head;
+        }
+        head.Children.Add(SortHeader(store, SortColumn.Name, "名称", ""));
+        head.Children.Add(SortHeader(store, SortColumn.Modified, "修改时间", ""));
+        head.Children.Add(SortHeader(store, SortColumn.Type, "类型", ""));
+        head.Children.Add(SortHeader(store, SortColumn.Size, "大小", "align-right"));
+        return head;
+    }
+
+    static Node SortHeader(AwafStore store, SortColumn column, string label, string extraClass)
+    {
+        bool active = store.SortColumn.Value == column;
+        bool desc = store.SortDescending.Value;
+        var children = new NodeList { new Text(label) };
+        if (active) children.Add(Ui.Glyph(desc ? UiIcons.ChevronDown : UiIcons.ChevronUp, "12px", "th-sort-icon"));
+        var button = new AwAUI.UI.Button
+        {
+            Class = (ClassValue)("th" + (extraClass.Length > 0 ? " " + extraClass : "") + (active ? " is-active" : "")),
+            OnClick = _ => store.SetSort(column, active ? !desc : false),
+            Children = children,
+        };
+        button.Attributes["aria-label"] = $"按{label}排序";
+        button.Attributes["title"] = active ? $"按{label}排序（当前{(desc ? "降序" : "升序")}，点击切换）" : $"按{label}排序";
+        return button;
+    }
+
+    static void AppendDetails(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    {
+        var scroll = new Div { Class = (ClassValue)"file-scroll" };
+        AttachBackgroundHandlers(store, scroll);
+        for (int i = 0; i < count; i++)
+            scroll.Children.Add(BuildDetailRow(store, rows[i], i, search));
+        card.Children.Add(scroll);
+    }
+
+    static void AppendIconGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    {
+        var scroll = new Div { Class = (ClassValue)"file-scroll icons-scroll" };
+        AttachBackgroundHandlers(store, scroll);
+        var grid = new Div { Class = (ClassValue)"icon-grid" };
+        for (int i = 0; i < count; i++)
+            grid.Children.Add(BuildIconCard(store, rows[i], i, search));
+        scroll.Children.Add(grid);
+        card.Children.Add(scroll);
+    }
+
+    static void AttachBackgroundHandlers(AwafStore store, Div scroll)
+    {
+        scroll.OnPointerDown = e =>
+        {
+            if (e.Button != PointerButtons.Right) return;
+            if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+            e.PreventDefault();
+            e.StopPropagation();
+            store.OpenBackgroundContextMenu(e.Position.X, e.Position.Y);
+        };
+        scroll.OnClick = e =>
+        {
+            if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+            store.ClearSelection();
+        };
+    }
+
+    static void AttachRowHandlers(AwafStore store, ElementNode row, FileEntry entry, int index)
+    {
+        row.OnClick = e =>
+        {
+            e.StopPropagation();
+            bool open = store.HandleRowClick(entry, index, e.Modifiers);
+            if (open) _ = store.OpenEntryAsync(entry);
+            else store.FocusListSoon();
+        };
+        row.OnPointerDown = e =>
+        {
+            if (e.Button != PointerButtons.Right) return;
+            e.PreventDefault();
+            e.StopPropagation();
+            store.OpenRowContextMenu(entry, e.Position.X, e.Position.Y);
+        };
+    }
+
+    static Div BuildDetailRow(AwafStore store, FileEntry entry, int index, bool search)
+    {
+        var now = DateTime.Now;
+        bool selected = store.IsSelected(entry.Path);
+        bool cut = store.IsCut(entry.Path);
+        string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-selected", selected), ("is-cut", cut));
+
+        string display = entry.DisplayName(store.ShowExtensions.Value);
+        var nameCell = new Div
+        {
+            Class = (ClassValue)"cell cell-name",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)("file-icon tone-" + FileVisuals.Tone(entry.Kind)),
+                    Children = [Ui.Glyph(UiIcons.ForKind(entry.Kind), "15px")],
+                },
+                new Text(display) { Class = (ClassValue)"file-name" },
+            ],
+        };
+        if (entry.IsReparsePoint) nameCell.Children.Add(Ui.Glyph(UiIcons.Link, "12px", "file-link"));
+        if (cut) nameCell.Children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill" });
+
+        var children = new NodeList { nameCell };
+        if (search)
+        {
+            string hint = store.SearchFolderHint(entry.Path);
+            children.Add(new Div { Class = (ClassValue)"cell cell-muted cell-location", Children = [new Text(hint.Length > 0 ? hint : "当前文件夹")] });
+        }
+        var modified = new Div
+        {
+            Class = (ClassValue)"cell cell-muted cell-date",
+            Children = [new Text(Formatting.RelativeDate(entry.Modified, now))],
+        };
+        modified.Attributes["title"] = Formatting.FullDate(entry.Modified);
+        children.Add(modified);
+        if (!search)
+            children.Add(new Div { Class = (ClassValue)"cell cell-muted cell-type", Children = [new Text(entry.TypeName)] });
+        children.Add(new Div
+        {
+            Class = (ClassValue)"cell cell-muted cell-size",
+            Children = [new Text(entry.IsDirectory ? "—" : Formatting.Size(entry.Size))],
+        });
+
+        var row = new Div
+        {
+            Id = "row-" + index,
+            Key = (search ? "s:" : "f:") + entry.Path,
+            Class = (ClassValue)cls,
+            Children = children,
+        };
+        row.Attributes["role"] = "option";
+        row.Attributes["aria-selected"] = selected ? "true" : "false";
+        row.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
+        AttachRowHandlers(store, row, entry, index);
+        return row;
+    }
+
+    static Div BuildIconCard(AwafStore store, FileEntry entry, int index, bool search)
+    {
+        bool selected = store.IsSelected(entry.Path);
+        bool cut = store.IsCut(entry.Path);
+        string cls = Ui.Cx(("icon-card", true), ("is-selected", selected), ("is-cut", cut));
+        string display = entry.DisplayName(store.ShowExtensions.Value);
+        var thumb = new Div { Class = (ClassValue)("icon-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
+        var image = store.ThumbnailFor(entry);
+        if (image is not null && !entry.IsDirectory)
+        {
+            thumb.Class = (ClassValue)"icon-thumb has-image";
+            thumb.Children.Add(new Image { Source = image, Width = 68, Height = 68, Alt = display, Class = (ClassValue)"icon-image" });
+        }
+        else
+        {
+            thumb.Children.Add(Ui.Glyph(UiIcons.ForKind(entry.Kind), "38px", "icon-glyph"));
+            if (!entry.IsDirectory && entry.Extension is { Length: > 1 })
+            {
+                string label = entry.Extension.TrimStart('.').ToUpperInvariant();
+                if (label.Length > 4) label = label[..4];
+                thumb.Children.Add(new Text(label) { Class = (ClassValue)"icon-ext" });
+            }
+        }
+        var children = new NodeList
+        {
+            thumb,
+            new Text(display) { Class = (ClassValue)"icon-name" },
+            new Text(search ? store.SearchFolderHint(entry.Path) : entry.TypeName) { Class = (ClassValue)"icon-meta" },
+        };
+        if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill icon-cut" });
+        var card = new Div
+        {
+            Id = "icon-" + index,
+            Key = (search ? "si:" : "fi:") + entry.Path,
+            Class = (ClassValue)cls,
+            Children = children,
+        };
+        card.Attributes["role"] = "option";
+        card.Attributes["aria-selected"] = selected ? "true" : "false";
+        card.Attributes["title"] = entry.Path;
+        AttachRowHandlers(store, card, entry, index);
+        return card;
+    }
+}

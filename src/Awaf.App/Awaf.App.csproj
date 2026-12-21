@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Awaf.App</RootNamespace>
+    <AssemblyName>Awaf</AssemblyName>
+    <Version>0.1.0</Version>
+    <InformationalVersion>0.1.0</InformationalVersion>
+    <AwAUIUseMarkup>false</AwAUIUseMarkup>
+    <AwAUIUseFallbackFont>true</AwAUIUseFallbackFont>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ApplicationIcon>Assets\awaf.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Desktop.Windows" />
+    <PackageReference Include="AwAUI.Controls" />
+    <PackageReference Include="AwAUI.Themes.Fluent" />
+    <PackageReference Include="AwAUI.Icons.Lucide" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\awaf-icon.png" LogicalName="Awaf.App.Assets.awaf-icon.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Awaf.Core\Awaf.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Awaf.Tests" />
+    <InternalsVisibleTo Include="Awaf.Preview" />
+  </ItemGroup>
+</Project>

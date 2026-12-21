@@ -1,0 +1,257 @@
+﻿using System.Diagnostics;
+using System.Globalization;
+using Awaf.App;
+using Awaf.Core;
+using AwAUI;
+using AwAUI.Headless;
+using AwAUI.Imaging;
+using AwAUI.Platform;
+using AwAUI.Render;
+using AwAUI.Text;
+using AwAUI.Themes.Fluent;
+using AwAUI.UI;
+
+namespace Awaf.Preview;
+
+/// <summary>Deterministic headless renderer for Awaf screens, overlays and README screenshots.</summary>
+public static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+
+        string output = Option("--out") ?? @"artifacts\awaf.png";
+        string scene = (Option("--scene") ?? "files").ToLowerInvariant();
+        string theme = (Option("--theme") ?? "dark").ToLowerInvariant();
+        string accent = ThemeRuntime.NormalizeAccent(Option("--accent") ?? "aurora");
+        int width = Dimension("--width", 1440);
+        int height = Dimension("--height", 900);
+        string? query = Option("--query");
+        string repoRoot = FindRepoRoot();
+        string folder = Option("--folder") is { } custom ? Path.GetFullPath(Path.Combine(repoRoot, custom)) : Path.Combine(repoRoot, "demo", "Studio");
+        string? selectName = Option("--select");
+
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        store.IsLight.Value = theme == "light";
+        store.Accent.Value = accent;
+
+        var application = new AwafDesktopApplication(store);
+        var platform = new HeadlessPlatform { DefaultScale = 1.0 };
+        var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions
+        {
+            Title = "Awaf — Orbit through your files",
+            Size = new Size(width, height),
+        });
+        using var renderer = new SoftwareRenderBackend();
+        var clock = new ManualUIClock();
+        int errorCount = 0;
+        int warningCount = 0;
+
+        var lifetime = new SingleViewApplicationLifetime(window, platform, renderer, CreateTextEngine())
+        {
+            HostConfiguring = host =>
+            {
+                host.Root.Clock = clock;
+                host.Root.Diagnostic += d =>
+                {
+                    Console.Error.WriteLine(d.ToString());
+                    if (d.Severity == DiagnosticSeverity.Error) errorCount++;
+                    else if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
+                };
+                host.UseFluentTheme();
+                store.RegisterHost(host.Root);
+            },
+        };
+
+        using var session = lifetime.Attach(application, args);
+        Pump(platform, clock, 2);
+
+        if (scene != "home")
+        {
+            if (!Directory.Exists(folder))
+            {
+                Console.Error.WriteLine($"Demo folder not found: {folder}. Run `python tools/make_demo.py` first.");
+                return 2;
+            }
+            string? selectPath = string.IsNullOrEmpty(selectName) ? null : Path.Combine(folder, selectName);
+            _ = store.NavigateAsync(folder, addToHistory: true, forceReload: true, selectPath: selectPath);
+            WaitUntil(platform, clock, () =>
+            {
+                var listing = store.Listing.Peek();
+                return !listing.Loading && listing.LoadedAt != DateTime.MinValue && !string.Equals(listing.Path, Locations.Home, StringComparison.OrdinalIgnoreCase);
+            }, 6000);
+            WaitPreview(platform, clock, store, 6000);
+            if (string.IsNullOrEmpty(selectName))
+            {
+                var cover = store.CurrentRows.FirstOrDefault(e => e.Name == "Cover art.png");
+                if (cover is not null)
+                {
+                    store.SelectSingle(cover.Path, 0);
+                    WaitPreview(platform, clock, store, 6000);
+                }
+            }
+        }
+
+        switch (scene)
+        {
+            case "home":
+            case "files":
+                break;
+            case "icons":
+                store.SetViewMode(ViewMode.Icons);
+                break;
+            case "search":
+            {
+                string q = query ?? "art";
+                store.SetFilter(q);
+                store.CommitSearch();
+                WaitUntil(platform, clock, () => store.Search.Peek() is { Running: false, Outcome: not null }, 9000);
+                Pump(platform, clock, 2);
+                var rows = store.CurrentRows;
+                if (rows.Count > 0)
+                {
+                    store.SelectSingle(rows[0].Path, 0);
+                    WaitPreview(platform, clock, store, 6000);
+                }
+                break;
+            }
+            case "quicklook":
+            {
+                if (!string.IsNullOrEmpty(selectName))
+                {
+                    store.SelectPath(selectName);
+                    WaitPreview(platform, clock, store, 6000);
+                }
+                store.OpenQuickLook();
+                WaitUntil(platform, clock, () => !store.QuickLook.Peek().Loading && store.QuickLook.Peek().Data is not null, 6000);
+                break;
+            }
+            case "settings":
+                store.OpenSettings();
+                break;
+            case "command":
+                store.OpenCommandPalette();
+                if (!string.IsNullOrEmpty(query)) store.SetCommandQuery(query);
+                break;
+            case "context":
+            {
+                var rows = store.CurrentRows;
+                if (rows.Count > 0)
+                {
+                    var target = rows.FirstOrDefault(e => e.Name.Contains("Cover", StringComparison.OrdinalIgnoreCase)) ?? rows[Math.Min(rows.Count - 1, 4)];
+                    int index = 0;
+                    for (int i = 0; i < rows.Count; i++) if (rows[i].Path == target.Path) { index = i; break; }
+                    store.SelectSingle(target.Path, index);
+                    WaitPreview(platform, clock, store, 6000);
+                    store.OpenRowContextMenu(target, 520, 240);
+                }
+                break;
+            }
+            case "prompt":
+                store.PromptNewFolder();
+                break;
+            case "properties":
+            {
+                var rows = store.CurrentRows;
+                var target = rows.FirstOrDefault(e => e.Name == "Cover art.png") ?? rows.FirstOrDefault(e => !e.IsDirectory);
+                if (target is not null)
+                {
+                    store.ShowProperties(target);
+                    WaitUntil(platform, clock, () => store.HashState.Peek() is { Computing: false }, 6000);
+                }
+                break;
+            }
+            case "about":
+                store.OpenAboutDialog();
+                break;
+            case "shortcuts":
+                store.OpenShortcutsDialog();
+                break;
+            case "toast":
+                store.Notify("已复制 1 项，按 Ctrl+V 粘贴到目标文件夹", NoticeKind.Info);
+                break;
+            default:
+                store.Notify("未知场景：" + scene + "，已回退到文件列表。", NoticeKind.Warning);
+                break;
+        }
+
+        // Let decoders, thumbnails and reactive rebuilds settle, then capture the real framebuffer.
+        Pump(platform, clock, 18, 35);
+
+        var framebuffer = window.Framebuffer ?? throw new InvalidOperationException("No frame was rendered.");
+        string fullOutput = Path.GetFullPath(output);
+        string? dir = Path.GetDirectoryName(fullOutput);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        PngCodec.Save(framebuffer, fullOutput);
+        Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, scene={scene}, theme={theme}, accent={accent}, warnings={warningCount}, errors={errorCount})");
+        return errorCount == 0 && warningCount == 0 ? 0 : 1;
+
+        string? Option(string flag)
+        {
+            int i = Array.IndexOf(args, flag);
+            return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
+        }
+        int Dimension(string flag, int fallback) =>
+            Option(flag) is { } text && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v is >= 1 and <= 4096 ? v : fallback;
+    }
+
+    static void Pump(HeadlessPlatform platform, ManualUIClock clock, int frames, int delayMs = 0)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            clock.Advance(platform.FrameInterval);
+            platform.RunFrame();
+            if (delayMs > 0) Thread.Sleep(delayMs);
+        }
+    }
+
+    static bool WaitUntil(HeadlessPlatform platform, ManualUIClock clock, Func<bool> condition, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition() && sw.ElapsedMilliseconds < timeoutMs)
+        {
+            Pump(platform, clock, 1);
+            Thread.Sleep(18);
+        }
+        return condition();
+    }
+
+    static void WaitPreview(HeadlessPlatform platform, ManualUIClock clock, AwafStore store, int timeoutMs)
+    {
+        Thread.Sleep(20);
+        WaitUntil(platform, clock, () => !store.Preview.Peek().Loading, timeoutMs);
+    }
+
+    static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Awaf.slnx")) && Directory.Exists(Path.Combine(dir.FullName, "demo", "Studio")))
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        return Directory.GetCurrentDirectory();
+    }
+
+    static TextEngine CreateTextEngine()
+    {
+        var fonts = new FontCollection { SystemFonts = SystemFonts.Default };
+        string fontsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
+        foreach (string file in new[] { "msyh.ttc", "segoeui.ttf", "seguisb.ttf", "consola.ttf" })
+        {
+            string fontFile = Path.Combine(fontsDir, file);
+            if (!File.Exists(fontFile)) continue;
+            try { fonts.RegisterFile(fontFile); } catch { }
+        }
+        foreach (string generic in new[] { "sans-serif", "system-ui", "ui-sans-serif", "serif" })
+            fonts.SetGenericFamily(generic, "Microsoft YaHei UI");
+        foreach (string generic in new[] { "monospace", "ui-monospace" })
+            fonts.SetGenericFamily(generic, "Consolas");
+        return new DefaultTextEngine(fonts);
+    }
+}

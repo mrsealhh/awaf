@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <AwAUIVersion>0.2.26</AwAUIVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="AwAUI.Desktop.Windows" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Controls" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Themes.Fluent" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Icons.Lucide" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Headless" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Render" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Imaging" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Text" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

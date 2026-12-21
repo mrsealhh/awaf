@@ -1,0 +1,23 @@
+# Build output
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+.vs/
+.idea/
+
+# Test / tooling artifacts
+TestResults/
+*.trx
+*.coverage
+*.log
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local settings and secrets
+appsettings.*.local.json
+*.secrets.json

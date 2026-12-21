@@ -1,0 +1,490 @@
+using System.Globalization;
+using Awaf.Core;
+using AwAUI;
+using AwAUI.Platform;
+using AwAUI.Svg;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>Bottom-center toast with optional undo action.</summary>
+public sealed class ToastView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        var notice = store.Notice.Value;
+        if (notice is null) return new Div();
+        var (icon, tone) = notice.Kind switch
+        {
+            NoticeKind.Success => (UiIcons.CheckCircle, "success"),
+            NoticeKind.Warning => (UiIcons.Alert, "warning"),
+            NoticeKind.Error => (UiIcons.AlertCircle, "error"),
+            _ => (UiIcons.InfoCircle, "info"),
+        };
+        var children = new NodeList
+        {
+            Ui.Glyph(icon, "17px", "toast-icon"),
+            new Text(notice.Text) { Class = (ClassValue)"toast-text" },
+        };
+        if (notice.ActionLabel is not null && notice.Action is not null)
+        {
+            var action = notice.Action;
+            children.Add(Ui.Button("toast-action", notice.ActionLabel, _ =>
+            {
+                store.DismissNotice();
+                action();
+            }, "btn sm toast-action-btn"));
+        }
+        children.Add(Ui.IconButton("toast-close", UiIcons.Close, "关闭提示", _ => store.DismissNotice(), "icon-btn toast-close", size: "12px"));
+        return new Div
+        {
+            Class = (ClassValue)"toast-layer",
+            Children = [new Div { Class = (ClassValue)("toast tone-" + tone), Children = children }],
+        };
+    }
+}
+
+/// <summary>Ctrl+K command palette with fuzzy substring matching across commands, places and drives.</summary>
+public sealed class CommandPaletteOverlay : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        string query = store.CommandQuery.Value;
+        int selectedIndex = store.CommandIndex.Value;
+        _ = store.CommandVersion.Value;
+        var items = store.BuildPaletteItems(query);
+        if (items.Count > 0) selectedIndex = Math.Clamp(selectedIndex, 0, items.Count - 1);
+
+        var panelChildren = new NodeList
+        {
+            new Div
+            {
+                Class = (ClassValue)"cmdk-head",
+                Children =
+                [
+                    Ui.Glyph(UiIcons.Search, "18px", "cmdk-search-icon"),
+                    new Input
+                    {
+                        Id = "cmdk-input",
+                        Ref = store.CommandInputRef,
+                        Class = (ClassValue)"cmdk-input",
+                        Value = query,
+                        Placeholder = "输入命令、位置或驱动器…",
+                        OnInput = e => store.SetCommandQuery(e.Value),
+                        OnSubmit = _ => store.ExecuteSelectedPaletteItem(),
+                        OnKeyDown = e =>
+                        {
+                            if (store.HandleCommandKeyDown(e))
+                            {
+                                e.PreventDefault();
+                                e.StopPropagation();
+                            }
+                        },
+                    },
+                    new Div { Class = (ClassValue)"search-kbd", Children = [new Text("ESC")] },
+                ],
+            },
+        };
+
+        var list = new Div { Class = (ClassValue)"cmdk-list" };
+        if (items.Count == 0)
+        {
+            list.Children.Add(new Div
+            {
+                Class = (ClassValue)"cmdk-empty",
+                Children =
+                [
+                    Ui.Glyph(UiIcons.Search, "24px", "cmdk-empty-icon"),
+                    new Text($"没有找到与 “{query}” 匹配的命令或位置") { Class = (ClassValue)"cmdk-empty-title" },
+                    new Text("试试“新建”“搜索”“标签页”“下载”或输入盘符 C:") { Class = (ClassValue)"cmdk-empty-sub" },
+                ],
+            });
+        }
+        else
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                int captured = i;
+                bool active = i == selectedIndex;
+                var row = new Div
+                {
+                    Id = "cmdk-item-" + i,
+                    Key = "cmdk:" + item.Id,
+                    Class = (ClassValue)("cmdk-item" + (active ? " is-active" : "")),
+                    OnClick = _ => store.ExecutePaletteItem(item),
+                    OnPointerMove = _ =>
+                    {
+                        if (store.CommandIndex.Peek() != captured) store.SetCommandIndex(captured);
+                    },
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"cmdk-icon", Children = [Ui.Glyph(UiIcons.ForKey(item.IconKey), "15px")] },
+                        new Div
+                        {
+                            Class = (ClassValue)"cmdk-item-text",
+                            Children =
+                            [
+                                new Text(item.Title) { Class = (ClassValue)"cmdk-item-title" },
+                                new Text(item.Subtitle) { Class = (ClassValue)"cmdk-item-sub" },
+                            ],
+                        },
+                        new Text(item.Category) { Class = (ClassValue)"cmdk-item-cat" },
+                        item.Shortcut.Length > 0 ? new Div { Class = (ClassValue)"cmdk-shortcut", Children = [new Text(item.Shortcut)] } : null,
+                    ],
+                };
+                list.Children.Add(row);
+            }
+        }
+        panelChildren.Add(list);
+        panelChildren.Add(new Div
+        {
+            Class = (ClassValue)"cmdk-foot",
+            Children =
+            [
+                new Div { Class = (ClassValue)"cmdk-foot-hint", Children = [new Text("↑↓"), new Text("选择")] },
+                new Div { Class = (ClassValue)"cmdk-foot-hint", Children = [new Text("↵"), new Text("打开")] },
+                new Div { Class = (ClassValue)"cmdk-foot-hint", Children = [new Text("esc"), new Text("关闭")] },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                new Text(items.Count == 0 ? "0 项" : $"{Math.Min(selectedIndex + 1, items.Count)} / {items.Count}") { Class = (ClassValue)"cmdk-foot-count" },
+            ],
+        });
+
+        return new Div
+        {
+            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer cmdk-backdrop"),
+            OnPointerDown = _ => store.CloseCommandPalette(),
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"cmdk-panel",
+                    OnPointerDown = e => e.StopPropagation(),
+                    OnClick = e => e.StopPropagation(),
+                    Children = panelChildren,
+                },
+            ],
+        };
+    }
+}
+
+/// <summary>Space-triggered Quick Look modal with large preview and previous/next navigation.</summary>
+public sealed class QuickLookOverlay : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        if (!store.QuickLookOpen.Value) return new Div();
+        _ = store.SelectionVersion.Value;
+        _ = store.TabsVersion.Value;
+        var target = store.QuickLook.Value;
+        var rows = store.CurrentRows;
+        var data = target.Data;
+        bool loaded = !target.Loading && data is not null && string.Equals(data.Path, target.Path, StringComparison.OrdinalIgnoreCase);
+
+        string name = loaded ? data!.Name : Path.GetFileName(target.Path);
+        if (string.IsNullOrEmpty(name)) name = "Quick Look";
+        var kind = loaded ? data!.FileKind : (FileClassifier.IsPreviewableRasterImage(name) ? FileKind.Image : FileClassifier.Classify(name, false));
+        string meta = loaded
+            ? $"{FileClassifier.TypeName(data!.FileKind, Path.GetExtension(data.Path), data.Kind == PreviewKind.Folder)} · {(data.Kind == PreviewKind.Folder ? $"{data.ChildCount} 个项目" : Formatting.Size(data.Size))} · {Formatting.RelativeDate(data.Modified, DateTime.Now)}"
+            : "正在准备预览…";
+
+        Action open = () =>
+        {
+            if (!loaded) return;
+            if (data!.Kind == PreviewKind.Folder) { store.CloseQuickLook(); _ = store.NavigateAsync(data.Path); }
+            else _ = store.ActivateQuickLookAsync();
+        };
+
+        var header = new Div
+        {
+            Class = (ClassValue)"ql-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)("ql-icon tone-" + FileVisuals.Tone(kind)), Children = [Ui.Glyph(UiIcons.ForKind(kind), "20px")] },
+                new Div
+                {
+                    Class = (ClassValue)"ql-head-text",
+                    Children =
+                    [
+                        new Text(name) { Class = (ClassValue)"ql-title" },
+                        new Text(meta) { Class = (ClassValue)"ql-meta" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.IconTextButton("ql-open", UiIcons.ExternalLink, "打开", _ => open(), "btn primary sm ql-open", disabled: !loaded, iconSize: "13px"),
+                Ui.IconButton("ql-close", UiIcons.Close, "关闭 Quick Look (Esc)", _ => store.CloseQuickLook(), "icon-btn ql-close", size: "15px"),
+            ],
+        };
+
+        Node body;
+        if (!loaded)
+        {
+            body = new Div { Class = (ClassValue)"ql-body ql-loading", Children = [PreviewUi.StateCard(UiIcons.Sparkles, "正在准备预览…", name, loading: true)] };
+        }
+        else if (data!.Kind is PreviewKind.Unsupported or PreviewKind.Error)
+        {
+            body = new Div { Class = (ClassValue)"ql-body ql-centered", Children = [PreviewUi.DataContent(store, data, large: true)] };
+        }
+        else
+        {
+            body = new Div { Class = (ClassValue)"ql-body", Children = [new Div { Class = (ClassValue)"ql-scroll", Children = [PreviewUi.DataContent(store, data, large: true)] }] };
+        }
+
+        int index = target.Path.Length > 0 ? IndexOf(rows, target.Path) : -1;
+        string counter = rows.Count > 0 ? $"{Math.Max(1, index + 1)} / {rows.Count}" : "";
+
+        var footer = new Div
+        {
+            Class = (ClassValue)"ql-foot",
+            Children =
+            [
+                Ui.IconButton("ql-prev", UiIcons.ChevronLeft, "上一个 (←)", _ => store.QuickLookStep(-1), "icon-btn ql-nav", disabled: rows.Count <= 1, size: "15px"),
+                Ui.IconButton("ql-next", UiIcons.ChevronRight, "下一个 (→)", _ => store.QuickLookStep(1), "icon-btn ql-nav", disabled: rows.Count <= 1, size: "15px"),
+                new Text(counter) { Class = (ClassValue)"ql-counter" },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                new Div { Class = (ClassValue)"ql-hints", Children = [new Text("← → 切换"), new Text("·"), new Text("Enter 打开"), new Text("·"), new Text("Space / Esc 关闭")] },
+            ],
+        };
+
+        return new Div
+        {
+            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ql-backdrop"),
+            OnPointerDown = e =>
+            {
+                if (ReferenceEquals(e.Target, e.CurrentTarget)) store.CloseQuickLook();
+            },
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"ql-window",
+                    OnPointerDown = e => e.StopPropagation(),
+                    OnClick = e => e.StopPropagation(),
+                    OnKeyDown = e =>
+                    {
+                        // Portal surfaces live outside app-root, so focused Quick Look buttons need this local escape hatch.
+                        if (store.HandleShortcut(e))
+                        {
+                            e.PreventDefault();
+                            e.StopPropagation();
+                        }
+                    },
+                    Children = [header, body, footer],
+                },
+            ],
+        };
+    }
+
+    static int IndexOf(IReadOnlyList<FileEntry> rows, string path)
+    {
+        for (int i = 0; i < rows.Count; i++)
+            if (string.Equals(rows[i].Path, path, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
+}
+
+/// <summary>Custom right-click menu for files, multi-selection and empty folder space.</summary>
+public sealed class ContextMenuOverlay : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        var menu = store.ContextMenu.Value;
+        if (menu is null) return new Div();
+        var viewport = Root?.ViewportSize ?? new Size(1440, 900);
+
+        var items = new NodeList();
+        int estimatedHeight;
+        if (menu.OnEmpty)
+        {
+            BuildBackgroundMenu(store, items);
+            estimatedHeight = 380;
+        }
+        else
+        {
+            BuildEntryMenu(store, menu, items);
+            estimatedHeight = 440;
+        }
+
+        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 292));
+        double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - estimatedHeight));
+
+        return new Div
+        {
+            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ctx-backdrop"),
+            OnPointerDown = _ => store.CloseContextMenu(),
+            OnClick = _ => store.CloseContextMenu(),
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"ctx-menu",
+                    Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
+                    OnPointerDown = e => e.StopPropagation(),
+                    OnClick = e => e.StopPropagation(),
+                    Children = items,
+                },
+            ],
+        };
+    }
+
+    static void BuildBackgroundMenu(AwafStore store, NodeList items)
+    {
+        bool searching = store.Search.Peek() is not null;
+        items.Add(new Text(searching ? "搜索结果" : "当前文件夹") { Class = (ClassValue)"ctx-section" });
+        if (searching)
+        {
+            items.Add(Item(store, "bg-clear-search", "清除搜索", UiIcons.Close, store.ClearSearch));
+            items.Add(Item(store, "bg-select-all", "全选结果", UiIcons.CheckCircle, store.SelectAll));
+            items.Add(Separator());
+            items.Add(Item(store, "bg-refresh", "刷新", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
+            items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
+            items.Add(Item(store, "bg-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal()));
+            return;
+        }
+        string folder = store.CurrentFolder;
+        items.Add(Item(store, "bg-new-folder", "新建文件夹", UiIcons.FolderPlus, store.PromptNewFolder, hint: "Ctrl+Shift+N"));
+        items.Add(Item(store, "bg-new-file", "新建文件", UiIcons.FilePlus, store.PromptNewFile));
+        items.Add(Item(store, "bg-paste", "粘贴", UiIcons.Clipboard, () => _ = store.PasteAsync(), disabled: store.Clipboard is null, hint: "Ctrl+V"));
+        items.Add(Separator());
+        items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+        items.Add(Item(store, "bg-refresh", "刷新", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
+        items.Add(Separator());
+        items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
+        items.Add(Item(store, "bg-ext", store.ShowExtensions.Peek() ? "隐藏文件扩展名" : "显示文件扩展名", UiIcons.FileText, store.ToggleShowExtensions));
+        items.Add(Item(store, "bg-folders", store.FoldersFirst.Peek() ? "取消文件夹优先" : "文件夹优先", UiIcons.Folder, store.ToggleFoldersFirst));
+        items.Add(Separator());
+        bool pinned = store.IsHome || store.IsPinnedFavorite(folder);
+        items.Add(Item(store, "bg-pin", store.IsHome ? "固定到收藏" : pinned ? "从收藏取消固定" : "固定当前文件夹到收藏", UiIcons.Star, store.TogglePinCurrentFolder, disabled: store.IsHome, hint: "Ctrl+D"));
+        items.Add(Item(store, "bg-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal(), disabled: store.IsHome));
+        items.Add(Separator());
+        items.Add(Item(store, "bg-shortcuts", "键盘快捷键", UiIcons.Keyboard, store.OpenShortcutsDialog, hint: "F1"));
+    }
+
+    static void BuildEntryMenu(AwafStore store, ContextMenuState menu, NodeList items)
+    {
+        var entry = menu.Entry!;
+        var targets = menu.Targets;
+        bool multi = targets.Count > 1;
+        bool single = targets.Count == 1;
+        string displayName = targets.Count == 1 ? entry.DisplayName(store.ShowExtensions.Value) : $"{targets.Count} 个项目";
+        string subtitle = targets.Count == 1
+            ? (entry.IsDirectory ? "文件夹 · " + Formatting.RelativeDate(entry.Modified, DateTime.Now) : $"{entry.TypeName} · {Formatting.Size(entry.Size)}")
+            : "已选择 " + targets.Count + " 项";
+
+        items.Add(new Div
+        {
+            Class = (ClassValue)"ctx-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)("ctx-head-icon tone-" + FileVisuals.Tone(entry.Kind)), Children = [Ui.Glyph(single ? UiIcons.ForKind(entry.Kind) : UiIcons.Layers, "20px")] },
+                new Div
+                {
+                    Class = (ClassValue)"ctx-head-text",
+                    Children =
+                    [
+                        new Text(displayName) { Class = (ClassValue)"ctx-title" },
+                        new Text(subtitle) { Class = (ClassValue)"ctx-sub" },
+                    ],
+                },
+            ],
+        });
+
+        // Quick action strip (Arke-style)
+        var quick = new Div { Class = (ClassValue)"ctx-quick" };
+        quick.Children.Add(QuickButton(store, "ctx-q-cut", UiIcons.Scissors, "剪切", () => store.CopySelection(true)));
+        quick.Children.Add(QuickButton(store, "ctx-q-copy", UiIcons.Copy, "复制", () => store.CopySelection(false)));
+        quick.Children.Add(QuickButton(store, "ctx-q-rename", UiIcons.Pencil, "重命名", store.PromptRename, disabled: !single || PathUtil.IsDriveRoot(entry.Path)));
+        quick.Children.Add(QuickButton(store, "ctx-q-delete", UiIcons.Trash, "删除", () => store.DeleteSelection(false), danger: true));
+        items.Add(quick);
+
+        if (single)
+        {
+            items.Add(Item(store, "ctx-open", entry.IsDirectory ? "打开" : "打开", UiIcons.FolderOpen, () => _ = store.OpenEntryAsync(entry), hint: "Enter"));
+            if (entry.IsDirectory)
+                items.Add(Item(store, "ctx-open-tab", "在新标签页中打开", UiIcons.FolderPlus, () => _ = store.OpenEntryInNewTabAsync(entry)));
+            items.Add(Item(store, "ctx-quicklook", "快速查看", UiIcons.Eye, store.OpenQuickLook, hint: "Space"));
+            if (store.Search.Peek() is not null)
+                items.Add(Item(store, "ctx-reveal-location", "打开所在位置", UiIcons.Orbit, () =>
+                {
+                    string? parent = Path.GetDirectoryName(entry.Path);
+                    if (!string.IsNullOrEmpty(parent)) _ = store.NavigateAsync(parent, true, false, entry.Path);
+                }));
+        }
+        else
+        {
+            items.Add(Item(store, "ctx-copy-multi", $"复制 {targets.Count} 个项目", UiIcons.Copy, () => store.CopySelection(false), hint: "Ctrl+C"));
+            items.Add(Item(store, "ctx-cut-multi", $"剪切 {targets.Count} 个项目", UiIcons.Scissors, () => store.CopySelection(true), hint: "Ctrl+X"));
+        }
+        items.Add(Separator());
+        if (single)
+        {
+            items.Add(Item(store, "ctx-copy-path", "复制完整路径", UiIcons.Link, () => store.CopyPathToClipboard(entry.Path)));
+            items.Add(Item(store, "ctx-explorer", "在文件资源管理器中显示", UiIcons.ExternalLink, () => store.RevealInExplorer(entry.Path)));
+            if (entry.IsDirectory)
+            {
+                bool pinned = store.IsPinnedFavorite(entry.Path);
+                items.Add(Item(store, "ctx-pin", pinned ? "从收藏取消固定" : "固定到收藏", UiIcons.Star, () =>
+                {
+                    if (pinned) store.UnpinFavorite(entry.Path); else store.PinFavorite(entry.Path);
+                }));
+            }
+            items.Add(Item(store, "ctx-properties", "属性", UiIcons.Info, () => store.ShowProperties(entry), hint: "Alt+Enter"));
+        }
+        items.Add(Separator());
+        items.Add(Item(store, "ctx-recycle", "移到回收站", UiIcons.Trash, () => store.DeleteSelection(false), hint: "Delete"));
+        items.Add(Item(store, "ctx-delete-perm", "永久删除", UiIcons.Alert, () => store.DeleteSelection(true), danger: true, hint: "Shift+Delete"));
+    }
+
+    static Node QuickButton(AwafStore store, string id, SvgDocument icon, string label, Action action, bool danger = false, bool disabled = false)
+    {
+        var button = new AwAUI.UI.Button
+        {
+            Id = id,
+            Class = (ClassValue)("ctx-quick-btn" + (danger ? " danger" : "") + (disabled ? " disabled" : "")),
+            Disabled = disabled,
+            OnClick = disabled ? null : _ =>
+            {
+                store.CloseContextMenu();
+                action();
+            },
+            Children =
+            [
+                new Div { Class = (ClassValue)"ctx-quick-icon", Children = [Ui.Glyph(icon, "16px")] },
+                new Text(label) { Class = (ClassValue)"ctx-quick-label" },
+            ],
+        };
+        button.Attributes["aria-label"] = label;
+        return button;
+    }
+
+    static Node Item(AwafStore store, string id, string label, SvgDocument icon, Action action, bool danger = false, bool disabled = false, string? hint = null)
+    {
+        var children = new NodeList
+        {
+            new Div { Class = (ClassValue)"ctx-icon", Children = [Ui.Glyph(icon, "14px")] },
+            new Text(label) { Class = (ClassValue)"ctx-label" },
+        };
+        if (hint is not null) children.Add(new Text(hint) { Class = (ClassValue)"ctx-hint" });
+        string cls = "ctx-item" + (danger ? " danger" : "") + (disabled ? " disabled" : "");
+        var item = new Div
+        {
+            Id = id,
+            Class = (ClassValue)cls,
+            OnClick = disabled ? null : _ =>
+            {
+                store.CloseContextMenu();
+                action();
+            },
+            Children = children,
+        };
+        item.Attributes["role"] = "menuitem";
+        if (disabled) item.Attributes["aria-disabled"] = "true";
+        return item;
+    }
+
+    static Node Separator() => new Div { Class = (ClassValue)"ctx-sep" };
+}

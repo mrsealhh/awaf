@@ -1,0 +1,369 @@
+﻿using System.Globalization;
+using Awaf.Core;
+using AwAUI.Platform;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>Frameless title bar: brand, history controls, centered search / command entry, and caption buttons.</summary>
+public sealed class TitleBarView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        _ = store.TabsVersion.Value;
+        int activeTab = store.ActiveTab.Value;
+        _ = activeTab;
+        bool maximized = store.IsMaximized.Value;
+        string query = store.Filter.Value;
+        bool isHome = store.IsHome;
+        string title = store.ActiveTabModel.Title;
+
+        void Drag(PointerEvent e)
+        {
+            if (e.Button == PointerButtons.Left) store.BeginDragMove();
+        }
+
+        var brand = new Div
+        {
+            Class = (ClassValue)"title-brand",
+            OnPointerDown = Drag,
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"title-logo",
+                    Children = [new Image { Source = AppIcon.Source, Width = 24, Height = 24, Alt = "Awaf" }],
+                },
+                new Text("Awaf") { Class = (ClassValue)"title-name" },
+                new Text("ORBIT") { Class = (ClassValue)"title-pill" },
+            ],
+        };
+
+        var nav = new Div
+        {
+            Class = (ClassValue)"title-nav",
+            Children =
+            [
+                Ui.IconButton("nav-back", UiIcons.ArrowLeft, "后退 (Alt+←)", __ => _ = store.GoBackAsync(), "icon-btn title-icon", !store.CanGoBack),
+                Ui.IconButton("nav-forward", UiIcons.ArrowRight, "前进 (Alt+→)", __ => _ = store.GoForwardAsync(), "icon-btn title-icon", !store.CanGoForward),
+                Ui.IconButton("nav-up", UiIcons.ArrowUp, "上一级 (Alt+↑)", __ => _ = store.NavigateUpAsync(), "icon-btn title-icon", !store.CanGoUp),
+                Ui.IconButton("nav-refresh", UiIcons.Refresh, "刷新 (F5)", __ => _ = store.RefreshAsync(), "icon-btn title-icon"),
+            ],
+        };
+
+        var searchChildren = new NodeList
+        {
+            new Icon(UiIcons.Search) { Size = "15px", Class = (ClassValue)"search-icon" },
+        };
+        var searchInput = new Input
+        {
+            Id = "search-input",
+            Ref = store.SearchInputRef,
+            Class = (ClassValue)"search-input",
+            Value = query,
+            Placeholder = isHome ? "搜索个人文件夹…" : $"在 {title} 中搜索…",
+            OnInput = e => store.SetFilter(e.Value),
+            OnSubmit = _ => store.CommitSearch(),
+            OnKeyDown = e =>
+            {
+                if (e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    store.ClearFilter();
+                    store.FocusListSoon();
+                }
+            },
+        };
+        searchInput.Attributes["title"] = "输入即筛选当前文件夹；按 Enter 递归搜索子文件夹";
+        searchChildren.Add(searchInput);
+        if (query.Length > 0)
+        {
+            searchChildren.Add(Ui.IconButton("search-clear", UiIcons.Close, "清除搜索 (Esc)", _ =>
+            {
+                store.ClearFilter();
+                store.FocusListSoon();
+            }, "icon-btn search-clear", size: "13px"));
+        }
+        else
+        {
+            searchChildren.Add(new Div { Class = (ClassValue)"search-kbd", Children = [new Text("Ctrl F")] });
+        }
+        var search = new Div
+        {
+            Class = (ClassValue)"search-box",
+            Children = searchChildren,
+        };
+
+        var paletteButton = Ui.IconTextButton("open-command", UiIcons.Command, "Ctrl K", _ => store.OpenCommandPalette(), "cmdk-trigger", tooltip: "命令面板 (Ctrl+K)", iconSize: "14px");
+
+        var center = new Div
+        {
+            Class = (ClassValue)"title-center",
+            Children = [nav, search, paletteButton],
+        };
+
+        var dragFlex = new Div { Class = (ClassValue)"title-drag-flex", OnPointerDown = Drag };
+
+        var actions = new Div
+        {
+            Class = (ClassValue)"title-actions",
+            Children =
+            [
+                Ui.IconButton("title-theme", store.IsLight.Value ? UiIcons.Moon : UiIcons.Sun,
+                    store.IsLight.Value ? "切换到深色主题" : "切换到浅色主题", _ => store.ToggleTheme(), "icon-btn title-icon"),
+                Ui.IconButton("title-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "icon-btn title-icon"),
+            ],
+        };
+
+        var captionChildren = new NodeList
+        {
+            Ui.IconButton("win-min", UiIcons.Minus, "最小化", _ => store.MinimizeWindow(), "caption-btn", size: "14px"),
+            Ui.IconButton("win-max", maximized ? UiIcons.Restore : UiIcons.Maximize, maximized ? "还原" : "最大化", _ => store.ToggleMaximizeWindow(), "caption-btn", size: "13px"),
+            Ui.IconButton("win-close", UiIcons.Close, "关闭", _ => store.CloseWindow(), "caption-btn close", size: "14px"),
+        };
+        var captions = new Div { Class = (ClassValue)"title-captions", Children = captionChildren };
+
+        return new Div
+        {
+            Id = "titlebar",
+            Class = (ClassValue)"titlebar",
+            Children = [brand, center, dragFlex, actions, captions],
+        };
+    }
+}
+
+/// <summary>Left rail: Home, quick access favorites, pinned folders, drives with capacity, vertical tabs and settings.</summary>
+public sealed class SidebarView : Component
+{
+    static bool SamePath(string a, string b)
+    {
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+        try { return string.Equals(Path.TrimEndingDirectorySeparator(PathUtil.NormalizeOrThrow(a)), Path.TrimEndingDirectorySeparator(PathUtil.NormalizeOrThrow(b)), StringComparison.OrdinalIgnoreCase); }
+        catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+    }
+
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        _ = store.SidebarVersion.Value;
+        _ = store.TabsVersion.Value;
+        _ = store.ActiveTab.Value;
+        _ = store.IsLight.Value;
+        string current = store.ActiveTabModel.Location;
+        bool isHome = store.IsHome;
+
+        var scroll = new Div { Class = (ClassValue)"sidebar-scroll" };
+
+        // Home
+        var home = new AwAUI.UI.Button
+        {
+            Id = "side-home",
+            Class = (ClassValue)("side-home" + (isHome ? " is-active" : "")),
+            OnClick = __ => _ = store.NavigateAsync(Locations.Home),
+            Children =
+            [
+                new Div { Class = (ClassValue)"home-orb", Children = [Ui.Glyph(UiIcons.Home, "16px")] },
+                new Div
+                {
+                    Class = (ClassValue)"side-home-text",
+                    Children =
+                    [
+                        new Text("主页") { Class = (ClassValue)"side-home-title" },
+                        new Text("快速访问与最近位置") { Class = (ClassValue)"side-home-sub" },
+                    ],
+                },
+                Ui.Glyph(UiIcons.ChevronRight, "14px", "side-home-arrow"),
+            ],
+        };
+        home.Attributes["title"] = "主页";
+        scroll.Children.Add(home);
+
+        // Favorites
+        var favGrid = new Div { Class = (ClassValue)"fav-grid" };
+        foreach (var place in ShellPlaces.GetQuickPlaces())
+        {
+            bool active = !isHome && SamePath(current, place.Path);
+            var tile = new AwAUI.UI.Button
+            {
+                Id = "fav-" + place.Id,
+                Class = (ClassValue)("fav-tile" + (active ? " is-active" : "")),
+                OnClick = __ => _ = store.NavigateAsync(place.Path),
+                Children =
+                [
+                    new Div
+                    {
+                        Class = (ClassValue)("fav-icon tone-" + place.AccentKey),
+                        Children = [Ui.Glyph(UiIcons.ForKey(place.IconKey), "18px")],
+                    },
+                    new Text(place.Label) { Class = (ClassValue)"fav-label" },
+                ],
+            };
+            tile.Attributes["title"] = place.Label + "\n" + place.Path;
+            tile.Attributes["aria-label"] = place.Label;
+            favGrid.Children.Add(tile);
+        }
+        scroll.Children.Add(new Div
+        {
+            Class = (ClassValue)"side-section",
+            Children =
+            [
+                new Div { Class = (ClassValue)"side-heading", Children = [new Text("收藏") { Class = (ClassValue)"side-heading-title" }, new Text("QUICK ACCESS") { Class = (ClassValue)"side-heading-tag" }] },
+                favGrid,
+            ],
+        });
+
+        if (store.PinnedFavorites.Count > 0)
+        {
+            var pinned = new Div { Class = (ClassValue)"side-section side-pinned" };
+            pinned.Children.Add(new Div { Class = (ClassValue)"side-heading", Children = [new Text("已固定") { Class = (ClassValue)"side-heading-title" }, new Text(store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" }] });
+            foreach (string path in store.PinnedFavorites.ToArray())
+            {
+                bool active = !isHome && SamePath(current, path);
+                var unpin = Ui.IconButton("unpin:" + path, UiIcons.Close, "取消固定", e =>
+                {
+                    e.StopPropagation();
+                    store.UnpinFavorite(path);
+                }, "icon-btn unpin-btn", size: "12px");
+                var row = new Div
+                {
+                    Class = (ClassValue)("pinned-row" + (active ? " is-active" : "")),
+                    OnClick = __ => _ = store.NavigateAsync(path),
+                    Children =
+                    [
+                        Ui.Glyph(UiIcons.StarFilled, "13px", "pinned-icon"),
+                        new Text(PathUtil.GetDisplayName(path)) { Class = (ClassValue)"pinned-name" },
+                        unpin,
+                    ],
+                };
+                row.Attributes["title"] = path;
+                pinned.Children.Add(row);
+            }
+            scroll.Children.Add(pinned);
+        }
+
+        // Drives
+        var drives = new Div { Class = (ClassValue)"side-section side-drives" };
+        var driveList = ShellPlaces.GetDrives();
+        drives.Children.Add(new Div
+        {
+            Class = (ClassValue)"side-heading",
+            Children =
+            [
+                new Text("驱动器") { Class = (ClassValue)"side-heading-title" },
+                new Text(driveList.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" },
+            ],
+        });
+        if (driveList.Count == 0)
+        {
+            drives.Children.Add(new Text("未检测到就绪的驱动器") { Class = (ClassValue)"side-empty" });
+        }
+        foreach (var drive in driveList)
+        {
+            bool active = !isHome && SamePath(current, drive.RootPath);
+            int pct = (int)Math.Round(drive.UsedFraction * 100);
+            var row = new Div
+            {
+                Class = (ClassValue)("drive-row" + (active ? " is-active" : "")),
+                OnClick = __ => _ = store.NavigateAsync(drive.RootPath),
+                Children =
+                [
+                    new Div { Class = (ClassValue)"drive-icon", Children = [Ui.Glyph(UiIcons.HardDrive, "16px")] },
+                    new Div
+                    {
+                        Class = (ClassValue)"drive-body",
+                        Children =
+                        [
+                            new Div
+                            {
+                                Class = (ClassValue)"drive-top",
+                                Children =
+                                [
+                                    new Text(drive.DisplayName) { Class = (ClassValue)"drive-name" },
+                                    new Text(drive.IsRemovable ? "USB" : drive.Format) { Class = (ClassValue)"drive-tag" },
+                                ],
+                            },
+                            new Div
+                            {
+                                Class = (ClassValue)"drive-meter",
+                                Children = [new Div { Class = (ClassValue)("drive-fill" + (pct >= 88 ? " is-full" : "")), Style = $"width:{Math.Clamp(pct, 2, 100)}%;" }],
+                            },
+                            new Text(drive.CapacityText) { Class = (ClassValue)"drive-meta" },
+                        ],
+                    },
+                ],
+            };
+            row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText;
+            drives.Children.Add(row);
+        }
+        scroll.Children.Add(drives);
+
+        // Tabs
+        var tabsSection = new Div { Class = (ClassValue)"side-section side-tabs" };
+        tabsSection.Children.Add(new Div
+        {
+            Class = (ClassValue)"side-heading",
+            Children =
+            [
+                new Text("标签页") { Class = (ClassValue)"side-heading-title" },
+                new Text(store.Tabs.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.IconButton("tab-add", UiIcons.Plus, "新建标签页 (Ctrl+T)", __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px"),
+            ],
+        });
+        int tabIndex = 0;
+        foreach (var tab in store.Tabs.ToArray())
+        {
+            int captured = tabIndex++;
+            bool active = captured == store.ActiveTab.Peek();
+            var rowChildren = new NodeList
+            {
+                new Div
+                {
+                    Class = (ClassValue)("tab-icon" + (tab.IsHome ? " is-home" : "")),
+                    Children = [Ui.Glyph(UiIcons.ForKey(tab.IconKey), "14px")],
+                },
+                new Div
+                {
+                    Class = (ClassValue)"tab-text",
+                    Children =
+                    [
+                        new Text(tab.Title) { Class = (ClassValue)"tab-title" },
+                    ],
+                },
+            };
+            if (tab.Pinned)
+                rowChildren.Add(Ui.Glyph(UiIcons.PinFilled, "12px", "tab-pin"));
+            else
+                rowChildren.Add(Ui.IconButton("tab-close-" + captured, UiIcons.Close, "关闭标签页", e =>
+                {
+                    e.StopPropagation();
+                    _ = store.CloseTabAsync(captured);
+                }, "icon-btn tab-close", size: "12px"));
+            var row = new Div
+            {
+                Id = "tab-row-" + captured,
+                Class = (ClassValue)("tab-row" + (active ? " is-active" : "") + (tab.Pinned ? " is-pinned" : "")),
+                OnClick = __ => _ = store.SwitchTabAsync(captured),
+                Children = rowChildren,
+            };
+            row.Attributes["title"] = tab.PathHint;
+            tabsSection.Children.Add(row);
+        }
+        scroll.Children.Add(tabsSection);
+
+        var footer = new Div
+        {
+            Class = (ClassValue)"sidebar-foot",
+            Children =
+            [
+                Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", iconSize: "15px"),
+                new Div { Class = (ClassValue)"flex-spacer" },
+                new Text("v0.1.0") { Class = (ClassValue)"side-version" },
+            ],
+        };
+
+        return new Div { Class = (ClassValue)"sidebar", Children = [scroll, footer] };
+    }
+}

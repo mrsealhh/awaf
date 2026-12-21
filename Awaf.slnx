@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Awaf.Core/Awaf.Core.csproj" />
+    <Project Path="src/Awaf.App/Awaf.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Awaf.Tests/Awaf.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Awaf.Preview/Awaf.Preview.csproj" />
+  </Folder>
+</Solution>

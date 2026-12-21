@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install icon/demo tooling
+        run: python -m pip install pillow
+      - name: Regenerate icon and demo workspace
+        run: |
+          python tools/make_icons.py
+          python tools/make_demo.py
+      - name: Build
+        run: dotnet build Awaf.slnx -c Release --nologo
+      - name: Test
+        run: dotnet test tests/Awaf.Tests/Awaf.Tests.csproj -c Release --no-build --nologo
+      - name: Headless visual checks
+        run: |
+          $preview = "tools/Awaf.Preview/bin/Release/net10.0-windows/Awaf.Preview.exe"
+          foreach ($scene in @("home","files","icons","search","quicklook","settings","command","context","properties","about","prompt","shortcuts")) {
+            & $preview --scene $scene --out "artifacts/preview/$scene-dark.png"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          foreach ($scene in @("home","files","icons","settings")) {
+            & $preview --scene $scene --theme light --out "artifacts/preview/$scene-light.png"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+        shell: pwsh

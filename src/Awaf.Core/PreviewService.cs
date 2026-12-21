@@ -1,0 +1,266 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace Awaf.Core;
+
+public enum PreviewKind { None, Folder, Image, Text, Unsupported, Error }
+
+public sealed record PreviewData(
+    string Path,
+    string Name,
+    PreviewKind Kind,
+    FileKind FileKind,
+    long Size,
+    DateTime Modified,
+    DateTime Created,
+    string? Text = null,
+    byte[]? ImageBytes = null,
+    int PixelWidth = 0,
+    int PixelHeight = 0,
+    int LineCount = 0,
+    bool Truncated = false,
+    int ChildCount = 0,
+    string Message = "",
+    string? LinkTarget = null);
+
+/// <summary>Reads bounded, safe previews without blocking the UI thread.</summary>
+public static class PreviewService
+{
+    public const int MaxTextBytes = 96 * 1024;
+    public const long MaxImageBytes = 32L * 1024 * 1024;
+
+    public static PreviewData Load(string path, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        string full;
+        try { full = PathUtil.NormalizeOrThrow(path); }
+        catch (Exception ex) { return Error(path, ex.Message); }
+
+        if (Directory.Exists(full))
+        {
+            int count = 0;
+            try
+            {
+                foreach (var _ in new DirectoryInfo(full).EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    count++;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+            var di = new DirectoryInfo(full);
+            return new PreviewData(full, di.Name, PreviewKind.Folder, FileKind.Folder, 0, SafeModified(di), SafeCreated(di),
+                ChildCount: count, LinkTarget: SafeLink(di), Message: count == 0 ? "空文件夹" : $"{count} 个项目");
+        }
+
+        var fi = new FileInfo(full);
+        if (!fi.Exists) return Error(full, "文件不存在或已被移动。");
+
+        string ext = fi.Extension.ToLowerInvariant();
+        var kind = FileClassifier.Classify(fi.Name, false);
+        long size = SafeLength(fi);
+        string? link = SafeLink(fi);
+
+        if (IsInlineImage(ext))
+        {
+            if (size == 0) return FilePreview(fi, kind, PreviewKind.Error, "图片文件为空。");
+            if (size > MaxImageBytes)
+                return FilePreview(fi, kind, PreviewKind.Unsupported, $"图片大于 {Formatting.Size(MaxImageBytes)}，未内嵌预览。双击用默认应用打开。");
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(full);
+                ImageDimensions.TryRead(bytes, out int width, out int height);
+                return new PreviewData(full, fi.Name, PreviewKind.Image, kind, size, SafeModified(fi), SafeCreated(fi),
+                    ImageBytes: bytes, PixelWidth: width, PixelHeight: height, LinkTarget: link);
+            }
+            catch (Exception ex) { return Error(full, "无法读取图片：" + ex.Message); }
+        }
+
+        if (kind is FileKind.Video or FileKind.Audio or FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
+            return FilePreview(fi, kind, PreviewKind.Unsupported, "此格式暂不支持内嵌预览。双击用默认应用打开。");
+
+        bool textKnown = FileClassifier.IsTextLike(fi.Name) || ext is ".md" or ".markdown" or ".mdx" or ".svg";
+        if (!textKnown && kind != FileKind.Other)
+            return FilePreview(fi, kind, PreviewKind.Unsupported, "此格式暂不支持内嵌预览。双击用默认应用打开。");
+
+        try
+        {
+            int toRead = (int)Math.Min(Math.Max(0, size), MaxTextBytes);
+            byte[] buffer = new byte[toRead];
+            int read = 0;
+            using (var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                while (read < toRead)
+                {
+                    int n = stream.Read(buffer, read, toRead - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (read < buffer.Length) Array.Resize(ref buffer, read);
+            if (buffer.Length == 0)
+                return new PreviewData(full, fi.Name, PreviewKind.Text, kind, size, SafeModified(fi), SafeCreated(fi), Text: "", LineCount: 0, LinkTarget: link);
+
+            if (!textKnown && LooksBinary(buffer))
+                return FilePreview(fi, kind, PreviewKind.Unsupported, "二进制文件无法以文本方式预览。");
+
+            string text = DecodeText(buffer, out bool binary);
+            if (binary && !textKnown)
+                return FilePreview(fi, kind, PreviewKind.Unsupported, "二进制文件无法以文本方式预览。");
+
+            bool truncated = size > read;
+            int lines = CountLines(text);
+            string message = truncated ? $"仅显示开头 {Formatting.Size(read)} 内容" : "";
+            return new PreviewData(full, fi.Name, PreviewKind.Text, kind, size, SafeModified(fi), SafeCreated(fi),
+                Text: text, LineCount: lines, Truncated: truncated, Message: message, LinkTarget: link);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Error(full, "无法读取文件：" + ex.Message);
+        }
+    }
+
+    static bool IsInlineImage(string ext) => ext is ".png" or ".jpg" or ".jpeg" or ".jfif" or ".gif" or ".webp" or ".bmp" or ".ico";
+
+    static bool LooksBinary(byte[] bytes)
+    {
+        if (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF))) return false;
+        int sample = Math.Min(bytes.Length, 8192);
+        int control = 0;
+        for (int i = 0; i < sample; i++)
+        {
+            byte b = bytes[i];
+            if (b == 0) return true;
+            if (b < 8 || (b > 13 && b < 32)) control++;
+        }
+        return control > sample / 12;
+    }
+
+    static string DecodeText(byte[] bytes, out bool binary)
+    {
+        binary = false;
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+
+        var strict = new UTF8Encoding(false, false);
+        string text = strict.GetString(bytes);
+        int replacement = 0;
+        for (int i = 0; i < text.Length; i++)
+            if (text[i] == '\uFFFD') replacement++;
+        if (text.Length > 0 && replacement > Math.Max(3, text.Length / 50))
+        {
+            // Legacy single-byte text: fall back to Latin-1 so the preview is at least readable.
+            binary = false;
+            return Encoding.Latin1.GetString(bytes);
+        }
+        return text.Replace("\r\n", "\n").Replace('\r', '\n');
+    }
+
+    static int CountLines(string text)
+    {
+        if (text.Length == 0) return 0;
+        int lines = 1;
+        for (int i = 0; i < text.Length; i++) if (text[i] == '\n') lines++;
+        return lines;
+    }
+
+    static PreviewData FilePreview(FileInfo fi, FileKind kind, PreviewKind previewKind, string message) =>
+        new(fi.FullName, fi.Name, previewKind, kind, SafeLength(fi), SafeModified(fi), SafeCreated(fi), Message: message, LinkTarget: SafeLink(fi));
+
+    static PreviewData Error(string path, string message) =>
+        new(path, string.IsNullOrEmpty(path) ? "" : Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: message);
+
+    static long SafeLength(FileInfo fi) { try { return fi.Length; } catch { return 0; } }
+    static DateTime SafeModified(FileSystemInfo info) { try { return info.LastWriteTime; } catch { return DateTime.MinValue; } }
+    static DateTime SafeCreated(FileSystemInfo info) { try { return info.CreationTime; } catch { return DateTime.MinValue; } }
+    static string? SafeLink(FileSystemInfo info) { try { return info.LinkTarget; } catch { return null; } }
+}
+
+public static class ImageDimensions
+{
+    public static bool TryRead(byte[] data, out int width, out int height)
+    {
+        width = height = 0;
+        if (data.Length < 10) return false;
+        try
+        {
+            // PNG
+            if (data.Length >= 24 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47)
+            {
+                width = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16, 4));
+                height = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20, 4));
+                return width > 0 && height > 0;
+            }
+            // GIF
+            if (data[0] == 'G' && data[1] == 'I' && data[2] == 'F')
+            {
+                width = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6, 2));
+                height = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(8, 2));
+                return width > 0 && height > 0;
+            }
+            // BMP
+            if (data[0] == 'B' && data[1] == 'M' && data.Length >= 26)
+            {
+                width = Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(18, 4)));
+                height = Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(22, 4)));
+                return width > 0 && height > 0;
+            }
+            // JPEG: scan for SOFn markers.
+            if (data[0] == 0xFF && data[1] == 0xD8)
+            {
+                int i = 2;
+                while (i + 8 < data.Length)
+                {
+                    if (data[i] != 0xFF) { i++; continue; }
+                    byte marker = data[i + 1];
+                    if (marker is 0xD8 or 0x01 or 0xD0 or 0xD1 or 0xD2 or 0xD3 or 0xD4 or 0xD5 or 0xD6 or 0xD7) { i += 2; continue; }
+                    if (i + 3 >= data.Length) break;
+                    int length = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(i + 2, 2));
+                    if (length < 2) break;
+                    if (marker is >= 0xC0 and <= 0xCF and not 0xC4 and not 0xC8 and not 0xCC)
+                    {
+                        height = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(i + 5, 2));
+                        width = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(i + 7, 2));
+                        return width > 0 && height > 0;
+                    }
+                    i += 2 + length;
+                }
+            }
+            // WebP (VP8X canvas size; VP8 lossy; VP8L lossless)
+            if (data.Length >= 30 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F' && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P')
+            {
+                string chunk = Encoding.ASCII.GetString(data, 12, 4);
+                if (chunk == "VP8X")
+                {
+                    width = 1 + (data[24] | data[25] << 8 | data[26] << 16);
+                    height = 1 + (data[27] | data[28] << 8 | data[29] << 16);
+                    return true;
+                }
+                if (chunk == "VP8 " && data.Length >= 30)
+                {
+                    width = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(26, 2)) & 0x3FFF;
+                    height = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(28, 2)) & 0x3FFF;
+                    return width > 0 && height > 0;
+                }
+                if (chunk == "VP8L" && data.Length >= 25)
+                {
+                    uint bits = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(21, 4));
+                    width = (int)(bits & 0x3FFF) + 1;
+                    height = (int)((bits >> 14) & 0x3FFF) + 1;
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Malformed image headers simply yield unknown dimensions.
+        }
+        return false;
+    }
+}
