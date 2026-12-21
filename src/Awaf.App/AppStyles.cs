@@ -614,6 +614,9 @@ public static class AppStyles
         .task-fill { height: 100%; border-radius: 999px; background-color: var(--accent); }
         .task-cancel { width: 20px; height: 20px; border-radius: 6px; }
         .task-more { margin-right: 4px; font-size: 10px; color: var(--muted); }
+        .watch-chip { height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); flex-shrink: 0; }
+        .watch-dot { width: 6px; height: 6px; border-radius: 999px; background-color: var(--success); box-shadow: 0 0 8px var(--success); flex-shrink: 0; }
+        .watch-text { font-size: 10px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 
         /* ---------- Home ---------- */
         .home-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 2px 4px 2px; }

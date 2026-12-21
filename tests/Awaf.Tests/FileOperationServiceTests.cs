@@ -167,6 +167,82 @@ public sealed class FileOperationServiceTests
         Assert.False(FileNameValidator.TryValidate("com1.txt", out _));
     }
 
+    [Fact]
+    public async Task RenameBatch_AppliesTemplateTokensAndKeepsOriginalExtensions()
+    {
+        using var ws = new TempWorkspace("batch-rename");
+        ws.Write("alpha.txt", "alpha");
+        ws.Write("beta.txt", "beta");
+        ws.Write("Folder/keep.txt", "kept");
+        var ops = new FileOperationService();
+
+        var result = await ops.RenameBatchAsync([ws.PathOf("alpha.txt"), ws.PathOf("beta.txt"), ws.PathOf("Folder")], "Item_{nn}");
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        Assert.Equal(3, result.Items.Count);
+        Assert.True(File.Exists(ws.PathOf("Item_01.txt")));
+        Assert.True(File.Exists(ws.PathOf("Item_02.txt")));
+        Assert.True(Directory.Exists(ws.PathOf("Item_03")));
+        Assert.True(File.Exists(ws.PathOf("Item_03/keep.txt")));
+        Assert.Equal("alpha", File.ReadAllText(ws.PathOf("Item_01.txt")));
+        Assert.Equal("kept", File.ReadAllText(ws.PathOf("Item_03/keep.txt")));
+        Assert.False(File.Exists(ws.PathOf("alpha.txt")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(ws.Root, ".awaf-batch-*"));
+    }
+
+    [Fact]
+    public async Task RenameBatch_SupportsExplicitExtensionTokenAndReordering()
+    {
+        using var ws = new TempWorkspace("batch-ext");
+        ws.Write("alpha.txt", "a");
+        ws.Write("beta.md", "b");
+        var ops = new FileOperationService();
+        var result = await ops.RenameBatchAsync([ws.PathOf("alpha.txt"), ws.PathOf("beta.md")], "{nn}_{name}.{ext}");
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        Assert.True(File.Exists(ws.PathOf("01_alpha.txt")));
+        Assert.True(File.Exists(ws.PathOf("02_beta.md")));
+
+        // Swap-style template: names and extensions both change without temporary-name collisions.
+        var reorder = await ops.RenameBatchAsync([ws.PathOf("01_alpha.txt"), ws.PathOf("02_beta.md")], "{ext}-{name}.{ext}");
+        Assert.True(reorder.Succeeded, string.Join("; ", reorder.Errors));
+        Assert.True(File.Exists(ws.PathOf("txt-01_alpha.txt")));
+        Assert.True(File.Exists(ws.PathOf("md-02_beta.md")));
+    }
+
+    [Fact]
+    public async Task RenameBatch_RejectsInvalidTemplatesAndCollisions_WithoutMovingAnything()
+    {
+        using var ws = new TempWorkspace("batch-conflict");
+        ws.Write("a.txt", "a");
+        ws.Write("b.txt", "b");
+        ws.Write("New_2.txt", "existing");
+        var ops = new FileOperationService();
+        string[] paths = [ws.PathOf("a.txt"), ws.PathOf("b.txt")];
+
+        var noToken = await ops.RenameBatchAsync(paths, "static");
+        Assert.False(noToken.Succeeded);
+        Assert.Contains("模板", noToken.Errors[0]);
+
+        var badToken = await ops.RenameBatchAsync(paths, "{name}_{x}");
+        Assert.False(badToken.Succeeded);
+        Assert.Contains("{x}", badToken.Errors[0]);
+
+        var unclosed = await ops.RenameBatchAsync(paths, "{name_{n}");
+        Assert.False(unclosed.Succeeded);
+
+        var invalidName = await ops.RenameBatchAsync(paths, "{name}_:");
+        Assert.False(invalidName.Succeeded);
+        Assert.Contains("无效名称", invalidName.Errors[0]);
+
+        var collision = await ops.RenameBatchAsync(paths, "New_{n}");
+        Assert.False(collision.Succeeded);
+        Assert.Contains("已存在", collision.Errors[0]);
+        Assert.True(File.Exists(ws.PathOf("a.txt")));
+        Assert.True(File.Exists(ws.PathOf("b.txt")));
+        Assert.Equal("existing", File.ReadAllText(ws.PathOf("New_2.txt")));
+        Assert.False(File.Exists(ws.PathOf("New_1.txt")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(ws.Root, ".awaf-batch-*"));
+    }
+
     sealed class InlineProgress(Action<FileOperationProgress> report) : IProgress<FileOperationProgress>
     {
         public void Report(FileOperationProgress value) => report(value);

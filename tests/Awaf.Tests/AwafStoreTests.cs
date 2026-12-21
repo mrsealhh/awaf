@@ -392,4 +392,59 @@ public sealed class AwafStoreTests
         Assert.Null(store.QuickLook.Peek().Data);
     }
 
+    [Fact]
+    public async Task BatchRename_ThroughPrompt_AndUndo_RestoresEveryName()
+    {
+        using var ws = new TempWorkspace("batch-store");
+        string data = ws.Dir("profile/data");
+        ws.Write("profile/data/Alpha.txt", "alpha");
+        ws.Write("profile/data/Beta.txt", "beta");
+        ws.Write("profile/data/Gamma.md", "gamma");
+        using var store = await OpenAsync(ws, data);
+
+        Assert.True(store.SelectPath(ws.PathOf("profile/data/Alpha.txt")));
+        store.SelectAll();
+        Assert.Equal(3, store.SelectionCount);
+        store.PromptRename();
+        Assert.Equal(DialogKind.Prompt, store.Dialog.Peek()?.Kind);
+        Assert.Equal("批量重命名", store.Dialog.Peek()!.Title);
+        Assert.Equal("{name}_{n}", store.DialogInput.Peek());
+
+        await store.SubmitDialogAsync("{name}_{nn}");
+        await TempWorkspace.WaitAsync(() => File.Exists(ws.PathOf("profile/data/Gamma_03.md")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Alpha_01.txt")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Beta_02.txt")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Gamma_03.md")));
+        Assert.False(File.Exists(ws.PathOf("profile/data/Alpha.txt")));
+        Assert.Null(store.Dialog.Peek());
+        Assert.True(store.CanUndo);
+        Assert.Equal(NoticeKind.Success, store.Notice.Peek()?.Kind);
+
+        await store.UndoAsync();
+        await TempWorkspace.WaitAsync(() => File.Exists(ws.PathOf("profile/data/Alpha.txt")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Alpha.txt")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Beta.txt")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Gamma.md")));
+        Assert.False(File.Exists(ws.PathOf("profile/data/Alpha_01.txt")));
+        Assert.Equal("alpha", File.ReadAllText(ws.PathOf("profile/data/Alpha.txt")));
+    }
+
+    [Fact]
+    public async Task BatchRename_InvalidTemplate_KeepsDialogAndDoesNotTouchFiles()
+    {
+        using var ws = new TempWorkspace("batch-invalid");
+        string data = ws.Dir("profile/data");
+        ws.Write("profile/data/Alpha.txt", "alpha");
+        ws.Write("profile/data/Beta.txt", "beta");
+        using var store = await OpenAsync(ws, data);
+        store.SelectAll();
+        store.PromptRename();
+        await store.SubmitDialogAsync("static");
+        Assert.NotNull(store.Dialog.Peek());
+        Assert.Equal(NoticeKind.Error, store.Notice.Peek()?.Kind);
+        Assert.True(File.Exists(ws.PathOf("profile/data/Alpha.txt")));
+        Assert.True(File.Exists(ws.PathOf("profile/data/Beta.txt")));
+        store.CloseDialog();
+    }
+
 }

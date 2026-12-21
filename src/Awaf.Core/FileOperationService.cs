@@ -115,6 +115,175 @@ public sealed class FileOperationService
         }, ct);
     }
 
+    /// <summary>
+    /// Renames a batch using a template with {name}, {n}/{nn}/{nnn...}, and {ext} tokens. Original extensions are
+    /// preserved automatically unless {ext} appears. All names are validated first, then renamed in two phases
+    /// (source → temporary → final) so reordering and collisions inside the batch are safe; any failure rolls back.
+    /// </summary>
+    public Task<FileOperationResult> RenameBatchAsync(IReadOnlyList<string> paths, string template, CancellationToken ct = default)
+    {
+        return Task.Run(() => RenameBatchCore(paths, template, ct), ct);
+    }
+
+    sealed record BatchItem(string Source, string Destination, string Parent, string Temp, bool IsDirectory);
+
+    FileOperationResult RenameBatchCore(IReadOnlyList<string> paths, string template, CancellationToken ct)
+    {
+        template = (template ?? "").Trim();
+        if (template.Length == 0) return FileOperationResult.Failure("请输入命名模板。");
+        if (!TryValidateTemplate(template, out bool usesName, out bool usesNumber, out bool usesExt, out string templateError))
+            return FileOperationResult.Failure(templateError);
+        if (!usesName && !usesNumber)
+            return FileOperationResult.Failure("模板至少需要包含 {name} 或 {n} 序号变量。");
+        if (paths.Count == 0) return FileOperationResult.Success();
+
+        var errors = new List<string>();
+        var planned = new List<BatchItem>();
+        var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int index = 1;
+        foreach (string raw in paths)
+        {
+            ct.ThrowIfCancellationRequested();
+            index++;
+            try
+            {
+                string source = PathUtil.NormalizeOrThrow(raw);
+                bool isDir = Directory.Exists(source);
+                if (!isDir && !File.Exists(source)) { errors.Add($"找不到“{Path.GetFileName(source)}”。"); continue; }
+                if (PathUtil.IsDriveRoot(source)) { errors.Add("无法重命名驱动器。"); continue; }
+                string? parent = Path.GetDirectoryName(source);
+                if (string.IsNullOrEmpty(parent)) { errors.Add("无法重命名根目录。"); continue; }
+                string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(source));
+                string baseName = isDir ? name : Path.GetFileNameWithoutExtension(name);
+                string extWithDot = isDir ? "" : Path.GetExtension(name);
+                string extToken = extWithDot.StartsWith('.') ? extWithDot[1..] : extWithDot;
+                string rendered = ExpandTemplate(template, baseName, index - 1, extToken).Trim();
+                if (!isDir && extWithDot.Length > 0 && !usesExt) rendered += extWithDot;
+                if (!FileNameValidator.TryValidate(rendered, out string nameError))
+                {
+                    errors.Add($"“{name}”会变成无效名称：{nameError}");
+                    continue;
+                }
+                string destination = Path.Combine(parent, rendered);
+                if (!sources.Add(source)) { errors.Add($"重复选择了“{name}”。"); continue; }
+                planned.Add(new BatchItem(source, destination, parent, Path.Combine(parent, ".awaf-batch-" + Guid.NewGuid().ToString("N")), isDir));
+            }
+            catch (Exception ex)
+            {
+                errors.Add(DirectoryLister.FriendlyError(ex));
+            }
+        }
+
+        var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in planned)
+        {
+            if (!destinations.Add(item.Destination))
+                errors.Add("批量重命名后的名称重复：" + Path.GetFileName(item.Destination));
+            else if (!sources.Contains(item.Destination) && PathUtil.Exists(item.Destination))
+                errors.Add("目标名称已存在：" + Path.GetFileName(item.Destination));
+        }
+        if (errors.Count > 0) return new FileOperationResult([], errors);
+
+        // Phase 1: source → temporary names.
+        var staged = new List<BatchItem>();
+        foreach (var item in planned)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                MoveRaw(item.Source, item.Temp, item.IsDirectory);
+                staged.Add(item);
+            }
+            catch (OperationCanceledException) { RollbackBatch(staged, []); throw; }
+            catch (Exception ex)
+            {
+                errors.Add($"无法重命名“{Path.GetFileName(item.Source)}”：{DirectoryLister.FriendlyError(ex)}");
+                break;
+            }
+        }
+        if (errors.Count > 0)
+        {
+            RollbackBatch(staged, []);
+            return new FileOperationResult([], errors);
+        }
+
+        // Phase 2: temporary → final names.
+        var finalized = new List<BatchItem>();
+        foreach (var item in staged)
+        {
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                MoveRaw(item.Temp, item.Destination, item.IsDirectory);
+                finalized.Add(item);
+            }
+            catch (OperationCanceledException) { RollbackBatch(staged, finalized); throw; }
+            catch (Exception ex)
+            {
+                errors.Add($"无法完成重命名“{Path.GetFileName(item.Destination)}”：{DirectoryLister.FriendlyError(ex)}");
+                RollbackBatch(staged, finalized);
+                break;
+            }
+        }
+        if (errors.Count > 0) return new FileOperationResult([], errors);
+
+        var resultItems = finalized.Select(i => new FileOperationItem(i.Source, i.Destination, i.IsDirectory)).ToList();
+        return new FileOperationResult(resultItems, []);
+    }
+
+    static void RollbackBatch(List<BatchItem> staged, List<BatchItem> finalized)
+    {
+        // Move finalized items back to their temporary names first so no final name blocks another item.
+        for (int i = finalized.Count - 1; i >= 0; i--)
+        {
+            var item = finalized[i];
+            try { if (PathUtil.Exists(item.Destination) && !PathUtil.Exists(item.Temp)) MoveRaw(item.Destination, item.Temp, item.IsDirectory); } catch { }
+        }
+        for (int i = staged.Count - 1; i >= 0; i--)
+        {
+            var item = staged[i];
+            try { if (PathUtil.Exists(item.Temp) && !PathUtil.Exists(item.Source)) MoveRaw(item.Temp, item.Source, item.IsDirectory); } catch { }
+        }
+    }
+
+    static bool TryValidateTemplate(string template, out bool usesName, out bool usesNumber, out bool usesExt, out string error)
+    {
+        usesName = usesNumber = usesExt = false;
+        error = "";
+        for (int i = 0; i < template.Length; i++)
+        {
+            char c = template[i];
+            if (c == '}') { error = "模板中存在多余的 }。"; return false; }
+            if (c != '{') continue;
+            int close = template.IndexOf('}', i + 1);
+            if (close < 0) { error = "模板中的 { 缺少对应的 }。"; return false; }
+            string token = template[(i + 1)..close].ToLowerInvariant();
+            if (token == "name") usesName = true;
+            else if (token == "ext") usesExt = true;
+            else if (token.Length is >= 1 and <= 6 && token.All(ch => ch == 'n')) usesNumber = true;
+            else { error = $"未知模板变量：{{{template[(i + 1)..close]}}}。可用变量：{{name}}、{{n}}、{{nn}}、{{ext}}。"; return false; }
+            i = close;
+        }
+        return true;
+    }
+
+    static string ExpandTemplate(string template, string baseName, int index, string extToken)
+    {
+        var builder = new System.Text.StringBuilder(template.Length + baseName.Length + 8);
+        for (int i = 0; i < template.Length; i++)
+        {
+            char c = template[i];
+            if (c != '{') { builder.Append(c); continue; }
+            int close = template.IndexOf('}', i + 1);
+            string token = template[(i + 1)..close].ToLowerInvariant();
+            if (token == "name") builder.Append(baseName);
+            else if (token == "ext") builder.Append(extToken);
+            else builder.Append(index.ToString(new string('0', token.Length)));
+            i = close;
+        }
+        return builder.ToString();
+    }
+
     public Task<FileOperationResult> CopyAsync(
         IReadOnlyList<string> sources,
         string destinationDirectory,

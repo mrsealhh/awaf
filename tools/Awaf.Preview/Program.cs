@@ -154,6 +154,10 @@ public static class Program
             case "prompt":
                 store.PromptNewFolder();
                 break;
+            case "batch":
+                store.SelectAll();
+                store.PromptRename();
+                break;
             case "properties":
             {
                 var rows = store.CurrentRows;

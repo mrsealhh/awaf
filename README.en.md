@@ -12,7 +12,22 @@
 
 ![Awaf dark file view](docs/assets/screenshot-files-dark.png)
 
-## Highlights (v0.1.0 · Orbit)
+## Highlights (v0.2.0 · Pulse)
+
+**New in v0.2.0 — Pulse**
+
+- **Live folder sync**: a `FileSystemWatcher` watches the active folder and performs a debounced (320 ms) *quiet reload*
+  that preserves the current filter, search, selection, preview and overlays. A "实时同步" indicator appears in the
+  status bar; hidden/system entries are ignored unless enabled; restricted shares fall back to manual `F5`; reloads are
+  deferred while Awaf's own file tasks are running.
+- **Batch rename**: select multiple items and press `F2` (also available from the context menu and palette). Templates
+  support `{name}`, `{n}` / `{nn}` zero-padded counters and `{ext}`; extensions are preserved automatically unless
+  `{ext}` is present. Names are validated up front, then renamed in two phases (source → temporary → final) so
+  reordering inside a batch is safe; failures roll back and successful batches can be undone from the toast.
+- **Quality**: 73 tests passing, including watcher quiet-refresh/filter-preservation and real keyboard/UI batch rename
+  flows; 13 dark + 4 light headless visual scenes with zero diagnostics.
+
+**v0.1.0 foundation**
 
 - **Browsing**: real folder enumeration off the UI thread, clickable/editable breadcrumbs, back/forward/up, refresh,
   natural sorting, folders-first, column sorting, instant filtering, hidden files and extension toggles, drive navigation.
@@ -22,8 +37,8 @@
 - **Preview & Quick Look**: bounded text/code/Markdown-source preview, image preview with dimensions, folder summary,
   metadata; `Space` opens a centered Quick Look with previous/next navigation.
 - **Search**: live current-folder filter; `Enter` runs a recursive background name search with scan stats.
-- **File operations**: new folder/file, rename, copy/cut/paste, Recycle Bin delete, confirmed permanent delete,
-  progress/cancel, conflict-safe names (`- Copy`, `(2)`), undo for create/rename/copy/move/permanent delete.
+- **File operations**: new folder/file, rename, batch rename, copy/cut/paste, Recycle Bin delete, confirmed permanent
+  delete, progress/cancel, conflict-safe names (`- Copy`, `(2)`), undo for create/rename/batch rename/copy/move/permanent delete.
 - **Command palette & custom menus**: `Ctrl+K` palette for commands, places and drives; custom right-click menu for files,
   multi-selection and empty folder space; properties dialog with SHA-256.
 - **Appearance**: dark "Abyssal Aurora" and light "Morning Mist" themes, four accents, glass panels, custom frameless
@@ -38,6 +53,8 @@
 | ![Quick Look](docs/assets/screenshot-quicklook-dark.png) | ![Command palette](docs/assets/screenshot-command-dark.png) |
 | **Context menu** | **Light theme** |
 | ![Context menu](docs/assets/screenshot-context-dark.png) | ![Light theme](docs/assets/screenshot-files-light.png) |
+| **Batch rename (v0.2.0)** | **About** |
+| ![Batch rename](docs/assets/screenshot-batch-dark.png) | ![About](docs/assets/screenshot-about-dark.png) |
 
 ## Build & run
 
@@ -54,16 +71,18 @@ powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
 ```
 
-## Quality (v0.1.0)
+## Quality (v0.2.0)
 
-- 66 xUnit tests passing: core, file operations, settings, store flows, and headless UI pointer/keyboard/input flows.
-- Headless software-rendered visual checks: 12 dark scenes + 4 light scenes with zero diagnostics.
-- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~12.8 MB) launches.
+- 73 xUnit tests passing: core, file operations (including batch rename conflicts/rollback), settings, store flows,
+  live folder watching with filter preservation, and headless UI pointer/keyboard/input flows.
+- Headless software-rendered visual checks: 13 dark scenes + 4 light scenes with zero diagnostics.
+- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe launches
+  (about 12–14 MB; use `scripts/publish-aot.ps1 -SizeOptimized` for the smaller build).
 - Recycle Bin integration manually verified for both files and non-empty folders.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 → v0.2 Pulse → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse (done) → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
 - [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

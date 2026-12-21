@@ -210,6 +210,7 @@ public sealed partial class AwafStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        DisposeWatcher();
         Persist();
         _disposed = true;
         CancelLoad();
@@ -400,6 +401,7 @@ public sealed partial class AwafStore : IDisposable
             _navGeneration++;
             CancelLoad();
             CancelPreview();
+            UpdateWatcher(null);
             var homeTab = ActiveTabModel;
             if (homeTab.IsHome)
             {
@@ -413,6 +415,7 @@ public sealed partial class AwafStore : IDisposable
 
         int generation = ++_navGeneration;
         CancelLoad();
+        UpdateWatcher(null);
         var cts = new CancellationTokenSource();
         _loadCts = cts;
         var ct = cts.Token;
@@ -445,6 +448,7 @@ public sealed partial class AwafStore : IDisposable
         }
 
         Listing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
+        UpdateWatcher(result.Path);
         AddRecentLocation(result.Path);
         string? selected = null;
         if (!string.IsNullOrEmpty(selectPath))

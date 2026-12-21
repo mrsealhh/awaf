@@ -20,6 +20,7 @@ public sealed class StatusBarView : Component
         _ = store.TasksVersion.Value;
         _ = store.UndoVersion.Value;
         _ = store.ShowHidden.Value;
+        _ = store.Watching.Value;
 
         var left = new Div { Class = (ClassValue)"status-left" };
         if (store.IsHome)
@@ -138,6 +139,19 @@ public sealed class StatusBarView : Component
         }
         else
         {
+            if (store.Watching.Value && !store.IsHome)
+            {
+                right.Children.Add(new Div
+                {
+                    Id = "watch-chip",
+                    Class = (ClassValue)"watch-chip",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"watch-dot" },
+                        new Text("实时同步") { Class = (ClassValue)"watch-text" },
+                    ],
+                });
+            }
             right.Children.Add(new Text("Space 快速预览") { Class = (ClassValue)"status-hint" });
             right.Children.Add(new Div { Class = (ClassValue)"status-dot" });
             right.Children.Add(new Text("Ctrl K 命令") { Class = (ClassValue)"status-hint" });

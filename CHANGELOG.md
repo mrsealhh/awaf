@@ -5,7 +5,44 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.2.0 · Pulse work in progress (live folder watching, batch rename).
+- v0.3.0 · Lens work in progress (virtual scrolling, split view, preview depth).
+
+## [0.2.0] - 2026-12-21
+
+**Pulse — live folder watching and batch rename.**
+
+### Added
+
+- **Live folder sync** (`AwafStore.Watch.cs`): `FileSystemWatcher` on the active folder with a 320 ms debounce and a
+  quiet reload pipeline that preserves filter, search, selection, preview pane, Quick Look and open overlays.
+  Status bar shows a "实时同步" chip with green pulse dot. Hidden/system changes are ignored unless hidden files are
+  shown; watcher setup failures degrade silently to manual `F5`; reloads wait for Awaf's own copy/delete tasks and
+  re-check once after a modal dialog closes. Selected files rewritten in place refresh their preview.
+- **Batch rename** (`FileOperationService.RenameBatchAsync` + prompt): template tokens `{name}`, `{n}` /
+  `{nn}`… zero-padded counters, `{ext}`; extensions are preserved automatically unless `{ext}` appears. All names
+  are validated before touching disk (unknown/unbalanced tokens, invalid names, duplicates and collisions with
+  unselected entries). Renames run in two phases (`source → temp → final`) so swaps and reorders inside the batch
+  are safe; any failure rolls back. `F2`, the context-menu quick action, a dedicated multi-selection menu item and
+  the command palette all open the batch prompt; success pushes an undo entry and a Toast "撤销" action.
+- `tools/Awaf.Preview` scene `batch` (multi-selection batch rename dialog) and README screenshot.
+- Tests for template rendering, explicit `{ext}`, invalid templates, collision rollback, Store prompt + undo,
+  watcher add/delete quiet refresh with filter preservation, and real `Ctrl+A → F2 → confirm → toast undo` UI flow.
+
+### Changed
+
+- Version bumped to `0.2.0` in assembly metadata, sidebar footer, Home hero, About dialog, command palette copy
+  and Settings about card. About now describes live sync and batch rename.
+- `F2` shortcut help and command palette entry renamed to "重命名 / 批量重命名".
+- `scripts/capture.ps1`, `scripts/verify.ps1` and CI include the new `batch` scene (13 dark + 4 light scenes).
+- Docs updated for v0.2.0 across README (zh/en), ROADMAP, ARCHITECTURE, ARKE_RESEARCH, KEYBOARD and CHANGELOG.
+
+### Quality
+
+- **73 / 73** xUnit tests passing, zero warnings.
+- Real window launch re-verified on software and D3D11 renderers; NativeAOT single-file publish re-verified.
+- Deferred to v0.3.0: virtual scrolling and background incremental enumeration (paging remains 400 rows per page).
+  Deferred to v0.4.0: persistent filename index, content search and operation queue. Folder watching is intentionally
+  non-recursive (the current folder only).
 
 ## [0.1.0] - 2026-12-21
 
@@ -61,5 +98,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.1.0

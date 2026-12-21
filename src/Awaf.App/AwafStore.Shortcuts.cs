@@ -21,7 +21,7 @@ public sealed partial class AwafStore
         new("Ctrl + A", "全选当前列表"),
         new("Enter / 双击", "打开文件夹或文件"),
         new("Space", "Quick Look 快速预览；左右方向键切换"),
-        new("F2", "重命名所选项目"),
+        new("F2", "重命名所选项目；多选时按模板批量重命名"),
         new("Ctrl + C / X / V", "复制 / 剪切 / 粘贴"),
         new("Delete", "移到回收站"),
         new("Shift + Delete", "永久删除（会先确认）"),

@@ -33,6 +33,7 @@ public sealed partial class AwafStore
     {
         Dialog.Value = null;
         HashState.Value = null;
+        if (Watching.Peek()) ScheduleWatchRefresh();
     }
 
     public async Task SubmitDialogAsync(string value)
@@ -150,9 +151,14 @@ public sealed partial class AwafStore
     public void PromptRename()
     {
         var selected = SelectedEntries();
-        if (selected.Count != 1)
+        if (selected.Count == 0)
         {
-            Notify("请选择一个项目后再重命名。", NoticeKind.Info);
+            Notify("请选择要重命名的项目。", NoticeKind.Info);
+            return;
+        }
+        if (selected.Count > 1)
+        {
+            PromptBatchRename(selected);
             return;
         }
         var entry = selected[0];
@@ -177,6 +183,44 @@ public sealed partial class AwafStore
             PushUndo(new UndoEntry("重命名 " + oldName, () => UndoRenameAsync(newPath, oldName)));
             Notify("已重命名", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "输入新名称");
+    }
+
+    void PromptBatchRename(IReadOnlyList<FileEntry> selected)
+    {
+        string[] paths = selected.Select(e => e.Path).ToArray();
+        int count = paths.Length;
+        OpenPrompt("批量重命名", $"将重命名 {count} 个项目。可用变量：{{name}} 原名、{{n}} / {{nn}} 序号、{{ext}} 扩展名；未写 {{ext}} 时自动保留原扩展名。", "{name}_{n}", "重命名", async value =>
+        {
+            string template = (value ?? "").Trim();
+            var result = await _ops.RenameBatchAsync(paths, template).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                Notify(result.Errors.Count > 0 ? result.Errors[0] : "批量重命名失败。", NoticeKind.Error);
+                return;
+            }
+            var items = result.Items.ToArray();
+            CloseDialog();
+            string? first = items.Length > 0 ? items[0].Destination : null;
+            await RefreshSelectingAsync(first).ConfigureAwait(true);
+            PushUndo(new UndoEntry($"批量重命名 {items.Length} 项", () => UndoBatchRenameAsync(items)));
+            Notify($"已重命名 {items.Length} 项", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+        }, "例如：Project_{n} 或 {name}_{nn}");
+    }
+
+    async Task UndoBatchRenameAsync(IReadOnlyList<FileOperationItem> items)
+    {
+        var errors = new List<string>();
+        string? firstRestored = null;
+        foreach (var item in items)
+        {
+            if (!PathUtil.Exists(item.Destination)) { errors.Add($"找不到“{Path.GetFileName(item.Destination)}”。"); continue; }
+            string oldName = Path.GetFileName(item.Source);
+            var result = await _ops.RenameAsync(item.Destination, oldName).ConfigureAwait(true);
+            if (result.Succeeded) firstRestored ??= item.Source;
+            else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原名称失败。");
+        }
+        if (firstRestored is not null && !IsHome) await RefreshSelectingAsync(firstRestored).ConfigureAwait(true);
+        if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
     }
 
     public void CopySelection(bool cut)

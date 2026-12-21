@@ -397,7 +397,7 @@ public sealed class ContextMenuOverlay : Component
         var quick = new Div { Class = (ClassValue)"ctx-quick" };
         quick.Children.Add(QuickButton(store, "ctx-q-cut", UiIcons.Scissors, "剪切", () => store.CopySelection(true)));
         quick.Children.Add(QuickButton(store, "ctx-q-copy", UiIcons.Copy, "复制", () => store.CopySelection(false)));
-        quick.Children.Add(QuickButton(store, "ctx-q-rename", UiIcons.Pencil, "重命名", store.PromptRename, disabled: !single || PathUtil.IsDriveRoot(entry.Path)));
+        quick.Children.Add(QuickButton(store, "ctx-q-rename", UiIcons.Pencil, "重命名", store.PromptRename, disabled: PathUtil.IsDriveRoot(entry.Path)));
         quick.Children.Add(QuickButton(store, "ctx-q-delete", UiIcons.Trash, "删除", () => store.DeleteSelection(false), danger: true));
         items.Add(quick);
 
@@ -418,6 +418,7 @@ public sealed class ContextMenuOverlay : Component
         {
             items.Add(Item(store, "ctx-copy-multi", $"复制 {targets.Count} 个项目", UiIcons.Copy, () => store.CopySelection(false), hint: "Ctrl+C"));
             items.Add(Item(store, "ctx-cut-multi", $"剪切 {targets.Count} 个项目", UiIcons.Scissors, () => store.CopySelection(true), hint: "Ctrl+X"));
+            items.Add(Item(store, "ctx-batch-rename", "批量重命名…", UiIcons.Pencil, store.PromptRename, hint: "F2"));
         }
         items.Add(Separator());
         if (single)

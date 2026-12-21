@@ -137,7 +137,7 @@ public sealed partial class AwafStore
         Add("cmd-copy", "复制所选项目", "复制到 Awaf 剪贴板", "copy", "文件", "Ctrl+C", "copy 复制", () => CopySelection(false));
         Add("cmd-cut", "剪切所选项目", "移动到 Awaf 剪贴板", "scissors", "文件", "Ctrl+X", "cut 剪切 移动", () => CopySelection(true));
         Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", "Ctrl+V", "paste 粘贴", () => _ = PasteAsync());
-        Add("cmd-rename", "重命名", "修改所选项目名称", "pencil", "文件", "F2", "rename 重命名", PromptRename);
+        Add("cmd-rename", "重命名 / 批量重命名", "单个项目直接改名；多选时按 {name}_{n} 等模板批量重命名", "pencil", "文件", "F2", "rename batch 重命名 批量", PromptRename);
         Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", "Delete", "delete recycle 删除 回收站", () => DeleteSelection(false));
         Add("cmd-properties", "属性", "查看大小、时间、路径与 SHA-256", "info", "文件", "Alt+Enter", "properties info 属性 信息", ShowSelectedProperties);
         Add("cmd-copy-path", "复制完整路径", "把所选项目的完整路径复制到剪贴板", "link", "文件", "", "copy path 路径", () => { var s = SelectedEntries(); if (s.Count > 0) CopyPathToClipboard(s[0].Path); });

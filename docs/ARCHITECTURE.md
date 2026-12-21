@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.1.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.2.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -27,7 +27,7 @@ Awaf.Tests   (xUnit) ─► Awaf.Core + Awaf.App + AwAUI.Headless + SoftwareRend
 | `FileSorter.cs` | 筛选、文件夹优先、按名称 / 修改时间 / 类型 / 大小排序、升降序 | 名称使用自然排序；文件夹优先在升降序下都保持文件夹在前 |
 | `DirectoryLister.cs` | 枚举一个目录并构造不可变 `DirectoryListing` | 不跟随重解析点；`IgnoreInaccessible=true`；错误转为中文友好消息而不抛出 |
 | `FileSearchService.cs` | 以 BFS 递归搜索文件名，多关键字 AND，评分排序，限制结果与目录数 | 不进入重解析点目录；跳过隐藏/系统项（除非 ShowHidden）；可取消 |
-| `FileOperationService.cs` | 新建文件夹/文件、重命名（含仅大小写变化）、复制、移动、回收站、永久删除、进度与取消 | 复制冲突用 `- Copy`；移动/重命名冲突用 `(2)`；复制/移动禁止进入自身子树；跨卷移动回退为复制后删除，复制阶段出错不删除源 |
+| `FileOperationService.cs` | 新建文件夹/文件、重命名（含仅大小写变化）、批量重命名、复制、移动、回收站、永久删除、进度与取消 | 复制冲突用 `- Copy`；移动/重命名冲突用 `(2)`；复制/移动禁止进入自身子树；跨卷移动回退为复制后删除，复制阶段出错不删除源；批量重命名先整体校验（模板变量 / 非法名称 / 批次重复 / 与未选中项冲突），再两阶段改名（源→临时→目标），任一步失败回滚 |
 | `PreviewService.cs` | 有界预览：图片字节 + 尺寸、文本解码与截断、文件夹子项计数、不可预览说明 | 文本最多 96 KB、图片最多 32 MB；二进制判定；UTF-8/UTF-16/拉丁回退；不抛出 IO 异常 |
 | `PathUtil.cs` | 路径规范化（引号、环境变量、`~`、相对路径、正反斜杠）、面包屑拆分、后代判断、唯一命名 | `C:\Data` 与 `C:\Database` 不误判为后代；根目录末字符保留 |
 | `ShellPlaces.cs` | 已知文件夹（含 `SHGetKnownFolderPath` 读取下载目录）、驱动器与容量 | 驱动器枚举失败不影响其余盘；容量读取异常降级为 0 |
@@ -99,8 +99,9 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 3. `ResetTransientForNavigation()`：取消搜索、清空筛选与搜索框、退出地址编辑、关闭右键菜单与 Quick Look、
    清空选择与缩略图缓存（不改剪贴板）。
 4. `LoadLocationAsync`：取消上一次加载，`Listing = Loading`；`Task.Run(DirectoryLister.List)`；返回时校验代际。
-5. 成功后写入 `ListingState`，更新最近位置，选择 `selectPath` 或第一项，触发预览加载，持久化，请求焦点回到根。
-6. 主页由 `LoadActiveTabAsync` 单独处理：不枚举磁盘，清空列表与预览。
+5. 成功后写入 `ListingState`，调用 `UpdateWatcher(result.Path)` 开始监听当前文件夹，更新最近位置，选择 `selectPath`
+   或第一项，触发预览加载，持久化，请求焦点回到根。加载开始前会先停止旧监听。
+6. 主页由 `LoadActiveTabAsync` 单独处理：不枚举磁盘，停止监听，清空列表与预览。
 
 `RecomputeListingEntries()` 在筛选 / 排序变化时只对 `ListingState.AllEntries` 重新排序过滤，不重新访问磁盘；
 若选择项被过滤掉则触发预览 / Quick Look 更新。
@@ -122,9 +123,35 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - 撤销栈 `List<UndoEntry>`（最多 24 项）保存标签与异步撤销闭包：
   - 新建 / 复制 → 永久删除创建的顶层目标；
   - 重命名 → 把新路径改回旧名；
+  - 批量重命名 → 逐个把目标改回各自的原名，部分失败时汇总错误；
   - 移动 → 把每个目标移动回原父目录；
   - 回收站删除不可撤销（与系统行为一致）；永久删除需二次确认且不进入撤销栈。
 - 撤销失败（项目已被外部移动 / 占用）会通过 Toast 报告原因，不破坏剩余状态。
+- 批量重命名模板：`{name}` 原名（文件不含扩展名，文件夹为全名）、`{n}` / `{nn}`…（按选择顺序从 1 递增，变量中 `n`
+  的个数即补零宽度，最多 6 位）、`{ext}` 扩展名（不含点）。模板未出现 `{ext}` 时，文件自动追加原扩展名；模板至少需要
+  `{name}` 或序号变量。Store 在成功后刷新并选中第一个目标、压入撤销条目并弹出带“撤销”动作的 Toast。
+- `PromptRename()` 在单选时走单文件对话框，在多选时打开批量模板对话框；右键菜单顶部四宫格与多选菜单项共用同一入口。
+
+## 8.1 实时同步（v0.2.0）
+
+`AwafStore.Watch.cs` 负责当前文件夹监听：
+
+1. `UpdateWatcher(folder)` 仅在宿主已注册（`_uiRoot != null`）且目录存在时创建 `FileSystemWatcher`；否则关闭监听，
+   因此纯 Store 单元测试不会创建后台监听器。
+2. `NotifyFilter` 覆盖文件名 / 目录名 / 最后写入 / 大小 / 创建时间 / 属性，`IncludeSubdirectories=false`，
+   `InternalBufferSize=32KB`。`Created` / `Deleted` / `Changed` 在未显示隐藏文件时忽略隐藏 / 系统项；`Renamed` 与
+   `Error` 直接排期刷新。
+3. `ScheduleWatchRefresh()` 递增 `_watchPending`、取消旧去抖 CTS，延迟 320ms 后把 `RefreshFromWatcherAsync` 投递
+   到当前宿主 Dispatcher（`Root.Host.Dispatcher ?? Reactive.CurrentThreadDispatcher ?? Reactive.DefaultDispatcher`）。
+4. `RefreshFromWatcherAsync()`：
+   - 主页或无监听时直接返回；自身文件任务进行中或列表正在加载时重新排期；模态框打开时返回并在 `CloseDialog()`
+     时补排一次检查。
+   - `++_navGeneration` 并取消当前加载，后台 `DirectoryLister.List` 重新枚举；返回后再次校验代际、当前标签页与路径。
+   - 不调用 `ResetTransientForNavigation()`：保留筛选 / 搜索 / 命令面板 / Quick Look / 预览窗格 / 对话框。
+     搜索结果激活时只替换 `ListingState`，屏幕仍显示搜索结果；否则按当前筛选与排序重新计算 `Entries`。
+   - 移除已不可见的选中项；若选择被清空则选中第一项。单选仍有效且预览开启时刷新预览；Quick Look 打开时随选择
+     更新而重载。
+5. `Watching` 状态驱动状态栏 `watch-chip`；离开文件夹、进入主页、切换标签页或释放 Store 时停止监听并释放去抖 CTS。
 
 ## 9. 命令面板与快捷键
 
@@ -146,14 +173,16 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 ## 11. 测试与可视化门禁
 
 - `tests/Awaf.Tests/CoreTests.cs`：分类、格式化、自然排序、路径、历史、排序筛选、目录枚举、预览与图片尺寸。
-- `FileOperationServiceTests.cs`：新建、重命名（含大小写）、递归复制、冲突命名、取消、移动、永久删除只读树。
+- `FileOperationServiceTests.cs`：新建、重命名（含大小写）、递归复制、冲突命名、取消、移动、永久删除只读树；
+  批量重命名模板 / 显式 `{ext}` / 非法模板与外部冲突保护（不改动任何文件、不残留临时条目）。
 - `SettingsStoreTests.cs`：完整往返、损坏 JSON 回退、归一化、深拷贝。
-- `AwafStoreTests.cs`：导航 / 历史、筛选排序、搜索、标签页、复制/剪切粘贴与撤销、对话框新建/重命名、永久删除确认、
-  持久化与会话恢复、命令面板、Quick Look。
+- `AwafStoreTests.cs`：导航 / 历史、筛选排序、搜索、标签页、复制/剪切粘贴与撤销、对话框新建/重命名、批量重命名与撤销 /
+  非法模板保护、永久删除确认、持久化与会话恢复、命令面板、Quick Look。
 - `UiTests.cs` + `HeadlessApp.cs`：真实 `AwafDesktopApplication` 在 `HeadlessPlatform` + `SoftwareRenderBackend` 上运行；
   通过 `SendPointer` / `TypeKey` / `SendText` 驱动真实组件事件，覆盖双击打开、键盘导航、Space 预览、Ctrl+K 命令、
-  右键属性、Toolbar 新建 + 输入框 + Toast 撤销、设置抽屉、搜索框筛选 + 递归搜索 + 清除。
-- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|properties|about|shortcuts`
+  右键属性、Toolbar 新建 + 输入框 + Toast 撤销、批量重命名 `Ctrl+A → F2 → 模板 → 确认 → Toast 撤销`、文件监听
+  外部新增 / 删除静默刷新与筛选保留、设置抽屉、搜索框筛选 + 递归搜索 + 清除。
+- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点
@@ -165,4 +194,5 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 新命令 | `AwafStore.Palette.BuildPaletteItems` + 快捷键映射 + `ShortcutList` | 同步更新 README / KEYBOARD 与 UI 测试 |
 | 新预览格式 | `PreviewService.Load`、`PreviewData`、`PreviewUi.Hero` | 先做大小上限与取消，再接入解析器 |
 | 新持久化选项 | `AwafSettings`、`ApplySettings`、`Persist`、`SettingsOverlay` | 更新 `SettingsStoreTests` 往返断言与 `Normalize` |
-| 文件系统监听（v0.2） | 新 `AwafStore.Watch.cs` | 事件去抖、静默刷新、保留筛选/选择/浮层，勿调用 `ResetTransientForNavigation` |
+| 子目录 / 大规模监听（v0.3） | `AwafStore.Watch.cs` | 当前仅监听活动文件夹一层；递归监听需先做规模上限、目录过滤与降级策略，继续走静默刷新，勿调用 `ResetTransientForNavigation` |
+| 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

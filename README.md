@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.1.0%20Orbit-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.2.0%20Pulse-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -33,7 +33,18 @@
 - **不包含二者源码或媒体资源**：Arke 为 AGPL-3.0，Awaf 采用 MIT；图标来自项目提供的
   「未来玻璃感轨道文件夹」素材（[`docs/assets/icon-source.png`](docs/assets/icon-source.png)）。
 
-## v0.1.0 · Orbit 已实现
+## v0.2.0 · Pulse 新增
+
+- **实时同步**：`FileSystemWatcher` 监听当前文件夹，320ms 去抖后**静默刷新**——保留当前筛选、搜索、选择、预览与浮层，
+  不把用户正在使用的界面重置；状态栏显示“实时同步”指示灯。隐藏 / 系统文件在未开启显示时不会触发刷新；受限目录或
+  网络共享监听失败会自动降级为手动 `F5`；自身复制 / 移动任务进行中时延迟刷新，避免列出半成品。
+- **批量重命名**：多选后按 `F2`（或右键快捷动作 / 命令面板），使用模板 `{name}`（原名）、`{n}` / `{nn}`（序号，最多 6 位补零）、
+  `{ext}`（扩展名）；未写 `{ext}` 时自动保留原扩展名。先整体校验模板、非法字符与目标冲突，再采用
+  「原路径 → 临时名 → 目标名」两阶段改名，批次内互换 / 重排安全，任何一步失败自动回滚；成功后 Toast 可一键撤销。
+- **质量**：测试增至 **73 / 73**（新增文件监听静默刷新、筛选保留、批量重命名成功 / 冲突 / 回滚保护 / 撤销、真实 `F2` UI 流程），
+  无头场景新增批量重命名对话框；`CHANGELOG.md` 记录完整变更。
+
+## v0.2.0 已实现能力（含 v0.1.0 基础）
 
 | 模块 | 能力 |
 | --- | --- |
@@ -44,7 +55,8 @@
 | **预览** | 右侧预览窗格：PNG / JPEG / GIF / WebP / BMP / ICO 图片与尺寸、文本 / Markdown 源码 / 配置 / 源代码片段、文件夹摘要、不可预览格式的清晰提示；带类型、大小、时间、位置与链接目标元数据 |
 | **Quick Look** | `Space` 打开居中大预览，左右方向键在相邻项目间切换，`Enter` 用默认应用打开，`Space` / `Esc` 关闭；即使焦点在浮层按钮上也能用 `Esc` 退出 |
 | **搜索** | 输入即筛选当前文件夹；`Enter` 在后台递归搜索子文件夹，扫描目录数、耗时、截断状态可见；结果列表显示所在位置，可继续预览与右键操作 |
-| **文件操作** | 新建文件夹 / 文件、重命名、复制 / 剪切 / 粘贴、移到回收站（Windows Shell 回收站）、永久删除二次确认；复制自动使用 `name - Copy`，移动 / 重命名冲突使用 `name (2)`；后台任务显示进度并可取消；复制 / 移动 / 重命名 / 新建 / 永久删除支持撤销 |
+| **实时同步** | 当前文件夹 `FileSystemWatcher` 监听 + 320ms 去抖 + 静默重新枚举；筛选 / 搜索 / 选择 / 预览保留；状态栏“实时同步”指示；隐藏项过滤；受限目录自动降级；自身操作期间延迟刷新 |
+| **文件操作** | 新建文件夹 / 文件、单个重命名、**批量重命名模板（`{name}` `{n}` `{nn}` `{ext}`，两阶段改名 + 冲突校验 + 回滚）**、复制 / 剪切 / 粘贴、移到回收站（Windows Shell 回收站）、永久删除二次确认；复制自动使用 `name - Copy`，移动 / 重命名冲突使用 `name (2)`；后台任务显示进度并可取消；复制 / 移动 / 重命名 / 批量重命名 / 新建 / 永久删除支持撤销 |
 | **命令面板** | `Ctrl+K` / `Ctrl+Shift+P`：搜索命令、主页、收藏、固定目录、最近位置与驱动器；输入即过滤，方向键选择，`Enter` 执行 |
 | **自有菜单** | 右键文件 / 多选 / 空白区域：顶部四宫格快捷动作（剪切、复制、重命名、删除）、打开、在新标签页打开、快速查看、复制完整路径、在资源管理器中显示、固定收藏、属性、移到回收站、永久删除；菜单自动避开窗口边缘 |
 | **属性** | 自绘属性对话框：类型、大小、时间、属性、位置、链接目标；文件在后台计算 SHA-256（大于 256 MB 时跳过）；一键复制路径 / 在资源管理器中显示 |
@@ -62,30 +74,32 @@
 | ![右键菜单](docs/assets/screenshot-context-dark.png) | ![属性](docs/assets/screenshot-properties-dark.png) |
 | **浅色主题** | **设置抽屉** |
 | ![浅色主题](docs/assets/screenshot-files-light.png) | ![设置](docs/assets/screenshot-settings-dark.png) |
+| **批量重命名（v0.2.0）** | **关于 Awaf** |
+| ![批量重命名](docs/assets/screenshot-batch-dark.png) | ![关于](docs/assets/screenshot-about-dark.png) |
 
 更多截图见 [`docs/assets/`](docs/assets/)。所有截图均由 `tools/Awaf.Preview` 通过 AwAUI 无头平台 + 软件渲染器
 真实渲染生成，不是设计稿；命令 `scripts/capture.ps1` 可重复产出，且对诊断错误与警告零容忍。
 
 ## 与 Arke 的对照（诚实版）
 
-Arke 是一个成熟度很高的 Rust + GPUI 项目。v0.1.0 的目标是**先做出一个完整、好用、可验证的底座**，
-而不是宣称功能数量已经追平。更完整的研究笔记与逐项对照见 [`docs/ARKE_RESEARCH.md`](docs/ARKE_RESEARCH.md)。
+Arke 是一个成熟度很高的 Rust + GPUI 项目。Awaf v0.1.0 先做出一个完整、好用、可验证的底座，v0.2.0 再叠加
+实时同步与批量重命名——而不是宣称功能数量已经追平。更完整的研究笔记与逐项对照见 [`docs/ARKE_RESEARCH.md`](docs/ARKE_RESEARCH.md)。
 
-| 能力 | Arke | Awaf v0.1.0 | 后续版本 |
+| 能力 | Arke | Awaf v0.2.0 | 后续版本 |
 | --- | --- | --- | --- |
 | 原生自绘界面、无边框窗口 | Rust + GPUI | C# 15 + AwAUI 0.2.26 | 持续跟随 AwAUI 最新版 |
-| 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 拆分 | ✅ 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.2 重命名与复制标签页；v0.3 分栏与工作区 |
-| 详细信息 / 图标视图 | ✅ 含 List、Columns、Photos、分组 | ✅ 详细信息 / 图标（图片真实缩略图） | v0.2 虚拟列表；v0.3 List / 分栏 / 照片视图 |
+| 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 拆分 | ✅ 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3 重命名 / 复制 / 分栏与工作区 |
+| 详细信息 / 图标视图 | ✅ 含 List、Columns、Photos、分组 | ✅ 详细信息 / 图标（图片真实缩略图） | v0.3 虚拟滚动、List / 分栏 / 照片视图 |
 | 右侧预览与 Quick Look | ✅ 图片、RAW、PDF、Office、音视频、压缩包、Markdown 渲染 | ✅ 图片、文本 / 代码 / Markdown 源码、文件夹、元数据 | v0.3 PDF / 媒体 / 富 Markdown / 语法高亮 |
-| 搜索 | ✅ 整机索引（NTFS MFT / USN）、筛选语法、内容搜索 | ✅ 当前位置即筛 + 递归文件名搜索（上限 1,000 条） | v0.2 持久化文件名索引、排除目录、防抖历史；v0.4 内容搜索 |
-| 文件操作 | ✅ Shell 引擎、并行复制、暂停 / 恢复、长路径、撤销 / 重做 | ✅ 复制 / 移动 / 新建 / 重命名 / 回收站 / 永久删除 / 进度 / 取消 / 撤销 | v0.2 批量重命名、操作队列、冲突策略；v0.3 重做与暂停 |
-| 右键菜单 | ✅ 自有菜单 + Shell 扩展 + “更多选项” | ✅ 自有菜单（文件 / 多选 / 空白区域） | v0.3 集成 Windows Shell 扩展菜单 |
-| 主题 | ✅ 浅 / 深 / 深灰、强调色、背景图 | ✅ 深 / 浅、四套强调色、减少动效 | v0.2 背景氛围自定义；v0.5 主题包 |
-| 历史与最近 | ✅ 首页收藏 / 最近 / 驱动器 | ✅ 首页 + 最近位置 / 文件 + 固定收藏 | v0.2 最近访问排序与清理 |
-| 自动刷新 | ✅ 文件夹监听 / 索引 | ⏳ 手动刷新（F5） | **v0.2 FileSystemWatcher 实时同步** |
-| 性能上限 | ✅ 十万级目录虚拟化、百万文件索引 | ⚠️ 大目录分页加载（每页 400 项） | v0.2 虚拟滚动与后台增量枚举 |
+| 搜索 | ✅ 整机索引（NTFS MFT / USN）、筛选语法、内容搜索 | ✅ 当前位置即筛 + 递归文件名搜索（上限 1,000 条） | v0.4 持久化文件名索引、排除目录、内容搜索 |
+| 文件操作 | ✅ Shell 引擎、并行复制、暂停 / 恢复、长路径、撤销 / 重做 | ✅ 复制 / 移动 / 新建 / 重命名 / **批量重命名模板** / 回收站 / 永久删除 / 进度 / 取消 / 撤销 | v0.3 操作队列、冲突策略、暂停 / 重做；v0.4 拖放 |
+| 右键菜单 | ✅ 自有菜单 + Shell 扩展 + “更多选项” | ✅ 自有菜单（文件 / 多选 / 空白区域 / 批量重命名） | v0.3 集成 Windows Shell 扩展菜单 |
+| 主题 | ✅ 浅 / 深 / 深灰、强调色、背景图 | ✅ 深 / 浅、四套强调色、减少动效 | v0.5 背景氛围与主题包 |
+| 历史与最近 | ✅ 首页收藏 / 最近 / 驱动器 | ✅ 首页 + 最近位置 / 文件 + 固定收藏 | v0.3 最近访问排序与清理 |
+| 自动刷新 | ✅ 文件夹监听 / 索引 | ✅ 当前文件夹 `FileSystemWatcher` 去抖静默刷新 + 状态栏“实时同步” | v0.3 子目录监听、极端规模降级策略 |
+| 性能上限 | ✅ 十万级目录虚拟化、百万文件索引 | ⚠️ 大目录分页加载（每页 400 项） | v0.3 虚拟滚动与后台增量枚举；v0.4 索引 |
 | 平台集成 | ✅ 默认文件管理器替换、托盘、跳转列表、SFTP / WebDAV / 手机 / 压缩包 | ❌ 仅本地文件系统 | v0.4 拖放 / Shell / 压缩包 / 多窗口 / 远程 |
-| 打包与发布 | ✅ 单文件、安装器、自动更新、签名 | ✅ NativeAOT 单文件可发布（约 12.8 MB） | v0.2 安装器与发布脚本；v1.0 签名更新 |
+| 打包与发布 | ✅ 单文件、安装器、自动更新、签名 | ✅ NativeAOT 单文件可发布（约 12–14 MB） | v1.0 安装器、签名更新与发布流水线 |
 
 ## 快速开始
 
@@ -115,8 +129,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1
 # 仅重新生成 README 截图
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\capture.ps1
 
-# NativeAOT 单文件发布（Release / win-x64）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1
+# NativeAOT 单文件发布（Release / win-x64；-SizeOptimized 可进一步缩小体积）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -SizeOptimized
 # 或
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 ```
@@ -126,16 +140,20 @@ dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 ## 工程进展与质量
 
-| 项目 | v0.1.0 状态 |
+| 项目 | v0.2.0 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **66 / 66 通过**：核心算法、文件操作、设置、Store 流程、无头 UI 真实指针 / 键盘 / 输入事件 |
-| 无头可视化 | 12 个深色场景 + 4 个浅色场景，诊断错误 0、警告 0 |
-| 真实窗口 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件（12.8 MB）启动验证通过 |
+| 自动化测试 | **73 / 73 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、文件监听静默刷新、无头 UI 真实指针 / 键盘 / 输入事件 |
+| 无头可视化 | 13 个深色场景 + 4 个浅色场景，诊断错误 0、警告 0 |
+| 真实窗口 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过（`-SizeOptimized` 约 12–13 MB） |
 | 回收站 | 已用临时文件与文件夹实测：`DeleteToRecycleBinAsync` 成功移入回收站并保留文件夹结构 |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
+> 当前版本仍有的边界：大目录采用每页 400 项分页而非虚拟滚动；无持久化索引、整机搜索或内容搜索；
+> 无分栏 / 列表 / 照片视图；无富 Markdown、PDF、Office、媒体或压缩包内嵌预览；无拖放、Shell 扩展菜单、
+> 默认文件管理器替换、多窗口、托盘与安装器；界面仅简体中文。完整清单见 [`ROADMAP.md`](ROADMAP.md)。
+>
 > 说明：`demo/Studio` 中的 `.pdf` / `.mp3` / `.mp4` 是用于展示类型识别与“不可内嵌预览”提示的合成占位文件，
 > 不保证能被对应应用正常打开；`.zip` 是真实可解压归档，图片为脚本生成的渐变风景。
 
@@ -158,9 +176,13 @@ awaf/
 │  │  ├─ NavigationHistory.cs    标签页前进 / 后退栈
 │  │  └─ AwafSettings.cs         设置模型、源生成 JSON、原子持久化
 │  └─ Awaf.App/                  AwAUI 桌面应用（net10.0-windows，WinExe）
-│     ├─ Program.cs              组合根、单实例应用生命周期、错误日志
+│     ├─ Program.cs              组合根、应用生命周期、错误日志
 │     ├─ AwafApp.cs              根组件、背景、标题栏、工作区与 Portal 浮层
-│     ├─ AwafStore*.cs           响应式状态、导航、文件操作、命令面板、快捷键
+│     ├─ AwafStore.cs            响应式状态、设置、标签页、导航、选择、预览、搜索
+│     ├─ AwafStore.Commands.cs   文件操作、对话框、撤销、属性、右键菜单、后台任务
+│     ├─ AwafStore.Watch.cs      FileSystemWatcher 实时同步、去抖与静默刷新
+│     ├─ AwafStore.Palette.cs    命令面板条目构建、过滤与执行
+│     ├─ AwafStore.Shortcuts.cs  全局快捷键与列表键盘导航
 │     ├─ Chrome.cs               标题栏与侧边栏
 │     ├─ Browser.cs              路径栏、文件卡片、表格 / 图标网格
 │     ├─ PreviewViews.cs         预览窗格与预览内容渲染
@@ -194,7 +216,7 @@ awaf/
 | `Alt + ← / →`、`Alt + ↑`、`Backspace` | 后退 / 前进 / 上一级 |
 | `↑ / ↓ / Home / End / PageUp / PageDown` | 移动选择；按住 `Shift` 连选 |
 | `Space` | Quick Look 预览；`← / →` 切换，`Enter` 打开，`Esc` 关闭 |
-| `F2` / `Delete` / `Shift + Delete` | 重命名 / 移到回收站 / 永久删除（确认） |
+| `F2` / `Delete` / `Shift + Delete` | 重命名（多选时为批量重命名模板）/ 移到回收站 / 永久删除（确认） |
 | `Ctrl + C / X / V`、`Ctrl + Z` | 复制 / 剪切 / 粘贴、撤销上一步文件操作 |
 | `Ctrl + A`、`Ctrl + D`、`Alt + Enter` | 全选、固定 / 取消固定当前目录、属性 |
 | `Ctrl + T / W`、`Ctrl + Tab` | 新建 / 关闭标签页、切换标签页 |
@@ -205,9 +227,9 @@ awaf/
 
 ## 版本路线
 
-版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。当前已落地 **v0.1.0 Orbit**，下一步 **v0.2.0 Pulse** 聚焦实时同步
-（文件系统监听）、批量重命名、虚拟滚动与文件名索引，随后是 **v0.3.0 Lens**（预览与分栏）、
-**v0.4.0 Flow**（平台与远程）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
+版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）与
+**v0.2.0 Pulse**（实时同步与批量重命名）；下一步 **v0.3.0 Lens** 聚焦虚拟滚动、分栏、列表 / 照片视图与预览深度，
+随后是 **v0.4.0 Flow**（索引、操作队列、拖放、Shell 与远程）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
 
 ## 许可与致谢
 

@@ -355,9 +355,9 @@ public sealed class DialogOverlay : Component
         var features = new Div { Class = (ClassValue)"about-features" };
         foreach (var (icon, title, text) in new (AwAUI.Svg.SvgDocument, string, string)[]
         {
-            (UiIcons.Zap, "异步文件浏览", "目录枚举、搜索与预览均离开 UI 线程，切换文件夹不阻塞界面。"),
+            (UiIcons.Zap, "实时同步与异步浏览", "目录枚举、搜索与预览均离开 UI 线程；外部变更去抖后静默刷新，不打断筛选与预览。"),
             (UiIcons.Eye, "预览与 Quick Look", "图片、文本、Markdown 源码、目录与 SHA-256 信息即时呈现。"),
-            (UiIcons.Layers, "标签页与工作区记忆", "可固定的垂直标签页，重新打开时恢复上次会话与视图偏好。"),
+            (UiIcons.Layers, "标签页与批量重命名", "可固定、可恢复的垂直标签页；多选后按 {name}_{n} 模板批量改名，并可一键撤销。"),
             (UiIcons.Shield, "本地优先", "没有账号、遥测或广告；设置与最近记录只保存在本机。"),
         })
         {
@@ -402,7 +402,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.1.0 · Orbit") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.2.0 · Pulse") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -508,7 +508,7 @@ public sealed class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.1.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.2.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

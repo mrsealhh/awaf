@@ -296,4 +296,75 @@ public sealed class UiTests
         Assert.Equal(3, store.Listing.Peek().Entries.Count);
         Assert.Equal(0, app.ErrorCount);
     }
+
+    [Fact]
+    public void FileWatcher_ExternalAddAndDelete_RefreshesQuietly_AndPreservesFilter()
+    {
+        using var ws = new TempWorkspace("ui-watch");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(4);
+        Assert.True(store.Watching.Peek());
+        Assert.NotNull(app.FindById("watch-chip"));
+
+        store.SetFilter("note");
+        app.Pump(2);
+        Assert.Single(store.Listing.Peek().Entries);
+
+        string external = ws.Write("profile/data/note-external.txt", "from outside");
+        Assert.True(app.WaitUntil(() => store.Listing.Peek().Entries.Any(e => e.Name == "note-external.txt"), 7000), "watcher did not add external file");
+        app.Pump(2);
+        Assert.Equal("note", store.Filter.Peek());
+        Assert.Equal(2, store.Listing.Peek().Entries.Count);
+
+        File.Delete(external);
+        Assert.True(app.WaitUntil(() => store.Listing.Peek().Entries.Count == 1, 7000), "watcher did not remove deleted file");
+        app.Pump(2);
+        Assert.Equal("note", store.Filter.Peek());
+        Assert.Equal("note.txt", store.Listing.Peek().Entries[0].Name);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void BatchRename_SelectAllF2_TemplateConfirm_AndToastUndo()
+    {
+        using var ws = new TempWorkspace("ui-batch");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(4);
+
+        app.PressKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        Assert.Equal(3, store.SelectionCount);
+        app.PressKey(PhysicalKey.F2);
+        app.Pump(3);
+        Assert.Equal(DialogKind.Prompt, store.Dialog.Peek()?.Kind);
+        Assert.Equal("批量重命名", store.Dialog.Peek()!.Title);
+
+        var input = app.RequireById("dialog-input");
+        app.Click(input);
+        app.PressKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        app.SendText("Item_{nn}");
+        app.Pump(3);
+        Assert.Equal("Item_{nn}", store.DialogInput.Peek());
+        app.Click(app.RequireById("dialog-confirm"));
+
+        string renamedDir = Path.Combine(data, "Item_01");
+        string renamedFile = Path.Combine(data, "Item_02.txt");
+        string renamedLast = Path.Combine(data, "Item_03.txt");
+        Assert.True(app.WaitUntil(() => Directory.Exists(renamedDir) && File.Exists(renamedFile) && File.Exists(renamedLast) && store.Dialog.Peek() is null));
+        app.Pump(3);
+        Assert.False(File.Exists(ws.PathOf("profile/data/Alpha.txt")));
+        Assert.True(File.Exists(Path.Combine(data, "Item_01", "inside.txt")));
+
+        app.Click(app.RequireById("toast-action"));
+        Assert.True(app.WaitUntil(() => File.Exists(ws.PathOf("profile/data/Alpha.txt")) && Directory.Exists(ws.PathOf("profile/data/Projects"))));
+        app.Pump(3);
+        Assert.False(Directory.Exists(renamedDir));
+        Assert.True(File.Exists(ws.PathOf("profile/data/note.txt")));
+        Assert.Equal(0, app.ErrorCount);
+    }
 }
