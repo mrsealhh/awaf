@@ -20,7 +20,8 @@ public sealed partial class AwafStore
         new("Ctrl / Shift + 单击", "切换多选 / 范围选择"),
         new("Ctrl + A", "全选当前列表"),
         new("Enter / 双击", "打开文件夹或文件"),
-        new("Space", "Quick Look 快速预览；左右方向键切换"),
+        new("Space", "Quick Look 快速预览；← → 切换；图片 + / - 缩放，0 重置；文本 Ctrl+C 复制"),
+        new("PageUp / PageDown / Home / End（Quick Look）", "滚动 Quick Look 内容"),
         new("F2", "重命名所选项目；多选时按模板批量重命名"),
         new("Ctrl + C / X / V", "复制 / 剪切 / 粘贴"),
         new("Delete", "移到回收站"),
@@ -56,7 +57,7 @@ public sealed partial class AwafStore
 
         // Overlays get first refusal so their keys never leak into the file list.
         if (CommandOpen.Peek()) return HandleCommandKeyDown(e);
-        if (QuickLookOpen.Peek()) return HandleQuickLookKey(key);
+        if (QuickLookOpen.Peek()) return HandleQuickLookKey(e);
 
         if (Dialog.Peek() is not null)
         {
@@ -181,11 +182,37 @@ public sealed partial class AwafStore
         return false;
     }
 
-    bool HandleQuickLookKey(string key)
+    bool HandleQuickLookKey(KeyEvent e)
     {
+        string key = e.Key;
+        bool ctrl = (e.Modifiers & KeyModifiers.Control) != 0;
+        bool buttonTarget = IsButtonTarget(e);
+
+        // Let focused Quick Look buttons activate with Enter/Space instead of hijacking them for open/close.
+        if (buttonTarget && (key == " " || key.Equals("Enter", StringComparison.OrdinalIgnoreCase))) return false;
+
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase) || key == " ") { CloseQuickLook(); FocusListSoon(); return true; }
         if (key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase) || key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { QuickLookStep(-1); return true; }
         if (key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase) || key.Equals("ArrowDown", StringComparison.OrdinalIgnoreCase)) { QuickLookStep(1); return true; }
+
+        if (key.Equals("PageDown", StringComparison.OrdinalIgnoreCase)) { ScrollQuickLookPage(1); return true; }
+        if (key.Equals("PageUp", StringComparison.OrdinalIgnoreCase)) { ScrollQuickLookPage(-1); return true; }
+        if (key.Equals("Home", StringComparison.OrdinalIgnoreCase)) { ScrollQuickLookToEdge(false); return true; }
+        if (key.Equals("End", StringComparison.OrdinalIgnoreCase)) { ScrollQuickLookToEdge(true); return true; }
+
+        if (ctrl && key.Equals("C", StringComparison.OrdinalIgnoreCase))
+        {
+            if (TryGetQuickLookText() is { } textData) CopyPreviewText(textData);
+            return true;
+        }
+
+        if (TryGetQuickLookImage() is not null)
+        {
+            if (key is "+" or "=" || key.Equals("Add", StringComparison.OrdinalIgnoreCase)) { ZoomQuickLookIn(); return true; }
+            if (key is "-" or "_" || key.Equals("Subtract", StringComparison.OrdinalIgnoreCase)) { ZoomQuickLookOut(); return true; }
+            if (key is "0" or "1") { ZoomQuickLookReset(); return true; }
+        }
+
         if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase)) { _ = ActivateQuickLookAsync(); return true; }
         return true;
     }

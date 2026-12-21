@@ -179,6 +179,7 @@ public sealed class QuickLookOverlay : Component
         if (!store.QuickLookOpen.Value) return new Div();
         _ = store.SelectionVersion.Value;
         _ = store.TabsVersion.Value;
+        int zoom = store.QuickLookZoomPercent.Value;
         var target = store.QuickLook.Value;
         var rows = store.CurrentRows;
         var data = target.Data;
@@ -198,24 +199,57 @@ public sealed class QuickLookOverlay : Component
             else _ = store.ActivateQuickLookAsync();
         };
 
+        bool imageTarget = loaded && data!.Kind == PreviewKind.Image && data.ImageBytes is { Length: > 0 };
+        bool textTarget = loaded && data!.Kind == PreviewKind.Text;
+        bool canCopyText = textTarget && !string.IsNullOrEmpty(data!.Text);
+
+        var headText = new Div
+        {
+            Class = (ClassValue)"ql-head-text",
+            Children =
+            [
+                new Text(name) { Class = (ClassValue)"ql-title" },
+                new Text(meta) { Class = (ClassValue)"ql-meta" },
+            ],
+        };
+        headText.Attributes["title"] = target.Path;
+
+        var actions = new Div { Class = (ClassValue)"ql-head-actions" };
+        if (imageTarget)
+        {
+            var chip = new Div
+            {
+                Id = "ql-zoom-percent",
+                Class = (ClassValue)"ql-zoom-chip",
+                Children = [new Text(zoom.ToString(CultureInfo.InvariantCulture) + "%")],
+            };
+            chip.Attributes["title"] = "当前缩放比例（0 重置 / 适应窗口）";
+            actions.Children.Add(new Div
+            {
+                Class = (ClassValue)"ql-zoom",
+                Children =
+                [
+                    Ui.IconButton("ql-zoom-out", UiIcons.Minus, "缩小 (-)", _ => store.ZoomQuickLookOut(), "icon-btn ql-zoom-btn", disabled: zoom <= AwafStore.QuickLookZoomMin, size: "13px"),
+                    chip,
+                    Ui.IconButton("ql-zoom-in", UiIcons.Plus, "放大 (+ / =)", _ => store.ZoomQuickLookIn(), "icon-btn ql-zoom-btn", disabled: zoom >= AwafStore.QuickLookZoomMax, size: "13px"),
+                    Ui.Button("ql-zoom-reset", "适应", _ => store.ZoomQuickLookReset(), "btn sm ql-zoom-reset", disabled: zoom == AwafStore.QuickLookZoomDefault, tooltip: "重置缩放 / 适应窗口 (0)"),
+                ],
+            });
+        }
+        if (textTarget)
+            actions.Children.Add(Ui.IconTextButton("ql-copy-text", UiIcons.Copy, "复制文本", _ => store.CopyPreviewText(data), "btn sm ql-action ql-copy-text", disabled: !canCopyText, tooltip: PreviewUi.CopyTextTooltip(data!), iconSize: "13px"));
+        actions.Children.Add(Ui.IconButton("ql-copy-path", UiIcons.Copy, "复制完整路径", _ => store.CopyPathToClipboard(target.Path), "icon-btn ql-action ql-copy-path", disabled: string.IsNullOrEmpty(target.Path), size: "14px"));
+        actions.Children.Add(Ui.IconTextButton("ql-open", UiIcons.ExternalLink, "打开", _ => open(), "btn primary sm ql-open", disabled: !loaded, iconSize: "13px"));
+        actions.Children.Add(Ui.IconButton("ql-close", UiIcons.Close, "关闭 Quick Look (Esc)", _ => store.CloseQuickLook(), "icon-btn ql-close", size: "15px"));
+
         var header = new Div
         {
             Class = (ClassValue)"ql-head",
             Children =
             [
                 new Div { Class = (ClassValue)("ql-icon tone-" + FileVisuals.Tone(kind)), Children = [Ui.Glyph(UiIcons.ForKind(kind), "20px")] },
-                new Div
-                {
-                    Class = (ClassValue)"ql-head-text",
-                    Children =
-                    [
-                        new Text(name) { Class = (ClassValue)"ql-title" },
-                        new Text(meta) { Class = (ClassValue)"ql-meta" },
-                    ],
-                },
-                new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconTextButton("ql-open", UiIcons.ExternalLink, "打开", _ => open(), "btn primary sm ql-open", disabled: !loaded, iconSize: "13px"),
-                Ui.IconButton("ql-close", UiIcons.Close, "关闭 Quick Look (Esc)", _ => store.CloseQuickLook(), "icon-btn ql-close", size: "15px"),
+                headText,
+                actions,
             ],
         };
 
@@ -226,15 +260,35 @@ public sealed class QuickLookOverlay : Component
         }
         else if (data!.Kind is PreviewKind.Unsupported or PreviewKind.Error)
         {
-            body = new Div { Class = (ClassValue)"ql-body ql-centered", Children = [PreviewUi.DataContent(store, data, large: true)] };
+            body = new Div { Class = (ClassValue)"ql-body ql-centered", Children = [PreviewUi.DataContent(store, data, large: true, zoomPercent: zoom)] };
         }
         else
         {
-            body = new Div { Class = (ClassValue)"ql-body", Children = [new Div { Class = (ClassValue)"ql-scroll", Children = [PreviewUi.DataContent(store, data, large: true)] }] };
+            body = new Div
+            {
+                Class = (ClassValue)"ql-body",
+                Children =
+                [
+                    new Div
+                    {
+                        Ref = store.QuickLookScrollRef,
+                        Class = (ClassValue)"ql-scroll",
+                        Children = [PreviewUi.DataContent(store, data, large: true, zoomPercent: zoom)],
+                    },
+                ],
+            };
         }
 
         int index = target.Path.Length > 0 ? IndexOf(rows, target.Path) : -1;
         string counter = rows.Count > 0 ? $"{Math.Max(1, index + 1)} / {rows.Count}" : "";
+
+        var hints = new Div { Class = (ClassValue)"ql-hints" };
+        string[] hintParts = imageTarget
+            ? ["← → 切换", "·", "+ / - 缩放", "·", "0 重置", "·", "Space / Esc 关闭"]
+            : textTarget
+                ? ["← → 切换", "·", "Ctrl+C 复制", "·", "PgUp / PgDn 滚动", "·", "Space / Esc 关闭"]
+                : ["← → 切换", "·", "Enter 打开", "·", "Space / Esc 关闭"];
+        foreach (string part in hintParts) hints.Children.Add(new Text(part));
 
         var footer = new Div
         {
@@ -245,7 +299,7 @@ public sealed class QuickLookOverlay : Component
                 Ui.IconButton("ql-next", UiIcons.ChevronRight, "下一个 (→)", _ => store.QuickLookStep(1), "icon-btn ql-nav", disabled: rows.Count <= 1, size: "15px"),
                 new Text(counter) { Class = (ClassValue)"ql-counter" },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Div { Class = (ClassValue)"ql-hints", Children = [new Text("← → 切换"), new Text("·"), new Text("Enter 打开"), new Text("·"), new Text("Space / Esc 关闭")] },
+                hints,
             ],
         };
 
