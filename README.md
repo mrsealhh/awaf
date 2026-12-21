@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.3.0%20Lens-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.3.1%20Lens-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,18 +42,36 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.0 Lens** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.1 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.0 Lens** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.2 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.1 Lens** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.1 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.3.1 Lens** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 15.2 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
 | v0.2.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.1) | `Awaf.exe`、`Awaf-Setup.exe`、12 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)） |
 | v0.2.2 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.2) | `Awaf.exe`、`Awaf-Setup.exe`、13 张截图（含更新中心）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)） |
-| v0.3.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.0) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含 Markdown 渲染与语法高亮）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)） |
+| v0.3.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.0) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含 Markdown 渲染与语法高亮）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)） |
+| v0.3.1 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.1) | `Awaf.exe`、`Awaf-Setup.exe`、15 张截图（含新首页主视觉与导入的快速访问）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.3.0 · Lens 预览深度（当前最新）
+## v0.3.1 · 首页主视觉重做与 Windows 快速访问导入（当前最新）
+
+- **首页主视觉重做**：去掉原先手绘的厚重蓝色圆球、文件夹色块与粗白箭头，改为以真实应用图标（内嵌 512 px 素材）为中心的
+  悬浮玻璃舞台：细轨道弧线、柔光、两颗四角星与两枚功能胶囊（“实时同步 · 静默刷新”“Markdown · 语法高亮”）。弧线与光点
+  配色随深 / 浅主题自适应，浅色下不再出现发白的线条；旧的文件夹绘制代码已移除。
+- **导入 Windows 快速访问**：自动读取资源管理器快速访问命名空间（`shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}`）中
+  固定的文件夹与文件，按资源管理器顺序排在“收藏”网格前部（桌面 / 下载 / 文档 / 图片保留原有图标与 ID；音乐 / 视频随后）。
+  固定文件按类型显示图标，点击会定位到所在文件夹并选中；虚拟项（如“此电脑”）与相对 / 空路径会被忽略。
+- **实现方式（NativeAOT 可用）**：`ShellPlaces.QuickAccess.cs` 使用原生 PIDL 遍历（`SHParseDisplayName` → `SHBindToObject`
+  → `EnumObjects` → `IEnumIDList::Next` → `ILCombine` + `SHGetNameFromIDList`），通过虚表函数指针调用，不依赖运行时
+  COM Interop（NativeAOT 不支持）；结果缓存 60 秒，任何失败都静默回退到原有六个已知文件夹。
+- **界面细节**：收藏标签过长时省略并保留完整名称 / 路径提示；首页快速访问只展示前 8 项并提示其余位置在侧边栏收藏与
+  `Ctrl+K` 中；命令面板仍保留 `place:downloads` 等原有条目 ID。
+- **质量**：**128 / 128** 测试通过（新增快速访问合并顺序、去重、非法路径、文件图标映射与系统读取兜底测试）；
+  **17 深 + 4 浅** 无头场景零诊断；NativeAOT 控制台验证可读出 10 个快速访问项并合并为 12 个位置；实测已发布
+  v0.3.0 经更新助手升级到 v0.3.1 成功，`Awaf-Setup.exe` 静默安装 / 卸载复测通过。
+
+## v0.3.0 · Lens 预览深度
 
 - **富 Markdown 渲染**：选中 `.md` / `.markdown` / `.mdx` 后不再显示原始文本，而是按文档结构渲染标题（H1–H6）、段落、
   引用、无序 / 有序 / 嵌套 / 任务列表、表格、分隔线与围栏代码块（`` ``` `` / `~~~`，支持语言提示）；行内支持粗体、
@@ -129,7 +147,7 @@
 | --- | --- |
 | **浏览** | 真实文件夹读取（后台线程）、面包屑路径栏（点击空白或 `Ctrl+L` 直接编辑）、后退 / 前进 / 上一级、刷新、文件夹优先、自然排序、按名称 / 修改时间 / 类型 / 大小排序、当前位置即时筛选、隐藏文件开关、扩展名显示开关、快捷键打开地址与驱动器 |
 | **标签页** | 侧边栏垂直标签页、新建 / 切换 / 关闭、固定标签页、关闭最后一个标签时回到主页、会话恢复（标签、活动标签、固定收藏、最近位置、主题、排序、视图） |
-| **首页** | 轨道主题 DrawingSurface 插画、快速访问、最近访问与最近文件、驱动器容量总览、已固定文件夹、快捷键提示 |
+| **首页** | 轨道主题主视觉（真实应用图标 + 细轨道弧线 + 功能胶囊 + 深浅主题自适应）、快速访问（Windows 快速访问置顶 + 已知文件夹，首页展示前 8 项）、最近访问与最近文件、驱动器容量总览、已固定文件夹、快捷键提示 |
 | **视图** | 详细信息表格（列头排序）与图标网格；图标视图为受支持的图片异步生成真实缩略图；大目录按 400 项分页并可继续加载 |
 | **预览** | 右侧预览窗格：PNG / JPEG / GIF / WebP / BMP / ICO 图片与尺寸、**富 Markdown（标题 / 列表 / 任务 / 引用 / 表格 / 代码块）**、**16 类源码 / 配置语法高亮**、纯文本、文件夹摘要、**ZIP 摘要（条目 / 解压后 / 压缩数据 / 压缩率，窗格前 6 项、Quick Look 前 24 项）**、不可预览格式提示；带类型、大小、时间、位置与链接目标元数据 |
 | **Quick Look** | `Space` 打开居中大预览，左右方向键在相邻项目间切换，`Enter` 用默认应用打开，`Space` / `Esc` 关闭；即使焦点在浮层按钮上也能用 `Esc` 退出 |
@@ -224,7 +242,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -Siz
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 
 # 构建 Inno Setup 安装器（需要 Inno Setup 6；输出 artifacts\Awaf-Setup.exe）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.3.1
 ```
 
 > 自动更新助手：新版本下载并通过 SHA-256 校验后，由「立即重启并安装」以 `Awaf.exe --apply-update <旧PID> <目标路径>`
@@ -236,14 +254,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 
 ## 工程进展与质量
 
-| 项目 | v0.3.0 状态 |
+| 项目 | v0.3.1 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **125 / 125 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、监听静默刷新、ZIP 预览、首项文件夹预览回归、更新全链路、**Markdown 解析（块 / 行内 / 表格 / 转义 / 畸形输入）**、**语法高亮（16 类语言 / 原文保持 / 多行注释）**、**文件夹视图记忆（继承 / 持久化 / 清理 / 归一化）**与真实无头 UI 流程 |
-| 无头可视化 | **17 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；新增 `markdown`、`code` 场景（共 21 个渲染场景） |
-| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.2.2 实测更新助手升级到 v0.3.0（退出码 0、目标替换为 `0.3.0.0`、新进程启动、备份与暂存清理） |
-| 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验 `0.3.0.0` 与哈希、静默卸载并确认目录无残留 |
+| 自动化测试 | **128 / 128 通过**：核心算法、文件操作、批量重命名、设置、Store 流程、监听静默刷新、ZIP 预览、首项文件夹预览回归、更新全链路、Markdown / 语法高亮、文件夹视图记忆与 **Windows 快速访问合并 / 去重 / 文件图标映射 / 原生读取兜底** |
+| 无头可视化 | **17 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；首页主视觉与收藏网格已随 v0.3.1 更新 |
+| 真实窗口与升级 | 已在本机以 `--software` 与 `--gpu` 分别启动并确认窗口存活；NativeAOT 单文件启动验证通过；用已发布 v0.3.0 实测更新助手升级到 v0.3.1（退出码 0、目标替换为 `0.3.1.0`、新进程启动、备份与暂存清理）；NativeAOT 快速访问读取探针验证通过 |
+| 安装器 | Inno Setup 6 `Awaf-Setup.exe` 编译成功；静默安装到临时目录、校验 `0.3.1.0` 与哈希、静默卸载并确认目录无残留 |
 | 回收站 | 已用临时文件与文件夹实测：`DeleteToRecycleBinAsync` 成功移入回收站并保留文件夹结构 |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
@@ -252,7 +270,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 > 仍无内嵌预览；Markdown 表格与代码块为原生自绘渲染，图片以占位提示呈现、链接不可点击；Quick Look 的代码高亮最多
 > 前 600 行、Markdown 最多 360 块。无拖放、Shell 扩展菜单、默认文件管理器替换、多窗口或托盘；安装器与便携版
 > 均未签名；自动更新仅替换便携包 `Awaf.exe` 且需用户确认下载与重启，不支持静默后台安装，受保护目录可能因无写权限
-> 而保留旧版本。完整清单见 [`ROADMAP.md`](ROADMAP.md)。
+> 而保留旧版本。收藏只读取 Windows 快速访问的固定文件夹 / 文件，不读取其“最近使用的文件”历史；清理该历史不影响 Awaf 收藏。完整清单见 [`ROADMAP.md`](ROADMAP.md)。
 >
 > 说明：`demo/Studio` 中的 `.pdf` / `.mp3` / `.mp4` 是用于展示类型识别与“不可内嵌预览”提示的合成占位文件，
 > 不保证能被对应应用正常打开；`.zip` 是真实可解压归档，图片为脚本生成的渐变风景。
@@ -273,6 +291,7 @@ awaf/
 │  │  ├─ PreviewService.cs       有界文本 / 图片 / 文件夹预览与尺寸解析
 │  │  ├─ PathUtil.cs             路径规范化、面包屑、冲突命名、后代判断
 │  │  ├─ ShellPlaces.cs          已知文件夹、驱动器与容量
+│  │  ├─ ShellPlaces.QuickAccess.cs  Windows 快速访问固定项读取（原生 PIDL 遍历，NativeAOT 可用）
 │  │  ├─ NavigationHistory.cs    标签页前进 / 后退栈
 │  │  ├─ UpdateService.cs        GitHub Releases 解析、版本比较、SHA-256 校验流式下载、外链白名单
 │  │  ├─ UpdateInstaller.cs      更新助手：等待旧进程、备份 / 替换 / 校验、启动失败恢复
@@ -337,8 +356,8 @@ awaf/
 
 版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）、
 **v0.2.0 Pulse**（实时同步与批量重命名）、**v0.2.1**（首项预览修复 / ZIP 摘要预览 / 安装器）、
-**v0.2.2**（自动更新中心 / GitHub 引导 / Pages 主页）与 **v0.3.0 Lens 预览深度**（富 Markdown / 语法高亮 / 按文件夹视图记忆）；
-下一步继续补齐 Lens 的虚拟滚动、分栏、列表 / 照片视图与 PDF / 媒体预览，随后是 **v0.4.0 Flow**
+**v0.2.2**（自动更新中心 / GitHub 引导 / Pages 主页）、**v0.3.0 Lens 预览深度**（富 Markdown / 语法高亮 / 按文件夹视图记忆）
+与 **v0.3.1**（首页主视觉重做 / Windows 快速访问导入）；下一步继续补齐 Lens 的虚拟滚动、分栏、列表 / 照片视图与 PDF / 媒体预览，随后是 **v0.4.0 Flow**
 （索引、操作队列、拖放、Shell 与远程）、**v0.5.0 Prism**（可访问性与主题）、**v1.0.0**。
 
 ## 许可与致谢

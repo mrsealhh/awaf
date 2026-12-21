@@ -402,7 +402,7 @@ public static class AppStyles
         .fav-tile:hover { background-color: var(--hover); border-color: var(--border-soft); color: var(--text); }
         .fav-tile.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--text); }
         .fav-icon { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .fav-label { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+        .fav-label { font-size: 10.5px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
         .side-pinned { gap: 2px; }
         .pinned-row { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 9px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; }
         .pinned-row:hover { background-color: var(--hover); }
@@ -728,7 +728,18 @@ public static class AppStyles
             background-image: radial-gradient(circle at 82% 30%, var(--accent-soft), transparent 45%), linear-gradient(125deg, var(--hero-a), var(--hero-b) 55%, var(--hero-c));
             box-shadow: var(--shadow); backdrop-filter: blur(24px) saturate(145%);
         }
-        .orbit-canvas { position: absolute; right: 14px; top: 10px; width: 360px; height: 200px; pointer-events: none; }
+        .hero-visual { position: absolute; right: 14px; top: 0; bottom: 0; width: 310px; pointer-events: none; z-index: 1; }
+        .hero-glow { position: absolute; left: 10px; top: 2px; width: 290px; height: 210px; border-radius: 999px; background-image: radial-gradient(closest-side, var(--accent-soft), rgba(104, 184, 255, 0.12) 48%, transparent); }
+        .orbit-canvas { position: absolute; left: -14px; top: -4px; width: 340px; height: 224px; pointer-events: none; }
+        .hero-icon { position: absolute; left: 81px; top: 35px; width: 148px; height: 148px; border-radius: 36px; border: 1px solid var(--accent-border); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.38); }
+        .hero-chip { position: absolute; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background-color: var(--panel-solid); box-shadow: 0 12px 26px rgba(0, 0, 0, 0.24); white-space: nowrap; }
+        .hero-chip-text { font-size: 10px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+        .hero-chip-a { right: 2px; top: 20px; }
+        .hero-chip-b { left: 0; bottom: 24px; }
+        .hero-chip-dot { width: 6px; height: 6px; border-radius: 999px; background-color: var(--success); box-shadow: 0 0 8px var(--success); flex-shrink: 0; }
+        .hero-chip-glyph { width: 18px; height: 18px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background-color: var(--accent-soft); color: var(--accent); flex-shrink: 0; }
+        .app.theme-light .hero-chip, .app-scope.theme-light .hero-chip { box-shadow: 0 10px 22px rgba(24, 62, 70, 0.14); }
+        .app.theme-light .hero-icon, .app-scope.theme-light .hero-icon { box-shadow: 0 22px 44px rgba(24, 62, 70, 0.26); border-color: rgba(255, 255, 255, 0.65); }
         .hero-copy { position: relative; z-index: 2; width: 64%; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
         .hero-eyebrow { display: flex; align-items: center; gap: 7px; }
         .hero-dot { width: 6px; height: 6px; border-radius: 999px; background-color: var(--accent); box-shadow: 0 0 12px var(--accent); flex-shrink: 0; }
@@ -755,6 +766,8 @@ public static class AppStyles
         .home-card-sub { font-size: 8.5px; font-weight: 800; letter-spacing: 0.9px; color: var(--faint); }
         .card-action { width: 28px; height: 28px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .home-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+        .home-quick-wrap { display: flex; flex-direction: column; }
+        .home-quick-more { padding: 7px 4px 0 4px; font-size: 10px; color: var(--muted); white-space: normal; }
         .quick-card { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text); cursor: pointer; text-align: left; }
         .quick-card:hover { border-color: var(--accent-border); background-color: var(--glass-2); }
         .quick-card-icon { width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }

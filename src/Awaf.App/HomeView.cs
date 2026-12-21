@@ -31,7 +31,7 @@ public sealed class HomeView : Component
         // Hero
         var heroChildren = new NodeList
         {
-            new OrbitArt(),
+            HeroVisual(),
             new Div
             {
                 Class = (ClassValue)"hero-copy",
@@ -43,7 +43,7 @@ public sealed class HomeView : Component
                         Children =
                         [
                             new Div { Class = (ClassValue)"hero-dot" },
-                            new Text("AWAF ORBIT · v0.3.0") { Class = (ClassValue)"hero-eyebrow-text" },
+                            new Text("AWAF ORBIT · v0.3.1") { Class = (ClassValue)"hero-eyebrow-text" },
                         ],
                     },
                     new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },
@@ -78,7 +78,7 @@ public sealed class HomeView : Component
 
         // Quick access card
         var quickGrid = new Div { Class = (ClassValue)"home-quick-grid" };
-        foreach (var place in quick)
+        foreach (var place in quick.Take(8))
         {
             var card = new AwAUI.UI.Button
             {
@@ -103,7 +103,10 @@ public sealed class HomeView : Component
             card.Attributes["title"] = place.Path;
             quickGrid.Children.Add(card);
         }
-        left.Children.Add(Card("快速访问", "Quick access", null, quickGrid));
+        var quickContent = new Div { Class = (ClassValue)"home-quick-wrap", Children = [quickGrid] };
+        if (quick.Count > 8)
+            quickContent.Children.Add(new Text($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 Ctrl+K 命令面板中访问") { Class = (ClassValue)"home-quick-more" });
+        left.Children.Add(Card("快速访问", "Quick access", null, quickContent));
 
         // Recent locations + recent files
         var recentChildren = new NodeList();
@@ -309,6 +312,46 @@ public sealed class HomeView : Component
 
     static string DownloadsPath() => ShellPlaces.DownloadsPath;
 
+    /// <summary>Hero artwork: the real app icon in a floating glass stage with fine orbital arcs and two feature chips.</summary>
+    static Node HeroVisual()
+    {
+        return new Div
+        {
+            Class = (ClassValue)"hero-visual",
+            Children =
+            [
+                new Div { Class = (ClassValue)"hero-glow" },
+                new OrbitArt(),
+                new Image
+                {
+                    Source = AppIcon.Source,
+                    Width = 148,
+                    Height = 148,
+                    Alt = "Awaf 轨道文件夹图标",
+                    Class = (ClassValue)"hero-icon",
+                },
+                new Div
+                {
+                    Class = (ClassValue)"hero-chip hero-chip-a",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"hero-chip-dot" },
+                        new Text("实时同步 · 静默刷新") { Class = (ClassValue)"hero-chip-text" },
+                    ],
+                },
+                new Div
+                {
+                    Class = (ClassValue)"hero-chip hero-chip-b",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"hero-chip-glyph", Children = [Ui.Glyph(UiIcons.Sparkles, "11px")] },
+                        new Text("Markdown · 语法高亮") { Class = (ClassValue)"hero-chip-text" },
+                    ],
+                },
+            ],
+        };
+    }
+
     static Node StatCard(AwAUI.Svg.SvgDocument icon, string tone, string value, string label, string hint)
     {
         return new Div
@@ -379,93 +422,46 @@ public sealed class HomeView : Component
     }
 }
 
-/// <summary>Hand-drawn orbit illustration rendered with AwAUI's DrawingSurface (no bitmap assets).</summary>
+/// <summary>Fine orbital arcs and sparkles behind the hero app icon (drawn natively with DrawingSurface).</summary>
 public sealed class OrbitArt : Component
 {
     protected override Node Build()
     {
+        var store = Use<AwafStore>();
+        bool light = store.IsLight.Value;
         return new DrawingSurface
         {
             Class = (ClassValue)"orbit-canvas",
-            Width = 360,
-            Height = 200,
-            Draw = ctx => Paint(ctx.DrawingContext, ctx.ContentBox),
+            Width = 340,
+            Height = 224,
+            Draw = ctx => Paint(ctx.DrawingContext, ctx.ContentBox, light),
         };
     }
 
-    static void Paint(DrawingContext dc, Rect box)
+    static void Paint(DrawingContext dc, Rect box, bool light)
     {
         float w = box.Width, h = box.Height;
         if (w < 10 || h < 10) return;
-        var c = new Point(w * 0.63f, h * 0.5f);
+        var c = new Point(w * 0.5f, h * 0.5f);
 
-        // Halo
-        var halo = new RadialGradientBrush(c, Math.Min(w, h) * 0.62f,
-        [
-            new GradientStop(0f, Color.Parse("#665FF2E0")),
-            new GradientStop(0.42f, Color.Parse("#225FF2E0")),
-            new GradientStop(0.72f, Color.Parse("#0F6CB6FF")),
-            new GradientStop(1f, Color.Parse("#005FF2E0")),
-        ]);
-        dc.FillCircle(c, Math.Min(w, h) * 0.62f, new Paint(halo));
+        string lineA = light ? "#A60B8E90" : "#8A5FF2E0";
+        string lineB = light ? "#7A2478C9" : "#6E68B8FF";
+        string lineC = light ? "#4D6F8A90" : "#4AFFFFFF";
+        string sparkA = light ? "#990B8E90" : "#D9FFFFFF";
+        string sparkB = light ? "#732478C9" : "#99A9FFF6";
 
-        // Orbits
-        DrawOrbit(dc, c, 156, 52, -24, "#8A5FF2E0", 1.5f);
-        DrawOrbit(dc, c, 142, 44, 32, "#7779B8FF", 1.2f);
-        DrawOrbit(dc, c, 118, 34, 82, "#55FFFFFF", 1f);
+        // Delicate orbital arcs behind the floating icon.
+        DrawOrbit(dc, c, 152, 55, -23, lineA, 1.5f);
+        DrawOrbit(dc, c, 138, 46, 32, lineB, 1.2f);
+        DrawOrbit(dc, c, 121, 38, 80, lineC, 1.0f);
 
-        // Planet dots riding the orbits
-        DrawDot(dc, c, 160, 54, -24, 16, 5.2f, "#B8FFF7", "#55E8DD");
-        DrawDot(dc, c, 146, 46, 32, 205, 4.0f, "#C9E2FF", "#6CB6FF");
-        DrawDot(dc, c, 122, 36, 82, 128, 2.8f, "#FFFFFF", "#B69CFF");
+        // Small satellites with soft glow.
+        DrawDot(dc, c, 152, 55, -23, 24, 4.0f, light ? "#0B8E90" : "#E8FFFB", light ? "#7BCFD0" : "#5FF2E0");
+        DrawDot(dc, c, 138, 46, 32, 202, 3.0f, light ? "#1A5FA8" : "#E6F2FF", light ? "#8CC3F0" : "#79B8FF");
 
-        // Folder tile with glass shine
-        float fw = 118, fh = 86;
-        float fx = c.X - fw / 2f, fy = c.Y - fh / 2f + 2;
-        var backTab = new RoundRect(new Rect(fx + 8, fy - 8, fw * 0.45f, 24), 10);
-        dc.FillRoundRect(backTab, Color.Parse("#B822D7CF"));
-        var body = new RoundRect(new Rect(fx, fy, fw, fh), 22);
-        var bodyPaint = new LinearGradientBrush(new Point(fx, fy), new Point(fx + fw, fy + fh),
-        [
-            new GradientStop(0f, Color.Parse("#F02BC8C6")),
-            new GradientStop(0.5f, Color.Parse("#E8158FA1")),
-            new GradientStop(1f, Color.Parse("#D80B5C75")),
-        ]);
-        dc.DrawBoxShadow(body, new BoxShadow(0, 16, 34, 0, Color.Parse("#77000000")));
-        dc.FillRoundRect(body, new Paint(bodyPaint));
-        dc.StrokeRoundRect(body, Color.Parse("#66FFFFFF"), new Stroke(1.2f));
-
-        // Glass highlight arc (simple diagonal shine band)
-        dc.Save();
-        dc.ClipRect(new Rect(fx + 2, fy + 2, fw - 4, fh - 4), false);
-        var shine = new LinearGradientBrush(new Point(fx, fy), new Point(fx + fw * 0.9f, fy + fh),
-        [
-            new GradientStop(0f, Color.Parse("#40FFFFFF")),
-            new GradientStop(0.45f, Color.Parse("#10FFFFFF")),
-            new GradientStop(1f, Color.Parse("#00FFFFFF")),
-        ]);
-        dc.FillRoundRect(new RoundRect(new Rect(fx - 10, fy - 26, fw * 1.15f, 48), 20), new Paint(shine));
-        dc.Restore();
-
-        // Orbit arrow / "A" chevron
-        var arrow = new PathBuilder()
-            .MoveTo(new Point(c.X - 23, c.Y + 20))
-            .LineTo(new Point(c.X, c.Y - 20))
-            .LineTo(new Point(c.X + 23, c.Y + 20))
-            .ToPath();
-        dc.StrokePath(arrow, Color.Parse("#F4FFFFFF"), new Stroke(6.5f));
-
-        // Swoosh crossing in front
-        dc.Save();
-        dc.Transform(Matrix3x2.CreateRotation(-24f * MathF.PI / 180f, new Vector2(c.X, c.Y)));
-        var swoosh = VectorPath.FromEllipse(new Rect(c.X - 150, c.Y - 36, 300, 72));
-        dc.StrokePath(swoosh, Color.Parse("#CC7CFFEF"), new Stroke(2.2f));
-        dc.Restore();
-        dc.FillCircle(new Point(c.X + 136, c.Y - 48), 4.2f, Color.Parse("#F4FFFFFF"));
-
-        // Sparkle
-        DrawSparkle(dc, new Point(c.X + 70, c.Y - 66), 7, Color.Parse("#CCFFFFFF"));
-        DrawSparkle(dc, new Point(c.X - 84, c.Y + 52), 4.5f, Color.Parse("#99A9FFF6"));
+        // Two tiny four-point sparkles for depth.
+        DrawSparkle(dc, new Point(c.X - 88, c.Y - 66), 6.2f, Color.Parse(sparkA));
+        DrawSparkle(dc, new Point(c.X + 96, c.Y + 72), 4.0f, Color.Parse(sparkB));
     }
 
     static void DrawOrbit(DrawingContext dc, Point c, float rx, float ry, float degrees, string color, float stroke)

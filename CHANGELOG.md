@@ -7,6 +7,43 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - v0.3.x Lens follow-ups (virtual scrolling, split view, list / columns / photos views, PDF & media previews, tab rename / duplicate).
 
+## [0.3.1] - 2026-12-21
+
+**Lens polish: rebuilt home hero around the real app icon and imported Windows Explorer Quick Access pins.**
+
+### Changed
+
+- **Home hero** (`HomeView.cs`, `AppStyles.cs`): removed the hand-drawn blue halo, folder tile and white chevron from
+  `OrbitArt`; the hero stage now centers the embedded 512 px `AppIcon.Source` with a soft accent glow, three thin
+  theme-aware orbital arcs, two sparkles and two feature chips (“实时同步 · 静默刷新”, “Markdown · 语法高亮”).
+  Orbit palettes adapt to dark/light themes and light-mode shadows are softened.
+- **Windows Quick Access favorites** (`ShellPlaces.QuickAccess.cs`, `ShellPlaces.GetQuickPlaces`): enumerates Explorer's
+  Quick Access shell namespace via raw PIDL traversal (`SHParseDisplayName` → `SHBindToObject` → `IShellFolder::EnumObjects`
+  → `IEnumIDList::Next` → `ILCombine` + `SHGetNameFromIDList` → `ILFree` / vtable Release), avoiding runtime COM interop
+  so it works under NativeAOT. Pinned folders *and files* appear first in the sidebar 收藏 grid in Explorer's order,
+  with canonical Desktop/Downloads/Documents/Pictures keeping their ids/icons and deduping by normalized path. Virtual
+  entries (e.g. This PC), empty and relative paths are skipped. Pinned files map to file-kind icons/accents and navigate
+  to their parent folder with the file selected. Results are cached for 60 seconds; failures fall back silently to the
+  six canonical folders.
+- Long favorite labels truncate with an ellipsis (full name/path stays in the tooltip); Home shows the first 8 Quick
+  Access places with a note that the rest are in the sidebar / `Ctrl+K`. Command palette ids such as `place:downloads`
+  are preserved.
+- Version bumped to `0.3.1`; installer/scripts and update preview example updated accordingly.
+
+### Quality
+
+- **128 / 128** xUnit tests pass (3 new `QuickAccessTests`: pin-first merge, canonical id/icon preservation, dedupe and
+  invalid-path filtering, file-kind icon mapping, empty-pin fallback, live best-effort reader check; command palette
+  regression fixed and verified).
+- **17 dark + 4 light** headless scenes with zero diagnostics; screenshots refreshed (home/files show the new hero and
+  imported favorites).
+- NativeAOT probe of `Awaf.Core` read 10 Quick Access pins and merged 12 places on the test machine; published
+  `Awaf.exe` 0.3.1 launches normally.
+- Real upgrade from published v0.3.0 to v0.3.1 verified (helper exit 0, target `0.3.1.0`, relaunched process alive,
+  backup/staging cleaned). Installer `0.3.1` silent install/uninstall verified with matching hash.
+- Release assets: `Awaf.exe` 15,917,056 bytes (`A838E0FF…93EA25`), `Awaf-Setup.exe` 7,464,744 bytes (`2F69EC1E…129D8B`),
+  15 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS.txt`.
+
 ## [0.3.0] - 2026-12-21
 
 **Lens preview release: rich Markdown rendering, syntax-highlighted source previews and per-folder view/sort memory.**
@@ -231,7 +268,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.1
 [0.3.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.0
 [0.2.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.2
 [0.2.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.1

@@ -202,13 +202,13 @@ public static class Program
             }
             case "update":
             {
-                UpdateService.TryParseVersion("v0.3.0", out var latestVersion);
+                UpdateService.TryParseVersion("v0.3.2", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
-                    "v0.3.0", latestVersion, "Awaf v0.3.0 · Lens",
-                    "## Added\n- Rich Markdown preview: headings, lists, task items, quotes, tables and highlighted code fences.\n- Syntax highlighting for C#, JSON, XML, CSS, Python, PowerShell and more in the pane and Quick Look.\n- Per-folder view and sort memory with nearest-ancestor inheritance.\n\n## Verification\n- 125 automated tests, 17 dark + 4 light headless scenes and SHA-256 checksums published on GitHub Releases.",
-                    "https://github.com/mrsealhh/awaf/releases/tag/v0.3.0", "2026-12-21T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 15_897_088, "https://github.com/mrsealhh/awaf/releases/download/v0.3.0/Awaf.exe", new string('A', 64)),
-                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 1_500, "https://github.com/mrsealhh/awaf/releases/download/v0.3.0/SHA256SUMS.txt", null)]);
+                    "v0.3.2", latestVersion, "Awaf v0.3.2 · Lens",
+                    "## Added\n- Windows Quick Access pinned folders and files imported into Favorites.\n- Refined home hero artwork built around the real app icon.\n\n## Fixed\n- Longer favorite labels truncate cleanly and keep the full path tooltip.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
+                    "https://github.com/mrsealhh/awaf/releases/tag/v0.3.2", "2026-12-21T12:00:00Z",
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 16_200_000, "https://github.com/mrsealhh/awaf/releases/download/v0.3.2/Awaf.exe", new string('A', 64)),
+                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 1_500, "https://github.com/mrsealhh/awaf/releases/download/v0.3.2/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;
             }

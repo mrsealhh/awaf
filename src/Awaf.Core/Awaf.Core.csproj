@@ -4,5 +4,6 @@
     <RootNamespace>Awaf.Core</RootNamespace>
     <AssemblyName>Awaf.Core</AssemblyName>
     <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 </Project>

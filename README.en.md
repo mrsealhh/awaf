@@ -18,16 +18,25 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.3.0 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
+- **Latest (v0.3.1 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md).
+- **v0.3.0 Lens**: rich Markdown rendering, 16-language syntax highlighting and per-folder view/sort memory. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 - **v0.2.2 Pulse**: in-app auto-update with SHA-256 verification and rollback, GitHub guidance and Pages site. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
 - **v0.2.1 Pulse**: preview fix, ZIP preview, first Windows installer. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
 - **v0.2.0 Pulse**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.2.0/Awaf.exe) — live sync + batch rename. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
+## Highlights (v0.3.1 · Lens)
+
+**New in v0.3.1 — hero refresh + Windows Quick Access favorites**
+
+- **Home hero rebuilt**: the noisy hand-drawn folder/blue-halo illustration is replaced by a floating glass stage around the real 512 px app icon, with thin theme-aware orbital arcs, soft glow, two sparkles and two feature chips (“实时同步 · 静默刷新”, “Markdown · 语法高亮”).
+- **Windows Quick Access imported**: pinned folders *and files* from File Explorer's Quick Access namespace (`shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}`) appear at the front of the sidebar **收藏** grid in Explorer's order, followed by the canonical known folders. Desktop / Downloads / Documents / Pictures keep their canonical ids and icons; pinned files get file-kind icons and open/select in their parent folder; virtual entries such as This PC are skipped. Results are cached for 60 seconds. Implemented with raw shell PIDL traversal and vtable function pointers (no runtime COM interop), verified in a NativeAOT probe.
+- **Quality**: **128/128 tests pass** (3 new Quick Access merging/reader tests), 17 dark + 4 light headless scenes with zero diagnostics, real upgrade from v0.3.0 to v0.3.1 and silent installer `0.3.1` install/uninstall verified.
+
 ## Highlights (v0.3.0 · Lens)
 
-**New in v0.3.0 — preview depth + folder memory**
+**In v0.3.0 — preview depth + folder memory**
 
 - **Rich Markdown preview**: `.md` / `.markdown` / `.mdx` files render as structured documents in both the preview pane and Quick Look: ATX headings, paragraphs, blockquotes, horizontal rules, nested unordered/ordered/task lists, tables, fenced code blocks with language hints, plus bold / italic / bold-italic / strikethrough / inline code / links / autolinks / escapes and image placeholders. Raw HTML stays plain text (never executed). Pane renders up to 24 blocks (32 lines per code fence); Quick Look up to 360 blocks (160 fence lines), with explicit clip notes.
 - **Syntax-highlighted source and config**: a dependency-free tokenizer covers C#, JavaScript, TypeScript, JSON, XML, HTML, CSS, Python, PowerShell, SQL, Go, Rust, Java/Kotlin, C/C++, Shell and YAML. Keywords, types, strings, comments, numbers, properties, functions and operators use theme-aware palettes (dark + light). Pane shows 26 lines; Quick Look shows up to 600 wrapped lines with line numbers. Multi-line block comments and Python triple-quoted strings persist across lines, and every tokenizer preserves exact source text.
@@ -112,28 +121,22 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.3.0
+powershell -File scripts\publish-installer.ps1 -Version 0.3.1
 ```
 
-## Quality (v0.3.0)
+## Quality (v0.3.1)
 
-- 125 xUnit tests passing: core, file operations (batch rename conflicts/rollback, ZIP preview), settings and folder-view
-  normalization, store flows, live folder watching with filter preservation, initial-folder preview regression, update
-  version parsing / GitHub release parsing / checksum extraction / verified streaming download / skip persistence /
-  replacement & rollback, Markdown block + inline parsing, syntax highlighting across 16 language families, per-folder
-  view/sort inheritance and clearing, and real headless UI flows including opening the update center and downloading a
-  fake release to Ready.
+- 128 xUnit tests passing, including Windows Quick Access merging/dedup/file-icon mapping/fallback and a live best-effort
+  reader check, plus all v0.3.0 Markdown/highlighting/folder-memory coverage.
 - Headless software-rendered visual checks: 17 dark scenes + 4 light scenes with zero diagnostics.
-- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~15.2 MiB) launches.
-- Real in-place upgrade from published v0.2.2 to v0.3.0 verified with the update helper (exit 0, binary replaced, new
-  process alive, backup/staging cleaned, `update.log` success).
-- Installer verified end-to-end for `0.3.0.0`: silent per-user install, bundled LICENSE/notices present, silent uninstall
-  with no leftovers.
-- Recycle Bin integration manually verified for both files and non-empty folders.
+- NativeAOT single exe (~15.2 MiB) launches; NativeAOT probe read 10 Quick Access pins and merged 12 places.
+- Real in-place upgrade from published v0.3.0 to v0.3.1 verified with the update helper (exit 0, binary replaced, new
+  process alive, backup/staging cleaned). Installer `0.3.1` silent install/uninstall verified with matching hash.
+- Real window launch verified with software and D3D11 (`--gpu`) renderers; Recycle Bin integration verified for files/folders.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth (current) → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access (current) → v0.4 Flow → v0.5 Prism → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

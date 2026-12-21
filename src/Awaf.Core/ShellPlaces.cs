@@ -94,15 +94,16 @@ public static partial class ShellPlaces
             ("videos", "视频", UserFolder(Environment.SpecialFolder.MyVideos, "Videos"), "video", "orange"),
         };
 
-        var result = new List<QuickPlace>(candidates.Length);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var defaults = new List<QuickPlace>(candidates.Length);
         foreach (var c in candidates)
         {
-            if (string.IsNullOrWhiteSpace(c.Path) || !seen.Add(c.Path)) continue;
+            if (string.IsNullOrWhiteSpace(c.Path)) continue;
             // Keep the six canonical slots visible; missing folders still navigate and show a friendly error.
-            result.Add(new QuickPlace(c.Id, c.Label, c.Path, c.IconKey, c.AccentKey));
+            defaults.Add(new QuickPlace(c.Id, c.Label, c.Path, c.IconKey, c.AccentKey));
         }
-        return result;
+        // Windows File Explorer Quick Access pins (folders + files) come first, in Explorer's order, then any
+        // canonical known folders that were not already listed by Explorer (e.g. Music / Videos).
+        return BuildQuickPlaces(defaults, GetWindowsQuickAccessPins());
     }
 
     public static QuickPlace? FindQuickPlace(string path)

@@ -17,7 +17,7 @@ public sealed partial class AwafStore
         UpdatePhase.Idle, null, 0, 0, 0, "尚未检查更新"));
 
     public static Version CurrentAppVersion =>
-        UpdateService.Normalize(typeof(AwafStore).Assembly.GetName().Version ?? new Version(0, 3, 0));
+        UpdateService.Normalize(typeof(AwafStore).Assembly.GetName().Version ?? new Version(0, 3, 1));
 
     public static string CurrentVersionText => CurrentAppVersion.ToString(3);
 

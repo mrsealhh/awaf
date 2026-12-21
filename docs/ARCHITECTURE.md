@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.1；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -32,7 +32,8 @@ Awaf.Tests   (xUnit) ─► Awaf.Core + Awaf.App + AwAUI.Headless + SoftwareRend
 | `SyntaxHighlighter.cs` | 16 类语言检测（扩展名 / 围栏提示）与行级分词；返回 `HighlightedLine` + `CodeToken` | 逐字符保持原文（拼接 token 等于原行）；多行块注释 / `<!-- -->` / Python 三引号跨行状态；未知语言回退 Plain；不抛异常 |
 | `PreviewService.cs` | 有界预览：图片字节 + 尺寸、文本解码与截断、文件夹子项计数、ZIP 条目 / 字节统计 / 条目列表、不可预览说明 | 文本最多 96 KB、图片最多 32 MB；ZIP 仅只读摘要，最多列出前 24 项，>1 GB 或损坏时给出说明；二进制判定；UTF-8/UTF-16/拉丁回退；不抛出 IO 异常 |
 | `PathUtil.cs` | 路径规范化（引号、环境变量、`~`、相对路径、正反斜杠）、面包屑拆分、后代判断、唯一命名 | `C:\Data` 与 `C:\Database` 不误判为后代；根目录末字符保留 |
-| `ShellPlaces.cs` | 已知文件夹（含 `SHGetKnownFolderPath` 读取下载目录）、驱动器与容量 | 驱动器枚举失败不影响其余盘；容量读取异常降级为 0 |
+| `ShellPlaces.cs` | 已知文件夹（含 `SHGetKnownFolderPath` 读取下载目录）、驱动器与容量、快速访问合并 | 驱动器枚举失败不影响其余盘；容量读取异常降级为 0；快速访问按 Windows 固定顺序在前、按规范化路径去重、已知文件夹保留原 ID / 图标 |
+| `ShellPlaces.QuickAccess.cs` | 读取资源管理器快速访问固定项（文件夹 + 文件）；60 秒内存缓存 | 通过 `SHParseDisplayName` / `SHBindToObject` / `IShellFolder` / `IEnumIDList` 虚表函数指针原生遍历（无运行时 COM Interop，兼容 NativeAOT）；过滤 `::{GUID}` 虚拟项与相对路径；失败静默回退空列表 |
 | `NavigationHistory.cs` | 每个标签页独立的前进/后退栈 | 新导航丢弃前进项；重复导航到当前位置不产生重复项 |
 | `UpdateService.cs` | GitHub Releases 解析、SemVer 比较、SHA-256 提取与 HTTPS 流式下载、外链白名单 | 只接受稳定版；仅 `github.com` / `mrsealhh.github.io` HTTPS；资产 ≤160 MB；无摘要或摘要不匹配即删除下载文件并拒绝更新；下载用 `.part` 临时文件 |
 | `UpdateInstaller.cs` | 更新助手（`--apply-update <pid> <target>`）、替换 `/` 备份 / 恢复 | 仅替换名为 `Awaf.exe` 且不在 `bin\Debug` / `bin\Release` 下的程序；先备份 → 带重试移动 → SHA-256 复验；新进程 2.5 秒内非零退出或启动失败则恢复备份并重启旧版；日志写 `%LocalAppData%\Awaf\update.log` |
@@ -63,6 +64,9 @@ AwafApp (Provide store; root focus; keydown)
   选择变化只重建行、预览与状态栏；`TitleBarView` 只在标签、主题、筛选文本变化时重建。
 - 列表行 / 图标卡片以路径设置 `Key`，筛选或重排时优先复用；行显式 `flex-shrink: 0`，滚动容器负责溢出滚动。
 - 当前版本分页渲染 400 项（`VisibleLimit`），避免一次性构建巨大节点树；虚拟滚动列入 v0.3.0。
+- 首页主视觉（`HomeView.HeroVisual`）：`.hero-visual` 绝对定位在右侧 310 px 区域，依次为 `.hero-glow` 径向柔光、`OrbitArt`
+  DrawingSurface（仅 3 条细椭圆轨道 + 2 个光点 + 2 颗四角星，按 `store.IsLight` 切换深 / 浅配色）、真实内嵌图标
+  `AppIcon.Source`（148 px，圆角 36）与两枚玻璃胶囊（实时同步状态、Markdown / 语法高亮）。不再绘制旧的手工文件夹色块。
 - 更新相关 UI：`TitleBarView` 在 `Update.Phase` 为 `Available` / `Ready` 时显示更新按钮；`HomeView` 底部有 GitHub 引导条带；
   `SettingsOverlay` 有“软件更新与 GitHub”区块；`About` 与 `UpdateDialogView` 提供检查更新、打开发布页 / 仓库 / 主页按钮。
 
@@ -219,6 +223,23 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - 设置 → 浏览中的“文件夹视图记忆”行显示 `FolderViewCount`；为 0 时“清除记忆”按钮禁用。磁盘设置损坏 / 条目非法由
   `AwafSettings.Normalize` 兜底（视图仅接受 `details` / `icons`，排序列仅接受四个枚举名，超出 128 条丢弃较旧项）。
 
+## 8.4 Windows 快速访问导入（v0.3.1）
+
+- `ShellPlaces.GetQuickPlaces()` 先生成六个已知文件夹默认项，再与 `GetWindowsQuickAccessPins()` 交给
+  `BuildQuickPlaces(defaults, pins)` 合并：Windows 固定项按 Explorer 返回顺序排在前面；若固定项路径与默认项相同
+  （桌面 / 下载 / 文档 / 图片），沿用默认项的 `Id`、标签与图标（保留 `place:downloads` 等命令面板 ID）；其余默认项
+  按原顺序补在末尾（音乐 / 视频）。
+- 读取端 `ReadWindowsQuickAccessPins()` 在 Windows 上通过 P/Invoke 获取 Quick Access 命名空间 PIDL
+  （`shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}`），`SHBindToObject` 获取 `IShellFolder`，`EnumObjects(FOLDERS|NONFOLDERS)`
+  拿到 `IEnumIDList`，`Next` 逐项读取后用 `ILCombine` + `SHGetNameFromIDList(SIGDN_FILESYSPATH / SIGDN_NORMALDISPLAY)`
+  解析路径与显示名；仅保留完全限定文件系统路径，跳过“此电脑”等虚拟项。所有 COM 对象通过虚表槽位（Release=2、
+  EnumObjects=4、Next=3）以 `delegate* unmanaged[Stdcall]` 调用并释放，避免 NativeAOT 不支持的运行时 COM Interop。
+- 结果在 `s_quickAccessGate` 下缓存 60 秒；`InvalidateWindowsQuickAccessCache()` 供测试 / 显式刷新使用。空结果或异常
+  不缓存失败细节，回退到默认项。`NormalizeQuickPath` 要求 `Path.IsPathFullyQualified` 且非 `::` 前缀后再 `GetFullPath`
+  + 去尾部分隔符，因此相对路径与空路径被丢弃。
+- 纯合并逻辑 `BuildQuickPlaces` 被 `QuickAccessTests` 覆盖；`SystemQuickAccessReader_IsBestEffortAndReturnsUniqueRootedPaths`
+  对真实读取做非侵入式兜底检查；AOT 探针控制台已验证原生遍历在 NativeAOT 产物中可用。
+
 ## 9. 命令面板与快捷键
 
 - `AwafStore.Palette.cs` 每次构建“位置 + 命令”列表（主页、固定收藏、快速访问、最近 5 个位置、驱动器、命令），
@@ -258,6 +279,10 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   分词与原文保持；空文本 / 尾随换行边界。
 - `FolderViewMemoryTests.cs`（v0.3.0，3 个用例）：按文件夹记忆与最近祖先继承、子目录覆盖、持久化重载、清除记忆不改当前
   视图、设置归一化（非法键 / 视图 / 排序、128 条上限）与 `Clone()` 深拷贝。
+- `QuickAccessTests.cs`（v0.3.1，3 个用例）：Windows 快速访问固定项置顶合并、已知文件夹图标 / ID 保留、去重、非法路径跳过、
+  文件图标映射、无固定项回退，以及系统读取器与 `GetQuickPlaces()` 的尽力集成检查。
+- `QuickAccessTests.cs`（v0.3.1，3 个用例）：Windows 快速访问固定项优先合并、已知文件夹保留 ID / 图标、路径去重（含尾随分隔符）、
+  虚拟项 / 空路径 / 相对路径过滤、文件类型图标映射、无固定项时默认顺序，以及真实系统读取的兜底检查。
 - `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
@@ -273,5 +298,6 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 更新通道 / 更多资产 | `UpdateService.cs`、`AwafStore.Update.cs`、`Program.cs` | 当前仅取最新稳定版与 `Awaf.exe`；扩展渠道或安装版更新时保持 HTTPS、白名单、SHA-256 强制校验与失败回滚不变，并补 Release JSON 与下载测试 |
 | GitHub 引导页 | `docs/index.html`、`HomeView.cs`、`Dialogs.cs`、`Chrome.cs` | Pages 源文件在 `docs/`；应用内链接只能经 `OpenExternalUrl` 白名单，版本与测试数需随 Release 更新 |
 | 新持久化选项 | `AwafSettings`、`ApplySettings`、`Persist`、`SettingsOverlay` | 更新 `SettingsStoreTests` 往返断言与 `Normalize` |
+| 首页主视觉 / 快速访问 | `HomeView.HeroVisual`、`HomeView.OrbitArt`、`ShellPlaces.GetQuickPlaces` | 主视觉使用内嵌 `AppIcon.Source` + `DrawingSurface` 细轨道；快速访问来自原生 Shell 遍历，保持原始 ID（`desktop` / `downloads` 等）以兼容命令面板与测试 |
 | 子目录 / 大规模监听（v0.3） | `AwafStore.Watch.cs` | 当前仅监听活动文件夹一层；递归监听需先做规模上限、目录过滤与降级策略，继续走静默刷新，勿调用 `ResetTransientForNavigation` |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |
