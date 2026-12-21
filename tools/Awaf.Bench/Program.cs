@@ -33,6 +33,21 @@ public static class Program
         var textPath = Path.Combine(root, "docs", "readme-0001.txt");
         results.Add(Measure("preview_text_1000_ms", 50, () => PreviewService.Load(textPath).Kind == PreviewKind.Text ? 1 : 0, false));
 
+        string flatRoot = root + "-flat";
+        EnsureFlatTree(flatRoot, files);
+        results.Add(Measure("list_flat_12000_median_ms", 5, () => DirectoryLister.List(flatRoot, new FileListOptions(false, SortColumn.Name, false, true, "")).AllEntries.Count, true));
+
+        string indexDir = root + "-index";
+        if (Directory.Exists(indexDir)) Directory.Delete(indexDir, recursive: true);
+        var coldSw = Stopwatch.StartNew();
+        long coldBefore = GC.GetAllocatedBytesForCurrentThread();
+        var coldOutcome = FileIndexService.SearchUsingIndex(root, "report 42", false, 1000, null, indexDir);
+        coldSw.Stop();
+        long coldAlloc = GC.GetAllocatedBytesForCurrentThread() - coldBefore;
+        results.Add(new("search_index_cold_ms", Math.Round(coldSw.Elapsed.TotalMilliseconds, 3), Math.Round(coldSw.Elapsed.TotalMilliseconds, 3), coldAlloc, coldOutcome.Hits.Count));
+        results.Add(Measure("search_index_warm_ms", 20, () => FileIndexService.SearchUsingIndex(root, "report 42", false, 1000, null, indexDir).Hits.Count, true));
+        results.Add(Measure("search_index_filter_warm_ms", 20, () => FileIndexService.SearchUsingIndex(root, "size:>1kb modified:<7d type:document report", false, 1000, null, indexDir).Hits.Count, true));
+
         var payload = new
         {
             timestamp = DateTime.UtcNow.ToString("O"),
@@ -66,6 +81,22 @@ public static class Program
         samples.Sort();
         double median = samples[samples.Count / 2];
         return new Metric(name, Math.Round(median, 3), Math.Round(samples[0], 3), reportAlloc ? alloc / iterations : 0, result);
+    }
+
+    static void EnsureFlatTree(string root, int fileCount)
+    {
+        string stamp = Path.Combine(root, ".bench-tree");
+        if (Directory.Exists(root) && File.Exists(stamp) && File.ReadAllText(stamp) == fileCount.ToString()) return;
+        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        Directory.CreateDirectory(root);
+        for (int i = 0; i < fileCount; i++)
+        {
+            string name = i % 23 == 0 ? $"report 42 flat {i:00000}.txt" : $"flat-item-{i:00000}.dat";
+            string path = Path.Combine(root, name);
+            using var fs = File.Create(path);
+            if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) fs.Write(new byte[768]);
+        }
+        File.WriteAllText(stamp, fileCount.ToString());
     }
 
     static void EnsureTree(string root, int fileCount)
