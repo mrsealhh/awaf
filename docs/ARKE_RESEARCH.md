@@ -61,7 +61,7 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 | 单一全局 CSS（raw string）+ 主题 class + 根级 CSS 变量 | `AppStyles.Css` + `ThemeRuntime`；Portal 根使用 `app-scope` 共享 token |
 | `AwamStore` 集中编排异步任务、取消、通知、对话框 | `AwafStore.cs` + `.Commands` + `.Palette` + `.Shortcuts` 四个 partial 文件 |
 | 后台 `Task.Run` + 代际号 + `.ConfigureAwait(true)` | 导航、预览、Quick Look、搜索均带 generation 丢弃过期结果 |
-| 无头 Preview 工具（HeadlessPlatform + ManualUIClock + SoftwareRenderBackend + `host.Root.Diagnostic`） | `tools/Awaf.Preview` 支持 13 个场景、主题 / 强调色 / 尺寸参数，诊断非零即失败 |
+| 无头 Preview 工具（HeadlessPlatform + ManualUIClock + SoftwareRenderBackend + `host.Root.Diagnostic`） | `tools/Awaf.Preview` 支持 14 个场景、主题 / 强调色 / 尺寸参数，诊断非零即失败；v0.2.1 用其复现并验证了首项文件夹预览卡住问题 |
 | xUnit 核心 + 无头 UI 测试，`HeadlessSession` 真实 `SendPointer` / `TypeKey` / `SendText` | `HeadlessApp` + 12 组 UI 交互测试；同时修复了 Portal 内 Esc 不冒泡、线程调度器跨会话残留两个实际问题 |
 | `scripts/verify.ps1` 构建 + 测试 + 截图门禁 | `scripts/verify.ps1`、`scripts/capture.ps1`、`scripts/publish-aot.ps1` |
 | NativeAOT 单文件发布 | Awaf 已验证 `PublishAot=true`，产物约 12.8 MB，可独立启动 |
@@ -73,7 +73,7 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 
 状态记号：✅ 已实现并测试；🟡 部分实现或有明确上限；⏳ 已排期；❌ 暂未实现。
 
-| 能力 | Arke | Awaf v0.2.0 | 目标版本 |
+| 能力 | Arke | Awaf v0.2.1 | 目标版本 |
 | --- | --- | --- | --- |
 | 原生自绘、无边框窗口、自绘窗口按钮 | ✅ | ✅ | — |
 | 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 侧边 / 顶部 / 标题栏 | 🟡 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3 重命名 / 复制 / 分栏与工作区 |
@@ -82,7 +82,7 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 | 每文件夹记忆视图 / 排序 / 列宽 | ✅ 祖先继承 | ❌ 全局记忆 | v0.3 |
 | 排序、分组、文件夹优先 | ✅ 多列排序 + 分组 | 🟡 单列排序 + 文件夹优先 | v0.3 分组；v0.4 多列 |
 | 实时筛选 + 递归文件名搜索 | ✅ 索引 + 筛选语法 + 内容搜索 | 🟡 即筛 + 递归名称搜索（1,000 条 / 50,000 目录上限） | v0.4 索引、排除目录、内容搜索 |
-| 右侧预览 | ✅ 图片 / RAW / PDF / Office / 文本 / 代码 / 归档 / 音视频 | 🟡 图片 / 文本 / Markdown 源码 / 文件夹 / 元数据 | v0.3 富 Markdown / 语法高亮 / PDF / 媒体 / 归档 |
+| 右侧预览 | ✅ 图片 / RAW / PDF / Office / 文本 / 代码 / 归档 / 音视频 | 🟡 图片 / 文本 / Markdown 源码 / 文件夹 / ZIP 摘要条目 / 元数据 | v0.3 富 Markdown / 语法高亮 / PDF / 媒体；归档解压 / 浏览 |
 | Quick Look | ✅ 含视频 / 音频播放、缩放、复制文本 | 🟡 居中大预览 + 前后切换 + 打开 | v0.3 缩放 / 复制 / 媒体 |
 | 右键菜单 | ✅ 自有菜单 + Shell 扩展 + More options | 🟡 自有菜单（四宫格 + 分组 + 快捷键提示 + 批量重命名入口） | v0.3 Shell 扩展 |
 | 文件操作 | ✅ 并行复制、暂停/恢复、撤销/重做、长路径、Shell 引擎 | 🟡 复制 / 移动 / 新建 / 重命名 / **批量重命名** / 回收站 / 永久删除 / 进度 / 取消 / 撤销 | v0.3 队列 / 重做 / 暂停；v0.4 拖放与长路径 |
@@ -93,7 +93,7 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 | 归档 / 远程 / 手机 / WSL / OneDrive | ✅ | ❌ | v0.4 归档 / 远程；后续评估 |
 | 多窗口 / 托盘 / 系统集成 / 自动更新 | ✅ | ❌ | v0.4 多窗口 / 托盘；v1.0 安装与更新 |
 | 可访问性 / 多语言 / 屏幕阅读器 | ✅ 多语言 + NVDA 验证 | ❌ 中文单语；已用语义 role 标记部分控件 | v0.5 双语与屏幕阅读器 |
-| 发布形态 | 单 exe / 安装器 / 多平台 | 🟡 NativeAOT 单 exe 可发布并已验证；未做安装器 | v1.0 安装器与自动更新 |
+| 发布形态 | 单 exe / 安装器 / 多平台 | 🟡 NativeAOT 单 exe + Inno Setup 安装器（v0.2.1）已发布并验证；未签名、无自动更新 | v1.0 签名与自动更新 |
 
 ## 6. 复刻策略与边界
 

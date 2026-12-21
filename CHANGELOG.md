@@ -5,7 +5,43 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.3.0 · Lens work in progress (virtual scrolling, split view, preview depth).
+- v0.3.0 · Lens work in progress (virtual scrolling, split view, richer previews).
+
+## [0.2.1] - 2026-12-21
+
+**Pulse product-polish release: preview fix, ZIP preview, Windows installer.**
+
+### Fixed
+
+- **Initial auto-selected folder preview stuck on "正在准备预览…"**: background continuations without a
+  `SynchronizationContext` read reactive state before dispatcher-queued updates landed (selection vs. old empty
+  listing), clearing the preview target. Added `AwafStore.UiThread.cs` with `SwitchToUiThread` / `RunOnUiAsync` /
+  `AwaitOnUiAsync`; navigation, preview, Quick Look, search, thumbnails, hashing and file operations now resume on the
+  owning UI dispatcher before reading or writing reactive state. Regression test added; `E:\` root verified.
+
+### Added
+
+- **ZIP archive summary preview**: `.zip` files show entry count, uncompressed/compressed totals, ratio and an entry
+  list (first 6 in the pane, 24 in Quick Look) with a new `PreviewKind.Archive`; corrupt ZIPs and >1 GB archives are
+  handled with friendly states; non-ZIP archives explain the limitation. Metadata rows for 条目 / 解压后 / 压缩数据.
+- **Windows installer**: `installer/Awaf.iss` + `scripts/publish-installer.ps1` produce `Awaf-Setup.exe` via Inno Setup 6
+  (per-user install by default, Start Menu, optional desktop icon, bundled LICENSE/notices, uninstaller). Silent
+  install/uninstall verified end-to-end.
+- Full executable metadata (`AssemblyTitle`, `Product`, `Description`, `Company`, `Authors`, `Copyright`).
+- New headless `archive` scene, README screenshot, release notes for `v0.2.1`.
+
+### Changed
+
+- Version labels bumped to `0.2.1`; folder preview metadata no longer duplicates the child count; ZIP preview header
+  text shortened; capture/verify/CI scene lists include `archive`.
+- Docs updated across README (zh/en), ROADMAP, ARCHITECTURE, ARKE_RESEARCH, releases and CHANGELOG.
+
+### Quality
+
+- **78 / 78 tests pass** (5 new tests: first-folder preview regression, ZIP totals/entries, corrupt/non-ZIP handling,
+  ZIP bounded listing, ZIP preview + Quick Look UI flow); Release build 0 warnings/errors.
+- 14 dark + 4 light headless scenes, zero diagnostics; real window launch on software and D3D11 re-verified.
+- NativeAOT `Awaf.exe` 12,975,104 bytes; `Awaf-Setup.exe` 6,614,929 bytes; checksums in `SHA256SUMS.txt` and release notes.
 
 ## [0.2.0] - 2026-12-21
 
@@ -100,6 +136,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.1
 [0.2.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.1.0

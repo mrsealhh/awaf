@@ -295,4 +295,76 @@ public sealed class DirectoryAndPreviewTests
         Assert.Equal(PreviewKind.Unsupported, preview.Kind);
         Assert.NotEmpty(preview.Message);
     }
+
+    [Fact]
+    public void Preview_ZipListsEntriesAndCompressionTotals()
+    {
+        using var ws = new TempWorkspace("zip-preview");
+        string zip = ws.PathOf("bundle.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            AddEntry(archive, "docs/", null);
+            AddEntry(archive, "docs/readme.md", "# Readme\nHello zip preview");
+            var entry = archive.CreateEntry("photos/cover.txt");
+            using var stream = entry.Open();
+            stream.Write(new byte[2000]);
+        }
+        const string readmeText = "# Readme\nHello zip preview";
+        long readmeBytes = System.Text.Encoding.UTF8.GetByteCount(readmeText);
+        long expectedTotal = readmeBytes + 2000L;
+
+        var preview = PreviewService.Load(zip);
+        Assert.Equal(PreviewKind.Archive, preview.Kind);
+        Assert.Equal(FileKind.Archive, preview.FileKind);
+        Assert.Equal(3, preview.ArchiveEntryCount);
+        Assert.Equal(expectedTotal, preview.ArchiveTotalBytes);
+        Assert.True(preview.ArchiveCompressedBytes > 0);
+        Assert.NotNull(preview.ArchiveEntries);
+        Assert.Equal(3, preview.ArchiveEntries!.Count);
+        Assert.Contains(preview.ArchiveEntries, e => e.Name == "docs/" && e.IsDirectory);
+        Assert.Contains(preview.ArchiveEntries, e => e.Name == "docs/readme.md" && !e.IsDirectory && e.UncompressedSize == readmeBytes);
+        Assert.Contains("3 个条目", preview.Message);
+        Assert.False(preview.ArchiveTruncated);
+    }
+
+    [Fact]
+    public void Preview_CorruptZipIsError_AndOtherArchivesAreUnsupported()
+    {
+        using var ws = new TempWorkspace("zip-bad");
+        string broken = ws.Write("broken.zip", "this is not a zip archive");
+        var error = PreviewService.Load(broken);
+        Assert.Equal(PreviewKind.Error, error.Kind);
+        Assert.Contains("ZIP", error.Message);
+
+        string rar = ws.Write("package.rar", "rar placeholder");
+        var unsupported = PreviewService.Load(rar);
+        Assert.Equal(PreviewKind.Unsupported, unsupported.Kind);
+        Assert.Contains("ZIP", unsupported.Message);
+    }
+
+    [Fact]
+    public void Preview_ZipEntryListIsBoundedForLargeArchives()
+    {
+        using var ws = new TempWorkspace("zip-many");
+        string zip = ws.PathOf("many.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            for (int i = 0; i < 40; i++) AddEntry(archive, $"file-{i:00}.txt", "entry " + i);
+        }
+        var preview = PreviewService.Load(zip);
+        Assert.Equal(PreviewKind.Archive, preview.Kind);
+        Assert.Equal(40, preview.ArchiveEntryCount);
+        Assert.Equal(24, preview.ArchiveEntries!.Count);
+        Assert.True(preview.ArchiveTruncated);
+        Assert.Contains("40", preview.Message);
+    }
+
+    static void AddEntry(System.IO.Compression.ZipArchive archive, string name, string? content)
+    {
+        var entry = archive.CreateEntry(name);
+        if (content is null) return;
+        using var stream = entry.Open();
+        using var writer = new StreamWriter(stream);
+        writer.Write(content);
+    }
 }

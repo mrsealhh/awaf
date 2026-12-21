@@ -428,7 +428,7 @@ public sealed partial class AwafStore : IDisposable
         try
         {
             var options = BuildListOptions("");
-            result = await Task.Run(() => DirectoryLister.List(path, options, ct), ct).ConfigureAwait(true);
+            result = await RunOnUiAsync(() => DirectoryLister.List(path, options, ct), ct);
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
@@ -957,7 +957,7 @@ public sealed partial class AwafStore : IDisposable
         PreviewData? data = null;
         try
         {
-            data = await Task.Run(() => PreviewService.Load(path, cts.Token), cts.Token).ConfigureAwait(true);
+            data = await RunOnUiAsync(() => PreviewService.Load(path, cts.Token), cts.Token);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
@@ -1023,7 +1023,7 @@ public sealed partial class AwafStore : IDisposable
         PreviewData? data = null;
         try
         {
-            data = await Task.Run(() => PreviewService.Load(path, cts.Token), cts.Token).ConfigureAwait(true);
+            data = await RunOnUiAsync(() => PreviewService.Load(path, cts.Token), cts.Token);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
@@ -1208,7 +1208,7 @@ public sealed partial class AwafStore : IDisposable
         try
         {
             bool hidden = ShowHidden.Peek();
-            outcome = await Task.Run(() => FileSearchService.Search(state.Root, state.Query, hidden, maxResults: 1000, ct: ct), ct).ConfigureAwait(true);
+            outcome = await RunOnUiAsync(() => FileSearchService.Search(state.Root, state.Query, hidden, maxResults: 1000, ct: ct), ct);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex)
@@ -1296,7 +1296,7 @@ public sealed partial class AwafStore : IDisposable
     {
         try
         {
-            byte[] bytes = await Task.Run(() => File.ReadAllBytes(path)).ConfigureAwait(true);
+            byte[] bytes = await RunOnUiAsync(() => File.ReadAllBytes(path));
             if (_disposed) return;
             _thumbBytes[path] = bytes;
             ThumbnailVersion.Value++;

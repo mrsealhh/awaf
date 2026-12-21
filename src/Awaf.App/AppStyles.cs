@@ -553,6 +553,29 @@ public static class AppStyles
         }
         .preview-image { width: 100%; height: 100%; object-fit: contain; }
         .preview-media-badge { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background-color: rgba(0, 0, 0, 0.58); color: #effeff; font-size: 9.5px; font-weight: 600; }
+        .preview-archive-card { flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .preview-archive-head { flex-shrink: 0; display: flex; align-items: center; gap: 9px; padding: 10px 11px; border-bottom: 1px solid var(--border-soft); background-image: linear-gradient(90deg, var(--accent-soft), transparent); }
+        .preview-archive-icon { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .preview-archive-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .preview-archive-title { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; }
+        .preview-archive-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .preview-archive-ratio { flex-shrink: 0; padding: 3px 7px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 9px; font-weight: 700; white-space: nowrap; }
+        .preview-archive-list { display: flex; flex-direction: column; padding: 4px 6px; gap: 1px; }
+        .archive-row { height: 27px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 5px; border-radius: 7px; }
+        .archive-row:hover { background-color: var(--hover); }
+        .archive-icon { width: 21px; height: 21px; border-radius: 6px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .archive-name { min-width: 0; font-size: 10.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .archive-size { flex-shrink: 0; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+        .preview-archive-more { min-height: 28px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-top: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--accent); }
+        .preview-archive-more-text { flex: 1; min-width: 0; font-size: 9.5px; line-height: 14px; color: var(--muted); white-space: normal; }
+        .preview-archive-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 22px 14px; color: var(--faint); }
+        .preview-archive-empty-text { font-size: 11px; color: var(--muted); }
+        .preview-data.is-large .preview-archive-card { width: 100%; border-radius: 16px; }
+        .preview-data.is-large .preview-archive-head { padding: 14px 16px; }
+        .preview-data.is-large .preview-archive-title { font-size: 14px; }
+        .preview-data.is-large .archive-row { height: 32px; }
+        .preview-data.is-large .archive-name { font-size: 12px; }
+        .preview-data.is-large .preview-archive-list { padding: 8px 10px; gap: 2px; }
         .preview-text-card { flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--border-soft); background-color: var(--code-bg); }
         .preview-text-head { height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .preview-text-dot { width: 7px; height: 7px; border-radius: 999px; background-color: var(--accent); box-shadow: 0 0 8px var(--accent); flex-shrink: 0; }

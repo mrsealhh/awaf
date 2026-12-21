@@ -1,9 +1,12 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 
 namespace Awaf.Core;
 
-public enum PreviewKind { None, Folder, Image, Text, Unsupported, Error }
+public enum PreviewKind { None, Folder, Image, Text, Archive, Unsupported, Error }
+
+public sealed record ArchivePreviewEntry(string Name, long UncompressedSize, long CompressedSize, bool IsDirectory);
 
 public sealed record PreviewData(
     string Path,
@@ -21,7 +24,12 @@ public sealed record PreviewData(
     bool Truncated = false,
     int ChildCount = 0,
     string Message = "",
-    string? LinkTarget = null);
+    string? LinkTarget = null,
+    IReadOnlyList<ArchivePreviewEntry>? ArchiveEntries = null,
+    int ArchiveEntryCount = 0,
+    long ArchiveTotalBytes = 0,
+    long ArchiveCompressedBytes = 0,
+    bool ArchiveTruncated = false);
 
 /// <summary>Reads bounded, safe previews without blocking the UI thread.</summary>
 public static class PreviewService
@@ -51,7 +59,7 @@ public static class PreviewService
             catch { }
             var di = new DirectoryInfo(full);
             return new PreviewData(full, di.Name, PreviewKind.Folder, FileKind.Folder, 0, SafeModified(di), SafeCreated(di),
-                ChildCount: count, LinkTarget: SafeLink(di), Message: count == 0 ? "空文件夹" : $"{count} 个项目");
+                ChildCount: count, LinkTarget: SafeLink(di), Message: count == 0 ? "空文件夹" : "可直接打开，或按 Space 快速查看");
         }
 
         var fi = new FileInfo(full);
@@ -77,8 +85,13 @@ public static class PreviewService
             catch (Exception ex) { return Error(full, "无法读取图片：" + ex.Message); }
         }
 
+        if (ext == ".zip")
+            return LoadZipPreview(fi, full, link, ct);
+
         if (kind is FileKind.Video or FileKind.Audio or FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
-            return FilePreview(fi, kind, PreviewKind.Unsupported, "此格式暂不支持内嵌预览。双击用默认应用打开。");
+            return FilePreview(fi, kind, PreviewKind.Unsupported, kind == FileKind.Archive
+                ? "当前仅支持 ZIP 压缩包摘要预览；其他压缩格式请双击用默认应用打开。"
+                : "此格式暂不支持内嵌预览。双击用默认应用打开。");
 
         bool textKnown = FileClassifier.IsTextLike(fi.Name) || ext is ".md" or ".markdown" or ".mdx" or ".svg";
         if (!textKnown && kind != FileKind.Other)
@@ -123,6 +136,47 @@ public static class PreviewService
     }
 
     static bool IsInlineImage(string ext) => ext is ".png" or ".jpg" or ".jpeg" or ".jfif" or ".gif" or ".webp" or ".bmp" or ".ico";
+
+    const int MaxArchiveEntriesListed = 24;
+    const long MaxArchivePreviewBytes = 1024L * 1024 * 1024;
+
+    static PreviewData LoadZipPreview(FileInfo fi, string full, string? link, CancellationToken ct)
+    {
+        long zipSize = SafeLength(fi);
+        if (zipSize == 0) return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "压缩包为空。");
+        if (zipSize > MaxArchivePreviewBytes)
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, "压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。");
+        try
+        {
+            using var archive = ZipFile.OpenRead(full);
+            int total = archive.Entries.Count;
+            long totalBytes = 0, compressedBytes = 0;
+            var listed = new List<ArchivePreviewEntry>(Math.Min(total, MaxArchiveEntriesListed));
+            foreach (var entry in archive.Entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                bool isDir = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
+                long uncompressed = 0, compressed = 0;
+                try { uncompressed = entry.Length; compressed = entry.CompressedLength; } catch { }
+                if (!isDir) { totalBytes += uncompressed; compressedBytes += compressed; }
+                if (listed.Count < MaxArchiveEntriesListed)
+                    listed.Add(new ArchivePreviewEntry(entry.FullName, uncompressed, compressed, isDir));
+            }
+            return new PreviewData(full, fi.Name, PreviewKind.Archive, FileKind.Archive, zipSize, SafeModified(fi), SafeCreated(fi),
+                Message: total == 0 ? "空压缩包" : $"{total} 个条目 · 解压后 {Formatting.Size(totalBytes)}", LinkTarget: link,
+                ArchiveEntries: listed, ArchiveEntryCount: total, ArchiveTotalBytes: totalBytes,
+                ArchiveCompressedBytes: compressedBytes, ArchiveTruncated: total > listed.Count);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (InvalidDataException ex)
+        {
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 ZIP 压缩包：" + ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Error(full, "无法读取压缩包：" + ex.Message);
+        }
+    }
 
     static bool LooksBinary(byte[] bytes)
     {

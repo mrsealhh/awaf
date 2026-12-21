@@ -361,10 +361,82 @@ public sealed class UiTests
         Assert.True(File.Exists(Path.Combine(data, "Item_01", "inside.txt")));
 
         app.Click(app.RequireById("toast-action"));
-        Assert.True(app.WaitUntil(() => File.Exists(ws.PathOf("profile/data/Alpha.txt")) && Directory.Exists(ws.PathOf("profile/data/Projects"))));
+        Assert.True(app.WaitUntil(() =>
+            File.Exists(ws.PathOf("profile/data/Alpha.txt")) &&
+            File.Exists(ws.PathOf("profile/data/note.txt")) &&
+            Directory.Exists(ws.PathOf("profile/data/Projects")) &&
+            !Directory.Exists(renamedDir) &&
+            !File.Exists(renamedFile) &&
+            !File.Exists(renamedLast)));
         app.Pump(3);
         Assert.False(Directory.Exists(renamedDir));
         Assert.True(File.Exists(ws.PathOf("profile/data/note.txt")));
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void InitialFirstFolderPreview_ResolvesWithoutStuckLoadingState()
+    {
+        using var ws = new TempWorkspace("ui-folder-preview");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(2);
+
+        // Regression: the first auto-selected entry is "Projects/". Production has no SynchronizationContext;
+        // without dispatching continuations back to the UI thread, the selection update was read against the
+        // old empty listing and the preview stayed on "正在准备预览…" forever.
+        Assert.Equal("Projects", store.SelectedEntries().Single().Name);
+        Assert.True(app.WaitUntil(() => !store.Preview.Peek().Loading && store.Preview.Peek().Data is { Kind: PreviewKind.Folder }), "folder preview never resolved");
+        app.Pump(3);
+
+        var preview = store.Preview.Peek().Data!;
+        Assert.Equal(Path.Combine(data, "Projects"), preview.Path, ignoreCase: true);
+        Assert.Equal(1, preview.ChildCount);
+        Assert.Equal(FileKind.Folder, preview.FileKind);
+        Assert.Null(app.FindById("preview-loading"));
+        Assert.NotNull(app.FindById("preview-open"));
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void ZipArchive_ShowsEntrySummaryInPreviewPane_AndQuickLook()
+    {
+        using var ws = new TempWorkspace("ui-zip-preview");
+        string data = MakeData(ws);
+        string zipPath = Path.Combine(data, "bundle.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            archive.CreateEntry("docs/");
+            var readme = archive.CreateEntry("docs/readme.md");
+            using (var writer = new StreamWriter(readme.Open())) writer.Write("# Zip readme");
+            var dataEntry = archive.CreateEntry("data.txt");
+            using (var stream = dataEntry.Open()) stream.Write(new byte[512]);
+        }
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(2);
+
+        Assert.True(store.SelectPath(zipPath));
+        app.Pump(2);
+        Assert.True(app.WaitUntil(() => !store.Preview.Peek().Loading && store.Preview.Peek().Data is { Kind: PreviewKind.Archive }), "zip preview never resolved");
+        app.Pump(3);
+        var preview = store.Preview.Peek().Data!;
+        Assert.Equal(3, preview.ArchiveEntryCount);
+        Assert.Equal(512 + System.Text.Encoding.UTF8.GetByteCount("# Zip readme"), preview.ArchiveTotalBytes);
+        Assert.Contains(preview.ArchiveEntries!, e => e.Name == "docs/" && e.IsDirectory);
+        Assert.Null(app.FindById("preview-loading"));
+        Assert.NotNull(app.FindById("preview-open"));
+
+        app.PressKey(PhysicalKey.Space);
+        Assert.True(store.QuickLookOpen.Peek());
+        Assert.True(app.WaitUntil(() => !store.QuickLook.Peek().Loading && store.QuickLook.Peek().Data is { Kind: PreviewKind.Archive }));
+        app.Pump(3);
+        Assert.Equal(3, store.QuickLook.Peek().Data!.ArchiveEntryCount);
+        app.PressKey(PhysicalKey.Escape);
+        Assert.False(store.QuickLookOpen.Peek());
         Assert.Equal(0, app.ErrorCount);
     }
 }

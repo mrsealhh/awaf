@@ -14,6 +14,7 @@ dispatcher-aware stores, verification scripts) informed the project structure.
 | [Lucide Icons](https://lucide.dev/) (`AwAUI.Icons.Lucide`) | 0.2.26 | ISC | A small subset of shared vector icons; remaining glyphs are original Awaf vectors in the same 24px grid |
 | [xUnit.net](https://xunit.net/) | 2.9.3 | Apache-2.0 | Automated tests |
 | [.NET](https://dotnet.microsoft.com/) | 10 (built with .NET 11 SDK) | MIT | Runtime, BCL, NativeAOT toolchain |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) | 6 | Inno Setup License | Build-time installer compiler only; not bundled as source or runtime dependency |
 
 The application icon is derived from the project-supplied "未来玻璃感轨道文件夹图标" artwork. The original
 file is kept at [`docs/assets/icon-source.png`](docs/assets/icon-source.png); transparent PNG and `.ico`

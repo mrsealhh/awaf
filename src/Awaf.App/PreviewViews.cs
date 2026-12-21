@@ -94,11 +94,77 @@ public static class PreviewUi
                 folder.Children.Add(new Text(data.ChildCount == 0 ? "空文件夹" : $"{Formatting.Count(data.ChildCount)} 个直接子项") { Class = (ClassValue)"preview-folder-sub" });
                 return folder;
             }
+            case PreviewKind.Archive:
+                return ArchiveCard(data, large);
             case PreviewKind.Error:
                 return StateCard(UiIcons.Alert, "无法生成预览", string.IsNullOrEmpty(data.Message) ? "读取文件时发生错误。" : data.Message);
             default:
                 return StateCard(UiIcons.ImageOff, "暂不支持内嵌预览", string.IsNullOrEmpty(data.Message) ? "双击可用默认应用打开。" : data.Message);
         }
+    }
+
+    static Node ArchiveCard(PreviewData data, bool large)
+    {
+        var entries = data.ArchiveEntries ?? [];
+        int visibleLimit = large ? 24 : 6;
+        var card = new Div { Class = (ClassValue)("preview-archive-card" + (large ? " is-large" : "")) };
+        var headChildren = new NodeList
+        {
+            new Div { Class = (ClassValue)"preview-archive-icon tone-amber", Children = [Ui.Glyph(UiIcons.Package, "22px")] },
+            new Div
+            {
+                Class = (ClassValue)"preview-archive-info",
+                Children =
+                [
+                    new Text("ZIP 压缩包") { Class = (ClassValue)"preview-archive-title" },
+                    new Text(string.IsNullOrEmpty(data.Message) ? "条目摘要" : data.Message) { Class = (ClassValue)"preview-archive-sub" },
+                ],
+            },
+            new Div { Class = (ClassValue)"flex-spacer" },
+        };
+        card.Children.Add(new Div { Class = (ClassValue)"preview-archive-head", Children = headChildren });
+
+        if (entries.Count == 0)
+        {
+            card.Children.Add(new Div
+            {
+                Class = (ClassValue)"preview-archive-empty",
+                Children = [Ui.Glyph(UiIcons.Package, "22px"), new Text("压缩包内没有可列出的条目") { Class = (ClassValue)"preview-archive-empty-text" }],
+            });
+            return card;
+        }
+
+        var list = new Div { Class = (ClassValue)"preview-archive-list" };
+        int shown = 0;
+        foreach (var entry in entries)
+        {
+            if (shown++ >= visibleLimit) break;
+            var kind = FileClassifier.Classify(entry.Name, entry.IsDirectory);
+            string displayName = entry.IsDirectory ? entry.Name.TrimEnd('/', '\\') + "/" : entry.Name;
+            var row = new Div
+            {
+                Class = (ClassValue)"archive-row",
+                Children =
+                [
+                    new Div { Class = (ClassValue)("archive-icon tone-" + FileVisuals.Tone(kind)), Children = [Ui.Glyph(entry.IsDirectory ? UiIcons.Folder : UiIcons.ForKind(kind), "12px")] },
+                    new Text(displayName) { Class = (ClassValue)"archive-name" },
+                    new Div { Class = (ClassValue)"flex-spacer" },
+                    new Text(entry.IsDirectory ? "文件夹" : Formatting.Size(entry.UncompressedSize)) { Class = (ClassValue)"archive-size" },
+                ],
+            };
+            row.Attributes["title"] = entry.Name;
+            list.Children.Add(row);
+        }
+        card.Children.Add(list);
+        if (data.ArchiveTruncated || data.ArchiveEntryCount > shown)
+        {
+            int total = data.ArchiveEntryCount;
+            string note = total > visibleLimit && large
+                ? $"仅列出前 {visibleLimit} 项，共 {Formatting.Count(total)} 项 · 双击用默认应用打开完整归档"
+                : $"仅列出前 {Math.Min(visibleLimit, data.ArchiveEntryCount)} 项，共 {Formatting.Count(total)} 项 · 按空格用 Quick Look 查看完整列表";
+            card.Children.Add(new Div { Class = (ClassValue)"preview-archive-more", Children = [Ui.Glyph(UiIcons.Ellipsis, "12px"), new Text(note) { Class = (ClassValue)"preview-archive-more-text" }] });
+        }
+        return card;
     }
 
     static Node Identity(AwafStore store, PreviewData data)
@@ -156,10 +222,16 @@ public static class PreviewUi
         meta.Children.Add(new Text("信息") { Class = (ClassValue)"preview-meta-title" });
         meta.Children.Add(Ui.KV("类型", typeName));
         meta.Children.Add(Ui.KV(folder ? "内容" : "大小", sizeText));
+        if (data.Kind == PreviewKind.Archive)
+        {
+            meta.Children.Add(Ui.KV("条目", $"{Formatting.Count(data.ArchiveEntryCount)} 个"));
+            meta.Children.Add(Ui.KV("解压后", Formatting.Size(data.ArchiveTotalBytes)));
+            meta.Children.Add(Ui.KV("压缩数据", Formatting.Size(data.ArchiveCompressedBytes)));
+        }
         if (data.Modified != DateTime.MinValue) meta.Children.Add(Ui.KV("修改时间", Formatting.RelativeDate(data.Modified, DateTime.Now)));
         if (data.Created != DateTime.MinValue) meta.Children.Add(Ui.KV("创建时间", Formatting.FullDate(data.Created)));
         if (data.PixelWidth > 0 && data.PixelHeight > 0) meta.Children.Add(Ui.KV("尺寸", $"{data.PixelWidth} × {data.PixelHeight} 像素"));
-        if (!string.IsNullOrEmpty(data.Message) && data.Kind is PreviewKind.Text or PreviewKind.Unsupported or PreviewKind.Folder)
+        if (!string.IsNullOrEmpty(data.Message) && data.Kind is PreviewKind.Text or PreviewKind.Unsupported or PreviewKind.Folder or PreviewKind.Archive)
             meta.Children.Add(Ui.KV("说明", data.Message));
         meta.Children.Add(Ui.KV("位置", Path.GetDirectoryName(data.Path) ?? data.Path, "wrap mono small"));
         if (!string.IsNullOrEmpty(data.LinkTarget))
@@ -167,10 +239,11 @@ public static class PreviewUi
         return meta;
     }
 
-    public static Node StateCard(AwAUI.Svg.SvgDocument icon, string title, string message, bool loading = false)
+    public static Node StateCard(AwAUI.Svg.SvgDocument icon, string title, string message, bool loading = false, string? id = null)
     {
         return new Div
         {
+            Id = id,
             Class = (ClassValue)"preview-state-card",
             Children =
             [
@@ -264,7 +337,7 @@ public sealed class PreviewPaneView : Component
         }
         else if (target.Loading || target.Data is null || !string.Equals(target.Data.Path, selected[0].Path, StringComparison.OrdinalIgnoreCase))
         {
-            children.Add(PreviewUi.StateCard(UiIcons.Sparkles, "正在准备预览…", selected[0].DisplayName(store.ShowExtensions.Value), loading: true));
+            children.Add(PreviewUi.StateCard(UiIcons.Sparkles, "正在准备预览…", selected[0].DisplayName(store.ShowExtensions.Value), loading: true, id: "preview-loading"));
         }
         else
         {

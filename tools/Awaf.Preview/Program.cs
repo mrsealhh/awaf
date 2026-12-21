@@ -119,6 +119,16 @@ public static class Program
                 }
                 break;
             }
+            case "archive":
+            {
+                string zip = Path.Combine(folder, "Website backup.zip");
+                if (File.Exists(zip))
+                {
+                    store.SelectPath(zip);
+                    WaitPreview(platform, clock, store, 6000);
+                }
+                break;
+            }
             case "quicklook":
             {
                 if (!string.IsNullOrEmpty(selectName))

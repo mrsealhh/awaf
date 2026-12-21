@@ -4,8 +4,14 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Awaf.App</RootNamespace>
     <AssemblyName>Awaf</AssemblyName>
-    <Version>0.2.0</Version>
-    <InformationalVersion>0.2.0</InformationalVersion>
+    <Version>0.2.1</Version>
+    <InformationalVersion>0.2.1</InformationalVersion>
+    <AssemblyTitle>Awaf</AssemblyTitle>
+    <Product>Awaf</Product>
+    <Description>Awaf — native Windows file explorer built with C# 15 and AwAUI</Description>
+    <Company>Awaf</Company>
+    <Authors>Awaf contributors</Authors>
+    <Copyright>Copyright © 2026 Awaf contributors</Copyright>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <AwAUIUseFallbackFont>true</AwAUIUseFallbackFont>
     <IsAotCompatible>true</IsAotCompatible>

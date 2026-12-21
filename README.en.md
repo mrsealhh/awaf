@@ -16,13 +16,21 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.2.0 Pulse)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) — portable NativeAOT single file for Windows 10/11 x64. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
+- **Latest (v0.2.1 Pulse)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~6.3 MB, per-user install, Start Menu, optional desktop icon, uninstall) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file for Windows 10/11 x64. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
+- **v0.2.0 Pulse**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.2.0/Awaf.exe) — live sync + batch rename. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
-- Release assets follow the Awam convention: canonical `Awaf.exe`, screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
+- Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.2.0 · Pulse)
+## Highlights (v0.2.1 · Pulse)
 
-**New in v0.2.0 — Pulse**
+**New in v0.2.1 — product polish**
+
+- **Fixed**: the first auto-selected folder could stay on "正在准备预览…" forever. Background continuations in production resumed on the thread pool and read stale reactive state before the listing update was dispatched. `AwafStore.UiThread.cs` now awaits a dispatcher switch after background work (`RunOnUiAsync` / `AwaitOnUiAsync`), so navigation, previews, search, thumbnails, hashing and file operations always commit and read state on the UI thread. Covered by a headless regression test and verified on `E:\`.
+- **ZIP archive preview**: selecting a `.zip` shows entry count, uncompressed/compressed totals, compression ratio and an entry list (pane: first 6; Quick Look: first 24). Corrupt or >1 GB archives show clear messages; archives are only read, never extracted or modified.
+- **Product distribution**: Inno Setup installer (`installer/Awaf.iss`, `scripts/publish-installer.ps1`, `Awaf-Setup.exe`), full executable metadata, installer assets on the release, silent install/uninstall verified.
+- **Quality**: 78/78 tests passing, 14 dark + 4 light headless scenes with zero diagnostics.
+
+**v0.2.0 — Pulse (live sync + batch rename)**
 
 - **Live folder sync**: a `FileSystemWatcher` watches the active folder and performs a debounced (320 ms) *quiet reload*
   that preserves the current filter, search, selection, preview and overlays. A "实时同步" indicator appears in the
@@ -79,18 +87,18 @@ powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
 ```
 
-## Quality (v0.2.0)
+## Quality (v0.2.1)
 
-- 73 xUnit tests passing: core, file operations (including batch rename conflicts/rollback), settings, store flows,
-  live folder watching with filter preservation, and headless UI pointer/keyboard/input flows.
-- Headless software-rendered visual checks: 13 dark scenes + 4 light scenes with zero diagnostics.
-- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe launches
-  (about 12–14 MB; use `scripts/publish-aot.ps1 -SizeOptimized` for the smaller build).
+- 78 xUnit tests passing: core, file operations (batch rename conflicts/rollback, ZIP preview), settings, store flows,
+  live folder watching with filter preservation, initial-folder preview regression, and headless UI pointer/keyboard/input flows.
+- Headless software-rendered visual checks: 14 dark scenes + 4 light scenes with zero diagnostics.
+- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~12.4 MiB) launches.
+- Installer verified end-to-end: silent per-user install, bundled LICENSE/notices present, silent uninstall with no leftovers.
 - Recycle Bin integration manually verified for both files and non-empty folders.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse (done) → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer (current) → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
 - [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

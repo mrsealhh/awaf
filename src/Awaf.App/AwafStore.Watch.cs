@@ -165,7 +165,7 @@ public sealed partial class AwafStore
         try
         {
             var options = BuildListOptions("");
-            result = await Task.Run(() => DirectoryLister.List(path, options, ct), ct).ConfigureAwait(true);
+            result = await RunOnUiAsync(() => DirectoryLister.List(path, options, ct), ct);
         }
         catch (OperationCanceledException) { return; }
         catch { return; }

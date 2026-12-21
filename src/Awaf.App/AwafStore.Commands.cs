@@ -18,7 +18,8 @@ public sealed partial class AwafStore
 
     async Task DismissNoticeLaterAsync(int id, int delayMs)
     {
-        await Task.Delay(delayMs).ConfigureAwait(true);
+        await Task.Delay(delayMs).ConfigureAwait(false);
+        await SwitchToUiThread();
         if (_disposed) return;
         if (id == _noticeSeq && Notice.Peek()?.Id == id) Notice.Value = null;
     }
@@ -42,7 +43,7 @@ public sealed partial class AwafStore
         if (dialog?.OnConfirm is null) return;
         try
         {
-            await dialog.OnConfirm(value).ConfigureAwait(true);
+            await AwaitOnUiAsync(dialog.OnConfirm(value));
         }
         catch (Exception ex)
         {
@@ -115,11 +116,11 @@ public sealed partial class AwafStore
         {
             string name = (value ?? "").Trim();
             if (!FileNameValidator.TryValidateFolderName(name, out string error)) { Notify(error, NoticeKind.Error); return; }
-            var result = await _ops.CreateFolderAsync(parent, name).ConfigureAwait(true);
+            var result = await AwaitOnUiAsync(_ops.CreateFolderAsync(parent, name));
             if (!result.Succeeded) { Notify(result.Errors[0], NoticeKind.Error); return; }
             string created = result.Items[0].Destination;
             CloseDialog();
-            await RefreshSelectingAsync(created).ConfigureAwait(true);
+            await RefreshSelectingAsync(created);
             PushUndo(new UndoEntry("新建文件夹", () => UndoDeleteCreatedAsync([created])));
             Notify("已创建文件夹", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "例如：项目资料");
@@ -138,11 +139,11 @@ public sealed partial class AwafStore
         {
             string name = (value ?? "").Trim();
             if (!FileNameValidator.TryValidate(name, out string error)) { Notify(error, NoticeKind.Error); return; }
-            var result = await _ops.CreateFileAsync(parent, name).ConfigureAwait(true);
+            var result = await AwaitOnUiAsync(_ops.CreateFileAsync(parent, name));
             if (!result.Succeeded) { Notify(result.Errors[0], NoticeKind.Error); return; }
             string created = result.Items[0].Destination;
             CloseDialog();
-            await RefreshSelectingAsync(created).ConfigureAwait(true);
+            await RefreshSelectingAsync(created);
             PushUndo(new UndoEntry("新建文件", () => UndoDeleteCreatedAsync([created])));
             Notify("已创建文件", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "例如：笔记.md");
@@ -175,11 +176,11 @@ public sealed partial class AwafStore
             string newName = (value ?? "").Trim();
             if (string.Equals(newName, oldName, StringComparison.Ordinal)) { CloseDialog(); return; }
             if (!FileNameValidator.TryValidate(newName, out string error)) { Notify(error, NoticeKind.Error); return; }
-            var result = await _ops.RenameAsync(oldPath, newName).ConfigureAwait(true);
+            var result = await AwaitOnUiAsync(_ops.RenameAsync(oldPath, newName));
             if (!result.Succeeded) { Notify(result.Errors[0], NoticeKind.Error); return; }
             string newPath = result.Items.Count > 0 ? result.Items[0].Destination : Path.Combine(parent, newName);
             CloseDialog();
-            await RefreshSelectingAsync(newPath).ConfigureAwait(true);
+            await RefreshSelectingAsync(newPath);
             PushUndo(new UndoEntry("重命名 " + oldName, () => UndoRenameAsync(newPath, oldName)));
             Notify("已重命名", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "输入新名称");
@@ -192,7 +193,7 @@ public sealed partial class AwafStore
         OpenPrompt("批量重命名", $"将重命名 {count} 个项目。可用变量：{{name}} 原名、{{n}} / {{nn}} 序号、{{ext}} 扩展名；未写 {{ext}} 时自动保留原扩展名。", "{name}_{n}", "重命名", async value =>
         {
             string template = (value ?? "").Trim();
-            var result = await _ops.RenameBatchAsync(paths, template).ConfigureAwait(true);
+            var result = await AwaitOnUiAsync(_ops.RenameBatchAsync(paths, template));
             if (!result.Succeeded)
             {
                 Notify(result.Errors.Count > 0 ? result.Errors[0] : "批量重命名失败。", NoticeKind.Error);
@@ -201,7 +202,7 @@ public sealed partial class AwafStore
             var items = result.Items.ToArray();
             CloseDialog();
             string? first = items.Length > 0 ? items[0].Destination : null;
-            await RefreshSelectingAsync(first).ConfigureAwait(true);
+            await RefreshSelectingAsync(first);
             PushUndo(new UndoEntry($"批量重命名 {items.Length} 项", () => UndoBatchRenameAsync(items)));
             Notify($"已重命名 {items.Length} 项", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "例如：Project_{n} 或 {name}_{nn}");
@@ -215,11 +216,11 @@ public sealed partial class AwafStore
         {
             if (!PathUtil.Exists(item.Destination)) { errors.Add($"找不到“{Path.GetFileName(item.Destination)}”。"); continue; }
             string oldName = Path.GetFileName(item.Source);
-            var result = await _ops.RenameAsync(item.Destination, oldName).ConfigureAwait(true);
+            var result = await AwaitOnUiAsync(_ops.RenameAsync(item.Destination, oldName));
             if (result.Succeeded) firstRestored ??= item.Source;
             else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原名称失败。");
         }
-        if (firstRestored is not null && !IsHome) await RefreshSelectingAsync(firstRestored).ConfigureAwait(true);
+        if (firstRestored is not null && !IsHome) await RefreshSelectingAsync(firstRestored);
         if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
     }
 
@@ -273,8 +274,8 @@ public sealed partial class AwafStore
         try
         {
             result = clip.Cut
-                ? await _ops.MoveAsync(clip.Paths, dest, progress, task.Cts.Token).ConfigureAwait(true)
-                : await _ops.CopyAsync(clip.Paths, dest, progress, task.Cts.Token).ConfigureAwait(true);
+                ? await AwaitOnUiAsync(_ops.MoveAsync(clip.Paths, dest, progress, task.Cts.Token))
+                : await AwaitOnUiAsync(_ops.CopyAsync(clip.Paths, dest, progress, task.Cts.Token));
         }
         catch (OperationCanceledException)
         {
@@ -296,7 +297,7 @@ public sealed partial class AwafStore
             ClipboardVersion.Value++;
         }
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
-        if (!IsHome) await RefreshSelectingAsync(select).ConfigureAwait(true);
+        if (!IsHome) await RefreshSelectingAsync(select);
 
         if (result.Items.Count > 0)
         {
@@ -344,8 +345,8 @@ public sealed partial class AwafStore
         try
         {
             result = permanent
-                ? await _ops.DeletePermanentAsync(targets.Select(t => t.Path).ToArray(), progress, task.Cts.Token).ConfigureAwait(true)
-                : await _ops.DeleteToRecycleBinAsync(targets.Select(t => t.Path).ToArray(), progress, task.Cts.Token).ConfigureAwait(true);
+                ? await AwaitOnUiAsync(_ops.DeletePermanentAsync(targets.Select(t => t.Path).ToArray(), progress, task.Cts.Token))
+                : await AwaitOnUiAsync(_ops.DeleteToRecycleBinAsync(targets.Select(t => t.Path).ToArray(), progress, task.Cts.Token));
         }
         catch (OperationCanceledException)
         {
@@ -360,7 +361,7 @@ public sealed partial class AwafStore
             return;
         }
         RemoveTask(task);
-        if (!IsHome) await RefreshSelectingAsync(null).ConfigureAwait(true);
+        if (!IsHome) await RefreshSelectingAsync(null);
         if (result.Errors.Count > 0)
             Notify($"已处理 {result.Items.Count} 项，{result.Errors.Count} 项失败：{result.Errors[0]}", NoticeKind.Warning);
         else if (result.Items.Count > 0)
@@ -391,7 +392,7 @@ public sealed partial class AwafStore
         UndoVersion.Value++;
         try
         {
-            await entry.Undo().ConfigureAwait(true);
+            await AwaitOnUiAsync(entry.Undo());
             Notify("已撤销：" + entry.Label, NoticeKind.Success);
         }
         catch (Exception ex)
@@ -404,18 +405,18 @@ public sealed partial class AwafStore
     {
         string[] existing = paths.Where(PathUtil.Exists).ToArray();
         if (existing.Length == 0) throw new InvalidOperationException("要撤销的项目已经不存在。");
-        var result = await _ops.DeletePermanentAsync(existing).ConfigureAwait(true);
-        if (!IsHome) await RefreshSelectingAsync(null).ConfigureAwait(true);
+        var result = await AwaitOnUiAsync(_ops.DeletePermanentAsync(existing));
+        if (!IsHome) await RefreshSelectingAsync(null);
         if (!result.Succeeded) throw new InvalidOperationException(result.Errors[0]);
     }
 
     async Task UndoRenameAsync(string currentPath, string oldName)
     {
         if (!PathUtil.Exists(currentPath)) throw new InvalidOperationException("要撤销的项目已经不存在。");
-        var result = await _ops.RenameAsync(currentPath, oldName).ConfigureAwait(true);
+        var result = await AwaitOnUiAsync(_ops.RenameAsync(currentPath, oldName));
         if (!result.Succeeded) throw new InvalidOperationException(result.Errors[0]);
         string restored = result.Items.Count > 0 ? result.Items[0].Destination : currentPath;
-        if (!IsHome) await RefreshSelectingAsync(restored).ConfigureAwait(true);
+        if (!IsHome) await RefreshSelectingAsync(restored);
     }
 
     async Task UndoMoveItemsAsync(IReadOnlyList<FileOperationItem> items)
@@ -428,11 +429,11 @@ public sealed partial class AwafStore
             string? originalDir = Path.GetDirectoryName(item.Source);
             if (string.IsNullOrEmpty(originalDir)) { errors.Add("找不到原始位置。"); continue; }
             try { Directory.CreateDirectory(originalDir); } catch { }
-            var result = await _ops.MoveAsync([item.Destination], originalDir).ConfigureAwait(true);
+            var result = await AwaitOnUiAsync(_ops.MoveAsync([item.Destination], originalDir));
             if (result.Succeeded && result.Items.Count > 0) lastRestored = result.Items[0].Destination;
             else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原位置失败。");
         }
-        if (lastRestored is not null && !IsHome) await RefreshSelectingAsync(lastRestored).ConfigureAwait(true);
+        if (lastRestored is not null && !IsHome) await RefreshSelectingAsync(lastRestored);
         if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
     }
 
@@ -472,11 +473,11 @@ public sealed partial class AwafStore
                 HashState.Value = new HashState(null, false, "文件大于 256 MB，未计算 SHA-256。");
                 return;
             }
-            string hash = await Task.Run(() =>
+            string hash = await RunOnUiAsync(() =>
             {
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 return Convert.ToHexString(SHA256.HashData(stream));
-            }).ConfigureAwait(true);
+            });
             if (Dialog.Peek()?.PropertyPath == path && Dialog.Peek()?.Kind == DialogKind.Properties)
                 HashState.Value = new HashState(hash, false);
         }
