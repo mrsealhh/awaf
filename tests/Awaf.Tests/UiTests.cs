@@ -481,4 +481,65 @@ public sealed class UiTests
         Assert.Null(store.Dialog.Peek());
         Assert.Equal(0, app.ErrorCount);
     }
+
+    [Fact]
+    public void TabContextMenu_RenameDuplicatePinAndClose_WorkThroughHeadlessUI()
+    {
+        using var ws = new TempWorkspace("ui-tab-menu");
+        string data = MakeData(ws);
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store, height: 1400);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        app.RightClick(app.RequireById("tab-row-0"));
+        app.Pump(2);
+        Assert.NotNull(store.TabMenu.Peek());
+        Assert.NotNull(app.FindById("tab-menu-rename"));
+        Assert.NotNull(app.FindById("tab-menu-duplicate"));
+        Assert.NotNull(app.FindById("tab-menu-pin"));
+        Assert.NotNull(app.FindById("tab-menu-close-others"));
+        Assert.NotNull(app.FindById("tab-menu-close"));
+
+        app.Click(app.RequireById("tab-menu-rename"));
+        app.Pump(3);
+        Assert.Null(store.TabMenu.Peek());
+        Assert.Equal(DialogKind.Prompt, store.Dialog.Peek()?.Kind);
+        var input = app.RequireById("dialog-input");
+        app.Click(input);
+        app.PressKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        app.SendText("项目工作台");
+        app.Pump(2);
+        app.Click(app.RequireById("dialog-confirm"));
+        Assert.True(app.WaitUntil(() => store.Dialog.Peek() is null && store.ActiveTabModel.Title == "项目工作台"));
+        app.Pump(3);
+
+        app.RightClick(app.RequireById("tab-row-0"));
+        app.Pump(2);
+        app.Click(app.RequireById("tab-menu-duplicate"));
+        Assert.True(app.WaitUntil(() => store.Tabs.Count == 2 && store.ActiveTab.Peek() == 1 && store.Listing.Peek().LoadedAt != DateTime.MinValue));
+        app.Pump(3);
+        Assert.Equal("项目工作台", store.ActiveTabModel.Title);
+        Assert.NotNull(app.FindById("tab-row-1"));
+
+        app.RightClick(app.RequireById("tab-row-1"));
+        app.Pump(2);
+        app.Click(app.RequireById("tab-menu-pin"));
+        Assert.True(app.WaitUntil(() => store.Tabs[1].Pinned));
+        app.Pump(3);
+
+        app.RightClick(app.RequireById("tab-row-1"));
+        app.Pump(2);
+        app.Click(app.RequireById("tab-menu-close"));
+        Assert.True(app.WaitUntil(() => store.Tabs.Count == 1 && store.ActiveTab.Peek() == 0));
+        app.Pump(3);
+
+        app.RightClick(app.RequireById("tab-row-0"));
+        app.Pump(2);
+        Assert.NotNull(store.TabMenu.Peek());
+        app.PressKey(PhysicalKey.Escape);
+        Assert.Null(store.TabMenu.Peek());
+        app.Pump(2);
+        Assert.Equal(0, app.ErrorCount);
+    }
 }

@@ -5,7 +5,42 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.3.x Lens follow-ups (virtual scrolling, split view, list / columns / photos views, PDF & media previews, tab rename / duplicate).
+- v0.3.x Lens follow-ups (virtual scrolling, split view, list / columns / photos views, PDF & media previews, tab drag-reorder).
+
+## [0.3.2] - 2026-12-21
+
+**Lens workspace release: tab rename, duplicate, pin/unpin and close-others via a right-click menu and command palette.**
+
+### Added
+
+- **Tab context menu** (`TabMenuState`, `AwafStore.OpenTabMenu` / `CloseTabMenu`, `TabContextMenuOverlay`): right-click a
+  sidebar tab (`tab-row-N`) to open a custom menu headed by the tab title with 重命名标签页…, 复制标签页, 固定/取消固定标签页,
+  关闭其他标签页 (disabled when only one tab) and 关闭标签页. Theme-scoped, clamped to the viewport; `Esc` (focused backdrop),
+  backdrop click or any action closes it and restores workspace focus.
+- **Rename tab** (`PromptRenameTab`): prompt prefilled with the current title; names are trimmed, capped at 48 characters and
+  saved as `SavedTab.Title`. Empty input or the automatic title clears the custom title; sidebar labels update immediately
+  with a confirmation toast.
+- **Duplicate tab** (`DuplicateTabAsync`): inserts a copy after the source preserving location, custom title and pinned state,
+  activates it and loads the same folder/home. **Close other tabs** (`CloseOtherTabsAsync`) keeps only the chosen tab,
+  preserving its title and pin and reloading it.
+- Command palette commands `cmd-tab-rename`, `cmd-tab-duplicate`, `cmd-tab-pin` (dynamic label) and `cmd-tab-close-others`.
+- New headless `tabs` scene + `tabs-dark.png`, and `tabs` added to `verify.ps1`, `capture.ps1` and CI.
+
+### Changed
+
+- Version bumped to `0.3.2` (assembly, sidebar, hero eyebrow, About, settings card, installer/scripts/update preview).
+- Clipboard/Backspace fallback, file and Settings behavior unchanged; `OpenCommandPalette` now closes any open tab menu.
+- Sidebar tab rows advertise the context menu in their tooltip.
+
+### Quality
+
+- **130 / 130** xUnit tests pass (2 new: `TabActionsTests` store flow and a real headless UI test right-clicking
+  `tab-row-0`, renaming via the prompt, duplicating, pinning, closing the extra tab and dismissing a reopened menu with Esc).
+- **18 dark + 4 light** headless scenes with zero diagnostics; Release build 0 warnings / 0 errors.
+- Real upgrade from published v0.3.1 to v0.3.2 verified (helper exit 0, target `0.3.2.0`, relaunched process alive, backup and
+  staging cleaned). Installer `0.3.2` silent install/uninstall verified with matching hash.
+- Release assets: `Awaf.exe` 15,938,560 bytes (`7A29C0AB…ACF8DE`), `Awaf-Setup.exe` 7,470,427 bytes (`A92C9687…B4662`),
+  16 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS.txt`.
 
 ## [0.3.1] - 2026-12-21
 
@@ -268,7 +303,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.2
 [0.3.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.1
 [0.3.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.0
 [0.2.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.2

@@ -618,7 +618,7 @@ public sealed class DialogOverlay : Component
         {
             (UiIcons.Zap, "实时同步与异步浏览", "目录枚举、搜索与预览均离开 UI 线程；外部变更去抖后静默刷新，不打断筛选与预览。"),
             (UiIcons.Eye, "Markdown 渲染与语法高亮", "Markdown 标题、列表、任务项、引用、表格与代码块排版呈现；源码、配置与 JSON 按语言着色，Quick Look 同步生效。"),
-            (UiIcons.Layers, "快速访问与视图记忆", "自动带出 Windows 快速访问中固定的文件夹和文件；按文件夹记住视图与排序，子文件夹继承最近祖先；多选可批量重命名。"),
+            (UiIcons.Layers, "快速访问、视图记忆与标签页", "带出 Windows 快速访问及按文件夹视图记忆；标签页可右键重命名、复制、固定或关闭其他；多选可批量重命名。"),
             (UiIcons.Shield, "本地优先", "没有账号、遥测或广告；设置、文件夹视图记忆与最近记录只保存在本机。"),
             (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
             (UiIcons.Github, "主页 · 发布页 · 反馈", "GitHub Pages 项目主页、全部 Release、校验清单与 Issues 均可在应用内一键打开；所有外链仅限 GitHub HTTPS 域名。"),
@@ -665,7 +665,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.3.1 · Lens") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.3.2 · Lens") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -812,7 +812,7 @@ public sealed class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.3.1 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.3.2 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

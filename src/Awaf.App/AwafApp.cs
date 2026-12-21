@@ -86,6 +86,8 @@ public sealed class AwafApp : Component
 
         if (store.ContextMenu.Value is not null)
             rootChildren.Add(new Portal { ZOrder = 10, Children = [new ContextMenuOverlay()] });
+        if (store.TabMenu.Value is not null)
+            rootChildren.Add(new Portal { ZOrder = 11, Children = [new TabContextMenuOverlay()] });
         if (store.SettingsOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 20, Children = [new SettingsOverlay()] });
         if (store.Dialog.Value is not null)

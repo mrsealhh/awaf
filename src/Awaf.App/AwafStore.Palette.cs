@@ -8,6 +8,7 @@ public sealed partial class AwafStore
     {
         if (CommandOpen.Peek()) return;
         CloseContextMenu();
+        CloseTabMenu();
         CommandQuery.Value = "";
         CommandIndex.Value = 0;
         CommandOpen.Value = true;
@@ -125,6 +126,10 @@ public sealed partial class AwafStore
 
         // Commands
         Add("cmd-new-tab", "新建标签页", "打开一个新的主页标签", "folder-plus", "操作", "Ctrl+T", "new tab 新建 标签", () => _ = NewTabAsync());
+        Add("cmd-tab-rename", "重命名当前标签页", "为当前标签页设置自定义名称；留空恢复自动标题", "extensions", "标签页", "", "tab rename 标签 重命名 自定义标题", () => PromptRenameTab(ActiveTab.Peek()));
+        Add("cmd-tab-duplicate", "复制当前标签页", "在当前标签页旁创建一个相同位置的副本", "layers", "标签页", "", "tab duplicate clone copy 复制 标签页", () => _ = DuplicateTabAsync(ActiveTab.Peek()));
+        Add("cmd-tab-pin", TogglePinTabLabel(), "固定或取消固定当前标签页", "pin", "标签页", "", "tab pin unpin 固定 取消固定 标签页", () => TogglePinTab(ActiveTab.Peek()));
+        Add("cmd-tab-close-others", "关闭其他标签页", "只保留当前标签页", "close", "标签页", "", "tab close others 关闭 其他 标签页", () => _ = CloseOtherTabsAsync(ActiveTab.Peek()));
         Add("cmd-new-folder", "新建文件夹", "在当前文件夹中创建文件夹", "folder-plus", "文件", "Ctrl+Shift+N", "new folder mkdir 新建 文件夹", PromptNewFolder);
         Add("cmd-new-file", "新建文件", "创建空白文本文件", "file-plus", "文件", "", "new file touch 新建 文件", PromptNewFile);
         Add("cmd-search", "搜索当前文件夹", "输入关键字筛选，按 Enter 递归搜索子文件夹", "search", "导航", "Ctrl+F", "search find 搜索 查找", FocusSearch);

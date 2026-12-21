@@ -489,3 +489,88 @@ public sealed class ContextMenuOverlay : Component
 
     static Node Separator() => new Div { Class = (ClassValue)"ctx-sep" };
 }
+
+/// <summary>Custom right-click menu for sidebar tabs: rename, duplicate, pin, isolate or close.</summary>
+public sealed class TabContextMenuOverlay : Component
+{
+    readonly Ref<Element> _rootRef = new();
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        if (TryUse<AwafStore>(out var store)) store.FocusLater(_rootRef);
+    }
+
+    protected override Node Build()
+    {
+        var store = Use<AwafStore>();
+        var menu = store.TabMenu.Value;
+        if (menu is null) return new Div();
+        int index = menu.TabIndex;
+        if (index < 0 || index >= store.Tabs.Count) return new Div();
+        var tab = store.Tabs[index];
+        var viewport = Root?.ViewportSize ?? new Size(1440, 900);
+        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 244));
+        double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - 248));
+        var items = new NodeList
+        {
+            new Text(tab.Title) { Class = (ClassValue)"ctx-section" },
+            TabItem(store, "tab-menu-rename", "重命名标签页…", UiIcons.Pencil, () => store.PromptRenameTab(index)),
+            TabItem(store, "tab-menu-duplicate", "复制标签页", UiIcons.Copy, () => _ = store.DuplicateTabAsync(index)),
+            TabItem(store, "tab-menu-pin", tab.Pinned ? "取消固定标签页" : "固定标签页", tab.Pinned ? UiIcons.Pin : UiIcons.PinFilled, () => store.TogglePinTab(index)),
+            Separator(),
+            TabItem(store, "tab-menu-close-others", "关闭其他标签页", UiIcons.Close, () => _ = store.CloseOtherTabsAsync(index), disabled: store.Tabs.Count <= 1),
+            TabItem(store, "tab-menu-close", "关闭标签页", UiIcons.Trash, () => _ = store.CloseTabAsync(index), danger: true),
+        };
+        return new Div
+        {
+            Ref = _rootRef,
+            TabIndex = 0,
+            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ctx-backdrop"),
+            OnPointerDown = _ => store.CloseTabMenu(),
+            OnClick = _ => store.CloseTabMenu(),
+            OnKeyDown = e =>
+            {
+                if (!e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) return;
+                e.PreventDefault();
+                e.StopPropagation();
+                store.CloseTabMenu();
+            },
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"ctx-menu ctx-tab-menu",
+                    Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
+                    OnPointerDown = e => e.StopPropagation(),
+                    OnClick = e => e.StopPropagation(),
+                    Children = items,
+                },
+            ],
+        };
+    }
+
+    static Node TabItem(AwafStore store, string id, string label, SvgDocument icon, Action action, bool danger = false, bool disabled = false)
+    {
+        var item = new Div
+        {
+            Id = id,
+            Class = (ClassValue)("ctx-item" + (danger ? " danger" : "") + (disabled ? " disabled" : "")),
+            OnClick = disabled ? null : _ =>
+            {
+                store.CloseTabMenu();
+                action();
+            },
+            Children =
+            [
+                new Div { Class = (ClassValue)"ctx-icon", Children = [Ui.Glyph(icon, "14px")] },
+                new Text(label) { Class = (ClassValue)"ctx-label" },
+            ],
+        };
+        item.Attributes["role"] = "menuitem";
+        if (disabled) item.Attributes["aria-disabled"] = "true";
+        return item;
+    }
+
+    static Node Separator() => new Div { Class = (ClassValue)"ctx-sep" };
+}

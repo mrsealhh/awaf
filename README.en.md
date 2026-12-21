@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.3.1 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md).
+- **Latest (v0.3.2 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md).
+- **v0.3.1 Lens**: refreshed hero artwork and Windows Quick Access favorites. Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md).
 - **v0.3.0 Lens**: rich Markdown rendering, 16-language syntax highlighting and per-folder view/sort memory. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 - **v0.2.2 Pulse**: in-app auto-update with SHA-256 verification and rollback, GitHub guidance and Pages site. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
 - **v0.2.1 Pulse**: preview fix, ZIP preview, first Windows installer. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
@@ -26,9 +27,17 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
+## Highlights (v0.3.2 · Lens)
+
+**New in v0.3.2 — tab management**
+
+- **Tab context menu**: right-click a sidebar tab for 重命名标签页… / 复制标签页 / 固定或取消固定 / 关闭其他标签页 / 关闭标签页. Disabled entries grey out; `Esc`, backdrop click or any action closes the menu; focus returns to the workspace.
+- **Rename / duplicate**: custom titles persist in `SavedTab.Title` (trimmed, max 48 chars; empty or the automatic title restores the default). Duplicating inserts a copy next to the source with the same location, title and pin, activates it and reloads the folder. The command palette gains rename / duplicate / pin / close-others commands.
+- **Quality**: **130/130 tests pass** (store flow + headless UI right-click rename, duplicate, pin, close and Esc), **18 dark + 4 light** scenes with zero diagnostics and a new `tabs` screenshot (16 screenshots total); real v0.3.1 → v0.3.2 upgrade and installer `0.3.2` install/uninstall verified.
+
 ## Highlights (v0.3.1 · Lens)
 
-**New in v0.3.1 — hero refresh + Windows Quick Access favorites**
+**In v0.3.1 — hero refresh + Windows Quick Access favorites**
 
 - **Home hero rebuilt**: the noisy hand-drawn folder/blue-halo illustration is replaced by a floating glass stage around the real 512 px app icon, with thin theme-aware orbital arcs, soft glow, two sparkles and two feature chips (“实时同步 · 静默刷新”, “Markdown · 语法高亮”).
 - **Windows Quick Access imported**: pinned folders *and files* from File Explorer's Quick Access namespace (`shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}`) appear at the front of the sidebar **收藏** grid in Explorer's order, followed by the canonical known folders. Desktop / Downloads / Documents / Pictures keep their canonical ids and icons; pinned files get file-kind icons and open/select in their parent folder; virtual entries such as This PC are skipped. Results are cached for 60 seconds. Implemented with raw shell PIDL traversal and vtable function pointers (no runtime COM interop), verified in a NativeAOT probe.
@@ -121,22 +130,20 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.3.1
+powershell -File scripts\publish-installer.ps1 -Version 0.3.2
 ```
 
-## Quality (v0.3.1)
+## Quality (v0.3.2)
 
-- 128 xUnit tests passing, including Windows Quick Access merging/dedup/file-icon mapping/fallback and a live best-effort
-  reader check, plus all v0.3.0 Markdown/highlighting/folder-memory coverage.
-- Headless software-rendered visual checks: 17 dark scenes + 4 light scenes with zero diagnostics.
-- NativeAOT single exe (~15.2 MiB) launches; NativeAOT probe read 10 Quick Access pins and merged 12 places.
-- Real in-place upgrade from published v0.3.0 to v0.3.1 verified with the update helper (exit 0, binary replaced, new
-  process alive, backup/staging cleaned). Installer `0.3.1` silent install/uninstall verified with matching hash.
-- Real window launch verified with software and D3D11 (`--gpu`) renderers; Recycle Bin integration verified for files/folders.
+- 130 xUnit tests passing, including tab rename/duplicate/pin/close-others store flows and a real headless right-click tab
+  menu UI test, plus all earlier Quick Access, Markdown, syntax highlighting, folder memory and updater coverage.
+- Headless software-rendered visual checks: 18 dark scenes + 4 light scenes with zero diagnostics; 16 screenshots.
+- NativeAOT single exe (~15.2 MiB) launches; real in-place upgrade from v0.3.1 to v0.3.2 verified with the update helper.
+- Installer `0.3.2` silent install/uninstall verified with matching hash; D3D11 (`--gpu`) and software renderers re-verified.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access (current) → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tab management (current) → v0.4 Flow → v0.5 Prism → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

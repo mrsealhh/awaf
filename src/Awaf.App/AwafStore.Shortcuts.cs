@@ -87,6 +87,15 @@ public sealed partial class AwafStore
             }
             CloseContextMenu();
         }
+        if (TabMenu.Peek() is not null)
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseTabMenu();
+                return true;
+            }
+            CloseTabMenu();
+        }
 
         bool editing = IsEditingTarget(e);
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))

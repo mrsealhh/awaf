@@ -38,6 +38,8 @@ public sealed record DialogState(
 
 public sealed record ContextMenuState(double X, double Y, FileEntry? Entry, IReadOnlyList<FileEntry> Targets, bool OnEmpty);
 
+public sealed record TabMenuState(int TabIndex, double X, double Y);
+
 public sealed record UndoEntry(string Label, Func<Task> Undo);
 
 public sealed record ListingState(

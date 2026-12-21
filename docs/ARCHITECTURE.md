@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.1；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.2；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -240,6 +240,20 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - 纯合并逻辑 `BuildQuickPlaces` 被 `QuickAccessTests` 覆盖；`SystemQuickAccessReader_IsBestEffortAndReturnsUniqueRootedPaths`
   对真实读取做非侵入式兜底检查；AOT 探针控制台已验证原生遍历在 NativeAOT 产物中可用。
 
+## 8.5 标签页管理（v0.3.2）
+
+- `AwafStore` 的标签页模型 `WorkspaceTab(History, Pinned, CustomTitle)` 已支持自定义标题；v0.3.2 增加 `TabMenuState(Index, X, Y)`
+  与 `State<TabMenuState?> TabMenu`。`Chrome.SidebarView` 在 `tab-row-N` 的 `OnPointerDown` 中识别右键并调用 `OpenTabMenu`。
+- `TabContextMenuOverlay`（Portal ZOrder 11）按当前主题 / 强调色渲染菜单，使用 `Root.ViewportSize` 夹紧坐标；根节点
+  `TabIndex = 0` 并在 `OnMount` 通过 `FocusLater` 获取焦点，使 `Esc` 在浮层内可靠关闭。`HandleShortcut` 同时保留
+  `TabMenu` 的 `Esc` 兜底；关闭时恢复工作区焦点。
+- `PromptRenameTab(index)` 复用 `OpenPrompt`：名称去首尾空格、最多 48 字符；留空或等于自动标题（主页 → “主页”，文件夹 →
+  `PathUtil.GetDisplayName`）时清空 `CustomTitle`，并递增 `TabsVersion` / `SidebarVersion` 后持久化。
+- `DuplicateTabAsync(index)` 在源标签后插入具有相同 `Location` / `Pinned` / `CustomTitle` 的 `WorkspaceTab`，切换并重新加载；
+  `CloseOtherTabsAsync(keepIndex)` 仅保留目标标签后重新加载；`TogglePinTab` 保持既有行为，命令面板命令复用这些方法。
+- `TabContextMenuOverlay` 的菜单项为 `tab-menu-rename` / `tab-menu-duplicate` / `tab-menu-pin` / `tab-menu-close-others` /
+  `tab-menu-close`（只有一个标签时关闭其他禁用）；点击后先 `CloseTabMenu()` 再执行动作。
+
 ## 9. 命令面板与快捷键
 
 - `AwafStore.Palette.cs` 每次构建“位置 + 命令”列表（主页、固定收藏、快速访问、最近 5 个位置、驱动器、命令），
@@ -279,11 +293,11 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   分词与原文保持；空文本 / 尾随换行边界。
 - `FolderViewMemoryTests.cs`（v0.3.0，3 个用例）：按文件夹记忆与最近祖先继承、子目录覆盖、持久化重载、清除记忆不改当前
   视图、设置归一化（非法键 / 视图 / 排序、128 条上限）与 `Clone()` 深拷贝。
-- `QuickAccessTests.cs`（v0.3.1，3 个用例）：Windows 快速访问固定项置顶合并、已知文件夹图标 / ID 保留、去重、非法路径跳过、
-  文件图标映射、无固定项回退，以及系统读取器与 `GetQuickPlaces()` 的尽力集成检查。
-- `QuickAccessTests.cs`（v0.3.1，3 个用例）：Windows 快速访问固定项优先合并、已知文件夹保留 ID / 图标、路径去重（含尾随分隔符）、
-  虚拟项 / 空路径 / 相对路径过滤、文件类型图标映射、无固定项时默认顺序，以及真实系统读取的兜底检查。
-- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|update|properties|about|shortcuts`
+- `QuickAccessTests.cs`（v0.3.1，3 个用例）：Windows 快速访问固定项置顶合并、已知文件夹保留 ID / 图标、去重（含尾随分隔符）、
+  虚拟项 / 空路径 / 相对路径过滤、文件类型图标映射、无固定项时默认顺序，以及系统读取器与 `GetQuickPlaces()` 的兜底检查。
+- `TabActionsTests.cs`（v0.3.2）：标签页重命名持久化 / 留空恢复默认、复制标签隔离、固定标签标题切换、关闭其他标签保留目标、
+  右键菜单状态生命周期；`UiTests.cs` 增加真实无头 UI 右键标签菜单 → 重命名 → 复制 → 固定 → 关闭 → `Esc` 关闭全流程。
+- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|tabs|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点

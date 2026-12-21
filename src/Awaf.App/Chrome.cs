@@ -347,9 +347,16 @@ public sealed class SidebarView : Component
                 Id = "tab-row-" + captured,
                 Class = (ClassValue)("tab-row" + (active ? " is-active" : "") + (tab.Pinned ? " is-pinned" : "")),
                 OnClick = __ => _ = store.SwitchTabAsync(captured),
+                OnPointerDown = e =>
+                {
+                    if (e.Button != PointerButtons.Right) return;
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    store.OpenTabMenu(captured, e.Position.X, e.Position.Y);
+                },
                 Children = rowChildren,
             };
-            row.Attributes["title"] = tab.PathHint;
+            row.Attributes["title"] = tab.PathHint + "\n右键：重命名 / 复制 / 固定 / 关闭";
             tabsSection.Children.Add(row);
         }
         scroll.Children.Add(tabsSection);
@@ -361,7 +368,7 @@ public sealed class SidebarView : Component
             [
                 Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", iconSize: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("v0.3.1") { Class = (ClassValue)"side-version" },
+                new Text("v0.3.2") { Class = (ClassValue)"side-version" },
             ],
         };
 

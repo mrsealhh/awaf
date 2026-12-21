@@ -84,6 +84,7 @@ public sealed partial class AwafStore : IDisposable
     public State<NoticeState?> Notice { get; } = new((NoticeState?)null);
     public State<DialogState?> Dialog { get; } = new((DialogState?)null);
     public State<ContextMenuState?> ContextMenu { get; } = new((ContextMenuState?)null);
+    public State<TabMenuState?> TabMenu { get; } = new((TabMenuState?)null);
     public State<bool> SettingsOpen { get; } = new(false);
     public State<bool> CommandOpen { get; } = new(false);
     public State<string> CommandQuery { get; } = new("");
@@ -628,6 +629,79 @@ public sealed partial class AwafStore : IDisposable
         _tabs[index].Pinned = !_tabs[index].Pinned;
         TabsVersion.Value++;
         Persist();
+    }
+
+    public string TogglePinTabLabel() => ActiveTabModel.Pinned ? "取消固定当前标签页" : "固定当前标签页";
+
+    public void OpenTabMenu(int index, double x, double y)
+    {
+        if (_disposed || index < 0 || index >= _tabs.Count) return;
+        CloseContextMenu();
+        CommandOpen.Value = false;
+        TabMenu.Value = new TabMenuState(index, x, y);
+        AppRootRef.Current?.Focus();
+    }
+
+    public void CloseTabMenu()
+    {
+        if (TabMenu.Peek() is null) return;
+        TabMenu.Value = null;
+        FocusListSoon();
+    }
+
+    /// <summary>Opens the rename prompt for a tab; empty or the automatic name restores the default title.</summary>
+    public void PromptRenameTab(int index)
+    {
+        if (_disposed || index < 0 || index >= _tabs.Count) return;
+        CloseTabMenu();
+        var tab = _tabs[index];
+        string current = tab.Title;
+        OpenPrompt("重命名标签页", "设置自定义名称；留空或使用默认名称可恢复自动标题。", current, "保存", async value =>
+        {
+            if (index >= _tabs.Count) { CloseDialog(); return; }
+            var target = _tabs[index];
+            string name = (value ?? "").Trim();
+            if (name.Length > 48) name = name[..48].TrimEnd();
+            string autoTitle = target.IsHome ? "主页" : PathUtil.GetDisplayName(target.Location);
+            string? custom = name.Length == 0 || string.Equals(name, autoTitle, StringComparison.Ordinal) ? null : name;
+            if (target.CustomTitle is null && custom is null) { CloseDialog(); return; }
+            target.CustomTitle = custom;
+            TabsVersion.Value++;
+            SidebarVersion.Value++;
+            Persist();
+            CloseDialog();
+            Notify(custom is null ? "已恢复自动标签页名称" : $"标签页已重命名为“{custom}”", NoticeKind.Success);
+            await Task.CompletedTask;
+        }, "例如：项目资料");
+    }
+
+    public async Task DuplicateTabAsync(int index)
+    {
+        CloseTabMenu();
+        if (_disposed || index < 0 || index >= _tabs.Count) return;
+        var source = _tabs[index];
+        var copy = new WorkspaceTab(source.Location, source.Pinned, source.CustomTitle);
+        _tabs.Insert(index + 1, copy);
+        ActiveTab.Value = index + 1;
+        TabsVersion.Value++;
+        await LoadActiveTabAsync().ConfigureAwait(true);
+        Persist();
+        Notify($"已复制标签页“{copy.Title}”", NoticeKind.Info);
+    }
+
+    public async Task CloseOtherTabsAsync(int keepIndex)
+    {
+        CloseTabMenu();
+        if (_disposed || keepIndex < 0 || keepIndex >= _tabs.Count) return;
+        if (_tabs.Count <= 1) return;
+        var keep = _tabs[keepIndex];
+        _tabs.Clear();
+        _tabs.Add(keep);
+        ActiveTab.Value = 0;
+        TabsVersion.Value++;
+        await LoadActiveTabAsync().ConfigureAwait(true);
+        Persist();
+        Notify("已关闭其他标签页", NoticeKind.Info);
     }
 
     public async Task CycleTabAsync(int delta)
