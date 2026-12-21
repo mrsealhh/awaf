@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.2.2；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.3.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -28,13 +28,15 @@ Awaf.Tests   (xUnit) ─► Awaf.Core + Awaf.App + AwAUI.Headless + SoftwareRend
 | `DirectoryLister.cs` | 枚举一个目录并构造不可变 `DirectoryListing` | 不跟随重解析点；`IgnoreInaccessible=true`；错误转为中文友好消息而不抛出 |
 | `FileSearchService.cs` | 以 BFS 递归搜索文件名，多关键字 AND，评分排序，限制结果与目录数 | 不进入重解析点目录；跳过隐藏/系统项（除非 ShowHidden）；可取消 |
 | `FileOperationService.cs` | 新建文件夹/文件、重命名（含仅大小写变化）、批量重命名、复制、移动、回收站、永久删除、进度与取消 | 复制冲突用 `- Copy`；移动/重命名冲突用 `(2)`；复制/移动禁止进入自身子树；跨卷移动回退为复制后删除，复制阶段出错不删除源；批量重命名先整体校验（模板变量 / 非法名称 / 批次重复 / 与未选中项冲突），再两阶段改名（源→临时→目标），任一步失败回滚 |
+| `MarkdownRenderer.cs` | Markdown 块 / 行内解析：标题、段落、引用、列表、任务项、表格、分隔线、围栏代码块、链接 / 转义 | 纯函数无正则回溯；原始 HTML 仅作为纯文本；未闭合围栏保留至结尾；畸形/不平衡标记保持字面量；不抛异常 |
+| `SyntaxHighlighter.cs` | 16 类语言检测（扩展名 / 围栏提示）与行级分词；返回 `HighlightedLine` + `CodeToken` | 逐字符保持原文（拼接 token 等于原行）；多行块注释 / `<!-- -->` / Python 三引号跨行状态；未知语言回退 Plain；不抛异常 |
 | `PreviewService.cs` | 有界预览：图片字节 + 尺寸、文本解码与截断、文件夹子项计数、ZIP 条目 / 字节统计 / 条目列表、不可预览说明 | 文本最多 96 KB、图片最多 32 MB；ZIP 仅只读摘要，最多列出前 24 项，>1 GB 或损坏时给出说明；二进制判定；UTF-8/UTF-16/拉丁回退；不抛出 IO 异常 |
 | `PathUtil.cs` | 路径规范化（引号、环境变量、`~`、相对路径、正反斜杠）、面包屑拆分、后代判断、唯一命名 | `C:\Data` 与 `C:\Database` 不误判为后代；根目录末字符保留 |
 | `ShellPlaces.cs` | 已知文件夹（含 `SHGetKnownFolderPath` 读取下载目录）、驱动器与容量 | 驱动器枚举失败不影响其余盘；容量读取异常降级为 0 |
 | `NavigationHistory.cs` | 每个标签页独立的前进/后退栈 | 新导航丢弃前进项；重复导航到当前位置不产生重复项 |
 | `UpdateService.cs` | GitHub Releases 解析、SemVer 比较、SHA-256 提取与 HTTPS 流式下载、外链白名单 | 只接受稳定版；仅 `github.com` / `mrsealhh.github.io` HTTPS；资产 ≤160 MB；无摘要或摘要不匹配即删除下载文件并拒绝更新；下载用 `.part` 临时文件 |
 | `UpdateInstaller.cs` | 更新助手（`--apply-update <pid> <target>`）、替换 `/` 备份 / 恢复 | 仅替换名为 `Awaf.exe` 且不在 `bin\Debug` / `bin\Release` 下的程序；先备份 → 带重试移动 → SHA-256 复验；新进程 2.5 秒内非零退出或启动失败则恢复备份并重启旧版；日志写 `%LocalAppData%\Awaf\update.log` |
-| `AwafSettings.cs` | 设置 POCO、`System.Text.Json` 源生成上下文、原子写入 | 损坏 JSON 回退默认值；列表数量归一化；临时文件写完后 `File.Move(overwrite)`；含 `AutoCheckUpdates` 与 `SkippedUpdateVersion` |
+| `AwafSettings.cs` | 设置 POCO（含 `FolderViewPreference` / `FolderViews`）、`System.Text.Json` 源生成上下文、原子写入 | 损坏 JSON 回退默认值；列表数量归一化；临时文件写完后 `File.Move(overwrite)`；含 `AutoCheckUpdates` 与 `SkippedUpdateVersion`；文件夹视图键规范化 / 大小写不敏感 / 上限 128 条，`Clone()` 深拷贝 |
 
 ## 3. App 与组件树
 
@@ -127,6 +129,20 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - 图标视图缩略图：在 Build 中调用 `ThumbnailFor(entry)`；仅对受支持图片、大小 ≤ 16 MB 异步读取字节并触发
   `ThumbnailVersion`，字节在 UI 线程构建为 `ImageSource` 缓存。
 
+## 7.1 富 Markdown 与语法高亮预览（v0.3.0）
+
+- `PreviewUi.BuildTextHero` 按文件类型分流：Markdown 扩展名 → `BuildMarkdownCard`；`SyntaxHighlighter.DetectLanguage(path)` 非
+  Plain → `BuildCodeCard`；其余保持纯文本卡片。预览窗格与 Quick Look 共用 `DataContent`，因此自动共享两种呈现。
+- `BuildMarkdownCard` 在 UI 构建阶段同步解析（96 KB 上限内的纯 CPU 解析，微秒级）`MarkdownDocument.Parse(text)`，最多渲染
+  24 块（窗格）/ 360 块（Quick Look），每个代码块内最多 32 / 160 行；超出或源文件被截断时追加 `preview-text-fade` 提示。
+- 行内样式使用 AwAUI 的 `Span`（而不是 `Text`）作为 inline 节点，配合 `.md-run { display:inline; white-space:pre-wrap }`
+  保留空格、中文与混合粗体 / 斜体 / 行内代码的连续排版；`Text` 节点会把空白 token 折叠并破坏行内流，因此代码 token
+  同样使用 `Span`（`.tok`）。
+- 代码行结构：`code-line`（flex）→ `code-ln` 行号 + `code-src`（`Div`）内若干带 `tok-*` class 的 `Span`。`.preview-data.is-large`
+  下 `code-src` 使用 `pre-wrap` 自动换行并放大字号；窗格保持 `pre` 单行裁剪，超长内容引导至 Quick Look。
+- 合法语言提示映射到 `CodeLanguage`（未知 / `mermaid` 等回退 Plain）；高亮 token 配色由主题变量 `--tok-*` 控制，
+  `.app.theme-light` 单独覆盖。
+
 ## 8. 文件操作、任务与撤销
 
 - `FileOperationService` 返回 `FileOperationResult(Items, Errors)`；复制用两阶段计划（先收集全部工作项与总字节数，
@@ -190,6 +206,19 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   `https://mrsealhh.github.io/**`，经 `Process.Start(UseShellExecute = true)` 打开默认浏览器；被拒绝的链接给出提示。
   首页条带、设置区块、关于、更新中心、命令面板均调用这些方法，不依赖用户手动复制 URL。
 
+## 8.3 文件夹视图与排序记忆（v0.3.0）
+
+- `AwafStore` 持有 `Dictionary<string, FolderViewPreference> _folderViews`（`StringComparer.OrdinalIgnoreCase`），启动时从
+  `AwafSettings.FolderViews` 深拷贝载入，`Persist()` 写回。键经 `AwafSettings.NormalizeFolderKey` 规范化：`Path.GetFullPath`
+  后去掉末尾分隔符，但保留 `C:\` 这类根路径。
+- `LoadLocationAsync` 在枚举前调用 `ApplyFolderViewPreference(location)`：精确键 → 逐级父目录（最多 48 层）→ 命中即设置
+  `ViewMode` / `SortColumn` / `SortDescending`；未命中时保持当前状态。因此在同一文件夹内切换排序无需重新枚举，而进入
+  已记录文件夹时以保存的排序列出。
+- `SetViewMode` / `SetSort` 在文件夹内修改后调用 `RememberCurrentFolderView()` 写入当前文件夹的精确条目（而不是写入祖先
+  键），并递增 `FolderViewsVersion` 供设置抽屉刷新；`ClearFolderViews()` 清空字典、持久化并 Toast，不改变当前视图。
+- 设置 → 浏览中的“文件夹视图记忆”行显示 `FolderViewCount`；为 0 时“清除记忆”按钮禁用。磁盘设置损坏 / 条目非法由
+  `AwafSettings.Normalize` 兜底（视图仅接受 `details` / `icons`，排序列仅接受四个枚举名，超出 128 条丢弃较旧项）。
+
 ## 9. 命令面板与快捷键
 
 - `AwafStore.Palette.cs` 每次构建“位置 + 命令”列表（主页、固定收藏、快速访问、最近 5 个位置、驱动器、命令），
@@ -224,7 +253,12 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - `UpdateServiceTests.cs`：版本解析与比较、GitHub Release JSON 解析 / 拒绝 draft、prerelease、畸形标签、SHA256SUMS 解析、
   外链白名单、流式下载进度与校验、哈希不匹配清理、SUMS 回退与缺失哈希拒绝、跳过版本持久化往返、替换与恢复备份、
   Store 检查 → 下载 → Ready、已是最新 / 失败状态、以及无头 UI 更新中心完整流程。
-- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|update|properties|about|shortcuts`
+- `MarkdownHighlightTests.cs`（v0.3.0，33 个用例）：Markdown 标题 / 段落 / 行内样式 / 嵌套列表 / 任务 / 引用 / 表格 / 分隔线 /
+  围栏代码块 / 转义 / 畸形输入；语言检测（扩展名与提示）；C# / JSON / XML / CSS / Python / SQL / PowerShell / 多行注释
+  分词与原文保持；空文本 / 尾随换行边界。
+- `FolderViewMemoryTests.cs`（v0.3.0，3 个用例）：按文件夹记忆与最近祖先继承、子目录覆盖、持久化重载、清除记忆不改当前
+  视图、设置归一化（非法键 / 视图 / 排序、128 条上限）与 `Clone()` 深拷贝。
+- `tools/Awaf.Preview`：`--scene home|files|icons|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点

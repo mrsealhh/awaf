@@ -27,6 +27,14 @@ public static class AppStyles
             --warning: #ffc45c;
             --code-bg: rgba(2, 11, 16, 0.74);
             --code-text: #b9d7dd;
+            --tok-keyword: #ff8fc7;
+            --tok-type: #7fd4ff;
+            --tok-string: #8cecc2;
+            --tok-comment: #6e8f98;
+            --tok-number: #ffc777;
+            --tok-property: #78e6df;
+            --tok-function: #8fb9ff;
+            --tok-operator: #b7cbd4;
             --ql-bg: rgba(3, 11, 16, 0.75);
             --toast-bg: #0c2029;
             --hero-a: rgba(11, 42, 49, 0.94);
@@ -120,6 +128,14 @@ public static class AppStyles
             --warning: #b26b0a;
             --code-bg: #f1f7f9;
             --code-text: #26464e;
+            --tok-keyword: #c02a7c;
+            --tok-type: #0d6ea8;
+            --tok-string: #0a7d63;
+            --tok-comment: #7c969d;
+            --tok-number: #a85b00;
+            --tok-property: #087f82;
+            --tok-function: #275fc1;
+            --tok-operator: #506c74;
             --ql-bg: #edf5f6;
             --toast-bg: #ffffff;
             --hero-a: rgba(255, 255, 255, 0.95);
@@ -583,6 +599,68 @@ public static class AppStyles
         .preview-text-lines { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
         .preview-code-wrap { padding: 10px 12px; overflow: hidden; }
         .preview-code { font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace; font-size: 11px; line-height: 17px; color: var(--code-text); white-space: pre; }
+        /* Highlighted code lines */
+        .code-view { display: flex; flex-direction: column; }
+        .code-line { display: flex; align-items: flex-start; min-height: 17px; }
+        .code-ln { width: 26px; flex-shrink: 0; padding-right: 9px; text-align: right; font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; font-size: 9.5px; line-height: 17px; color: var(--faint); }
+        .code-src { flex: 1; min-width: 0; font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace; font-size: 11px; line-height: 17px; color: var(--code-text); white-space: pre; overflow: hidden; }
+        .tok { display: inline; white-space: pre; }
+        .tok-keyword { color: var(--tok-keyword); font-weight: 600; }
+        .tok-type { color: var(--tok-type); }
+        .tok-string { color: var(--tok-string); }
+        .tok-comment { color: var(--tok-comment); font-style: italic; }
+        .tok-number { color: var(--tok-number); }
+        .tok-property { color: var(--tok-property); }
+        .tok-function { color: var(--tok-function); }
+        .tok-operator { color: var(--tok-operator); }
+        .preview-data.is-large .code-line { min-height: 20px; }
+        .preview-data.is-large .code-ln { width: 32px; font-size: 10.5px; line-height: 20px; }
+        .preview-data.is-large .code-src { font-size: 12px; line-height: 20px; white-space: pre-wrap; word-break: break-word; overflow: visible; }
+        .preview-data.is-large .tok { white-space: pre-wrap; }
+        /* Rich Markdown preview */
+        .preview-md { padding: 12px 13px; display: flex; flex-direction: column; gap: 8px; font-size: 11.5px; line-height: 18px; color: var(--text-2); overflow: hidden; }
+        .preview-md-h { display: block; font-weight: 800; color: var(--text); line-height: 1.35; margin-top: 2px; }
+        .preview-md-h.md-h1 { font-size: 17px; letter-spacing: -0.2px; padding-bottom: 6px; border-bottom: 1px solid var(--border-soft); }
+        .preview-md-h.md-h2 { font-size: 14px; color: var(--accent); }
+        .preview-md-h.md-h3 { font-size: 12.5px; }
+        .preview-md-h.md-h4, .preview-md-h.md-h5, .preview-md-h.md-h6 { font-size: 11.5px; color: var(--text-2); }
+        .preview-md-p { display: block; white-space: pre-wrap; word-break: break-word; }
+        .preview-md-quote { border-left: 2px solid var(--accent); padding: 5px 10px; background-color: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text-2); font-style: italic; white-space: pre-wrap; word-break: break-word; }
+        .preview-md-li { display: flex; align-items: flex-start; gap: 7px; }
+        .preview-md-marker { width: 16px; flex-shrink: 0; color: var(--accent); font-weight: 700; font-size: 11px; line-height: 18px; text-align: right; white-space: nowrap; }
+        .preview-md-li-body { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+        .preview-md-li.is-checked .preview-md-li-body { color: var(--muted); }
+        .preview-md-rule { height: 1px; flex-shrink: 0; margin: 3px 0; background-color: var(--border); }
+        .preview-md-tr { display: flex; align-items: stretch; border-bottom: 1px solid var(--border-soft); }
+        .preview-md-tr.is-head { background-color: var(--glass-2); border-radius: 7px; font-weight: 700; color: var(--text); }
+        .preview-md-td { flex: 1 1 0; min-width: 0; padding: 4px 7px; white-space: pre-wrap; word-break: break-word; font-size: 10.5px; line-height: 16px; }
+        .preview-md-pre { border: 1px solid var(--border-soft); border-radius: 10px; background-color: var(--glass-1); overflow: hidden; }
+        .preview-md-code-head { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-bottom: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .preview-md-code-lang { font-size: 9px; font-weight: 800; letter-spacing: 0.7px; color: var(--accent); }
+        .preview-md-code-tag { font-size: 8.5px; color: var(--faint); }
+        .preview-md-code-more { padding: 4px 9px; border-top: 1px solid var(--border-soft); font-size: 9.5px; color: var(--muted); }
+        .preview-md-pre .code-view { padding: 8px 10px; }
+        .preview-md-pre .code-line { min-height: 16px; }
+        .preview-md-pre .code-ln { width: 20px; padding-right: 7px; font-size: 9px; line-height: 16px; }
+        .preview-md-pre .code-src { font-size: 10.5px; line-height: 16px; }
+        .md-run { display: inline; white-space: pre-wrap; }
+        .md-bold { font-weight: 800; color: var(--text); }
+        .md-italic { font-style: italic; }
+        .md-strike { text-decoration: line-through; color: var(--muted); }
+        .md-code { font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; font-size: 10px; padding: 1px 4px; border-radius: 5px; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--accent); }
+        .md-link { color: var(--accent-2); text-decoration: underline; }
+        .preview-md-empty { padding: 18px 8px; text-align: center; color: var(--faint); }
+        .preview-data.is-large .preview-md { padding: 18px 22px; gap: 11px; font-size: 13px; line-height: 21px; }
+        .preview-data.is-large .preview-md-h.md-h1 { font-size: 24px; }
+        .preview-data.is-large .preview-md-h.md-h2 { font-size: 18px; }
+        .preview-data.is-large .preview-md-h.md-h3 { font-size: 15px; }
+        .preview-data.is-large .preview-md-h.md-h4, .preview-data.is-large .preview-md-h.md-h5, .preview-data.is-large .preview-md-h.md-h6 { font-size: 13px; }
+        .preview-data.is-large .preview-md-marker { width: 20px; font-size: 13px; line-height: 21px; }
+        .preview-data.is-large .preview-md-td { padding: 6px 10px; font-size: 12px; line-height: 19px; }
+        .preview-data.is-large .md-code { font-size: 11px; }
+        .preview-data.is-large .preview-md-pre .code-line { min-height: 18px; }
+        .preview-data.is-large .preview-md-pre .code-ln { width: 26px; font-size: 10px; line-height: 18px; }
+        .preview-data.is-large .preview-md-pre .code-src { font-size: 11.5px; line-height: 18px; }
         .preview-text-fade { height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .preview-text-more { font-size: 9.5px; font-weight: 700; color: var(--accent); }
         .preview-folder-hero {

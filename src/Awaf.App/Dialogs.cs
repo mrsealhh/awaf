@@ -617,9 +617,9 @@ public sealed class DialogOverlay : Component
         foreach (var (icon, title, text) in new (AwAUI.Svg.SvgDocument, string, string)[]
         {
             (UiIcons.Zap, "实时同步与异步浏览", "目录枚举、搜索与预览均离开 UI 线程；外部变更去抖后静默刷新，不打断筛选与预览。"),
-            (UiIcons.Eye, "预览、ZIP 摘要与 Quick Look", "图片、文本、Markdown 源码、ZIP 压缩包条目、目录与 SHA-256 信息即时呈现。"),
-            (UiIcons.Layers, "标签页与批量重命名", "可固定、可恢复的垂直标签页；多选后按 {name}_{n} 模板批量改名，并可一键撤销。"),
-            (UiIcons.Shield, "本地优先", "没有账号、遥测或广告；设置与最近记录只保存在本机。"),
+            (UiIcons.Eye, "Markdown 渲染与语法高亮", "Markdown 标题、列表、任务项、引用、表格与代码块排版呈现；源码、配置与 JSON 按语言着色，Quick Look 同步生效。"),
+            (UiIcons.Layers, "视图记忆与批量重命名", "按文件夹记住视图与排序，未设置的子文件夹继承最近上级；多选后按 {name}_{n} 模板批量改名并可撤销。"),
+            (UiIcons.Shield, "本地优先", "没有账号、遥测或广告；设置、文件夹视图记忆与最近记录只保存在本机。"),
             (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
             (UiIcons.Github, "主页 · 发布页 · 反馈", "GitHub Pages 项目主页、全部 Release、校验清单与 Issues 均可在应用内一键打开；所有外链仅限 GitHub HTTPS 域名。"),
         })
@@ -665,7 +665,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.2.2 · Pulse") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.3.0 · Lens") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -713,6 +713,7 @@ public sealed class SettingsOverlay : Component
         _ = store.SingleClickOpen.Value;
         _ = store.ViewMode.Value;
         _ = store.AutoCheckUpdates.Value;
+        _ = store.FolderViewsVersion.Value;
         var updateSnap = store.Update.Value;
 
         var body = new Div { Class = (ClassValue)"settings-scroll" };
@@ -757,7 +758,11 @@ public sealed class SettingsOverlay : Component
             ToggleRow("set-ext", "显示文件扩展名", "关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。", store.ShowExtensions.Value, store.ToggleShowExtensions),
             ToggleRow("set-folders", "文件夹优先", "排序时始终把文件夹放在文件之前。", store.FoldersFirst.Value, store.ToggleFoldersFirst),
             ToggleRow("set-single-click", "单击打开项目", "无需双击，单击即可打开文件夹与文件。", store.SingleClickOpen.Value, store.ToggleSingleClickOpen),
-            Row("默认视图", "切换标签页时使用的浏览方式。", viewSeg)));
+            Row("默认视图", "切换标签页时使用的浏览方式。", viewSeg),
+            Row("文件夹视图记忆", store.FolderViewCount == 0
+                    ? "已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。"
+                    : $"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。",
+                Ui.Button("settings-clear-folder-views", "清除记忆", _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0))));
 
         // Preview
         body.Children.Add(Section("预览窗格", "Preview",
@@ -807,7 +812,7 @@ public sealed class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.2.2 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.3.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

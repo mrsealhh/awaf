@@ -5,6 +5,15 @@ namespace Awaf.Core;
 
 public sealed record SavedTab(string Path, bool Pinned = false, string? Title = null);
 
+public sealed class FolderViewPreference
+{
+    public string View { get; set; } = "details";
+    public string SortColumn { get; set; } = "Name";
+    public bool SortDescending { get; set; }
+
+    public FolderViewPreference Copy() => new() { View = View, SortColumn = SortColumn, SortDescending = SortDescending };
+}
+
 public sealed class AwafSettings
 {
     public int SchemaVersion { get; set; } = 1;
@@ -26,8 +35,11 @@ public sealed class AwafSettings
     public List<string> RecentLocations { get; set; } = [];
     public List<string> RecentFiles { get; set; } = [];
     public List<SavedTab> Tabs { get; set; } = [];
+    public Dictionary<string, FolderViewPreference> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public int ActiveTab { get; set; }
     public string? LastFolder { get; set; }
+
+    public const int MaxFolderViews = 128;
 
     public void Normalize()
     {
@@ -41,6 +53,38 @@ public sealed class AwafSettings
         if (RecentLocations.Count > 16) RecentLocations.RemoveRange(16, RecentLocations.Count - 16);
         if (RecentFiles.Count > 12) RecentFiles.RemoveRange(12, RecentFiles.Count - 12);
         if (Tabs.Count > 24) Tabs.RemoveRange(24, Tabs.Count - 24);
+        FolderViews ??= new(StringComparer.OrdinalIgnoreCase);
+        // Rebuild case-insensitively, drop malformed entries and keep the most recent bounded set.
+        var normalized = new Dictionary<string, FolderViewPreference>(StringComparer.OrdinalIgnoreCase);
+        var keys = FolderViews.Keys.ToList();
+        foreach (string rawKey in keys)
+        {
+            var pref = FolderViews[rawKey];
+            if (pref is null || string.IsNullOrWhiteSpace(rawKey)) continue;
+            string key = NormalizeFolderKey(rawKey);
+            if (key.Length == 0) continue;
+            string view = pref.View is "icons" ? "icons" : "details";
+            string sort = pref.SortColumn is "Name" or "Modified" or "Type" or "Size" ? pref.SortColumn : "Name";
+            normalized[key] = new FolderViewPreference { View = view, SortColumn = sort, SortDescending = pref.SortDescending };
+        }
+        if (normalized.Count > MaxFolderViews)
+        {
+            var bounded = new Dictionary<string, FolderViewPreference>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in normalized.Reverse().Take(MaxFolderViews).Reverse())
+                bounded[pair.Key] = pair.Value;
+            normalized = bounded;
+        }
+        FolderViews = normalized;
+    }
+
+    public static string NormalizeFolderKey(string path)
+    {
+        string p = (path ?? "").Trim();
+        if (p.Length == 0) return "";
+        try { p = Path.GetFullPath(p); } catch { }
+        // Preserve drive roots such as "C:\" while dropping trailing separators from normal folders.
+        if (p.Length > 3) p = p.TrimEnd('\\', '/');
+        return p;
     }
 
     public AwafSettings Clone()
@@ -50,6 +94,7 @@ public sealed class AwafSettings
         copy.RecentLocations = [.. RecentLocations];
         copy.RecentFiles = [.. RecentFiles];
         copy.Tabs = [.. Tabs];
+        copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
         return copy;
     }
 }

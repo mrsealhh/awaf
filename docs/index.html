@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Awaf — Orbit through your files · 原生 Windows 文件资源管理器</title>
-  <meta name="description" content="Awaf 是用 C# 15、.NET 10 与 AwAUI 0.2.26 打造的原生 Windows 文件资源管理器：实时同步、批量重命名、ZIP 摘要预览、Quick Look、自动更新与 SHA-256 校验。" />
+  <meta name="description" content="Awaf 是用 C# 15、.NET 10 与 AwAUI 0.2.26 打造的原生 Windows 文件资源管理器：富 Markdown 预览、16 类语法高亮、按文件夹视图记忆、实时同步、ZIP 摘要、Quick Look 与带 SHA-256 校验的自动更新。" />
   <meta name="theme-color" content="#050e13" />
   <meta property="og:title" content="Awaf — Orbit through your files" />
   <meta property="og:description" content="原生 Windows 文件资源管理器 · 实时同步 · 自动更新 · 开源免费" />
@@ -176,6 +176,7 @@
   <div class="wrap nav-inner">
     <a class="brand" href="#top"><img src="assets/awaf-icon.png" alt="Awaf" />Awaf <span class="pill">ORBIT</span></a>
     <nav class="nav-links" aria-label="页面导航">
+      <a href="#lens">Lens 新特性</a>
       <a href="#update">自动更新</a>
       <a href="#gallery">界面</a>
       <a href="#features">能力</a>
@@ -187,7 +188,7 @@
         <svg viewBox="0 0 24 24"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
         GitHub
       </a>
-      <a class="btn small primary" href="https://github.com/mrsealhh/awaf/releases/latest" target="_blank" rel="noopener">Release v0.2.2</a>
+      <a class="btn small primary" href="https://github.com/mrsealhh/awaf/releases/latest" target="_blank" rel="noopener">Release v0.3.0</a>
     </div>
   </div>
 </header>
@@ -197,13 +198,13 @@
   <!-- Hero -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><i></i> AWAF v0.2.2 · PULSE · AUTO UPDATE</div>
+      <div class="eyebrow"><i></i> AWAF v0.3.0 · LENS · RICH PREVIEW</div>
       <h1 class="hero-title">让文件，沿着轨道运转。</h1>
-      <p class="lead">Awaf 是用 <b>C# 15、.NET 10 与 AwAUI 0.2.26</b> 打造的原生 Windows 文件资源管理器。实时同步、批量重命名、ZIP 摘要预览、Quick Look，以及带 SHA-256 校验的应用内自动更新。</p>
+      <p class="lead">Awaf 是用 <b>C# 15、.NET 10 与 AwAUI 0.2.26</b> 打造的原生 Windows 文件资源管理器。富 Markdown 渲染、16 类源码语法高亮、按文件夹视图记忆，以及带 SHA-256 校验的应用内自动更新。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe">
           <svg viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
-          下载安装版 · v0.2.2
+          下载安装版 · v0.3.0
         </a>
         <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe">
           <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
@@ -227,17 +228,42 @@
   </section>
 
   <div class="stats">
-    <div class="stat glass"><b>0.2.2</b><span>Pulse · Updater</span><small>GitHub Releases 自动检查与一键重启安装</small></div>
+    <div class="stat glass"><b>0.3.0</b><span>Lens · Preview Depth</span><small>富 Markdown 渲染 / 16 类语法高亮 / 文件夹视图记忆</small></div>
     <div class="stat glass"><b>SHA-256</b><span>安全更新</span><small>仅 HTTPS · 校验失败拒绝更新 · 启动失败自动回滚</small></div>
-    <div class="stat glass"><b>92 / 92</b><span>自动化测试</span><small>核心、文件操作、自动更新与真实无头 UI 流程</small></div>
-    <div class="stat glass"><b>15 + 4</b><span>零诊断渲染场景</span><small>深色与浅色界面均经无头软件渲染验证</small></div>
+    <div class="stat glass"><b>125 / 125</b><span>自动化测试</span><small>核心、文件操作、Markdown / 语法高亮、自动更新与无头 UI</small></div>
+    <div class="stat glass"><b>17 + 4</b><span>零诊断渲染场景</span><small>深色与浅色界面均经无头软件渲染验证</small></div>
   </div>
+
+  <!-- Lens -->
+  <section id="lens" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">NEW · v0.3.0 Lens 预览深度</div>
+        <h2>看得清楚，也记得你的习惯。</h2>
+        <p>把 Markdown 与源码变成可读的排版，把每个文件夹的视图与排序记在本地。</p>
+      </div>
+      <a class="btn small" href="https://github.com/mrsealhh/awaf/blob/main/docs/releases/v0.3.0.md" target="_blank" rel="noopener">查看 v0.3.0 发布说明</a>
+    </div>
+    <div class="update-grid">
+      <div class="update-steps glass">
+        <div class="step"><div class="step-num">1</div><div><h3>富 Markdown 渲染</h3><p>标题、段落、引用、嵌套列表、任务项、表格与围栏代码块原样排版；粗体、斜体、删除线、行内代码、链接、转义与图片占位提示均支持。原始 HTML 只显示为纯文本，不执行任何内容。</p></div></div>
+        <div class="step"><div class="step-num">2</div><div><h3>16 类源码 / 配置语法高亮</h3><p>C#、JS / TS、JSON、XML、HTML、CSS、Python、PowerShell、SQL、Go、Rust、Java / Kotlin、C / C++、Shell、YAML。窗格显示前 26 行；Quick Look 支持前 600 行自动换行与行号，深 / 浅主题各有配色。</p></div></div>
+        <div class="step"><div class="step-num">3</div><div><h3>按文件夹视图记忆</h3><p>每个文件夹记住视图、排序列与方向，未设置的子文件夹继承最近已保存祖先；最多 128 条保存在本机 <code>settings.json</code>。设置 → 浏览可随时清除记忆。</p></div></div>
+        <div class="callout"><b>渲染边界：</b>预览窗格最多渲染 24 个 Markdown 块 / 代码块 32 行；Quick Look 最多 360 个块 / 代码块 160 行，超出时给出清晰提示。文本预览仍受 96 KB 上限保护。</div>
+      </div>
+      <div class="update-shot glass">
+        <img src="assets/screenshot-markdown-dark.png" alt="Awaf 富 Markdown 预览" loading="lazy" />
+        <img src="assets/screenshot-code-dark.png" alt="Awaf C# 语法高亮预览" loading="lazy" />
+        <div class="caption"><span>富 Markdown 与 C# 语法高亮 · 预览窗格 / Quick Look 共用</span><span>v0.3.0</span></div>
+      </div>
+    </div>
+  </section>
 
   <!-- Update flow -->
   <section id="update" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">NEW · v0.2.2 自动更新中心</div>
+        <div class="tag">v0.2.2 · 自动更新中心</div>
         <h2>发现新版本，到重启安装只差一次点击。</h2>
         <p>应用会在启动约 3 秒后静默查询 GitHub Releases 最新稳定版；也可随时在 设置 → 检查更新、命令面板（Ctrl+K）或关于页手动检查。</p>
       </div>
@@ -271,6 +297,8 @@
       <figure class="shot glass"><img src="assets/screenshot-home-dark.png" alt="首页" loading="lazy" /><figcaption>轨道首页 <span>快速访问 · 最近记录 · 驱动器</span></figcaption></figure>
       <figure class="shot glass"><img src="assets/screenshot-icons-dark.png" alt="图标视图" loading="lazy" /><figcaption>图标视图 <span>真实图片缩略图 · 双击打开</span></figcaption></figure>
       <figure class="shot glass"><img src="assets/screenshot-quicklook-dark.png" alt="Quick Look" loading="lazy" /><figcaption>Quick Look <span>Space 打开 · 方向键切换 · Enter 打开</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-markdown-dark.png" alt="富 Markdown 预览" loading="lazy" /><figcaption>富 Markdown 预览（v0.3.0） <span>标题 / 列表 / 任务 / 引用 / 表格</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-code-dark.png" alt="C# 语法高亮" loading="lazy" /><figcaption>语法高亮（v0.3.0） <span>16 类语言 · 窗格 / Quick Look</span></figcaption></figure>
       <figure class="shot glass"><img src="assets/screenshot-files-light.png" alt="浅色主题" loading="lazy" /><figcaption>晨雾白主题 <span>浅色也能保持高对比与克制</span></figcaption></figure>
       <figure class="shot glass"><img src="assets/screenshot-archive-dark.png" alt="ZIP 摘要预览" loading="lazy" /><figcaption>ZIP 摘要预览 <span>条目 / 大小 / 压缩数据 · 不解压</span></figcaption></figure>
       <figure class="shot glass"><img src="assets/screenshot-command-dark.png" alt="命令面板" loading="lazy" /><figcaption>命令面板 <span>Ctrl+K · 命令 / 位置 / 驱动器</span></figcaption></figure>
@@ -284,14 +312,15 @@
     <div class="section-head">
       <div>
         <div class="tag">CAPABILITIES</div>
-        <h2>v0.2 产品能力一览</h2>
+        <h2>v0.2 + v0.3 产品能力一览</h2>
         <p>先把底座做对，再逐版本扩展。更完整的版本节奏见 <a href="https://github.com/mrsealhh/awaf/blob/main/ROADMAP.md" target="_blank" rel="noopener">ROADMAP</a>。</p>
       </div>
     </div>
     <div class="features">
       <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>实时同步 · 静默刷新</h3><p>当前文件夹由 FileSystemWatcher 监听，320ms 去抖后刷新列表，不打断筛选、搜索、选择、预览与浮层；自身任务进行中延迟刷新。</p></div>
       <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6"/></svg></div><h3>垂直标签页与批量重命名</h3><p>可固定、可恢复的侧边栏标签；多选 F2 用 {name}_{n} 模板两阶段改名，冲突先校验、失败自动回滚，可一键撤销。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div><h3>Quick Look 与 ZIP 摘要</h3><p>Space 居中大预览，左右切换；支持图片、文本、Markdown 源码、文件夹与 ZIP 摘要（条目、解压后大小、压缩数据、前 24 项）。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div><h3>富 Markdown 与语法高亮</h3><p>Markdown 标题、列表、任务、引用、表格、代码块与行内样式原生渲染；16 类源码 / 配置高亮，窗格与 Quick Look 同步生效。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M7 12h10M7 16h6"/></svg></div><h3>按文件夹视图记忆</h3><p>每个文件夹记住视图、排序列与方向；未设置的子文件夹继承最近祖先，最多 128 条保存在本机，可在设置中一键清除。</p></div>
       <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg></div><h3>GitHub Releases 自动更新</h3><p>启动自动检查，可关闭；手动检查在 设置 / 命令面板 / 关于页。下载、SHA-256 校验、重启安装与失败回滚全部内置，无需外部脚本。</p></div>
       <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></div><h3>安全文件操作与撤销</h3><p>新建、复制、剪切、粘贴、回收站、永久删除确认；复制冲突自动命名，新建 / 重命名 / 批量改名 / 移动 / 永久删除可撤销。</p></div>
       <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></div><h3>本地优先与可验证构建</h3><p>无账号、无遥测；设置与历史只在本机。每个版本都有 SHA256SUMS、可复现的无头截图、xUnit 测试与 GitHub Actions CI。</p></div>
@@ -302,7 +331,7 @@
   <section id="download" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">DOWNLOAD · v0.2.2</div>
+        <div class="tag">DOWNLOAD · v0.3.0</div>
         <h2>选择安装版或便携版。</h2>
         <p>两者功能相同；都内置自动更新。构建未做代码签名，首次运行 SmartScreen 可能提示，请用下方校验值或 SHA256SUMS.txt 核对。</p>
       </div>
@@ -313,19 +342,19 @@
         <div class="tag">推荐</div>
         <h3>安装版 · Awaf-Setup.exe</h3>
         <p>当前用户安装（可切换为所有用户），创建开始菜单快捷方式与可选桌面图标，附带 LICENSE 与第三方声明，提供标准卸载。默认安装到 <code>%LocalAppData%\Programs\Awaf</code>，支持应用内自动更新。</p>
-        <div class="dl-meta"><span><b>v0.2.2</b> · Windows 10/11 x64 · 约 6–7 MB</span><span class="mono">SHA-256 见 Release 资产 / SHA256SUMS.txt</span></div>
+        <div class="dl-meta"><span><b>v0.3.0</b> · Windows 10/11 x64 · 约 7.1 MB</span><span class="mono">SHA-256 见 Release 资产 / SHA256SUMS.txt</span></div>
         <a class="btn primary" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe">下载 Awaf-Setup.exe</a>
       </div>
       <div class="dl-card glass">
         <h3>便携版 · Awaf.exe</h3>
         <p>NativeAOT 单文件，不写注册表、不需要管理员权限；放在任意可写目录即可运行，支持应用内自动更新（请保留文件名 <code>Awaf.exe</code>）。</p>
-        <div class="dl-meta"><span><b>v0.2.2</b> · 约 13 MB</span><span>Release 内附 checksum 清单</span></div>
+        <div class="dl-meta"><span><b>v0.3.0</b> · 约 15.2 MiB</span><span>Release 内附 checksum 清单</span></div>
         <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe">下载 Awaf.exe</a>
       </div>
       <div class="dl-card glass">
         <h3>源码、校验与历史版本</h3>
         <p>仓库源码、Issue 反馈、全部历史版本、每个版本的截图与 SHA256SUMS.txt 均托管在 GitHub。</p>
-        <div class="dl-meta"><span>当前版本：<b>v0.2.2</b></span><span>历史版本：v0.2.1 / v0.2.0 / v0.1.0</span></div>
+        <div class="dl-meta"><span>当前版本：<b>v0.3.0</b></span><span>历史版本：v0.2.2 / v0.2.1 / v0.2.0 / v0.1.0</span></div>
         <a class="btn" href="https://github.com/mrsealhh/awaf" target="_blank" rel="noopener">GitHub 仓库</a>
         <a class="btn" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">所有 Releases</a>
         <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt">下载 SHA256SUMS.txt</a>
@@ -348,6 +377,8 @@
       <details class="faq-item"><summary>新版本启动失败怎么办？</summary><p>更新助手会先把旧版本备份为 <code>Awaf.exe.awaf-backup</code>，再启动新版本并观察 2.5 秒；若新进程以非零退出码提前退出、或无法启动，会立刻用备份恢复并重新启动旧版本。更新日志位于 <code>%LocalAppData%\Awaf\update.log</code>。</p></details>
       <details class="faq-item"><summary>为什么第一次运行会出现 SmartScreen 或杀毒提示？</summary><p>当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。</p></details>
       <details class="faq-item"><summary>设置与数据保存在哪里？</summary><p>设置与最近记录保存在 <code>%AppData%\Awaf\settings.json</code>（原子写入）；更新下载在 <code>%LocalAppData%\Awaf\updates</code>，更新日志在 <code>%LocalAppData%\Awaf\update.log</code>。卸载程序只移除安装目录，不删除用户设置；可手动删除 <code>%AppData%\Awaf</code> 彻底清除。</p></details>
+      <details class="faq-item"><summary>Markdown 与源码预览支持哪些内容？</summary><p>Markdown 渲染标题、段落、引用、嵌套列表、任务项、表格、分隔线与围栏代码块，行内支持粗体 / 斜体 / 删除线 / 行内代码 / 链接 / 自动链接 / 转义；原始 HTML 仅作为纯文本显示，不执行脚本，图片以占位文字呈现。源码高亮覆盖 C#、JS / TS、JSON、XML、HTML、CSS、Python、PowerShell、SQL、Go、Rust、Java / Kotlin、C / C++、Shell 与 YAML，窗格显示前 26 行、Quick Look 最多前 600 行。文本预览上限 96 KB。</p></details>
+      <details class="faq-item"><summary>文件夹视图记忆怎么工作？</summary><p>切换视图或排序后，Awaf 会把当前文件夹的视图、排序列与方向写入本机 <code>settings.json</code> 的 <code>FolderViews</code>（最多 128 条）。没有单独设置的子文件夹会沿父级继承最近已保存祖先；设置 → 浏览 → 文件夹视图记忆 可查看数量并“清除记忆”，当前视图保持不变。</p></details>
     </div>
   </section>
 </main>

@@ -133,11 +133,32 @@ public static class Program
             {
                 if (!string.IsNullOrEmpty(selectName))
                 {
-                    store.SelectPath(selectName);
+                    string target = Path.IsPathRooted(selectName) ? selectName : Path.Combine(folder, selectName);
+                    store.SelectPath(target);
                     WaitPreview(platform, clock, store, 6000);
                 }
                 store.OpenQuickLook();
                 WaitUntil(platform, clock, () => !store.QuickLook.Peek().Loading && store.QuickLook.Peek().Data is not null, 6000);
+                break;
+            }
+            case "markdown":
+            {
+                string md = Path.Combine(folder, "README.md");
+                if (File.Exists(md))
+                {
+                    store.SelectPath(md);
+                    WaitPreview(platform, clock, store, 6000);
+                }
+                break;
+            }
+            case "code":
+            {
+                string src = Path.Combine(folder, "Program.cs");
+                if (File.Exists(src))
+                {
+                    store.SelectPath(src);
+                    WaitPreview(platform, clock, store, 6000);
+                }
                 break;
             }
             case "settings":
@@ -184,9 +205,9 @@ public static class Program
                 UpdateService.TryParseVersion("v0.3.0", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
                     "v0.3.0", latestVersion, "Awaf v0.3.0 · Lens",
-                    "## Added\n- Rich Markdown preview with headings, lists, quotes and fenced code blocks.\n- Per-folder view and sort memory.\n- Tab rename and duplicate actions.\n\n## Fixed\n- Smaller preview polish and performance improvements.\n\n## Verification\n- All automated tests, headless scenes and checksums published on GitHub Releases.",
+                    "## Added\n- Rich Markdown preview: headings, lists, task items, quotes, tables and highlighted code fences.\n- Syntax highlighting for C#, JSON, XML, CSS, Python, PowerShell and more in the pane and Quick Look.\n- Per-folder view and sort memory with nearest-ancestor inheritance.\n\n## Verification\n- 125 automated tests, 17 dark + 4 light headless scenes and SHA-256 checksums published on GitHub Releases.",
                     "https://github.com/mrsealhh/awaf/releases/tag/v0.3.0", "2026-12-21T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 13_200_000, "https://github.com/mrsealhh/awaf/releases/download/v0.3.0/Awaf.exe", new string('A', 64)),
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 15_897_088, "https://github.com/mrsealhh/awaf/releases/download/v0.3.0/Awaf.exe", new string('A', 64)),
                      new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 1_500, "https://github.com/mrsealhh/awaf/releases/download/v0.3.0/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;

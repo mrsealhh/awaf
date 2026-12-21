@@ -29,6 +29,7 @@ public sealed partial class AwafStore : IDisposable
     readonly List<string> _pinnedFavorites = [];
     readonly List<string> _recentLocations = [];
     readonly List<string> _recentFiles = [];
+    readonly Dictionary<string, FolderViewPreference> _folderViews = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, byte[]> _thumbBytes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, ImageSource> _thumbSources = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, ImageSource> _previewImageSources = new(StringComparer.OrdinalIgnoreCase);
@@ -90,6 +91,7 @@ public sealed partial class AwafStore : IDisposable
     public State<int> CommandVersion { get; } = new(0);
     public State<int> TasksVersion { get; } = new(0);
     public State<int> SidebarVersion { get; } = new(0);
+    public State<int> FolderViewsVersion { get; } = new(0);
     public State<int> ThumbnailVersion { get; } = new(0);
     public State<int> ClipboardVersion { get; } = new(0);
     public State<bool> AddressEditing { get; } = new(false);
@@ -192,6 +194,9 @@ public sealed partial class AwafStore : IDisposable
         _recentLocations.AddRange(s.RecentLocations);
         _recentFiles.Clear();
         _recentFiles.AddRange(s.RecentFiles);
+        _folderViews.Clear();
+        foreach (var pair in s.FolderViews)
+            _folderViews[pair.Key] = pair.Value.Copy();
     }
 
     public void Persist()
@@ -217,6 +222,7 @@ public sealed partial class AwafStore : IDisposable
             RecentLocations = [.. _recentLocations],
             RecentFiles = [.. _recentFiles],
             Tabs = [.. _tabs.Select(t => new SavedTab(t.Location, t.Pinned, t.CustomTitle))],
+            FolderViews = _folderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase),
             ActiveTab = Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1)),
             LastFolder = IsHome ? _recentLocations.FirstOrDefault() : ActiveTabModel.Location,
         };
@@ -431,6 +437,7 @@ public sealed partial class AwafStore : IDisposable
         }
 
         int generation = ++_navGeneration;
+        ApplyFolderViewPreference(location);
         CancelLoad();
         UpdateWatcher(null);
         var cts = new CancellationTokenSource();
@@ -1073,6 +1080,63 @@ public sealed partial class AwafStore : IDisposable
 
     // ---- Sorting, filter & view ------------------------------------------------------------------------
 
+    void RememberCurrentFolderView()
+    {
+        if (IsHome) return;
+        string key = AwafSettings.NormalizeFolderKey(ActiveTabModel.Location);
+        if (key.Length == 0) return;
+        if (!_folderViews.ContainsKey(key) && _folderViews.Count >= AwafSettings.MaxFolderViews)
+        {
+            string? oldest = _folderViews.Keys.FirstOrDefault();
+            if (oldest is not null) _folderViews.Remove(oldest);
+        }
+        _folderViews[key] = new FolderViewPreference
+        {
+            View = ViewMode.Peek() == Awaf.App.ViewMode.Icons ? "icons" : "details",
+            SortColumn = SortColumn.Peek().ToString(),
+            SortDescending = SortDescending.Peek(),
+        };
+        FolderViewsVersion.Value++;
+    }
+
+    string? FindSavedFolderViewKey(string location)
+    {
+        string? key = AwafSettings.NormalizeFolderKey(location);
+        if (key.Length == 0) return null;
+        for (int depth = 0; depth < 48; depth++)
+        {
+            if (_folderViews.ContainsKey(key)) return key;
+            string? parent = Path.GetDirectoryName(key);
+            if (string.IsNullOrEmpty(parent)) break;
+            string parentKey = AwafSettings.NormalizeFolderKey(parent);
+            if (parentKey.Length == 0 || string.Equals(parentKey, key, StringComparison.OrdinalIgnoreCase)) break;
+            key = parentKey;
+        }
+        return null;
+    }
+
+    /// <summary>Restores the remembered view and sort for a folder, inheriting from the nearest saved ancestor.</summary>
+    void ApplyFolderViewPreference(string location)
+    {
+        if (Locations.IsHome(location)) return;
+        string? key = FindSavedFolderViewKey(location);
+        if (key is null || !_folderViews.TryGetValue(key, out var pref)) return;
+        ViewMode.Value = string.Equals(pref.View, "icons", StringComparison.OrdinalIgnoreCase) ? Awaf.App.ViewMode.Icons : Awaf.App.ViewMode.Details;
+        SortColumn.Value = Enum.TryParse<SortColumn>(pref.SortColumn, true, out var sort) ? sort : Awaf.Core.SortColumn.Name;
+        SortDescending.Value = pref.SortDescending;
+    }
+
+    public int FolderViewCount => _folderViews.Count;
+
+    public void ClearFolderViews()
+    {
+        if (_folderViews.Count == 0) return;
+        _folderViews.Clear();
+        FolderViewsVersion.Value++;
+        Persist();
+        Notify("已清除文件夹视图记忆；当前视图保持不变。", NoticeKind.Info);
+    }
+
     public void SetSort(SortColumn column, bool? descending = null)
     {
         if (SortColumn.Peek() == column)
@@ -1083,6 +1147,7 @@ public sealed partial class AwafStore : IDisposable
             SortDescending.Value = descending ?? false;
         }
         RecomputeListingEntries();
+        RememberCurrentFolderView();
         Persist();
     }
 
@@ -1090,6 +1155,7 @@ public sealed partial class AwafStore : IDisposable
     {
         if (ViewMode.Peek() == mode) return;
         ViewMode.Value = mode;
+        RememberCurrentFolderView();
         Persist();
     }
 

@@ -18,15 +18,25 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.2.2 Pulse)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.0 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
+- **Latest (v0.3.0 Lens)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.1 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.2 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
+- **v0.2.2 Pulse**: in-app auto-update with SHA-256 verification and rollback, GitHub guidance and Pages site. Release notes: [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md).
 - **v0.2.1 Pulse**: preview fix, ZIP preview, first Windows installer. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
 - **v0.2.0 Pulse**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.2.0/Awaf.exe) — live sync + batch rename. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
+## Highlights (v0.3.0 · Lens)
+
+**New in v0.3.0 — preview depth + folder memory**
+
+- **Rich Markdown preview**: `.md` / `.markdown` / `.mdx` files render as structured documents in both the preview pane and Quick Look: ATX headings, paragraphs, blockquotes, horizontal rules, nested unordered/ordered/task lists, tables, fenced code blocks with language hints, plus bold / italic / bold-italic / strikethrough / inline code / links / autolinks / escapes and image placeholders. Raw HTML stays plain text (never executed). Pane renders up to 24 blocks (32 lines per code fence); Quick Look up to 360 blocks (160 fence lines), with explicit clip notes.
+- **Syntax-highlighted source and config**: a dependency-free tokenizer covers C#, JavaScript, TypeScript, JSON, XML, HTML, CSS, Python, PowerShell, SQL, Go, Rust, Java/Kotlin, C/C++, Shell and YAML. Keywords, types, strings, comments, numbers, properties, functions and operators use theme-aware palettes (dark + light). Pane shows 26 lines; Quick Look shows up to 600 wrapped lines with line numbers. Multi-line block comments and Python triple-quoted strings persist across lines, and every tokenizer preserves exact source text.
+- **Per-folder view & sort memory**: view mode, sort column and direction are saved per folder in `FolderViews` (case-insensitive, normalized, max 128 entries). Unconfigured subfolders inherit the nearest saved ancestor; unmapped folders keep the current preference. Settings → 浏览 shows the count and a "清除记忆" action. Old settings files load cleanly.
+- **Quality**: **125/125 tests pass** (33 new Markdown parser / tokenizer / folder-memory cases), **17 dark + 4 light** headless scenes with zero diagnostics (new `markdown` and `code` scenes). Verified a real in-place upgrade from published v0.2.2 to v0.3.0 (helper exit 0, target `0.3.0.0`, relaunched process alive, backup/staging cleaned) and silent installer install/uninstall for `0.3.0.0`.
+
 ## Highlights (v0.2.2 · Pulse)
 
-**New in v0.2.2 — in-app auto-update + GitHub guide**
+**In v0.2.2 — in-app auto-update + GitHub guide**
 
 - **Software update center**: about 3 seconds after startup Awaf queries GitHub Releases `latest` over HTTPS and only accepts stable releases (draft/prerelease payloads are rejected). An available update never installs itself: the title bar gains an update button and a toast offers "查看更新". Check manually from Settings → 软件更新与 GitHub, About, or the palette (`Ctrl+K` → check update / open releases / open project page / open repository). Startup auto-check can be disabled in settings or for one run with `--no-update-check`.
 - **Verified downloads**: `Awaf.exe` streams over HTTPS into `%LocalAppData%\Awaf\updates\` with live progress, cancel support and a 160 MB cap. The expected SHA-256 is taken from the GitHub asset `digest` (`sha256:…`) or `SHA256SUMS.txt`; missing checksums or mismatches delete the file and refuse the update. GitHub timeouts and rate limits surface friendly Chinese messages and leave the current version untouched.
@@ -86,6 +96,8 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 | ![Batch rename](docs/assets/screenshot-batch-dark.png) | ![About](docs/assets/screenshot-about-dark.png) |
 | **Software update center (v0.2.2)** | **ZIP archive preview (v0.2.1)** |
 | ![Update center](docs/assets/screenshot-update-dark.png) | ![ZIP preview](docs/assets/screenshot-archive-dark.png) |
+| **Rich Markdown preview (v0.3.0)** | **Syntax-highlighted code (v0.3.0)** |
+| ![Markdown preview](docs/assets/screenshot-markdown-dark.png) | ![C# syntax highlighting](docs/assets/screenshot-code-dark.png) |
 
 ## Build & run
 
@@ -100,25 +112,28 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.2.2
+powershell -File scripts\publish-installer.ps1 -Version 0.3.0
 ```
 
-## Quality (v0.2.2)
+## Quality (v0.3.0)
 
-- 92 xUnit tests passing: core, file operations (batch rename conflicts/rollback, ZIP preview), settings, store flows,
-  live folder watching with filter preservation, initial-folder preview regression, update version parsing / GitHub
-  release parsing / checksum extraction / verified streaming download / skip persistence / replacement & rollback,
-  and real headless UI flows including opening the update center and downloading a fake release to Ready.
-- Headless software-rendered visual checks: 15 dark scenes + 4 light scenes with zero diagnostics.
-- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~15.0 MiB) launches.
-- Real in-place upgrade from published v0.2.1 to v0.2.2 verified with the update helper (exit 0, binary replaced, new
+- 125 xUnit tests passing: core, file operations (batch rename conflicts/rollback, ZIP preview), settings and folder-view
+  normalization, store flows, live folder watching with filter preservation, initial-folder preview regression, update
+  version parsing / GitHub release parsing / checksum extraction / verified streaming download / skip persistence /
+  replacement & rollback, Markdown block + inline parsing, syntax highlighting across 16 language families, per-folder
+  view/sort inheritance and clearing, and real headless UI flows including opening the update center and downloading a
+  fake release to Ready.
+- Headless software-rendered visual checks: 17 dark scenes + 4 light scenes with zero diagnostics.
+- Real window launch verified with both software and D3D11 (`--gpu`) renderers; NativeAOT single exe (~15.2 MiB) launches.
+- Real in-place upgrade from published v0.2.2 to v0.3.0 verified with the update helper (exit 0, binary replaced, new
   process alive, backup/staging cleaned, `update.log` success).
-- Installer verified end-to-end: silent per-user install, bundled LICENSE/notices present, silent uninstall with no leftovers.
+- Installer verified end-to-end for `0.3.0.0`: silent per-user install, bundled LICENSE/notices present, silent uninstall
+  with no leftovers.
 - Recycle Bin integration manually verified for both files and non-empty folders.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide (current) → v0.3 Lens → v0.4 Flow → v0.5 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth (current) → v0.4 Flow → v0.5 Prism → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

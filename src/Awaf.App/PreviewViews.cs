@@ -4,7 +4,7 @@ using AwAUI.UI;
 
 namespace Awaf.App;
 
-public static class PreviewUi
+public static partial class PreviewUi
 {
     public static Node DataContent(AwafStore store, PreviewData data, bool large)
     {
@@ -41,48 +41,7 @@ public static class PreviewUi
                 return new Div { Class = (ClassValue)"preview-media", Children = mediaChildren };
             }
             case PreviewKind.Text:
-            {
-                string kindLabel = data.FileKind switch
-                {
-                    FileKind.Markdown => "Markdown 文本",
-                    FileKind.Code => "源代码",
-                    FileKind.Config => "配置文本",
-                    _ => "文本",
-                };
-                int lineCount = data.LineCount;
-                var card = new Div { Class = (ClassValue)("preview-text-card" + (large ? " is-large" : "")) };
-                card.Children.Add(new Div
-                {
-                    Class = (ClassValue)"preview-text-head",
-                    Children =
-                    [
-                        new Div { Class = (ClassValue)"preview-text-dot" },
-                        new Text(kindLabel) { Class = (ClassValue)"preview-text-label" },
-                        new Div { Class = (ClassValue)"flex-spacer" },
-                        new Text($"{Formatting.Count(lineCount)} 行") { Class = (ClassValue)"preview-text-lines" },
-                    ],
-                });
-                string text = (data.Text ?? "").Replace("\t", "  ");
-                bool clipped = false;
-                if (!large)
-                {
-                    text = TakeLines(text, 26, out clipped);
-                }
-                card.Children.Add(new Div
-                {
-                    Class = (ClassValue)"preview-code-wrap",
-                    Children = [new Text(text) { Class = (ClassValue)"preview-code" }],
-                });
-                if (clipped)
-                {
-                    card.Children.Add(new Div
-                    {
-                        Class = (ClassValue)"preview-text-fade",
-                        Children = [new Text("内容较长 · 按空格打开 Quick Look") { Class = (ClassValue)"preview-text-more" }],
-                    });
-                }
-                return card;
-            }
+                return BuildTextHero(data, large);
             case PreviewKind.Folder:
             {
                 var folder = new Div { Class = (ClassValue)"preview-folder-hero" };

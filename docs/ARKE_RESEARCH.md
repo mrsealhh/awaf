@@ -61,10 +61,10 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 | 单一全局 CSS（raw string）+ 主题 class + 根级 CSS 变量 | `AppStyles.Css` + `ThemeRuntime`；Portal 根使用 `app-scope` 共享 token |
 | `AwamStore` 集中编排异步任务、取消、通知、对话框 | `AwafStore.cs` + `.Commands` / `.Palette` / `.Shortcuts` / `.UiThread` / `.Watch` / `.Update` 六个 partial 文件 |
 | 后台 `Task.Run` + 代际号 + `.ConfigureAwait(true)` | 导航、预览、Quick Look、搜索、更新检查 / 下载均带 generation 丢弃过期结果，并在 await 后显式切回 UI 调度器 |
-| 无头 Preview 工具（HeadlessPlatform + ManualUIClock + SoftwareRenderBackend + `host.Root.Diagnostic`） | `tools/Awaf.Preview` 支持 15 个场景、主题 / 强调色 / 尺寸参数，诊断非零即失败；v0.2.1 用其复现并验证了首项文件夹预览卡住问题，v0.2.2 新增 `update` 更新中心场景 |
+| 无头 Preview 工具（HeadlessPlatform + ManualUIClock + SoftwareRenderBackend + `host.Root.Diagnostic`） | `tools/Awaf.Preview` 支持 17 个场景、主题 / 强调色 / 尺寸参数，诊断非零即失败；v0.2.1 用其复现并验证了首项文件夹预览卡住问题，v0.2.2 新增 `update`，v0.3.0 新增 `markdown` 与 `code` 场景 |
 | xUnit 核心 + 无头 UI 测试，`HeadlessSession` 真实 `SendPointer` / `TypeKey` / `SendText` | `HeadlessApp` + 无头 UI 交互测试；同时修复了 Portal 内 Esc 不冒泡、线程调度器跨会话残留两个实际问题 |
 | `scripts/verify.ps1` 构建 + 测试 + 截图门禁 | `scripts/verify.ps1`、`scripts/capture.ps1`、`scripts/publish-aot.ps1`、`scripts/publish-installer.ps1` |
-| NativeAOT 单文件发布 | Awaf 已验证 `PublishAot=true`，v0.2.2 产物约 15.0 MB，可独立启动并作为更新助手自替换 |
+| NativeAOT 单文件发布 | Awaf 已验证 `PublishAot=true`，v0.3.0 产物约 15.2 MB，可独立启动并作为更新助手自替换 |
 
 没有照搬的 Awam 部分：Arc 设计系统、托盘 / 桌宠 / 性能图表 / 服务与启动项等任务管理器功能；Awaf 的 `ArcDesign`
 只保留了一个轻量 `Ui` 辅助类。
@@ -73,17 +73,17 @@ Awaf 的差异化视觉：围绕项目提供的「未来玻璃感轨道文件夹
 
 状态记号：✅ 已实现并测试；🟡 部分实现或有明确上限；⏳ 已排期；❌ 暂未实现。
 
-| 能力 | Arke | Awaf v0.2.2 | 目标版本 |
+| 能力 | Arke | Awaf v0.3.0 | 目标版本 |
 | --- | --- | --- | --- |
 | 原生自绘、无边框窗口、自绘窗口按钮 | ✅ | ✅ | — |
-| 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 侧边 / 顶部 / 标题栏 | 🟡 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3 重命名 / 复制 / 分栏与工作区 |
-| 主页：收藏 / 最近 / 驱动器 | ✅ 可隐藏分区、手机与网络位置 | ✅ 收藏 / 最近位置 / 最近文件 / 驱动器 / 固定收藏 | v0.3 清理与排序 |
-| 详细信息 / 图标 / List / Columns / Photos | ✅ 全部 | 🟡 Details + Icons（真实缩略图，分页 400） | v0.3 虚拟滚动、List / Columns / Photos |
-| 每文件夹记忆视图 / 排序 / 列宽 | ✅ 祖先继承 | ❌ 全局记忆 | v0.3 |
-| 排序、分组、文件夹优先 | ✅ 多列排序 + 分组 | 🟡 单列排序 + 文件夹优先 | v0.3 分组；v0.4 多列 |
+| 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 侧边 / 顶部 / 标题栏 | 🟡 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3.x 重命名 / 复制 / 分栏与工作区 |
+| 主页：收藏 / 最近 / 驱动器 | ✅ 可隐藏分区、手机与网络位置 | ✅ 收藏 / 最近位置 / 最近文件 / 驱动器 / 固定收藏 | v0.3.x 清理与排序 |
+| 详细信息 / 图标 / List / Columns / Photos | ✅ 全部 | 🟡 Details + Icons（真实缩略图，分页 400） | v0.3.x 虚拟滚动、List / Columns / Photos |
+| 每文件夹记忆视图 / 排序 / 列宽 | ✅ 祖先继承 | 🟡 按文件夹记忆视图 / 排序 / 方向 + 最近祖先继承（列宽 / 分组待补） | v0.3.x 列宽 / 分组 |
+| 排序、分组、文件夹优先 | ✅ 多列排序 + 分组 | 🟡 单列排序 + 文件夹优先 | v0.3.x 分组；v0.4 多列 |
 | 实时筛选 + 递归文件名搜索 | ✅ 索引 + 筛选语法 + 内容搜索 | 🟡 即筛 + 递归名称搜索（1,000 条 / 50,000 目录上限） | v0.4 索引、排除目录、内容搜索 |
-| 右侧预览 | ✅ 图片 / RAW / PDF / Office / 文本 / 代码 / 归档 / 音视频 | 🟡 图片 / 文本 / Markdown 源码 / 文件夹 / ZIP 摘要条目 / 元数据 | v0.3 富 Markdown / 语法高亮 / PDF / 媒体；归档解压 / 浏览 |
-| Quick Look | ✅ 含视频 / 音频播放、缩放、复制文本 | 🟡 居中大预览 + 前后切换 + 打开 | v0.3 缩放 / 复制 / 媒体 |
+| 右侧预览 | ✅ 图片 / RAW / PDF / Office / 文本 / 代码 / 归档 / 音视频 | 🟡 图片 / 富 Markdown / 16 类语法高亮 / 文件夹 / ZIP 摘要条目 / 元数据（PDF / 媒体 / 归档解压待补） | v0.3.x PDF / 媒体；归档解压 / 浏览 |
+| Quick Look | ✅ 含视频 / 音频播放、缩放、复制文本 | 🟡 居中大预览 + 前后切换 + 打开 + 富 Markdown / 高亮代码 / ZIP 摘要 | v0.3.x 缩放 / 复制 / 媒体 |
 | 右键菜单 | ✅ 自有菜单 + Shell 扩展 + More options | 🟡 自有菜单（四宫格 + 分组 + 快捷键提示 + 批量重命名入口） | v0.3 Shell 扩展 |
 | 文件操作 | ✅ 并行复制、暂停/恢复、撤销/重做、长路径、Shell 引擎 | 🟡 复制 / 移动 / 新建 / 重命名 / **批量重命名** / 回收站 / 永久删除 / 进度 / 取消 / 撤销 | v0.3 队列 / 重做 / 暂停；v0.4 拖放与长路径 |
 | 自动刷新 | ✅ 监听 / 索引 | 🟡 当前文件夹 `FileSystemWatcher` 去抖静默刷新（单层；受限目录降级 F5） | v0.3 子目录与大规模降级策略 |

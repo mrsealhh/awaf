@@ -5,7 +5,48 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.3.0 · Lens work in progress (virtual scrolling, split view, richer previews).
+- v0.3.x Lens follow-ups (virtual scrolling, split view, list / columns / photos views, PDF & media previews, tab rename / duplicate).
+
+## [0.3.0] - 2026-12-21
+
+**Lens preview release: rich Markdown rendering, syntax-highlighted source previews and per-folder view/sort memory.**
+
+### Added
+
+- **Rich Markdown preview** (`Awaf.Core/MarkdownRenderer.cs`, `Awaf.App/PreviewRichUi.cs`): `.md` / `.markdown` / `.mdx`
+  render as structured documents in the preview pane and Quick Look — ATX headings, paragraphs, blockquotes, horizontal
+  rules, nested unordered / ordered / task lists, tables, fenced code blocks with language hints; inline bold, italic,
+  bold-italic, strikethrough, inline code, links, autolinks, escapes and image placeholders. Unbalanced markers stay
+  literal; raw HTML is shown as plain text. Pane renders up to 24 blocks / 32 fence lines, Quick Look up to 360 blocks /
+  160 fence lines, with clip notes.
+- **Syntax-highlighted source & config previews** (`Awaf.Core/SyntaxHighlighter.cs`): C#, JavaScript, TypeScript, JSON,
+  XML, HTML, CSS, Python, PowerShell, SQL, Go, Rust, Java/Kotlin, C/C++, Shell and YAML. Pane shows 26 lines; Quick Look
+  shows up to 600 wrapped lines with line numbers. Tokens cover keywords, types, strings, comments (line, block, Python
+  triple quotes), numbers, properties, functions and operators; dark/light token palettes added to `AppStyles.cs`.
+  Every tokenizer preserves exact source text.
+- **Per-folder view & sort memory** (`FolderViewPreference` / `AwafSettings.FolderViews`, `AwafStore` helpers): remembers
+  view mode, sort column and direction per folder (case-insensitive normalized keys, up to 128 entries), inherits the
+  nearest saved ancestor for unconfigured descendants, persists to `settings.json`, and exposes Settings → 浏览 →
+  文件夹视图记忆 with a "清除记忆" action. Old settings load with an empty map; `Clone()` deep-copies the dictionary.
+- New headless scenes `markdown` and `code`, screenshots `markdown-dark.png` / `code-dark.png`, and updated 0.3.0
+  screenshots/docs.
+
+### Changed
+
+- Version bumped to `0.3.0` (assembly, sidebar, hero, About, settings card, installer/script defaults, fallback version).
+- About dialog feature grid now highlights Markdown rendering + syntax highlighting, view memory + batch rename.
+- `scripts/verify.ps1`, `scripts/capture.ps1` and CI scene lists include `markdown` and `code`.
+
+### Quality
+
+- **125 / 125** xUnit tests pass (33 new cases): Markdown block/inline/table/fence/escape/malformed parsing, language
+  detection by extension and hint, tokenizer coverage and exact-source invariants for C#, JSON, XML, CSS, Python, SQL,
+  PowerShell, multi-line comments, plus folder-memory inheritance / persistence / clearing / normalization / cloning.
+- **17 dark + 4 light** headless scenes with zero diagnostics; Release build 0 warnings/0 errors.
+- Real upgrade from published v0.2.2 to v0.3.0 verified (helper exit 0, target `0.3.0.0`, relaunched process alive,
+  backup/staging cleaned). Installer `0.3.0.0` silent install/uninstall verified.
+- Release assets: `Awaf.exe` 15,897,088 bytes (`9F780C65…DAE9BC`), `Awaf-Setup.exe` 7,462,383 bytes (`143226C4…E8592D0`),
+  15 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md`, `SHA256SUMS.txt`.
 
 ## [0.2.2] - 2026-12-21
 
@@ -190,7 +231,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.0
 [0.2.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.2
 [0.2.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.1
 [0.2.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.2.0
