@@ -231,8 +231,17 @@ public static class OrbitDemo
 
     # Media-ish placeholders (valid enough to classify, not intended for playback)
     write_bytes("Contract (signed).pdf", b"%PDF-1.4\n% Awaf demo placeholder document\n%%EOF\n", 9.9)
-    write_bytes("Interview.mp3", b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 256, 11.2)
-    write_bytes("Product teaser.mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 512, 15.8)
+    demo_media = ROOT / "tools" / "demo_media"
+    interview_seed = demo_media / "Interview.mp3"
+    teaser_seed = demo_media / "Product teaser.mp4"
+    if interview_seed.exists():
+        write_bytes("Interview.mp3", interview_seed.read_bytes(), 11.2)
+    else:
+        write_bytes("Interview.mp3", b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 256, 11.2)
+    if teaser_seed.exists():
+        write_bytes("Product teaser.mp4", teaser_seed.read_bytes(), 15.8)
+    else:
+        write_bytes("Product teaser.mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 512, 15.8)
 
     # Real zip backup
     zip_path = STUDIO / "Website backup.zip"

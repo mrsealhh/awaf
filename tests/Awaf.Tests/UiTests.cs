@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Awaf.App;
 using Awaf.Core;
 using AwAUI.Platform;
@@ -530,6 +531,44 @@ public sealed class UiTests
         app.PressKey(PhysicalKey.Digit4, KeyModifiers.Control);
         app.Pump(3);
         Assert.Equal(Awaf.App.ViewMode.Photos, store.ViewMode.Peek());
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void ZipContextMenu_ExtractToSubfolder_ShowsToastUndo_AndRemovesFolder()
+    {
+        using var ws = new TempWorkspace("ui-zip-extract");
+        string data = MakeData(ws);
+        string zipPath = Path.Combine(data, "Bundle.zip");
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("docs/readme.txt");
+            using var writer = new StreamWriter(entry.Open(), System.Text.Encoding.UTF8);
+            writer.Write("hello from archive");
+        }
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(3);
+
+        int index = store.CurrentRows.Select((e, i) => (e, i)).First(x => x.e.Name == "Bundle.zip").i;
+        app.RightClick(app.RequireById("row-" + index));
+        app.Pump(2);
+        Assert.NotNull(store.ContextMenu.Peek());
+        Assert.NotNull(app.FindById("ctx-extract-subfolder"));
+        Assert.NotNull(app.FindById("ctx-extract-here"));
+
+        app.Click(app.RequireById("ctx-extract-subfolder"));
+        string extracted = Path.Combine(data, "Bundle");
+        Assert.True(app.WaitUntil(() => Directory.Exists(extracted) && File.Exists(Path.Combine(extracted, "docs", "readme.txt")) && store.Dialog.Peek() is null));
+        Assert.True(app.WaitUntil(() => store.Notice.Peek()?.ActionLabel == "撤销" && store.IsSelected(extracted)));
+        app.Pump(3);
+        Assert.NotNull(store.Notice.Peek());
+
+        app.Click(app.RequireById("toast-action"));
+        Assert.True(app.WaitUntil(() => !Directory.Exists(extracted)));
+        app.Pump(3);
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
     }
