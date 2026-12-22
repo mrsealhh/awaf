@@ -332,6 +332,7 @@ public sealed class FileAreaView : Component
         _ = store.RecycleListing.Value;
         _ = store.UseShellIcons.Value;
         _ = store.ShellIconVersion.Value;
+        _ = store.FolderSizeVersion.Value;
 
         var card = new Div { Class = (ClassValue)("file-card" + store.BackgroundDropClass) };
         card.Attributes["role"] = "region";
@@ -899,11 +900,18 @@ string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-library", lib
         if (!search && !recycle)
             children.Add(new Div { Class = (ClassValue)"cell cell-muted cell-type", Children = [new Text(entry.TypeName)] });
         long size = recycleEntry?.Size ?? entry.Size;
-        children.Add(new Div
+        string sizeText = recycleEntry is not null ? Formatting.Size(size) : store.SizeDisplay(entry);
+        var sizeCell = new Div
         {
             Class = (ClassValue)"cell cell-muted cell-size",
-            Children = [new Text(entry.IsDirectory ? "—" : Formatting.Size(size))],
-        });
+            Children = [new Text(sizeText)],
+        };
+        if (recycleEntry is null && entry.IsDirectory)
+        {
+            string? sizeTip = store.SizeTooltip(entry);
+            if (!string.IsNullOrEmpty(sizeTip)) sizeCell.Attributes["title"] = sizeTip;
+        }
+        children.Add(sizeCell);
 
         var row = new Div
         {

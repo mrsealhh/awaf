@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.11.0%20Atlas-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.11.1%20Atlas-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.11.0 Atlas** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.3 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.11.0 Atlas** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 19.7 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.11.1 Atlas** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.4 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.11.1 Atlas** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 20 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -60,7 +60,8 @@
 | v0.8.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.8.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（含内容搜索、归档浏览、背景图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md)） |
 | v0.9.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.9.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（Shell 图标 / 当前界面）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md)） |
 | v0.10.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.10.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md)） |
-| v0.11.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md)） |
+| v0.11.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md)） |
+| v0.11.1 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 

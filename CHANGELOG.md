@@ -3,6 +3,14 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.1] - 2026-12-23
+
+### Added / Changed
+
+- **Folder size in listings**: Details size column (primary and secondary panes) now shows real recursive folder sizes computed asynchronously off the UI thread (`FolderSizeService` bounded by 200k entries / depth 32, skips reparse points, reports errors), with a 1024-entry LRU-style cache, 2-way concurrency gate, cancellation on navigation, cache invalidation on refresh/mutation, "计算中…" pending state, tooltip, and folder Properties size row.
+- **Context menu readability**: widened context menus to 336px card style (`max-width: calc(100vw - 16px)`), explicit thin scrollbar with stable gutter, max-height/vertical scrolling, larger item hit targets and labels; overlay clamping updated for the new width.
+- **Tests**: 3 new `FolderSizeTests`; full suite **967 / 967** pass, Release build 0 warnings / 0 errors.
+
 ## [Unreleased]
 
 - v0.12 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal and signing.
@@ -517,7 +525,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.1
 [0.11.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.10.0
 [0.9.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.9.0

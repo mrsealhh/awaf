@@ -461,7 +461,7 @@ public sealed partial class ContextMenuOverlay : Component
             estimatedHeight = 640;
         }
 
-        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 292));
+        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 344));
         double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - estimatedHeight));
 
         var menuPanel = new Div
@@ -935,7 +935,7 @@ public sealed class TabContextMenuOverlay : Component
         if (index < 0 || index >= store.Tabs.Count) return new Div();
         var tab = store.Tabs[index];
         var viewport = Root?.ViewportSize ?? new Size(1440, 900);
-        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 244));
+        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 344));
         double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - 248));
         var items = new NodeList
         {

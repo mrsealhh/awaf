@@ -570,6 +570,7 @@ public sealed partial class AwafStore : IDisposable
         ClearSelectionInternal(updatePreview: false);
         ResetColumnPanes();
         ClearThumbnails();
+        CancelFolderSizeRequests();
     }
 
     Task<bool> LoadActiveTabAsync(string? selectPath = null)
@@ -756,6 +757,7 @@ public sealed partial class AwafStore : IDisposable
     public Task RefreshAsync()
     {
         if (IsSecondaryActive) return SecondaryRefreshAsync();
+        InvalidateFolderSizes();
         if (IsHome)
         {
             SidebarVersion.Value++;

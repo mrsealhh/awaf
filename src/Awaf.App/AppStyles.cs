@@ -1392,10 +1392,11 @@ public static class AppStyles
         /* ---------- Context menu ---------- */
         .ctx-backdrop { background-color: transparent; }
         .ctx-menu {
-            position: fixed; width: 286px; max-height: calc(100vh - 16px); overflow-y: auto;
-            display: flex; flex-direction: column; gap: 1px; padding: 6px;
-            border-radius: 16px; border: 1px solid var(--border-strong); background-color: var(--panel-solid);
+            position: fixed; width: 336px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; overflow-x: hidden;
+            display: flex; flex-direction: column; gap: 2px; padding: 8px;
+            border-radius: 18px; border: 1px solid var(--border-strong); background-color: var(--panel-solid);
             box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+            scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; scrollbar-gutter: stable; overscroll-behavior: contain;
         }
         .ctx-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 9px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--border-soft); }
         .ctx-head-icon { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
@@ -1411,7 +1412,7 @@ public static class AppStyles
         .ctx-quick-btn:hover .ctx-quick-icon { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
         .ctx-quick-btn.danger:hover .ctx-quick-icon { color: var(--danger); border-color: var(--border-strong); }
         .ctx-quick-label { font-size: 9.5px; font-weight: 600; white-space: nowrap; }
-        .ctx-item { min-height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 9px; border: 1px solid transparent; cursor: pointer; }
+        .ctx-item { min-height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; }
         .ctx-item:hover { background-color: var(--accent-soft); border-color: var(--accent-border); }
         .ctx-item.danger { color: var(--danger); }
         .ctx-item.danger .ctx-icon { color: var(--danger); }
@@ -1421,10 +1422,10 @@ public static class AppStyles
         .ctx-icon { width: 16px; height: 16px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text-2); }
         .ctx-item:hover .ctx-icon { color: var(--accent); }
         .ctx-item.danger:hover .ctx-icon { color: var(--danger); }
-        .ctx-label { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .ctx-hint { flex-shrink: 0; font-size: 9.5px; color: var(--faint); white-space: nowrap; }
+        .ctx-label { flex: 1; min-width: 0; font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ctx-hint { flex-shrink: 0; font-size: 10px; color: var(--faint); white-space: nowrap; }
         .ctx-sep { height: 1px; flex-shrink: 0; margin: 4px 6px; background-color: var(--border-soft); }
-        .ctx-section { padding: 5px 8px 3px 8px; font-size: 9.5px; font-weight: 700; color: var(--faint); letter-spacing: 0.6px; }
+        .ctx-section { padding: 6px 10px 3px 10px; font-size: 10px; font-weight: 700; color: var(--faint); letter-spacing: 0.6px; }
 
         /* ---------- Modal dialogs ---------- */
         .modal-backdrop { display: flex; align-items: center; justify-content: center; padding: 24px; background-color: rgba(2, 8, 12, 0.60); backdrop-filter: blur(10px); }

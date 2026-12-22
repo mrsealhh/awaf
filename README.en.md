@@ -18,7 +18,7 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.11.0 Atlas)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.3 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~19.7 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md).
+- **Latest (v0.11.1 Atlas)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.4 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~20 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
 - **v0.10.0 Nova**: Explorer-style context menus, cross-partition/multi-view drag-drop with overwrite prompts, solid mode, recovery, startup/memory trim. Release notes: [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md).
 - **v0.9.0 Flux**: drag & drop + tab reorder, nested archives + 7z/RAR + PDF/Office previews, Shell icons/recycle bin, tray/single-instance/window session, remappable shortcuts & accessibility. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md).
 - **v0.8.0 Surge**: virtual scrolling, content search + saved filters, archive browsing, workspace backdrop, memory squeeze. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md).

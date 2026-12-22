@@ -92,6 +92,7 @@ public sealed class SplitPaneHeaderView : Component
         _ = store.ShowPreview.Value;
         _ = store.KeymapVersion.Value;
         _ = store.DragVersion.Value;
+        _ = store.FolderSizeVersion.Value;
 
         bool active = store.DualPaneEnabled.Peek() && store.ActivePane.Peek() == _side;
         string prefix = primary ? "pane-left" : "pane-right";
@@ -276,6 +277,7 @@ public sealed class SecondaryFileAreaView : Component
         _ = store.ShellIconVersion.Value;
         _ = store.ShowHidden.Value;
         _ = store.FoldersFirst.Value;
+        _ = store.FolderSizeVersion.Value;
 
         var card = new Div
         {
@@ -390,6 +392,17 @@ public sealed class SecondaryFileAreaView : Component
         };
         modified.Attributes["title"] = entry.Modified == DateTime.MinValue ? "修改时间未知" : Formatting.FullDate(entry.Modified);
 
+        var secondarySize = new Div
+        {
+            Class = (ClassValue)"cell cell-muted cell-size",
+            Children = [new Text(store.SizeDisplay(entry))],
+        };
+        if (entry.IsDirectory)
+        {
+            string? sizeTip = store.SizeTooltip(entry);
+            if (!string.IsNullOrEmpty(sizeTip)) secondarySize.Attributes["title"] = sizeTip;
+        }
+
         var row = new Div
         {
             Id = "secondary-row-" + index,
@@ -400,11 +413,7 @@ public sealed class SecondaryFileAreaView : Component
                 nameCell,
                 modified,
                 new Div { Class = (ClassValue)"cell cell-muted cell-type", Children = [new Text(entry.TypeName)] },
-                new Div
-                {
-                    Class = (ClassValue)"cell cell-muted cell-size",
-                    Children = [new Text(entry.IsDirectory ? "—" : Formatting.Size(entry.Size))],
-                },
+                secondarySize,
             ],
         };
         row.Attributes["role"] = "option";

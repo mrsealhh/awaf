@@ -557,6 +557,7 @@ public sealed partial class AwafStore
 
     public async Task<bool> RefreshSelectingAsync(string? selectPath)
     {
+        InvalidateFolderSizes();
         bool ok = await RefreshPrimarySelectingAsync(selectPath).ConfigureAwait(true);
         if (DualPaneEnabled.Peek() && _secondaryTab is not null)
             await RefreshSecondaryIfLoadedAsync().ConfigureAwait(true);

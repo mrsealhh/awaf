@@ -288,6 +288,7 @@ public sealed partial class AwafStore
         SecondaryPreview.Value = new PreviewTargetState(null, false);
         SecondarySelectionVersion.Value++;
         SplitVersion.Value++;
+        CancelFolderSizeRequests();
 
         DirectoryListing result;
         try
@@ -365,13 +366,17 @@ public sealed partial class AwafStore
 
     public Task<bool> SecondaryRefreshAsync()
     {
+        InvalidateFolderSizes();
         var selected = SecondarySelectedEntries();
         string? select = selected.Count == 1 ? selected[0].Path : null;
         return NavigateSecondaryAsync(SecondaryTab.Location, addToHistory: false, forceReload: true, selectPath: select, notifyOnError: false);
     }
 
-    public async Task<bool> RefreshSecondarySelectingAsync(string? selectPath) =>
-        await NavigateSecondaryAsync(SecondaryTab.Location, addToHistory: false, forceReload: true, selectPath: selectPath, notifyOnError: false).ConfigureAwait(true);
+    public async Task<bool> RefreshSecondarySelectingAsync(string? selectPath)
+    {
+        InvalidateFolderSizes();
+        return await NavigateSecondaryAsync(SecondaryTab.Location, addToHistory: false, forceReload: true, selectPath: selectPath, notifyOnError: false).ConfigureAwait(true);
+    }
 
     /// <summary>Refreshes the secondary pane after primary-driven mutations (rename/delete/paste/undo) when it is loaded.</summary>
     async Task RefreshSecondaryIfLoadedAsync(string? selectPath = null)

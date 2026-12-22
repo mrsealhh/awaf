@@ -47,6 +47,7 @@ public sealed class DialogOverlay : Component
     protected override Node Build()
     {
         var store = Use<AwafStore>();
+        _ = store.FolderSizeVersion.Value;
         var dialog = store.Dialog.Value;
         if (dialog is null) return new Div();
 
@@ -309,7 +310,7 @@ public sealed class DialogOverlay : Component
         string attributesText = BuildAttributes(path, entry.IsDirectory);
         var meta = new Div { Class = (ClassValue)"prop-grid" };
         meta.Children.Add(PropRow("类型", entry.TypeName));
-        meta.Children.Add(PropRow("大小", entry.IsDirectory ? "—（文件夹）" : $"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）"));
+        meta.Children.Add(PropRow("大小", entry.IsDirectory ? store.FolderSizePropertyText(entry.Path) : $"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）"));
         meta.Children.Add(PropRow("修改时间", Formatting.FullDate(entry.Modified)));
         meta.Children.Add(PropRow("创建时间", Formatting.FullDate(entry.Created)));
         meta.Children.Add(PropRow("属性", attributesText));
@@ -1292,7 +1293,7 @@ public sealed partial class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.11.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.11.1 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },
