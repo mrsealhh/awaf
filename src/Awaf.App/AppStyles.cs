@@ -2025,6 +2025,13 @@ public static class AppStyles
         .file-row.is-drop-target, .list-item.is-drop-target, .icon-card.is-drop-target, .photo-card.is-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); }
         .file-row.is-drop-invalid, .list-item.is-drop-invalid, .icon-card.is-drop-invalid, .photo-card.is-drop-invalid { outline: 2px solid var(--danger); outline-offset: -2px; background-color: rgba(255, 117, 117, 0.10); }
         .tab-row.is-tab-dragging { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); opacity: 0.92; }
+        /* ---- v0.10 expanded drop targets: breadcrumb ancestors, sidebar tabs, blank file-area background ---- */
+        .crumb.is-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); color: var(--text); }
+        .crumb.is-drop-invalid { outline: 2px solid var(--danger); outline-offset: -2px; background-color: rgba(255, 117, 117, 0.10); }
+        .tab-row.is-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); }
+        .tab-row.is-drop-invalid { outline: 2px solid var(--danger); outline-offset: -2px; background-color: rgba(255, 117, 117, 0.10); }
+        .file-card.is-drop-target { outline: 2px dashed var(--accent-border); outline-offset: -3px; }
+        .file-card.is-drop-invalid { outline: 2px dashed rgba(255, 117, 117, 0.45); outline-offset: -3px; }
         /* v0.9 Recycle Bin virtual view & Shell icons */
         .file-head.is-recycle, .file-row.is-recycle { grid-template-columns: minmax(0, 1fr) 190px 132px 82px; }
         .file-row.is-recycle .cell-location { font-size: 10.5px; }

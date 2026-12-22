@@ -32,7 +32,7 @@ public sealed class DragLayerView : Component
             var entries = store.DragEntries;
             bool copy = store.DragCopy;
             bool valid = store.DragTargetPath is not null;
-            bool invalid = !valid && store.DragHoverPath is not null;
+            bool invalid = !valid && store.DragHoverInvalid;
             FileEntry? single = entries.Count == 1 ? entries[0] : null;
             string title = single is not null
                 ? single.Name

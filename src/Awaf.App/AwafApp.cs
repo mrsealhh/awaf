@@ -25,11 +25,15 @@ public sealed class AwafApp : Component
         ThemeRuntime.ApplyDynamicTheme(_store);
         _rootRef.Current?.Focus();
         _store.Start();
+        // v0.10: desktop lifetime only; silently no-ops when no native HWND exists (headless/preview).
+        _store.EnsureExternalDropBridge();
     }
 
     protected override void OnUnmount()
     {
         // The desktop application owns the store lifetime; preview/tests dispose explicitly.
+        // Release the window drop subclass as soon as the root unmounts so closing cannot dispatch into disposed UI.
+        _store.DisposeExternalDropBridge();
     }
 
     void OnRootKeyDown(KeyEvent e)

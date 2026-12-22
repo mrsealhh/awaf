@@ -1,3 +1,4 @@
+using AwAUI.Platform;
 using AwAUI.UI;
 
 namespace Awaf.App;
@@ -149,6 +150,15 @@ public sealed partial class AwafStore
     public void HandleFileScroll(double offsetY)
     {
         if (_disposed) return;
+        // A user/wheel scroll while dragging entries invalidates the stale row hover (the pointer has not moved,
+        // so the row under it changed). Auto-scroll steps from UpdateDragPointer re-hit-test right afterwards.
+        if (_entryDrag is { HoverKind: EntryDragHover.Row } &&
+            Math.Abs(offsetY - _fileWindowOffsetY) > 0.01 && !_dragAutoScrolling &&
+            (double.IsNaN(_dragAutoScrollOffsetY) || Math.Abs(offsetY - _dragAutoScrollOffsetY) > 0.5))
+        {
+            ApplyEntryDragTarget(EntryDragHover.None, null, false, -1, -1, _entryDrag.Copy ? KeyModifiers.Control : KeyModifiers.None);
+        }
+        _dragAutoScrollOffsetY = double.NaN;
         RefreshFileScrollWindow(offsetY);
     }
 
@@ -200,6 +210,8 @@ public sealed partial class AwafStore
     void OnRootLayoutCompleted(UIRoot root)
     {
         if (_disposed) return;
+        // Desktop lifetime only: retry the external WM_DROPFILES bridge once the native window handle exists.
+        if (_windowDropTarget is null && _window is not null) EnsureExternalDropBridge();
         if (_fileScrollController.Element is null) return;
         SyncFileViewportFromController();
     }

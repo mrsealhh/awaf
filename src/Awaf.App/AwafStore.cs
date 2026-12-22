@@ -323,6 +323,8 @@ public sealed partial class AwafStore : IDisposable
         DisposeQueue();
         DisposeThumbnailMemory();
         DisposeBackdrop();
+        DisposeExternalDropBridge();
+        _pendingTabSelect.Clear();
         GC.SuppressFinalize(this);
     }
 
@@ -352,6 +354,8 @@ public sealed partial class AwafStore : IDisposable
             IsMaximized.Value = w.WindowState == WindowState.Maximized;
             if (w.WindowState == WindowState.Minimized) TrimMemory(trimSearchIndex: true);
         };
+        // v0.10: external file drop bridge is desktop-window scoped; release the subclass when the window closes.
+        window.Closed += _ => DisposeExternalDropBridge();
         HookWindowPlacement(window);
     }
 
@@ -523,6 +527,7 @@ public sealed partial class AwafStore : IDisposable
 
     void ResetTransientForNavigation()
     {
+        ClearPendingTabDrop(ActiveTabModel);
         CancelDragInternal(suppressClick: false);
         StopLibraryWatchers();
         LibraryListing.Value = null;
@@ -622,6 +627,7 @@ public sealed partial class AwafStore : IDisposable
             return false;
         }
 
+        _lastRealFolder = result.Path;
         Listing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
         ResetFileScrollWindow();
         UpdateWatcher(result.Path);
@@ -735,7 +741,8 @@ public sealed partial class AwafStore : IDisposable
         if (index == ActiveTab.Peek() && !Listing.Peek().Loading) return;
         CancelDragInternal(suppressClick: false);
         ActiveTab.Value = index;
-        await LoadActiveTabAsync().ConfigureAwait(true);
+        // Pending post-drop selection recorded for an inactive target tab is consumed by this switch.
+        await LoadActiveTabAsync(ConsumePendingTabSelection(_tabs[index])).ConfigureAwait(true);
     }
 
     public async Task NewTabAsync(string? location = null)
@@ -762,6 +769,7 @@ public sealed partial class AwafStore : IDisposable
     {
         if (index < 0 || index >= _tabs.Count) return;
         CancelDragInternal(suppressClick: false);
+        ClearPendingTabDrop(_tabs[index]);
         int active = ActiveTab.Peek();
         if (_tabs.Count == 1)
         {
@@ -779,7 +787,7 @@ public sealed partial class AwafStore : IDisposable
         {
             active = Math.Clamp(index, 0, _tabs.Count - 1);
             ActiveTab.Value = active;
-            await LoadActiveTabAsync().ConfigureAwait(true);
+            await LoadActiveTabAsync(ConsumePendingTabSelection(_tabs[active])).ConfigureAwait(true);
         }
         else
         {
