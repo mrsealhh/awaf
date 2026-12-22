@@ -54,6 +54,28 @@ public static class ThemeSettingValues
 
 public sealed record SavedTab(string Path, bool Pinned = false, string? Title = null);
 
+/// <summary>A persisted quick-search preset (name or content mode).</summary>
+public sealed class SavedSearch
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Query { get; set; } = "";
+    /// <summary>Either <c>"name"</c> (filename quick search) or <c>"content"</c> (file content search).</summary>
+    public string Mode { get; set; } = "name";
+
+    public SavedSearch() { }
+
+    public SavedSearch(string id, string name, string query, string mode = "name")
+    {
+        Id = id;
+        Name = name;
+        Query = query;
+        Mode = mode;
+    }
+
+    public SavedSearch Copy() => new() { Id = Id, Name = Name, Query = Query, Mode = Mode };
+}
+
 public sealed class FolderViewPreference
 {
     public string View { get; set; } = "details";
@@ -87,6 +109,7 @@ public sealed class AwafSettings
     public List<string> PinnedFavorites { get; set; } = [];
     public List<string> RecentLocations { get; set; } = [];
     public List<string> RecentFiles { get; set; } = [];
+    public List<SavedSearch> SavedSearches { get; set; } = [];
     public List<SavedTab> Tabs { get; set; } = [];
     public List<LibraryCollection> Libraries { get; set; } = LibraryCatalog.CreateDefaults();
     public Dictionary<string, FolderViewPreference> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -94,6 +117,56 @@ public sealed class AwafSettings
     public string? LastFolder { get; set; }
 
     public const int MaxFolderViews = 128;
+    public const int MaxSavedSearches = 20;
+    public const int MaxSavedSearchNameLength = 40;
+    public const int MaxSavedSearchQueryLength = 200;
+
+    public static string NormalizeSavedSearchMode(string? mode) =>
+        string.Equals((mode ?? "").Trim(), "content", StringComparison.OrdinalIgnoreCase) ? "content" : "name";
+
+    /// <summary>
+    /// Normalizes saved search presets: trims, drops blank queries, clamps name (40) and query (200) lengths,
+    /// normalizes mode to name/content, removes duplicate ids and duplicate (mode, query) pairs, fills missing
+    /// ids/names deterministically and keeps at most <see cref="MaxSavedSearches"/> entries.
+    /// </summary>
+    public static List<SavedSearch> NormalizeSavedSearches(IEnumerable<SavedSearch?>? raw)
+    {
+        var result = new List<SavedSearch>();
+        if (raw is null) return result;
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (SavedSearch? item in raw)
+        {
+            if (item is null) continue;
+            string query = (item.Query ?? "").Trim();
+            if (query.Length == 0) continue;
+            if (query.Length > MaxSavedSearchQueryLength) query = query[..MaxSavedSearchQueryLength].TrimEnd();
+            if (query.Length == 0) continue;
+            string mode = NormalizeSavedSearchMode(item.Mode);
+            string name = (item.Name ?? "").Trim();
+            if (name.Length == 0) name = query;
+            if (name.Length > MaxSavedSearchNameLength) name = name[..MaxSavedSearchNameLength].TrimEnd();
+            if (name.Length == 0) name = query[..Math.Min(query.Length, MaxSavedSearchNameLength)].TrimEnd();
+            string id = (item.Id ?? "").Trim();
+            if (id.Length == 0) id = AutoSavedSearchId(query, mode);
+            string key = mode + "\n" + query;
+            if (!ids.Add(id) || !keys.Add(key)) continue;
+            result.Add(new SavedSearch(id, name, query, mode));
+            if (result.Count >= MaxSavedSearches) break;
+        }
+        return result;
+    }
+
+    static string AutoSavedSearchId(string query, string mode)
+    {
+        uint hash = 2166136261;
+        foreach (char c in (mode + "\n" + query).ToLowerInvariant())
+        {
+            hash ^= c;
+            hash *= 16777619;
+        }
+        return "auto-" + hash.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     public void Normalize()
     {
@@ -107,6 +180,7 @@ public sealed class AwafSettings
         PinnedFavorites ??= [];
         RecentLocations ??= [];
         RecentFiles ??= [];
+        SavedSearches = NormalizeSavedSearches(SavedSearches);
         Tabs ??= [];
         if (RecentLocations.Count > 16) RecentLocations.RemoveRange(16, RecentLocations.Count - 16);
         if (RecentFiles.Count > 12) RecentFiles.RemoveRange(12, RecentFiles.Count - 12);
@@ -152,6 +226,7 @@ public sealed class AwafSettings
         copy.PinnedFavorites = [.. PinnedFavorites];
         copy.RecentLocations = [.. RecentLocations];
         copy.RecentFiles = [.. RecentFiles];
+        copy.SavedSearches = SavedSearches is null ? [] : [.. SavedSearches.Select(s => s.Copy())];
         copy.Tabs = [.. Tabs];
         copy.Libraries = LibraryCatalog.CloneCollections(Libraries);
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);

@@ -186,13 +186,13 @@ public class InteropTests
     }
 
     [Fact]
-    public void ToolsList_ReturnsSixToolsWithSchemas()
+    public void ToolsList_ReturnsSevenToolsWithSchemas()
     {
         var run = RunMcp(Request("tools/list", "7") + "\n");
         Assert.Single(run.Messages);
         JsonElement tools = run.Messages[0].GetProperty("result").GetProperty("tools");
-        Assert.Equal(6, tools.GetArrayLength());
-        string[] expected = ["awaf_list_directory", "awaf_search_files", "awaf_global_search", "awaf_file_info", "awaf_read_text", "awaf_list_archive"];
+        Assert.Equal(7, tools.GetArrayLength());
+        string[] expected = ["awaf_list_directory", "awaf_search_files", "awaf_global_search", "awaf_search_content", "awaf_file_info", "awaf_read_text", "awaf_list_archive"];
         var names = new List<string>();
         var byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (JsonElement tool in tools.EnumerateArray())
@@ -227,6 +227,22 @@ public class InteropTests
         Assert.Equal("boolean", globalProps.GetProperty("include_hidden").GetProperty("type").GetString());
         Assert.Equal("boolean", globalProps.GetProperty("use_index").GetProperty("type").GetString());
         Assert.True(globalProps.GetProperty("use_index").GetProperty("default").GetBoolean());
+
+        JsonElement content = byName["awaf_search_content"].GetProperty("inputSchema");
+        JsonElement contentProps = content.GetProperty("properties");
+        string[] contentRequired = content.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal(["query"], contentRequired);
+        Assert.Equal("string", contentProps.GetProperty("query").GetProperty("type").GetString());
+        Assert.Equal("array", contentProps.GetProperty("roots").GetProperty("type").GetString());
+        Assert.Equal("string", contentProps.GetProperty("roots").GetProperty("items").GetProperty("type").GetString());
+        Assert.Equal(1, contentProps.GetProperty("roots").GetProperty("minItems").GetInt32());
+        Assert.Equal(LocalTools.MaxGlobalRoots, contentProps.GetProperty("roots").GetProperty("maxItems").GetInt32());
+        Assert.Equal("integer", contentProps.GetProperty("max_results").GetProperty("type").GetString());
+        Assert.Equal(1, contentProps.GetProperty("max_results").GetProperty("minimum").GetInt32());
+        Assert.Equal(LocalTools.MaxContentMaxResults, contentProps.GetProperty("max_results").GetProperty("maximum").GetInt32());
+        Assert.Equal(LocalTools.DefaultContentMaxResults, contentProps.GetProperty("max_results").GetProperty("default").GetInt32());
+        Assert.Equal("boolean", contentProps.GetProperty("include_hidden").GetProperty("type").GetString());
+        Assert.False(contentProps.GetProperty("include_hidden").GetProperty("default").GetBoolean());
     }
 
     // ---- MCP tools ------------------------------------------------------------------------------
@@ -690,6 +706,104 @@ public class InteropTests
         Assert.Equal(5, badPath.Hits.Count);
         Assert.Contains(badPath.RootStatuses, s => s.Error is not null);
         Assert.Equal(5, badPath.Hits.Count);
+    }
+
+    [Fact]
+    public void SearchContent_Mcp_ReturnsHitsSnippetsFiltersAndRespectsBounds()
+    {
+        using var ws = new TempWorkspace("mcp-search-content");
+        string root = ws.Dir("root");
+        string missing = ws.PathOf("missing-root");
+        ws.Write("root/docs/notes.txt", "first line\nNeedle in a haystack\nlast line\n");
+        ws.Write("root/src/app.cs", "// needle here\nclass A {}\n");
+        ws.Write("root/payload.png", "needle inside binary extension");
+        ws.WriteBytes("root/zero.bin", [.. Encoding.UTF8.GetBytes("needle"), 0, 1, 2]);
+        ws.Write("root/other.md", "# no match");
+        string hidden = ws.Write("root/secret.txt", "hidden needle");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        string before = string.Join("|", Directory.GetFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal));
+        string rootsJson = "[" + JsonString(root) + "]";
+
+        var call = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson}}}");
+        Assert.False(call.IsError);
+        JsonElement data = call.Data;
+        Assert.Equal("needle", data.GetProperty("query").GetString());
+        Assert.Equal(1, data.GetProperty("terms").GetArrayLength());
+        Assert.Equal("needle", data.GetProperty("terms")[0].GetString());
+        Assert.Equal(LocalTools.DefaultContentMaxResults, data.GetProperty("maxResults").GetInt32());
+        Assert.Equal(0, data.GetProperty("rootErrors").GetArrayLength());
+        Assert.Equal(1, data.GetProperty("rootStatuses").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("error").ValueKind);
+        JsonElement hits = data.GetProperty("hits");
+        Assert.Equal(2, hits.GetArrayLength());
+        var byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (JsonElement hit in hits.EnumerateArray()) byName[hit.GetProperty("name").GetString()!] = hit;
+        Assert.Equal(["app.cs", "notes.txt"], byName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+        JsonElement notes = byName["notes.txt"];
+        Assert.Equal(2, notes.GetProperty("line").GetInt32());
+        Assert.Equal(1, notes.GetProperty("column").GetInt32());
+        Assert.Contains("Needle", notes.GetProperty("snippet").GetString());
+        Assert.Equal("needle", notes.GetProperty("matchedTerm").GetString());
+        Assert.Equal("Text", notes.GetProperty("kind").GetString());
+        Assert.True(notes.GetProperty("size").GetInt64() > 0);
+        Assert.False(string.IsNullOrWhiteSpace(notes.GetProperty("modified").GetString()));
+        Assert.Equal(Path.Combine(root, "docs", "notes.txt"), notes.GetProperty("path").GetString(), ignoreCase: true);
+        Assert.False(string.IsNullOrWhiteSpace(notes.GetProperty("root").GetString()));
+        JsonElement app = byName["app.cs"];
+        Assert.Equal(1, app.GetProperty("line").GetInt32());
+        Assert.Equal(4, app.GetProperty("column").GetInt32());
+        Assert.Contains("needle", app.GetProperty("snippet").GetString());
+        Assert.Equal("Code", app.GetProperty("kind").GetString());
+        Assert.True(data.GetProperty("scannedFiles").GetInt32() >= 2);
+        Assert.True(data.GetProperty("scannedBytes").GetInt64() > 0);
+        Assert.True(data.GetProperty("directoriesScanned").GetInt32() >= 2);
+        Assert.True(data.GetProperty("elapsedMs").GetDouble() >= 0);
+        Assert.False(data.GetProperty("truncated").GetBoolean());
+        Assert.Equal(before, string.Join("|", Directory.GetFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal)));
+
+        var withHidden = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"include_hidden\":true}}");
+        Assert.False(withHidden.IsError);
+        Assert.Equal(3, withHidden.Data.GetProperty("hits").GetArrayLength());
+        Assert.Contains(withHidden.Data.GetProperty("hits").EnumerateArray(), h => h.GetProperty("name").GetString() == "secret.txt");
+
+        var filtered = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle ext:cs\",\"roots\":{rootsJson}}}");
+        Assert.False(filtered.IsError);
+        Assert.Equal(1, filtered.Data.GetProperty("hits").GetArrayLength());
+        Assert.Equal("app.cs", filtered.Data.GetProperty("hits")[0].GetProperty("name").GetString());
+        Assert.Contains("扩展名", filtered.Data.GetProperty("filterSummary").GetString());
+
+        var limited = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_results\":1}}");
+        Assert.False(limited.IsError);
+        Assert.Equal(1, limited.Data.GetProperty("hits").GetArrayLength());
+        Assert.True(limited.Data.GetProperty("truncated").GetBoolean());
+
+        var partial = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":[{JsonString(missing)},{JsonString(root)}]}}");
+        Assert.False(partial.IsError);
+        Assert.Equal(2, partial.Data.GetProperty("hits").GetArrayLength());
+        Assert.Equal(1, partial.Data.GetProperty("rootErrors").GetArrayLength());
+        Assert.Equal(missing, partial.Data.GetProperty("rootErrors")[0].GetProperty("root").GetString());
+
+        var allMissing = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":[{JsonString(missing)}]}}");
+        Assert.True(allMissing.IsError);
+        Assert.Equal(0, allMissing.Data.GetProperty("hits").GetArrayLength());
+        Assert.Equal(1, allMissing.Data.GetProperty("rootErrors").GetArrayLength());
+        Assert.False(string.IsNullOrWhiteSpace(allMissing.Data.GetProperty("error").GetString()));
+
+        var missingQuery = CallMcpTool("awaf_search_content", $"{{\"roots\":{rootsJson}}}");
+        Assert.True(missingQuery.IsError);
+        var emptyQuery = CallMcpTool("awaf_search_content", $"{{\"query\":\"   \",\"roots\":{rootsJson}}}");
+        Assert.True(emptyQuery.IsError);
+        var filterOnly = CallMcpTool("awaf_search_content", $"{{\"query\":\"ext:cs\",\"roots\":{rootsJson}}}");
+        Assert.True(filterOnly.IsError);
+        Assert.Contains("内容关键字", filterOnly.Data.GetProperty("error").GetString());
+        var badRoots = CallMcpTool("awaf_search_content", "{\"query\":\"needle\",\"roots\":\"C:\\\\\"}");
+        Assert.True(badRoots.IsError);
+        var badRootItem = CallMcpTool("awaf_search_content", "{\"query\":\"needle\",\"roots\":[123]}");
+        Assert.True(badRootItem.IsError);
+        var badMax = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_results\":\"ten\"}}");
+        Assert.True(badMax.IsError);
+        var badHidden = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"include_hidden\":1}}");
+        Assert.True(badHidden.IsError);
     }
 
     [Fact]
@@ -1176,6 +1290,109 @@ public class InteropTests
         Assert.Contains("search-all", help.Out);
         Assert.Contains("--no-index", help.Out);
         Assert.Contains("--root", help.Out);
+    }
+
+    [Fact]
+    public void Cli_SearchContentSupportsHumanJsonRootsMaxFiltersHiddenAndErrors()
+    {
+        using var ws = new TempWorkspace("cli-search-content");
+        string rootA = ws.Dir("rootA");
+        string rootB = ws.Dir("rootB");
+        string missing = ws.PathOf("missing-root");
+        ws.Write("rootA/docs/one.txt", "alpha\nneedle beta\n");
+        ws.Write("rootA/src/two.cs", "// needle gamma\nclass A {}\n");
+        string hidden = ws.Write("rootA/hidden.txt", "needle secret");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        ws.Write("rootB/three.md", "# needle delta\n");
+        ws.Write("rootB/four.md", "needle\n");
+
+        var json = RunCli("--json", "search-content", "needle", "--root", rootA, "--root", rootB, "--max", "2");
+        Assert.Equal(0, json.Exit);
+        Assert.Equal("", json.Err);
+        using (var doc = JsonDocument.Parse(json.Out.Trim()))
+        {
+            JsonElement root = doc.RootElement;
+            Assert.Equal("needle", root.GetProperty("query").GetString());
+            Assert.Equal("needle", root.GetProperty("terms")[0].GetString());
+            Assert.Equal(2, root.GetProperty("maxResults").GetInt32());
+            Assert.Equal(2, root.GetProperty("roots").GetArrayLength());
+            Assert.Equal(2, root.GetProperty("rootStatuses").GetArrayLength());
+            Assert.Equal(0, root.GetProperty("rootErrors").GetArrayLength());
+            Assert.True(root.GetProperty("truncated").GetBoolean());
+            Assert.True(root.GetProperty("scannedFiles").GetInt32() >= 2);
+            Assert.True(root.GetProperty("scannedBytes").GetInt64() > 0);
+            Assert.True(root.GetProperty("elapsedMs").GetDouble() >= 0);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("error").ValueKind);
+            JsonElement hits = root.GetProperty("hits");
+            Assert.Equal(2, hits.GetArrayLength());
+            foreach (JsonElement hit in hits.EnumerateArray())
+            {
+                Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("path").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("name").GetString()));
+                Assert.True(hit.GetProperty("line").GetInt32() >= 1);
+                Assert.True(hit.GetProperty("column").GetInt32() >= 1);
+                Assert.Contains("needle", hit.GetProperty("snippet").GetString(), StringComparison.OrdinalIgnoreCase);
+                Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("kind").GetString()));
+                Assert.True(hit.GetProperty("size").GetInt64() > 0);
+                Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("modified").GetString()));
+            }
+        }
+
+        var human = RunCli("search-content", "needle", "ext:cs", "--root=" + rootA);
+        Assert.Equal(0, human.Exit);
+        Assert.Equal("", human.Err);
+        Assert.Contains("内容搜索", human.Out);
+        Assert.Contains("命中 1 项", human.Out);
+        Assert.Contains("筛选：", human.Out);
+        Assert.Contains("two.cs:1:4", human.Out);
+        Assert.Contains("// needle gamma", human.Out);
+
+        var multi = RunCli("--json", "search-content", "needle", "gamma", "--root", rootA);
+        Assert.Equal(0, multi.Exit);
+        using (var doc = JsonDocument.Parse(multi.Out.Trim()))
+        {
+            Assert.Equal(1, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.Equal("two.cs", doc.RootElement.GetProperty("hits")[0].GetProperty("name").GetString());
+        }
+
+        var withoutHidden = RunCli("--json", "search-content", "needle", "--root", rootA);
+        Assert.Equal(0, withoutHidden.Exit);
+        using (var doc = JsonDocument.Parse(withoutHidden.Out.Trim()))
+            Assert.Equal(2, doc.RootElement.GetProperty("hits").GetArrayLength());
+        var withHidden = RunCli("--json", "search-content", "needle", "--root", rootA, "--hidden");
+        Assert.Equal(0, withHidden.Exit);
+        using (var doc = JsonDocument.Parse(withHidden.Out.Trim()))
+        {
+            Assert.Equal(3, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.Contains(doc.RootElement.GetProperty("hits").EnumerateArray(), h => h.GetProperty("name").GetString() == "hidden.txt");
+        }
+
+        var allMissing = RunCli("--json", "search-content", "needle", "--root", missing);
+        Assert.Equal(1, allMissing.Exit);
+        Assert.Contains("错误：", allMissing.Err);
+        using (var doc = JsonDocument.Parse(allMissing.Out.Trim()))
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+        var partial = RunCli("--json", "search-content", "needle", "--root", missing, "--root", rootA);
+        Assert.Equal(0, partial.Exit);
+        Assert.Equal("", partial.Err);
+        using (var doc = JsonDocument.Parse(partial.Out.Trim()))
+        {
+            Assert.Equal(2, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.Equal(1, doc.RootElement.GetProperty("rootErrors").GetArrayLength());
+            Assert.Equal(missing, doc.RootElement.GetProperty("rootErrors")[0].GetProperty("root").GetString());
+        }
+
+        Assert.Equal(2, RunCli("search-content").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--bogus").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--root").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--max", "abc").Exit);
+        var usage = RunCli("search-content", "needle", "--max", "abc", "--json");
+        Assert.Equal(2, usage.Exit);
+        using (var doc = JsonDocument.Parse(usage.Out.Trim()))
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+        var help = RunCli("--help");
+        Assert.Equal(2, help.Exit);
+        Assert.Contains("search-content", help.Out);
     }
 
     [Fact]

@@ -94,6 +94,39 @@ public sealed record LocalGlobalSearchResult(
     public bool Succeeded => Error is null;
 }
 
+public sealed record LocalContentSearchHit(
+    string Name,
+    string Path,
+    string Root,
+    string RelativeFolder,
+    long Size,
+    string Modified,
+    string Kind,
+    int Line,
+    int Column,
+    string Snippet,
+    string MatchedTerm,
+    int Score);
+
+public sealed record LocalContentSearchResult(
+    string Query,
+    IReadOnlyList<string> Terms,
+    int MaxResults,
+    IReadOnlyList<string> Roots,
+    IReadOnlyList<LocalGlobalSearchRoot> RootStatuses,
+    IReadOnlyList<LocalContentSearchHit> Hits,
+    int ScannedFiles,
+    long ScannedBytes,
+    int DirectoriesScanned,
+    double ElapsedMs,
+    bool Truncated,
+    string FilterSummary,
+    IReadOnlyList<string> Warnings,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
 public sealed record LocalFileInfoResult(
     string Path,
     bool Exists,
@@ -162,6 +195,8 @@ public static class LocalTools
     public const int DefaultSearchMaxResults = 100;
     public const int MaxSearchMaxResults = 500;
     public const int MaxGlobalRoots = 16;
+    public const int DefaultContentMaxResults = 50;
+    public const int MaxContentMaxResults = 200;
     public const int DefaultArchiveLimit = 100;
     public const int MaxArchiveLimit = 500;
     public const int DefaultReadTextChars = 4000;
@@ -533,6 +568,133 @@ public static class LocalTools
 
     static LocalGlobalSearchResult GlobalSearchError(string query, int maxResults, IReadOnlyList<string> roots, IReadOnlyList<string> warnings, string error) =>
         new(query, maxResults, roots, [], [], [], 0, false, "", warnings, error);
+
+    /// <summary>
+    /// Read-only, bounded full-text content search across one or more roots (or all ready fixed drives when
+    /// <paramref name="roots"/> is null/empty). Content terms are ANDed case-insensitively; optional Awaf smart
+    /// filters (type:/ext:/size:/modified:) narrow the candidate files. Never writes any file or index.
+    /// </summary>
+    public static LocalContentSearchResult SearchContent(
+        string? query,
+        IReadOnlyList<string>? roots = null,
+        int maxResults = DefaultContentMaxResults,
+        bool includeHidden = false,
+        CancellationToken ct = default)
+    {
+        maxResults = Math.Clamp(maxResults, 1, MaxContentMaxResults);
+        string rawQuery = query ?? "";
+        if (string.IsNullOrWhiteSpace(rawQuery))
+            return ContentSearchError(rawQuery, maxResults, [], "缺少搜索关键字或筛选条件。");
+
+        var warnings = new List<string>();
+        var rootDisplay = new List<string>();
+        var presetStatuses = new List<LocalGlobalSearchRoot>();
+        var pending = new List<string>();
+        if (roots is null || roots.Count == 0)
+        {
+            pending.AddRange(ResolveDefaultGlobalRoots());
+            if (pending.Count == 0)
+                return ContentSearchError(rawQuery, maxResults, [], "没有可用的固定磁盘作为搜索范围。");
+            rootDisplay.AddRange(pending);
+        }
+        else
+        {
+            bool capped = false;
+            foreach (string? raw in roots)
+            {
+                string rawText = raw ?? "";
+                if (pending.Count >= MaxGlobalRoots)
+                {
+                    capped = true;
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(rawText))
+                {
+                    rootDisplay.Add(rawText);
+                    presetStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "搜索根目录路径为空。"));
+                    continue;
+                }
+                string normalized;
+                try { normalized = PathUtil.NormalizeOrThrow(rawText); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    rootDisplay.Add(rawText);
+                    presetStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "路径格式无效：" + ex.Message));
+                    continue;
+                }
+                if (pending.Contains(normalized, StringComparer.OrdinalIgnoreCase)) continue;
+                pending.Add(normalized);
+                rootDisplay.Add(normalized);
+            }
+            if (capped) warnings.Add($"根目录数量超过上限 {MaxGlobalRoots}，已忽略其余目录。");
+            if (pending.Count == 0)
+            {
+                return ContentSearchError(rawQuery, maxResults, rootDisplay, "所有搜索根目录均不可用。", presetStatuses, warnings);
+            }
+        }
+
+        var options = new ContentSearchOptions
+        {
+            IncludeHidden = includeHidden,
+            MaxResults = maxResults,
+        };
+        ContentSearchOutcome outcome = ContentSearchService.Search(pending, rawQuery, options, progress: null, ct: ct);
+
+        var statuses = new List<LocalGlobalSearchRoot>(presetStatuses.Count + outcome.RootStatuses.Count);
+        statuses.AddRange(presetStatuses);
+        foreach (ContentSearchRootStatus status in outcome.RootStatuses)
+        {
+            statuses.Add(new LocalGlobalSearchRoot(
+                status.Root, false, status.Hits, status.DirectoriesScanned, status.Truncated, status.Error));
+        }
+
+        foreach (string warning in outcome.Warnings)
+            if (!warnings.Contains(warning, StringComparer.Ordinal)) warnings.Add(warning);
+
+        var hits = new List<LocalContentSearchHit>(outcome.Hits.Count);
+        foreach (ContentSearchHit hit in outcome.Hits)
+        {
+            FileEntry entry = hit.Entry;
+            hits.Add(new LocalContentSearchHit(
+                entry.Name,
+                entry.Path,
+                hit.Root,
+                hit.RelativeFolder,
+                entry.Size,
+                Iso(entry.Modified),
+                entry.Kind.ToString(),
+                hit.LineNumber,
+                hit.Column,
+                hit.Snippet,
+                hit.MatchedTerm,
+                hit.Score));
+        }
+
+        return new LocalContentSearchResult(
+            rawQuery,
+            outcome.Terms,
+            maxResults,
+            rootDisplay,
+            statuses,
+            hits,
+            outcome.ScannedFiles,
+            outcome.ScannedBytes,
+            outcome.DirectoriesScanned,
+            Math.Round(outcome.Elapsed.TotalMilliseconds, 3),
+            outcome.Truncated,
+            outcome.FilterSummary,
+            warnings,
+            outcome.Error);
+    }
+
+    static LocalContentSearchResult ContentSearchError(
+        string query,
+        int maxResults,
+        IReadOnlyList<string> roots,
+        string error,
+        IReadOnlyList<LocalGlobalSearchRoot>? statuses = null,
+        IReadOnlyList<string>? warnings = null) =>
+        new(query, [], maxResults, roots, statuses ?? [], [], 0, 0, 0, 0, false, "", warnings ?? [], error);
 
     static IReadOnlyList<string> ResolveDefaultGlobalRoots()
     {
@@ -1130,6 +1292,72 @@ public static class LocalJson
                 w.WriteString("kind", hit.Kind);
                 w.WriteNumber("score", hit.Score);
                 w.WriteBoolean("indexed", hit.Indexed);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalContentSearchResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("query", result.Query);
+            w.WriteStartArray("terms");
+            foreach (string term in result.Terms) w.WriteStringValue(term);
+            w.WriteEndArray();
+            w.WriteNumber("maxResults", result.MaxResults);
+            w.WriteStartArray("roots");
+            foreach (string root in result.Roots) w.WriteStringValue(root);
+            w.WriteEndArray();
+            w.WriteStartArray("rootErrors");
+            foreach (LocalGlobalSearchRoot status in result.RootStatuses)
+            {
+                if (status.Error is null) continue;
+                w.WriteStartObject();
+                w.WriteString("root", status.Root);
+                w.WriteString("error", status.Error);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("rootStatuses");
+            foreach (LocalGlobalSearchRoot status in result.RootStatuses)
+            {
+                w.WriteStartObject();
+                w.WriteString("root", status.Root);
+                w.WriteNumber("hits", status.Hits);
+                w.WriteNumber("directoriesScanned", status.DirectoriesScanned);
+                w.WriteBoolean("truncated", status.Truncated);
+                WriteStringOrNull(w, "error", status.Error);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteNumber("scannedFiles", result.ScannedFiles);
+            w.WriteNumber("scannedBytes", result.ScannedBytes);
+            w.WriteNumber("directoriesScanned", result.DirectoriesScanned);
+            w.WriteNumber("elapsedMs", result.ElapsedMs);
+            w.WriteBoolean("truncated", result.Truncated);
+            w.WriteString("filterSummary", result.FilterSummary);
+            w.WriteStartArray("warnings");
+            foreach (string warning in result.Warnings) w.WriteStringValue(warning);
+            w.WriteEndArray();
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteStartArray("hits");
+            foreach (LocalContentSearchHit hit in result.Hits)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", hit.Name);
+                w.WriteString("path", hit.Path);
+                w.WriteString("root", hit.Root);
+                w.WriteString("relativeFolder", hit.RelativeFolder);
+                w.WriteString("kind", hit.Kind);
+                w.WriteNumber("size", hit.Size);
+                w.WriteString("modified", hit.Modified);
+                w.WriteNumber("line", hit.Line);
+                w.WriteNumber("column", hit.Column);
+                w.WriteString("snippet", hit.Snippet);
+                w.WriteString("matchedTerm", hit.MatchedTerm);
+                w.WriteNumber("score", hit.Score);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

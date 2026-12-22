@@ -6,7 +6,8 @@ namespace Awaf.App;
 
 /// <summary>
 /// Global quick search overlay (Ctrl+Shift+S): searches across fixed drives (or explicit roots) using the
-/// persistent filename index with debounce, live per-root indexing progress and keyboard/mouse activation.
+/// persistent filename index (file name mode) or bounded full-text content search (content mode), with
+/// debounce, live progress, saved search presets and keyboard/mouse activation.
 /// </summary>
 public sealed class QuickSearchOverlay : Component
 {
@@ -15,21 +16,39 @@ public sealed class QuickSearchOverlay : Component
         var store = Use<AwafStore>();
         if (!store.QuickSearchOpen.Value) return new Div();
         _ = store.QuickSearchVersion.Value;
-        _ = store.QuickSearchQuery.Value;
-        _ = store.QuickSearchResults.Value;
-        _ = store.QuickSearchLoading.Value;
-        _ = store.QuickSearchIndexing.Value;
-        _ = store.QuickSearchSelectedIndex.Value;
-
+        QuickSearchMode mode = store.QuickSearchMode.Value;
         string query = store.QuickSearchQuery.Value;
         var results = store.QuickSearchResults.Value;
+        var contentResults = store.QuickSearchContentResults.Value;
+        _ = store.QuickSearchContentScannedFiles.Value;
+        bool contentMode = mode == QuickSearchMode.Content;
+        int resultCount = contentMode ? contentResults.Count : results.Count;
         bool loading = store.QuickSearchLoading.Value;
         bool indexing = store.QuickSearchIndexing.Value;
         string scope = store.QuickSearchScopeText;
         string status = store.QuickSearchStatusText;
         string? error = store.QuickSearchError.Value;
-        int selected = results.Count == 0 ? 0 : Math.Clamp(store.QuickSearchSelectedIndex.Value, 0, results.Count - 1);
+        int selected = resultCount == 0 ? 0 : Math.Clamp(store.QuickSearchSelectedIndex.Value, 0, resultCount - 1);
         IReadOnlyList<string> terms = SearchQuery.TryParse(query, out SearchQuery parsed, out _) ? parsed.Terms : Array.Empty<string>();
+        bool saveBarOpen = store.QuickSearchSaveBarOpen.Value;
+        string saveName = store.QuickSearchSaveName.Value;
+        var savedSearches = store.SavedSearches.Value;
+        _ = store.SavedSearchesVersion.Value;
+
+        Button modeButton = Ui.Button(
+            "quick-search-mode-btn",
+            contentMode ? "内容" : "文件名",
+            e =>
+            {
+                e.StopPropagation();
+                store.ToggleQuickSearchMode();
+            },
+            "btn sm quick-search-mode-btn" + (contentMode ? " is-content" : ""),
+            tooltip: contentMode ? "当前：文件内容搜索（点击或 Ctrl+Tab 切换到文件名）" : "当前：文件名搜索（点击或 Ctrl+Tab 切换到文件内容）");
+        modeButton.Style = contentMode
+            ? "border-color:var(--accent);color:var(--accent);white-space:nowrap;"
+            : "white-space:nowrap;";
+        modeButton.Attributes["aria-pressed"] = contentMode ? "true" : "false";
 
         var head = new Div
         {
@@ -43,7 +62,9 @@ public sealed class QuickSearchOverlay : Component
                     Ref = store.QuickSearchInputRef,
                     Class = (ClassValue)"cmdk-input quick-search-input",
                     Value = query,
-                    Placeholder = "全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…",
+                    Placeholder = contentMode
+                        ? "搜索文件内容：多词 AND，可附加 type: / ext: / size: / modified:…"
+                        : "全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…",
                     OnInput = e => store.SetQuickSearchQuery(e.Value),
                     OnKeyDown = e =>
                     {
@@ -54,6 +75,7 @@ public sealed class QuickSearchOverlay : Component
                         }
                     },
                 },
+                modeButton,
                 new Div { Class = (ClassValue)"search-kbd", Children = [new Text("ESC")] },
                 Ui.IconButton("quick-search-close", UiIcons.Close, "关闭快速搜索 (Esc)", e =>
                 {
@@ -87,14 +109,33 @@ public sealed class QuickSearchOverlay : Component
 
         if (string.IsNullOrWhiteSpace(query))
         {
-            list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, "全局快速搜索",
-                $"范围：{scope} · 输入文件名即可边输边搜，支持 type: / ext: / size: / modified: 智能筛选；↑↓ 选择，Enter 打开，Ctrl+Enter 定位。"));
+            if (contentMode)
+            {
+                list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, "全局内容搜索",
+                    $"范围：{scope} · 在文本、代码、Markdown、配置文件中搜索内容（多词 AND，引号短语），支持 ext: / type: / size: / modified: 附加筛选；Ctrl+Tab 切换模式。"));
+            }
+            else
+            {
+                list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, "全局快速搜索",
+                    $"范围：{scope} · 输入文件名即可边输边搜，支持 type: / ext: / size: / modified: 智能筛选；↑↓ 选择，Enter 打开，Ctrl+Enter 定位。"));
+            }
         }
-        else if (results.Count == 0 && loading)
+        else if (resultCount == 0 && loading)
         {
-            string hint = indexing && store.QuickSearchActiveRoot.Value.Length > 0
-                ? $"正在建立索引：{store.QuickSearchActiveRoot.Value}"
-                : "正在搜索…";
+            string hint;
+            if (contentMode)
+            {
+                int scannedFiles = store.QuickSearchContentScannedFiles.Value;
+                hint = scannedFiles > 0
+                    ? $"正在搜索文件内容…（已扫描 {scannedFiles} 个文件）"
+                    : "正在搜索文件内容…";
+            }
+            else
+            {
+                hint = indexing && store.QuickSearchActiveRoot.Value.Length > 0
+                    ? $"正在建立索引：{store.QuickSearchActiveRoot.Value}"
+                    : "正在搜索…";
+            }
             list.Children.Add(new Div
             {
                 Id = "quick-search-loading",
@@ -107,11 +148,63 @@ public sealed class QuickSearchOverlay : Component
                 ],
             });
         }
-        else if (results.Count == 0)
+        else if (resultCount == 0)
         {
             string title = error ?? "没有找到匹配项";
-            list.Children.Add(EmptyPanel("quick-search-empty", error is null ? UiIcons.Search : UiIcons.AlertCircle, title,
-                $"范围：{scope} · 试试更短的关键字，或使用 type: / ext: / size: / modified: 筛选。"));
+            string subtitle = contentMode
+                ? $"范围：{scope} · 内容模式：试试更短的关键字（多词需同时出现），或减少 ext: / type: / size: / modified: 筛选。"
+                : $"范围：{scope} · 试试更短的关键字，或使用 type: / ext: / size: / modified: 筛选。";
+            list.Children.Add(EmptyPanel("quick-search-empty", error is null ? UiIcons.Search : UiIcons.AlertCircle, title, subtitle));
+        }
+        else if (contentMode)
+        {
+            for (int i = 0; i < contentResults.Count; i++)
+            {
+                ContentSearchHit hit = contentResults[i];
+                int captured = i;
+                bool active = i == selected;
+                string folder = string.IsNullOrEmpty(hit.RelativeFolder) ? hit.Root : Path.Combine(hit.Root, hit.RelativeFolder);
+                string kindLabel = hit.Entry.TypeName;
+                var row = new Div
+                {
+                    Id = "quick-search-row-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Key = "qs:" + hit.Path,
+                    Class = (ClassValue)("cmdk-item quick-search-row quick-search-content-row" + (active ? " is-active" : "")),
+                    OnClick = e => { _ = store.ActivateQuickSearchResultAsync(captured); },
+                    OnPointerMove = _ =>
+                    {
+                        if (store.QuickSearchSelectedIndex.Peek() != captured) store.SetQuickSearchSelectedIndex(captured);
+                    },
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"cmdk-icon", Children = [Ui.Glyph(UiIcons.ForKind(hit.Entry.Kind), "15px")] },
+                        new Div
+                        {
+                            Class = (ClassValue)"cmdk-item-text",
+                            Children =
+                            [
+                                NameNode(hit.Name, terms),
+                                SnippetNode(hit.Snippet, hit.MatchStart, hit.MatchLength,
+                                    i == 0 ? "quick-search-snippet" : "quick-search-snippet-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                                new Text($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列")
+                                {
+                                    Class = (ClassValue)"cmdk-item-sub quick-search-location",
+                                },
+                            ],
+                        },
+                        new Text(kindLabel) { Class = (ClassValue)"cmdk-item-cat" },
+                        new Div
+                        {
+                            Class = (ClassValue)"cmdk-shortcut quick-search-source is-content",
+                            Style = "color:var(--accent);border-color:var(--accent-border);",
+                            Children = [new Text("内容")],
+                        },
+                    ],
+                };
+                row.Attributes["title"] = hit.Path;
+                row.Attributes["aria-selected"] = active ? "true" : "false";
+                list.Children.Add(row);
+            }
         }
         else
         {
@@ -158,12 +251,12 @@ public sealed class QuickSearchOverlay : Component
                 list.Children.Add(row);
             }
         }
-        if (loading && results.Count > 0)
+        if (loading && resultCount > 0)
         {
             list.Children.Add(new Div
             {
                 Class = (ClassValue)"quick-search-refreshing",
-                Children = [new Text("正在刷新结果…") { Class = (ClassValue)"cmdk-item-sub" }],
+                Children = [new Text(contentMode ? "正在刷新内容匹配…" : "正在刷新结果…") { Class = (ClassValue)"cmdk-item-sub" }],
             });
         }
 
@@ -172,11 +265,97 @@ public sealed class QuickSearchOverlay : Component
             Class = (ClassValue)"cmdk-foot quick-search-foot",
             Children =
             [
-                new Text("↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Esc 关闭") { Class = (ClassValue)"cmdk-foot-hint" },
+                new Text(contentMode
+                    ? "↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Ctrl+Tab 切换模式 · Esc 关闭"
+                    : "↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Esc 关闭") { Class = (ClassValue)"cmdk-foot-hint" },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text(results.Count == 0 ? "0 项" : $"{selected + 1} / {results.Count}") { Id = "quick-search-count", Class = (ClassValue)"cmdk-foot-count" },
+                Ui.Button("quick-search-save", "保存预设", e =>
+                {
+                    e.StopPropagation();
+                    store.OpenQuickSearchSaveBar();
+                }, "btn sm quick-search-save-btn", disabled: string.IsNullOrWhiteSpace(query) || saveBarOpen, tooltip: "保存当前搜索为预设"),
+                new Text(resultCount == 0 ? "0 项" : $"{selected + 1} / {resultCount}") { Id = "quick-search-count", Class = (ClassValue)"cmdk-foot-count" },
             ],
         };
+
+        var panelChildren = new NodeList { head };
+        if (saveBarOpen)
+        {
+            panelChildren.Add(new Div
+            {
+                Id = "quick-search-save-bar",
+                Class = (ClassValue)"quick-search-save-bar",
+                Style = "display:flex;flex-direction:row;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--border);",
+                Children =
+                [
+                    new Text("保存为预设") { Class = (ClassValue)"quick-search-save-label" },
+                    new Input
+                    {
+                        Id = "quick-search-save-name",
+                        Ref = store.QuickSearchSaveInputRef,
+                        Class = (ClassValue)"cmdk-input quick-search-save-input",
+                        Value = saveName,
+                        Placeholder = "预设名称（最多 40 字，留空使用查询内容）",
+                        OnInput = e => store.SetQuickSearchSaveName(e.Value),
+                        OnKeyDown = e =>
+                        {
+                            if (store.HandleQuickSearchKeyDown(e))
+                            {
+                                e.PreventDefault();
+                                e.StopPropagation();
+                            }
+                        },
+                    },
+                    Ui.Button("quick-search-save-confirm", "保存", e =>
+                    {
+                        e.StopPropagation();
+                        store.ConfirmQuickSearchSave();
+                    }, "btn primary sm"),
+                    Ui.Button("quick-search-save-cancel", "取消", e =>
+                    {
+                        e.StopPropagation();
+                        store.CloseQuickSearchSaveBar();
+                    }, "btn sm"),
+                    new Text("Enter 保存 · Esc 取消") { Class = (ClassValue)"cmdk-foot-hint" },
+                ],
+            });
+        }
+        if (savedSearches.Count > 0)
+        {
+            var savedBar = new Div
+            {
+                Id = "quick-search-saved",
+                Class = (ClassValue)"quick-search-saved-bar",
+                Style = "display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid var(--border);",
+            };
+            savedBar.Children.Add(new Text("已存预设") { Class = (ClassValue)"quick-search-saved-label" });
+            foreach (SavedSearch saved in savedSearches)
+            {
+                string id = saved.Id;
+                bool isContent = string.Equals(saved.Mode, "content", StringComparison.OrdinalIgnoreCase);
+                string label = (isContent ? "内容 · " : "文件名 · ") + saved.Name;
+                var apply = Ui.Button("quick-search-saved-" + id, label, e =>
+                {
+                    e.StopPropagation();
+                    store.ApplySavedSearch(id);
+                }, "btn sm quick-search-saved-apply", tooltip: "应用预设：" + saved.Query);
+                var delete = Ui.IconButton("quick-search-saved-delete-" + id, UiIcons.Close, "删除预设：" + saved.Name, e =>
+                {
+                    e.StopPropagation();
+                    store.DeleteSavedSearch(id);
+                }, "icon-btn quick-search-saved-delete", size: "12px");
+                savedBar.Children.Add(new Div
+                {
+                    Class = (ClassValue)"quick-search-saved-chip",
+                    Style = "display:flex;flex-direction:row;align-items:center;gap:2px;",
+                    Children = [apply, delete],
+                });
+            }
+            panelChildren.Add(savedBar);
+        }
+        panelChildren.Add(statusBar);
+        panelChildren.Add(list);
+        panelChildren.Add(footer);
 
         return new Div
         {
@@ -195,7 +374,7 @@ public sealed class QuickSearchOverlay : Component
                     Style = "width:780px;max-width:92vw;max-height:78vh;",
                     OnPointerDown = e => e.StopPropagation(),
                     OnClick = e => e.StopPropagation(),
-                    Children = [head, statusBar, list, footer],
+                    Children = panelChildren,
                 },
             ],
         };
@@ -213,6 +392,30 @@ public sealed class QuickSearchOverlay : Component
                 new Text(subtitle) { Class = (ClassValue)"cmdk-empty-sub" },
             ],
         };
+
+    static Node SnippetNode(string snippet, int start, int length, string id)
+    {
+        var div = new Div
+        {
+            Id = id,
+            Class = (ClassValue)"cmdk-item-sub quick-search-snippet",
+            Style = "display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;",
+        };
+        if (snippet.Length == 0) return div;
+        start = Math.Clamp(start, 0, snippet.Length);
+        length = Math.Clamp(length, 0, snippet.Length - start);
+        if (start > 0) div.Children.Add(new Text(snippet[..start]));
+        if (length > 0)
+        {
+            div.Children.Add(new Text(snippet.Substring(start, length))
+            {
+                Class = (ClassValue)"quick-search-match",
+                Style = "color:var(--accent);font-weight:800;",
+            });
+        }
+        if (start + length < snippet.Length) div.Children.Add(new Text(snippet[(start + length)..]));
+        return div;
+    }
 
     static Node NameNode(string name, IReadOnlyList<string> terms)
     {
