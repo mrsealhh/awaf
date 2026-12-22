@@ -49,6 +49,28 @@ public sealed record ArchiveCreateResult(
     string Message,
     IReadOnlyList<string> Errors);
 
+public sealed record ArchiveEntryInfo(
+    string Name,
+    bool IsDirectory,
+    long Size,
+    long CompressedSize,
+    bool Unsafe,
+    bool Special);
+
+public sealed record ArchiveListResult(
+    bool Succeeded,
+    string Path,
+    ArchiveFormat? Format,
+    string Message,
+    IReadOnlyList<ArchiveEntryInfo> Entries,
+    int TotalEntries,
+    int FileCount,
+    int DirectoryCount,
+    long TotalUncompressedBytes,
+    long TotalCompressedBytes,
+    bool Truncated,
+    string? Error);
+
 /// <summary>
 /// Safe archive extraction (ZIP, TAR, TAR.GZ/TGZ and single-file GZ) and ZIP creation without
 /// external dependencies (NativeAOT compatible).
@@ -242,6 +264,264 @@ public static class ArchiveService
             ArchiveFormat.GZip => ExtractGZipCore(archiveFull, dest, options, progress, ct, gate),
             _ => Failure(dest, "不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。"),
         };
+    }
+
+    /// <summary>
+    /// Lists archive entries without extracting anything. Supports ZIP, TAR, TAR.GZ/TGZ and single-file GZ.
+    /// The scan is bounded by <paramref name="maxEntries"/> and a maximum archive file size; at most
+    /// <paramref name="limit"/> entries are returned while counts and sizes cover the whole archive.
+    /// </summary>
+    public static Task<ArchiveListResult> ListAsync(
+        string archivePath,
+        int limit = 100,
+        int maxEntries = 20000,
+        CancellationToken ct = default)
+        => Task.Run(() => List(archivePath, limit, maxEntries, ct), ct);
+
+    const int DefaultListLimit = 100;
+    const int DefaultMaxListEntries = 20000;
+    const long MaxListArchiveBytes = 1024L * 1024 * 1024;
+
+    static ArchiveListResult ListFailure(string path, string message, ArchiveFormat? format = null) =>
+        new(false, path, format, message, [], 0, 0, 0, 0, 0, false, message);
+
+    static long SaturatingAdd(long a, long b)
+    {
+        if (b <= 0) return a;
+        return a > long.MaxValue - b ? long.MaxValue : a + b;
+    }
+
+    static bool IsSafeListEntryName(string raw)
+    {
+        string probeRoot = Path.Combine(Path.GetTempPath(), "awaf-archive-listing-root");
+        return TryResolveEntryPath(raw, probeRoot, out _, out _);
+    }
+
+    public static ArchiveListResult List(
+        string archivePath,
+        int limit = DefaultListLimit,
+        int maxEntries = DefaultMaxListEntries,
+        CancellationToken ct = default)
+    {
+        string rawPath = archivePath ?? "";
+        if (limit < 1) return ListFailure(rawPath, "列出条目上限必须大于 0。");
+        if (maxEntries < 1) return ListFailure(rawPath, "压缩包条目扫描上限必须大于 0。");
+        if (string.IsNullOrWhiteSpace(archivePath))
+            return ListFailure(rawPath, "未指定要查看的压缩包。");
+
+        string archiveFull;
+        try
+        {
+            archiveFull = PathUtil.NormalizeOrThrow(archivePath);
+        }
+        catch (Exception ex)
+        {
+            return ListFailure(rawPath, "压缩包路径无效：" + ex.Message);
+        }
+        if (Directory.Exists(archiveFull))
+            return ListFailure(archiveFull, $"路径“{Path.GetFileName(archiveFull)}”是文件夹，不是压缩包。");
+        if (!File.Exists(archiveFull))
+            return ListFailure(archiveFull, $"找不到压缩包“{Path.GetFileName(archiveFull)}”。");
+
+        long archiveLength;
+        try { archiveLength = new FileInfo(archiveFull).Length; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ListFailure(archiveFull, "无法读取压缩包：" + FriendlyError(ex));
+        }
+        if (archiveLength > MaxListArchiveBytes)
+            return ListFailure(archiveFull, $"压缩包文件过大（{Formatting.Size(archiveLength)}），超过列出上限（{Formatting.Size(MaxListArchiveBytes)}）。");
+
+        ArchiveFormat? format = DetectFormatByExtension(archiveFull);
+        try
+        {
+            format ??= SniffFormat(archiveFull);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ListFailure(archiveFull, "无法读取压缩包：" + FriendlyError(ex));
+        }
+        if (format is null)
+            return ListFailure(archiveFull, "不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。");
+
+        ct.ThrowIfCancellationRequested();
+        return format.Value switch
+        {
+            ArchiveFormat.Zip => ListZipCore(archiveFull, archiveLength, limit, maxEntries, ct),
+            ArchiveFormat.Tar => ListTarCore(archiveFull, archiveLength, ArchiveFormat.Tar, limit, maxEntries, ct),
+            ArchiveFormat.TarGz => ListTarCore(archiveFull, archiveLength, ArchiveFormat.TarGz, limit, maxEntries, ct),
+            ArchiveFormat.GZip => ListGZipCore(archiveFull, archiveLength, limit, ct),
+            _ => ListFailure(archiveFull, "不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。"),
+        };
+    }
+
+    static ArchiveListResult ListZipCore(string archiveFull, long archiveLength, int limit, int maxEntries, CancellationToken ct)
+    {
+        try
+        {
+            using var stream = new FileStream(archiveFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            var zipEntries = archive.Entries;
+            if (zipEntries.Count > maxEntries)
+                return ListFailure(archiveFull, $"压缩包包含 {zipEntries.Count} 个条目，超过列出上限 {maxEntries}。", ArchiveFormat.Zip);
+
+            var entries = new List<ArchiveEntryInfo>(Math.Min(limit, zipEntries.Count));
+            int total = 0, files = 0, dirs = 0;
+            long uncompressed = 0, compressed = 0;
+            bool truncated = false;
+            foreach (var entry in zipEntries)
+            {
+                ct.ThrowIfCancellationRequested();
+                string raw = entry.FullName ?? "";
+                bool isDir = raw.EndsWith('/') || raw.EndsWith('\\');
+                long size = 0, packed = 0;
+                if (!isDir)
+                {
+                    size = entry.Length;
+                    if (size < 0) size = 0;
+                    packed = entry.CompressedLength;
+                    if (packed < 0) packed = 0;
+                }
+                bool safe = IsSafeListEntryName(raw);
+                total++;
+                if (isDir) dirs++; else files++;
+                uncompressed = SaturatingAdd(uncompressed, size);
+                compressed = SaturatingAdd(compressed, packed);
+                if (entries.Count < limit)
+                    entries.Add(new ArchiveEntryInfo(raw, isDir, size, packed, Unsafe: !safe, Special: false));
+                else
+                    truncated = true;
+            }
+            if (compressed == 0) compressed = archiveLength;
+            string message = $"共 {total} 个条目（{files} 个文件，{dirs} 个文件夹）。";
+            return new ArchiveListResult(true, archiveFull, ArchiveFormat.Zip, message, entries, total, files, dirs,
+                uncompressed, compressed, truncated, null);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (InvalidDataException)
+        {
+            return ListFailure(archiveFull, "无法读取 ZIP 压缩包：文件已损坏或不是有效的 ZIP 压缩包。", ArchiveFormat.Zip);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ListFailure(archiveFull, "无法读取压缩包：" + FriendlyError(ex), ArchiveFormat.Zip);
+        }
+    }
+
+    static ArchiveListResult ListTarCore(string archiveFull, long archiveLength, ArchiveFormat format, int limit, int maxEntries, CancellationToken ct)
+    {
+        string label = format == ArchiveFormat.TarGz ? "TAR.GZ" : "TAR";
+        string corruptMessage = $"无法读取 {label} 压缩包：文件已损坏或不是有效的 {label} 归档。";
+        try
+        {
+            using var file = new FileStream(archiveFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Stream rawStream = format == ArchiveFormat.TarGz
+                ? new GZipStream(file, CompressionMode.Decompress, leaveOpen: false)
+                : file;
+            CrcReadStream? crcStream = format == ArchiveFormat.TarGz ? new CrcReadStream(rawStream) : null;
+            using var reader = new TarReader(crcStream ?? rawStream, leaveOpen: false);
+            var entries = new List<ArchiveEntryInfo>(Math.Min(limit, 64));
+            int total = 0, files = 0, dirs = 0;
+            long uncompressed = 0;
+            bool truncated = false;
+            TarEntry? entry;
+            while ((entry = reader.GetNextEntry(copyData: false)) is not null)
+            {
+                ct.ThrowIfCancellationRequested();
+                TarEntryType type = entry.EntryType;
+                if (type is TarEntryType.GlobalExtendedAttributes or TarEntryType.ExtendedAttributes)
+                    continue;
+                string raw = entry.Name ?? "";
+                if (type is TarEntryType.Directory && IsTarRootMarker(raw))
+                {
+                    DrainEntry(entry, ct);
+                    continue;
+                }
+
+                total++;
+                if (total > maxEntries)
+                    return ListFailure(archiveFull, $"压缩包包含的条目超过列出上限 {maxEntries}。", format);
+
+                bool isDir = type is TarEntryType.Directory;
+                bool isRegular = type is TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile;
+                bool special = !isDir && !isRegular;
+                long size = 0;
+                if (isRegular)
+                {
+                    size = entry.Length;
+                    if (size < 0) size = 0;
+                }
+                bool safe = IsSafeListEntryName(raw);
+                if (isDir) dirs++;
+                else if (isRegular) files++;
+                uncompressed = SaturatingAdd(uncompressed, size);
+                if (entries.Count < limit)
+                    entries.Add(new ArchiveEntryInfo(raw, isDir, size, 0, Unsafe: !safe, Special: special));
+                else
+                    truncated = true;
+
+                long drained = DrainEntry(entry, ct);
+                if (isRegular && drained != size)
+                    return ListFailure(archiveFull, corruptMessage, format);
+            }
+
+            if (crcStream is not null)
+            {
+                byte[] drainBuffer = new byte[BufferSize];
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (crcStream.Read(drainBuffer, 0, drainBuffer.Length) <= 0) break;
+                }
+                if (!TryVerifyGZipIntegrity(archiveFull, crcStream.Crc, crcStream.BytesRead))
+                    return ListFailure(archiveFull, corruptMessage, format);
+            }
+
+            string message = $"共 {total} 个条目（{files} 个文件，{dirs} 个文件夹）。";
+            return new ArchiveListResult(true, archiveFull, format, message, entries, total, files, dirs,
+                uncompressed, archiveLength, truncated, null);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or FormatException)
+        {
+            return ListFailure(archiveFull, corruptMessage, format);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ListFailure(archiveFull, "无法读取压缩包：" + FriendlyError(ex), format);
+        }
+    }
+
+    static ArchiveListResult ListGZipCore(string archiveFull, long archiveLength, int limit, CancellationToken ct)
+    {
+        try
+        {
+            using (var probe = new FileStream(archiveFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                Span<byte> magic = stackalloc byte[2];
+                if (probe.ReadAtLeast(magic, 2, throwOnEndOfStream: false) < 2 || magic[0] != 0x1F || magic[1] != 0x8B)
+                    return ListFailure(archiveFull, "无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。", ArchiveFormat.GZip);
+            }
+            if (!TryReadGZipTrailer(archiveFull, out _, out uint uncompressedSize))
+                return ListFailure(archiveFull, "无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。", ArchiveFormat.GZip);
+
+            ct.ThrowIfCancellationRequested();
+            string fileName = Path.GetFileName(archiveFull);
+            string entryName = GetArchiveBaseName(archiveFull);
+            if (entryName.Length == 0) entryName = fileName;
+            long size = uncompressedSize;
+            var entries = new List<ArchiveEntryInfo>(1);
+            bool truncated = limit < 1;
+            if (!truncated) entries.Add(new ArchiveEntryInfo(entryName, IsDirectory: false, size, archiveLength, Unsafe: false, Special: false));
+            string message = "共 1 个条目（1 个文件，0 个文件夹）。";
+            return new ArchiveListResult(true, archiveFull, ArchiveFormat.GZip, message, entries, 1, 1, 0,
+                size, archiveLength, truncated, null);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ListFailure(archiveFull, "无法读取压缩包：" + FriendlyError(ex), ArchiveFormat.GZip);
+        }
     }
 
     #pragma warning disable CA1068 // Optional gate trails the token to preserve the existing source-compatible parameter order.

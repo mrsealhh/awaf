@@ -18,6 +18,43 @@ public static class Program
         if (args.Length >= 3 && string.Equals(args[0], UpdateInstaller.ApplyArgument, StringComparison.OrdinalIgnoreCase))
             return UpdateInstaller.RunApplyUpdate(args[1], args[2]);
 
+        // Local read-only MCP server over stdio: no store, no window, no settings writes, no update checks.
+        if (args.Length > 0 && string.Equals(args[0], "--mcp", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length > 1 && (args[1] is "--help" or "-h"))
+            {
+                Console.WriteLine("Awaf 本地只读 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。");
+                Console.WriteLine("用法：Awaf.exe --mcp");
+                Console.WriteLine("工具：awaf_list_directory、awaf_search_files、awaf_file_info、awaf_read_text、awaf_list_archive");
+                return 0;
+            }
+            try
+            {
+                Console.InputEncoding = new System.Text.UTF8Encoding(false);
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            }
+            catch
+            {
+                // No console handles (for example launched without a console): stdio redirection still works.
+            }
+            using var stdin = Console.OpenStandardInput();
+            using var stdout = Console.OpenStandardOutput();
+            using var reader = new StreamReader(stdin, new System.Text.UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+            using var writer = new StreamWriter(stdout, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+            return LocalMcpServer.Run(reader, writer, Console.Error, CancellationToken.None);
+        }
+
+        // Local read-only CLI: no store, no window, no settings writes, no update checks.
+        if (args.Length > 0 && string.Equals(args[0], "--cli", StringComparison.OrdinalIgnoreCase))
+        {
+            try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); }
+            catch
+            {
+                // Keep the default writer when the console encoding cannot be changed.
+            }
+            return LocalCli.RunCli(args[1..], Console.Out, Console.Error);
+        }
+
         RegisterErrorHandlers();
         bool preferGpu = Array.IndexOf(args, "--gpu") >= 0 && Array.IndexOf(args, "--software") < 0;
         bool noRestore = Array.IndexOf(args, "--no-restore") >= 0;
