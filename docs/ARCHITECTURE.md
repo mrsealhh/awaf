@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.7.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.8.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -337,13 +337,23 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   缺失与受限来源、重解析点、截断与取消；虚拟位置导航 / 标签页 / 会话恢复 / 预览 / 真实路径操作 / 只读写保护 / 监听刷新；设置界面添加 / 移除 / 启停 / 重置。
 - `QuickLookFindTests.cs`（v0.7.0，31 个用例）：纯文本 / 代码 / Markdown 匹配计算（大小写、CJK、非重叠、空值、边界）、上下跳转与循环、
   Ctrl+F / Enter / Shift+Enter / F3 / Esc 分层与输入安全、当前行 / 块高亮、长内容滚动偏移、不支持类型提示、打开关闭 / 导航重置、暗亮零诊断。
+- `ContentSearchTests.cs`（v0.8.0，30 个用例）：多词 AND / 引号短语 / 混合筛选、行列与片段偏移、UTF-8/UTF-16 BOM、二进制/扩展名/隐藏/重解析跳过、
+  每文件/总量/条目/深度/结果上限与取消、多根与警告、300 小文件性能、保存预设规范化/上限/持久化/应用删除、快速搜索内容模式 UI 与内联保存栏。
+- `BackdropThemeTests.cs`（v0.8.0，22 个用例）：设置默认/夹取/旧 JSON / 克隆 / 持久化、PNG/JPEG/WebP/BMP 完整解码与灰度 alpha、单图缓存失效、
+  缺失/损坏/过大/扩展名/重解析拒绝、`ResetAppearance` 清除、启动静默回退、动态 token 与默认关闭 DOM、全部主题深浅零诊断、设置界面应用 / 清除 / 提示。
+- `VirtualScrollTests.cs`（v0.8.0，22 个用例）：窗口数学（起止/过扫描/夹取/列数/间距）、10k 行 Details 仅 34 行节点 / 710 后代、Home/End/PageDown/Ctrl+A、
+  滚动跳转、过滤 / 排序 / 搜索 / 聚合 / 密度 / 尺寸变化、Icons/Photos/Columns 回归与性能。
+- `ArchiveBrowsingTests.cs`（v0.8.0，28 个用例）：`awaf://archive` 编解码、ZIP/TAR/TAR.GZ/TGZ 嵌套目录列表与导航/历史/标签页恢复、缺失/损坏/超大友好错误、
+  归档内文本/图片/媒体预览与 Quick Look、临时缓存边界/原子/清理、单项提取安全与上限、整体解压与只读保护、归档字节不变、零诊断。
+- `MemoryFootprintTests.cs`（v0.8.0，18 个用例）：图标惰性解析、索引缓存 8 根 + 64 MiB LRU / 跳过过大 / Trim、缩略图预算与惰性 CTS / 在途加载裁剪、
+  ShellPlaces 并发缓存、watcher / library origin 清理、设置与库规范化幂等。
 - `ArchiveExtractionTests.cs`（v0.4.0，10 个用例）：正常嵌套解压 / 进度、Zip Slip、冲突 Rename / Overwrite / Skip、损坏 / 空归档 / 上限、
   取消、目标目录唯一化、Store `CanExtractArchive` / 子文件夹解压撤销 / 当前目录解压。
 - `MediaMetadataTests.cs`（v0.4.0，10 个用例）：合成 WAV / MP3（Xing + CBR）/ FLAC / MP4 元数据解析、畸形 / 截断 / 取消边界、
   `PreviewService` 媒体路由与无头媒体卡片 / Quick Look 渲染。
 - `ColumnsViewTests.cs`（v0.4.0，6 个用例）：嵌套子列加载、子列选择 / 关闭、视图切换 / 导航 / 搜索取消、不可访问目录恢复、列数
   与每列 200 项上限；`UiTests.cs` 新增分栏工具栏 / `Ctrl+5` / 子列选择预览与 ZIP 解压撤销 UI 流程。
-- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|minimal|quicksearch|library|theme|history|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
+- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|minimal|quicksearch|library|content|archivebrowse|backdrop|theme|history|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点
@@ -376,4 +386,9 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 聚合目录（v0.7.0） | `LibraryCatalog.cs`、`LibraryAggregator.cs`、`AwafStore.Library.cs`、`SettingsLibrarySection.cs`、`LibraryViews.cs` | 虚拟位置 `awaf://library/<id>` 严格只读守卫，聚合上限 20k 匹配 / 200k 扫描 / 深度 16 并跳过重解析点；新增分类 / 过滤规则同步 Catalog 与测试；来源监听离开视图必须停止 |
 | Quick Look 查找（v0.7.0） | `AwafStore.QuickLookFind.cs`、`Overlays.cs`、`PreviewViews.cs`、`PreviewRichUi.cs` | 搜索范围与复制文本一致（最多 96KB / 前 360 Markdown 块）；输入聚焦时不得触发缩放 / 翻页；滚动定位用布局后 `RequestAfterLayout` + `ScrollController.JumpTo`，测试断言 `QuickLookFindScrollOffsetY` |
 | 极简主题（v0.7.0） | `ThemeRuntime.cs`、`AppStyles.cs` | 中性强调色仅在 `.preset-minimal:not(.accent-custom)` 生效，自定义强调色动态表覆盖；去除装饰层在极简作用域内完成，勿影响其他五个预设 |
+| 虚拟滚动（v0.8.0） | `VirtualWindow.cs`、`AwafStore.ScrollWindow.cs`、`Browser.cs` | Details/List >120 行走窗口 + 上下 spacer（`file-window-top/bottom`）；`FileScrollController` + `ScrollAnchoring=false`；窗口按 8 行量化，键盘 / 过滤 / 排序 / 搜索 / 聚合变化必须重置或 `EnsureFileRowVisible`；Icons/Photos/Columns 保持原 `VisibleLimit` 分页 |
+| 内容搜索 / 保存预设（v0.8.0） | `ContentSearchService.cs`、`AwafStore.QuickSearch.cs`、`QuickSearchOverlay.cs`、`AwafSettings.SavedSearches`、`LocalTools/LocalMcpServer/LocalCli` | 有界流式读取（512 KB 每文件 / 8 MB 文件 / 128 MB 总量 / 50k 条目 / 2 并发）；快速搜索内容模式 180ms 防抖 + 代次取消；预设上限 20；MCP 共 7 个只读工具，`awaf_search_content` 不写索引/文件 |
+| 归档浏览（v0.8.0） | `ArchiveBrowserService.cs`、`ArchiveBrowserCache.cs`、`ArchiveService.Entry.cs`、`AwafStore.ArchiveBrowser.cs`、`ArchiveBrowserUi.cs` | 位置 `awaf://archive/<enc>!/<inner>`；列表复用 `ArchiveService.List` 限制（1 GB / 20k 条目）；临时缓存 16 项 / 32 MB LRU、预览 ≤32 MB / 打开 ≤256 MB、`.part` 原子；虚拟归档严格只读且不递归嵌套归档 |
+| 工作区背景图（v0.8.0） | `BackdropImageService.cs`、`AwafStore.Backdrop.cs`、`SettingsBackdropSection.cs`、`AwafApp.cs`、`ThemeRuntime.cs` | 单张本地栅格图片 ≤16 MB / ≤16384px / ≤48MP 完整解码；缓存键路径 + 长度 + mtime；默认关闭不生成 `#bg-backdrop-image`；`ResetAppearance` 清除路径并重置 0.28 |
+| 内存预算（v0.8.0） | `UiIcons.cs`、`FileIndexService.cs`、`ThumbnailMemoryCache`、`AwafStore.Thumbnails.cs`、`ShellPlaces.cs` | 图标全部 `Lazy<SvgDocument>`（线程安全）；索引热缓存 8 根 + 64 MiB 字节 LRU；缩略图预算 32/16/32 MiB、96/48/12 项；最小化调用 `TrimMemory`；新增静态/每 Store 缓存必须设上限或清理钩子 |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

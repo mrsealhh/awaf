@@ -206,6 +206,27 @@ public static class Program
             case "settings":
                 store.OpenSettings();
                 break;
+            case "content":
+                store.SetQuickSearchRoots(folder);
+                store.OpenQuickSearch();
+                store.SetQuickSearchMode(QuickSearchMode.Content);
+                store.SetQuickSearchQuery("文件夹");
+                _ = store.RunQuickSearchNowAsync();
+                WaitUntil(platform, clock, () => !store.QuickSearchLoading.Peek() &&
+                    store.QuickSearchContentResults.Peek().Count > 0, 12000);
+                break;
+            case "archivebrowse":
+            {
+                string archive = Path.Combine(folder, "Website backup.zip");
+                _ = store.OpenArchiveAsync(archive);
+                WaitUntil(platform, clock, () => store.IsArchiveView &&
+                    store.ArchiveListing.Peek() is { Loading: false, Succeeded: true }, 12000);
+                break;
+            }
+            case "backdrop":
+                store.SetBackdropImage(Path.Combine(folder, "Alpine lake.png"));
+                store.SetBackdropOpacity(0.35);
+                break;
             case "minimal":
                 store.SetThemePreset("minimal");
                 store.OpenSettings();
@@ -305,13 +326,13 @@ public static class Program
             }
             case "update":
             {
-                UpdateService.TryParseVersion("v0.7.1", out var latestVersion);
+                UpdateService.TryParseVersion("v0.8.1", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
-                    "v0.7.1", latestVersion, "Awaf v0.7.1 · Focus+",
-                    "## Added\n- Minimal monochrome theme preset and customizable aggregated libraries (downloads, documents, pictures, music, videos).\n- Global quick search overlay (Ctrl+Shift+S), Quick Look content find (Ctrl+F) and read-only MCP/CLI global search.\n\n## Improved\n- Flat normalized-name search cache makes scan-heavy index queries several times faster.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
-                    "https://github.com/mrsealhh/awaf/releases/tag/v0.7.1", "2026-12-22T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 17_900_000, "https://github.com/mrsealhh/awaf/releases/download/v0.7.1/Awaf.exe", new string('A', 64)),
-                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_100, "https://github.com/mrsealhh/awaf/releases/download/v0.7.1/SHA256SUMS.txt", null)]);
+                    "v0.8.1", latestVersion, "Awaf v0.8.1 · Surge+",
+                    "## Added\n- Bounded full-text content search, saved smart search presets and read-only MCP/CLI content search.\n- Read-only archive browsing inside ZIP/TAR/TAR.GZ and custom workspace backdrop image.\n\n## Improved\n- Virtualized Details/List rendering for huge folders and bounded caches with lazy icon parsing.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
+                    "https://github.com/mrsealhh/awaf/releases/tag/v0.8.1", "2026-12-22T12:00:00Z",
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 18_400_000, "https://github.com/mrsealhh/awaf/releases/download/v0.8.1/Awaf.exe", new string('A', 64)),
+                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_200, "https://github.com/mrsealhh/awaf/releases/download/v0.8.1/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;
             }

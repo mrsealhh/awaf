@@ -5,7 +5,29 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.7.x / v0.8 follow-ups: virtual scrolling/windowing, drag & drop, split tabs/tab reorder, 7z/RAR reading, Shell integration, bilingual UI/accessibility/remappable shortcuts, plugin providers, multi-window/tray.
+- v0.8.x / v0.9 follow-ups: drag & drop, split tabs/tab reorder, 7z/RAR reading, Shell integration, bilingual UI/accessibility/remappable shortcuts, plugin providers, multi-window/tray, full-text index/NTFS USN.
+
+## [0.8.0] - 2026-12-22
+
+**Surge milestone: virtualized large-folder rendering, bounded full-text content search + saved filters, read-only archive browsing, workspace backdrop images, and memory/cache squeeze (five parallel workstreams).**
+
+### Added
+
+- **Virtual scrolling (Details/List)**: windowed rendering beyond 120 rows with 8-row overscan, top/bottom spacers, `FileScrollController` + quantized `OnScroll`, viewport/list-column/density sync, full-row keyboard selection auto-scroll, diagnostics/test seam `ScrollFileTo`; 10k rows = 34 row nodes / 710 descendants; Icons/Photos/Columns keep paging. 22 `VirtualScrollTests`.
+- **Content search + saved smart filters**: `ContentSearchService` bounded streaming literal/phrase/multi-term AND search over text-like files with mixed `SearchQuery` filters, UTF-8/UTF-16 BOM, line/column/snippet offset, warnings/caps/cancellation (~60 ms for 300 small files); Quick Search filename/content modes (`Ctrl+Tab`, `quick-search-mode-btn`, 180 ms debounce + generation cancel, snippets, 内容 badge); `SavedSearch` settings model + normalization/limits/persistence and inline save bar + preset chips; MCP 7th tool `awaf_search_content` and CLI `search-content <query...> [--root DIR]... [--max N] [--hidden] [--json]`. 30 `ContentSearchTests` + 2 interop tests.
+- **Archive browsing**: `awaf://archive/<encoded>!/<inner>` locations, `ArchiveBrowserService`, `ArchiveBrowserCache` (16 entries / 32 MB LRU, SHA-256 archive+entry+mtime key, atomic `.part`, cleanup), `ArchiveService.ExtractEntryAsync`, virtual folder listings/navigation/breadcrumbs/tabs/session restore/filter/sort, read-only preview + Quick Look + shell open from temp cache, whole-archive safe extract, read-only guards/address lock/Columns→Details fallback/watcher disabled, browser banner/UI; 28 `ArchiveBrowsingTests`.
+- **Workspace backdrop**: settings `BackdropImagePath`/`BackdropOpacity` (0.05–0.60, default 0.28), `BackdropImageService` (PNG/JPEG/WebP/BMP ≤16 MB, dimension/count bounds, full decode, single-image cache invalidation, dispose), `.bg-layer` image + theme-aware dim overlay, Theme Studio inputs/opacity buttons/status/preview, `ResetAppearance` clears backdrop; 22 `BackdropThemeTests`.
+
+### Changed / Performance & Memory
+
+- **UiIcons**: 99 icons parsed lazily via thread-safe `Lazy<SvgDocument>` (first-access allocation 812 → 28 KiB).
+- **Bounded caches**: `FileIndexService` hot cache capped by 8 roots and 64 MiB estimated bytes with byte-aware LRU, skip oversized, diagnostics/trim hooks; thumbnail/preview budgets 32 MiB decoded / 16 MiB pending / 32 MiB preview, 96/48/12 entries, lazy CTS; `TrimMemory` on minimize; library origin strings cleared on exit; watcher buffer 16 KiB; library settings normalized once; `LibraryCatalog` HashSet-free; `ShellPlaces` quick places/drives TTL caches. 18 `MemoryFootprintTests`.
+- **Metrics**: 12k warm index 0.407 ms / 138,184 B, filtered 0.24 ms / 8,151 B, 200k unmatched 1.44 ms; home startup 153–218 ms, ~85.4 MB WS / ~56.0 MB private 3 s after start (v0.7 run 88.7 / 61.4 MB; renderer/font variance noted, cache bounds deterministic); fake 24-photo Icons run showed lower medians (noisy).
+
+### Quality
+
+- **629 / 629** tests pass (v0.7 507 + 122); **30 dark + 4 light** scenes zero diagnostics; **28 screenshots**.
+- NativeAOT `Awaf.exe` 17,840,640 bytes (`0.8.0.0`), `Awaf-Setup.exe` 7,986,074 bytes; real v0.7.0 → v0.8.0 upgrade and silent installer `0.8.0.0` install/uninstall verified; published `--cli search-content` (3 hits) and MCP 7 tools / `awaf_search_content` verified.
 
 ## [0.7.0] - 2026-12-22
 
@@ -441,7 +463,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.6.0
 [0.5.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.5.0
