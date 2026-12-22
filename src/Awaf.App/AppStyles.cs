@@ -1687,6 +1687,22 @@ public static class AppStyles
             outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft);
         }
 
+        /* ---------- Quick Look content search ---------- */
+        .ql-find-toggle.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+        .ql-find-bar { flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-bottom: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .ql-find-icon { color: var(--muted); flex-shrink: 0; }
+        .ql-find-input { width: 190px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text); font-size: 11.5px; }
+        .ql-find-input:focus, .ql-find-input:focus-visible { outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft); background-color: var(--glass-2); }
+        .ql-find-count { min-width: 54px; font-size: 10.5px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .ql-find-message { flex: 1; min-width: 0; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ql-find-btn { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .preview-code.ql-text-lines { display: flex; flex-direction: column; white-space: normal; }
+        .preview-text-line { min-height: 21px; padding: 0 3px; margin: 0 -3px; border-radius: 4px; font-family: inherit; font-size: inherit; line-height: inherit; white-space: pre-wrap; word-break: break-word; }
+        .preview-md-block { border-radius: 6px; padding: 1px 4px; margin: -1px -4px; }
+        .preview-text-line.has-find-match, .code-line.has-find-match, .preview-md-block.has-find-match { background-color: var(--accent-faint); }
+        .preview-text-line.ql-find-current-line, .code-line.ql-find-current-line, .preview-md-block.ql-find-current-block { background-color: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+        .code-line.ql-find-current-line .code-src { color: var(--text); }
+
         /* ---------- Motion ---------- */
         @keyframes awaf-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .is-loading .aw-icon { animation: awaf-spin 1.7s linear infinite; }

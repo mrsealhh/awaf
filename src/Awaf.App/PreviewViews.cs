@@ -63,7 +63,7 @@ public static partial class PreviewUi
                 return new Div { Class = (ClassValue)containerClass, Children = mediaChildren };
             }
             case PreviewKind.Text:
-                return BuildTextHero(data, large);
+                return BuildTextHero(data, large, store);
             case PreviewKind.Folder:
             {
                 var folder = new Div { Class = (ClassValue)"preview-folder-hero" };

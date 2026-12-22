@@ -1114,6 +1114,7 @@ public sealed partial class AwafStore : IDisposable
     public void OpenQuickLook()
     {
         if (QuickLookOpen.Peek()) return;
+        ResetQuickLookFindForContentChange();
         var selected = SelectedEntries();
         if (selected.Count == 0)
         {
@@ -1135,6 +1136,7 @@ public sealed partial class AwafStore : IDisposable
     public void CloseQuickLook()
     {
         ResetQuickLookZoom();
+        ResetQuickLookFindForContentChange();
         bool wasOpen = QuickLookOpen.Peek();
         if (!wasOpen && _quickCts is null && QuickLook.Value.Data is null) return;
         QuickLookOpen.Value = false;
@@ -1155,6 +1157,7 @@ public sealed partial class AwafStore : IDisposable
     {
         CancelQuick();
         ResetQuickLookZoom();
+        ResetQuickLookFindForContentChange();
         int generation = _quickGeneration;
         var cts = new CancellationTokenSource();
         _quickCts = cts;
