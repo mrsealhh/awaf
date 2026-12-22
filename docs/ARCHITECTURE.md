@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.8.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.9.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -347,6 +347,16 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   归档内文本/图片/媒体预览与 Quick Look、临时缓存边界/原子/清理、单项提取安全与上限、整体解压与只读保护、归档字节不变、零诊断。
 - `MemoryFootprintTests.cs`（v0.8.0，18 个用例）：图标惰性解析、索引缓存 8 根 + 64 MiB LRU / 跳过过大 / Trim、缩略图预算与惰性 CTS / 在途加载裁剪、
   ShellPlaces 并发缓存、watcher / library origin 清理、设置与库规范化幂等。
+- `DragDropTests.cs`（v0.9.0，35 个用例）：拖拽状态机 / 阈值 / 取消 / 点击抑制、文件夹行拖放移动 / Ctrl 复制、队列 / 撤销 / 重做 / 冲突 /
+  自身与子目录校验、归档 / 聚合保护、标签页拖拽重排 / 活动标签 / 会话持久化 / 取消、真实无头指针流程。
+- `DocumentArchiveDepthTests.cs`（v0.9.0，33 个用例）：嵌套归档位置链编码 / 深度 / 路径穿越、zip-in-zip / tar-in-zip / tar.gz-in-zip 浏览与预览 /
+  缓存 LRU / 清理、7z/RAR bsdtar 条件测试 / 友好回退、PDF 元数据 / 页数 / 加密 / 截断、DOCX/XLSX/PPTX 摘要 / 文本 / 上限 / DTD、PreviewKind.Document 暗亮零诊断。
+- `TraySessionTests.cs`（v0.9.0，36 个用例）：托盘菜单动作 / 最小化到托盘 / TaskbarCreated、单实例协议读写 / 管道 / 等待与退出、窗口位置夹取 /
+  多屏 / 持久化 / 恢复、最近记录清理、设置 / 无头 UI 零诊断。
+- `ShellIconTests.cs`（6 个）与 `RecycleBinTests.cs`（12 个）：Shell 图标缓存 / LRU / 字节上限 / 真实 Windows 解析与句柄泄漏烟测 / 回退 / 设置；
+  回收站 `$I/$R` 解析 / 排序过滤 / 还原 / 永久删除 / 清空 / 会话恢复 / 只读保护 / 无头 UI。
+- `KeymapAccessibilityTests.cs`（v0.9.0，31 个用例）：手势规范化 / 允许与保留键、覆盖规范化 / 冲突 / 持久化 / 重置、重映射触发与旧键失效 / 别名、
+  录制捕获 / Esc / 冲突 / 重置 UI、动态 F1 列表 / 工具提示、aria / role / selected 元数据与 focus-visible、暗亮零诊断。
 - `ArchiveExtractionTests.cs`（v0.4.0，10 个用例）：正常嵌套解压 / 进度、Zip Slip、冲突 Rename / Overwrite / Skip、损坏 / 空归档 / 上限、
   取消、目标目录唯一化、Store `CanExtractArchive` / 子文件夹解压撤销 / 当前目录解压。
 - `MediaMetadataTests.cs`（v0.4.0，10 个用例）：合成 WAV / MP3（Xing + CBR）/ FLAC / MP4 元数据解析、畸形 / 截断 / 取消边界、
@@ -391,4 +401,9 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 归档浏览（v0.8.0） | `ArchiveBrowserService.cs`、`ArchiveBrowserCache.cs`、`ArchiveService.Entry.cs`、`AwafStore.ArchiveBrowser.cs`、`ArchiveBrowserUi.cs` | 位置 `awaf://archive/<enc>!/<inner>`；列表复用 `ArchiveService.List` 限制（1 GB / 20k 条目）；临时缓存 16 项 / 32 MB LRU、预览 ≤32 MB / 打开 ≤256 MB、`.part` 原子；虚拟归档严格只读且不递归嵌套归档 |
 | 工作区背景图（v0.8.0） | `BackdropImageService.cs`、`AwafStore.Backdrop.cs`、`SettingsBackdropSection.cs`、`AwafApp.cs`、`ThemeRuntime.cs` | 单张本地栅格图片 ≤16 MB / ≤16384px / ≤48MP 完整解码；缓存键路径 + 长度 + mtime；默认关闭不生成 `#bg-backdrop-image`；`ResetAppearance` 清除路径并重置 0.28 |
 | 内存预算（v0.8.0） | `UiIcons.cs`、`FileIndexService.cs`、`ThumbnailMemoryCache`、`AwafStore.Thumbnails.cs`、`ShellPlaces.cs` | 图标全部 `Lazy<SvgDocument>`（线程安全）；索引热缓存 8 根 + 64 MiB 字节 LRU；缩略图预算 32/16/32 MiB、96/48/12 项；最小化调用 `TrimMemory`；新增静态/每 Store 缓存必须设上限或清理钩子 |
+| 拖放 / 标签排序（v0.9.0） | `AwafStore.DragDrop.cs`、`DragLayerView.cs`、`Browser.cs`、`Chrome.cs` | 拖动从已选行 / 标签页超过阈值开始；落点只接受真实文件夹行；执行走 `EnqueueOperationAsync` 并注册可逆 UndoEntry；Esc 由 App 根处理，保持 Shortcuts.cs 键位系统解耦 |
+| 嵌套归档 / 文档（v0.9.0） | `ArchiveNestedCache.cs`、`ArchiveService.SystemTool.cs`、`DocumentMetadata.cs`、`DocumentPreviewUi.cs` | 位置链每段整体 percent-encode；嵌套缓存 12 项 / 512 MB、单包 ≤256 MB；bsdtar 以 `ArgumentList` 受控调用 10s 超时 / 32 MB 输出；PDF 8 MB 扫描、OOXML 2k 条目 / 8 MB 条目 / 16 MB 总量且禁止 DTD/外部实体 |
+| Shell / 回收站（v0.9.0） | `ShellIcons.cs`、`RecycleBinService.cs`、`AwafStore.RecycleBin.cs`、`RecycleBinUi.cs` | 图标经 `SHGetFileInfoW`/`GetDIBits` 转换并释放全部句柄，缓存 512 项 / 8 MB + 负缓存；回收站只扫固定盘 `$Recycle.Bin` 当前用户可访问 SID，`$I/$R` 配对校验后再删除，测试绝不清理真实用户回收站 |
+| 托盘 / 单实例 / 窗口（v0.9.0） | `TrayIconService.cs`、`SingleInstance.cs`、`WindowPlacement.cs`、`AwafStore.Tray.cs`、`SettingsWindowSection.cs` | 托盘独立 STA 隐藏顶层窗口接收 `TaskbarCreated` / `Shell_NotifyIconW` v4；单实例仅当前用户命名管道、消息 ≤16 KB、4s 重试，`--apply-update/--mcp/--cli` 旁路，`--new-instance` 强制新实例；窗口位置像素夹取在虚拟屏外接矩形内 |
+| 快捷键 / 可访问性（v0.9.0） | `Keymap.cs`、`KeymapService.cs`、`AwafStore.Keymap.cs`、`SettingsShortcutsSection.cs` | 36 个核心动作一个主手势 + 固定旧别名；覆盖规范化保持无冲突（覆盖优先于默认、保留键 / 其他操作冲突丢弃）；录制捕获在全局快捷键分发前拦截；新增交互控件需加 role / aria 属性与 focus-visible 规则 |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

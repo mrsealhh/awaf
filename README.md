@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.8.0%20Surge-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.9.0%20Flux-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.8.0 Surge** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.6 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.8.0 Surge** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 17.0 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.9.0 Flux** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.3 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.9.0 Flux** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 19.7 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -57,11 +57,37 @@
 | v0.5.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.5.0) | `Awaf.exe`、`Awaf-Setup.exe`、20 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)） |
 | v0.6.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.6.0) | `Awaf.exe`、`Awaf-Setup.exe`、22 张截图（含主题工作室与操作历史）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)） |
 | v0.7.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.7.0) | `Awaf.exe`、`Awaf-Setup.exe`、25 张截图（含极简主题、全局快速搜索、聚合目录）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md)） |
-| v0.8.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.8.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（含内容搜索、归档浏览、背景图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md)） |
+| v0.8.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.8.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（含内容搜索、归档浏览、背景图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md)） |
+| v0.9.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.9.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（Shell 图标 / 当前界面）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.8.0 · Surge：虚拟滚动 / 全文内容搜索与保存筛选 / 归档内浏览 / 工作区背景图 / 内存压榨（当前最新）
+## v0.9.0 · Flux：拖放 / 嵌套归档与文档预览 / Shell 图标与回收站 / 托盘与单实例 / 快捷键重映射（当前最新）
+
+- **拖放 + 标签页拖拽排序**：从 Details（含虚拟滚动）/ List / Icons / Photos 拖动单个或多选项目到文件夹行，默认移动、`Ctrl` 复制；
+  走现有可暂停队列 / Task Center / Toast 撤销 / 撤销重做；拒绝拖入自身或子目录、同目录移动为空操作、归档 / 回收站视图保护；
+  拖拽幽灵 / 目标高亮 / 放置指示器，Esc / 外部释放 / 导航取消。侧边栏标签页拖动重排，活动标签跟随并持久化会话顺序。
+- **归档纵深 + 文档预览**：嵌套归档链（`awaf://archive/<outer>!/<inner.zip>!/<dir>`，运行深度上限 8，嵌套缓存 12 项 / 512 MB，
+  单嵌套包 ≤256 MB，面包屑 / 前进后退 / Up / Exit / 标签页 / 会话恢复与只读保护）；`.7z` / `.rar` 通过 Windows 自带 `tar.exe`（bsdtar）
+  只读浏览与单条目提取（无 shell、10s 超时、32 MB 输出上限、路径校验、`.part` 原子写入；缺失 / 不支持 / 损坏友好提示，整包解压未开放）；
+  **PDF 元数据卡片**（版本 / 页数 / 加密 / 标题作者等，≤128 MB 文件、8 MB 首尾扫描）与 **OOXML 预览**（DOCX 段落前 80 段 / 8k 字、
+  XLSX 工作表名 + 首表 8×8 单元格、PPTX 页数 + 前 12 标题；2k 条目 / 8 MB 单条目 / 16 MB 总量，禁止 DTD / 外部实体）。
+- **Windows Shell 图标 + 回收站虚拟视图**：`SHGetFileInfoW` + `GetDIBits` 真实图标用于文件行 / 侧边栏 / 驱动器 / 首页瓦片，
+  512 项 / 8 MB 有界 LRU + 负缓存，失败回退矢量图标，可设置关闭（默认开）；回收站 `awaf://recycle` 虚拟视图扫描固定盘
+  `$Recycle.Bin\<SID>\$I/$R`，侧边栏入口与计数、原位置 / 删除时间 / 大小列、过滤排序、预览 / 属性、**还原 / 永久删除 / 清空**（确认、无撤销）、
+  只读保护、历史 / 标签页 / 会话恢复；测试仅清理测试创建的项，不触碰真实用户回收站。
+- **托盘 / 单实例 / 窗口会话**：原生 Win32 托盘图标（`Shell_NotifyIconW` v4、`TaskbarCreated` 重建、原生菜单：显示 / 快速搜索 / 任务中心 / 历史 / 检查更新 / 退出，
+  左键显示窗口）；可选最小化到托盘；命名管道单实例激活转发路径到已运行窗口（当前用户、无端口、`--new-instance` 旁路、`--mcp` / `--cli` / `--apply-update` 仍旁路）；
+  窗口位置 / 尺寸 / 最大化持久化（宽 1120–4096、高 700–4096、标题条可见、支持负坐标多屏）；清除最近位置与文件入口。
+- **快捷键重映射 + 可访问性**：36 个核心操作快捷键设置、录制捕获、冲突 / 非法 / 保留键拦截、单项 / 全部重置、持久化；
+  F1 帮助 / 快捷键列表 / 工具提示动态标签；固定旧别名（`Ctrl+Shift+P`、`Ctrl+Shift+Z`、`Backspace`）。根 / 搜索 / 列表行 / 标签页 / 状态栏 / 对话框 /
+  浮层补充 `role` / `aria-label` / `aria-selected` / `aria-live` 等语义与完整 `focus-visible` 样式。
+- **质量**：**782 / 782** 测试通过（v0.8.0 629 + 153 新增：拖放排序 35、归档纵深 / 文档 33、托盘 / 会话 36、Shell / 回收站 18、快捷键 / 可访问性 31）；
+  无头场景 **30 深 + 4 浅** 零诊断；28 张截图（Shell 图标默认开启后的当前界面）；实测已发布 v0.8.0 → v0.9.0 自动更新、安装器 0.9.0 静默安装 / 卸载通过；
+  NativeAOT 19.67 MB / 安装器 8.27 MB；诚实备注：新增 Shell 图标缓存 / 托盘 / 单实例 / 更多 UI 状态使首页启动约 176–578 ms、3 秒约 91.9–94.7 MB WS / 61.3–65.1 MB 私有
+  （v0.8.0 为 153–218 ms、85.4 / 56.0 MB），下一轮将继续回收启动与常驻占用。
+
+## v0.8.0 · Surge：虚拟滚动 / 全文内容搜索与保存筛选 / 归档内浏览 / 工作区背景图 / 内存压榨
 
 - **大目录虚拟滚动**：Details / List 超过 120 项后只渲染可视窗口 + 8 行过扫描（上限 120 行），上下 spacer 保留完整滚动高度；
   10k 行仅 **34 个行节点 / 710 个后代**（旧实现固定构建 400 行）；键盘 Home/End/PageUp/PageDown/Ctrl+A、搜索、聚合库、密度与窗口尺寸变化全部兼容；
@@ -291,6 +317,11 @@
 | **快速搜索** | `Ctrl+Shift+S` 全局快速搜索：默认所有就绪固定磁盘（或自定义根），持久化索引热缓存、120ms 防抖、过期请求取消、建索引进度/耗时/根状态、匹配词高亮；`↑↓ Home/End PageUp/Down` 选择、`Enter` 打开、`Ctrl+Enter` 定位、`Esc` 关闭恢复焦点；命令面板与状态栏入口 |
 | **聚合目录** | 下载 / 文档 / 图片 / 音乐 / 视频 五类聚合库；多来源目录可启用/停用/添加/移除/重置；虚拟位置 `awaf://library/<id>` 支持标签页、前进后退与会话恢复；显示 `来源位置`、实时过滤/排序/预览、写操作只读保护、来源目录监听刷新；上限 20k 匹配 / 200k 扫描 / 深度 16，跳过重解析点 |
 | **Quick Look 查找** | `Ctrl+F` 查找栏、`当前/总数` 计数、上下跳转（`Enter` / `Shift+Enter` / `F3` / `Shift+F3`）、当前行 / Markdown 块高亮与自动滚动定位；不支持预览类型给出提示；`Esc` 分层关闭 |
+| **拖放与标签排序** | 选中文件 / 多选从 Details / List / Icons / Photos 拖到文件夹行：默认移动、`Ctrl` 复制，走队列 / Task Center / 撤销；拒绝自身 / 子目录 / 只读视图；拖拽幽灵与目标高亮；侧边栏标签页拖动重排并持久化 |
+| **归档纵深 / 文档预览** | 嵌套 ZIP/TAR 归档链（深度 ≤8）、系统 bsdtar 只读 7z/RAR 浏览、PDF 元数据卡片、DOCX/XLSX/PPTX 摘要与文本预览（全部有界大小 / 条目 / XML 安全限制） |
+| **Shell 图标 / 回收站** | 真实 Windows Shell 图标（512 项 / 8 MB LRU、失败回退、可关闭）；回收站虚拟视图 `awaf://recycle`：`$I/$R` 扫描、原位置 / 删除时间列、预览 / 属性、还原 / 永久删除 / 清空、只读保护 |
+| **托盘 / 单实例 / 窗口** | 原生托盘菜单、最小化到托盘、单实例命名管道路径转发、窗口位置 / 尺寸 / 最大化持久化与多屏夹取、清除最近记录 |
+| **快捷键 / 可访问性** | 36 个核心操作可录制重映射、冲突 / 保留键校验、持久化、重置、动态 F1 / 工具提示；关键控件 role / aria / focus-visible 语义 |
 | **虚拟滚动** | Details / List 超过 120 项后窗口化只渲染可视行 + 上下 spacer，10k 行约 34 个行节点；滚动 / 键盘选择 / 自动定位 / 搜索 / 聚合 / 密度 / 尺寸变化兼容；Icons / Photos / Columns 保持原分页 |
 | **全文内容搜索** | 快速搜索“文件名 / 内容”模式（`Ctrl+Tab` 切换）：多词 AND、引号短语、`type:/ext:/size:/modified:` 混合筛选、UTF-8 / UTF-16 BOM、行列号与摘要片段高亮；有界扫描（8 MB 文件 / 512 KB 每文件 / 128 MB 总量 / 50k 条目），300 小文件约 60 ms；支持保存 / 应用 / 删除智能搜索预设 |
 | **归档内浏览** | 双击或 Enter 进入 ZIP / TAR / TAR.GZ / TGZ 虚拟目录：嵌套目录、面包屑、前进后退、标签页恢复、过滤排序；预览 / Quick Look / 系统打开经 16 项/32 MB 有界临时缓存；整包安全解压；虚拟视图只读保护 |
@@ -306,7 +337,7 @@
 | **设置** | 右侧设置抽屉：**主题工作室（6 预设 / 自定义强调色 / 玻璃 / 密度 / 预览 / 重置）**、深浅模式、预设强调色、减少动效、隐藏文件、扩展名、文件夹优先、单击打开、默认视图、**按文件夹视图 / 排序记忆**、**聚合目录（5 类来源 / 启停 / 添加移除 / 重置）**、预览窗格、**启动自动检查更新**、版本状态与 GitHub 引导按钮；设置保存在 `%APPDATA%\Awaf\settings.json`，原子写入，无遥测 |
 | **软件更新** | 启动延迟静默检查 + 手动检查（设置 / 关于 / 命令面板）；GitHub Releases 最新稳定版解析；HTTPS 流式下载与进度 / 取消；优先 `digest` 或回退 `SHA256SUMS.txt` 的 SHA-256 强校验；一键重启替换、失败自动恢复备份并重启旧版；跳过指定版本；仅允许 GitHub HTTPS 外链；`--no-update-check` 可临时禁用启动检查 |
 | **GitHub 引导** | 首页条带、设置“软件更新与 GitHub”区块、关于按钮、更新中心按钮、命令面板命令与 GitHub Pages 项目主页（下载 / 更新流程 / 截图 / FAQ）；覆盖仓库、Releases、项目主页与问题反馈入口 |
-| **安装与分发** | NativeAOT 单文件 `Awaf.exe`（约 17.0 MiB）；Inno Setup 安装器 `Awaf-Setup.exe`（约 7.6 MB，当前用户安装、开始菜单 / 可选桌面图标、卸载）；发布资产含 `SHA256SUMS.txt`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`；GitHub Actions CI + Pages |
+| **安装与分发** | NativeAOT 单文件 `Awaf.exe`（约 19.7 MiB）；Inno Setup 安装器 `Awaf-Setup.exe`（约 8.3 MB，当前用户安装、开始菜单 / 可选桌面图标、卸载）；发布资产含 `SHA256SUMS.txt`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`；GitHub Actions CI + Pages |
 
 ## 界面预览
 
@@ -403,7 +434,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -Siz
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 
 # 构建 Inno Setup 安装器（需要 Inno Setup 6；输出 artifacts\Awaf-Setup.exe）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.8.0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.9.0
 ```
 
 > 自动更新助手：新版本下载并通过 SHA-256 校验后，由「立即重启并安装」以 `Awaf.exe --apply-update <旧PID> <目标路径>`
@@ -415,26 +446,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 
 ## 工程进展与质量
 
-| 项目 | v0.8.0 状态 |
+| 项目 | v0.9.0 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **629 / 629 通过**：v0.7.0 507 + 122 新增——内容搜索 30、MCP/CLI 2、背景图 22、虚拟滚动 22、归档浏览 28、内存缓存 18 |
-| 无头可视化 | **30 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；28 张截图（新增 `content`、`archivebrowse`、`backdrop`） |
-| 真实窗口与升级 | 用已发布 v0.7.0 实测更新助手升级到 v0.8.0（退出码 0、目标替换为 `0.8.0.0`、新进程存活、备份与暂存清理）；发布二进制 `--cli search-content` 3 条命中、`--mcp` 7 工具与 `awaf_search_content` 调用通过 |
-| 安装器 | Inno Setup 6 `Awaf-Setup.exe`（`0.8.0.0`）编译成功；静默安装到临时目录、校验版本与哈希、静默卸载并确认目录无残留 |
-| 交互 / 归档 | 10k 行 Details / List 仅 34 个行节点 / 710 个后代节点（旧 400 行）；归档内 ZIP/TAR/TAR.GZ/TGZ 只读浏览、预览 / Quick Look 经 16 项 / 32 MB 临时缓存；背景图 ≤16 MB 完整解码校验 |
-| 内存与启动 | 3 次启动到首个窗口 153–218 ms；3 秒后首页工作集约 85.4 MB、私有约 56.0 MB（v0.7 同脚本 88.7 / 61.4 MB；渲染框架占用有波动）；缩略图缓存降为 32 / 16 / 32 MiB，索引热缓存 64 MiB / 8 根字节 LRU，99 个图标惰性解析 |
-| 搜索基准 | 12k 热查询 0.407 ms / 138 KB 分配，过滤 0.24 ms / 8 KB；100k CJK 1.06 ms；200k 未命中 1.44 ms；内容搜索 300 小文件约 60 ms（每文件 512 KB 扫描上限） |
+| 自动化测试 | **782 / 782 通过**：v0.8.0 629 + 153 新增——拖放 / 标签排序 35、归档纵深 / 文档 33、托盘 / 会话 36、Shell / 回收站 18、快捷键 / 可访问性 31 |
+| 无头可视化 | **30 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；28 张截图重新生成（Shell 图标默认开启） |
+| 真实窗口与升级 | 用已发布 v0.8.0 实测更新助手升级到 v0.9.0（退出码 0、目标替换为 `0.9.0.0`、新进程存活、备份与暂存清理）；发布二进制 `--cli info` 与 `--mcp` 7 工具握手通过；NativeAOT 托盘 / 单实例烟测通过 |
+| 安装器 | Inno Setup 6 `Awaf-Setup.exe`（`0.9.0.0`）编译成功；静默安装到临时目录、校验版本与哈希、静默卸载并确认目录无残留 |
+| 拖放 / 归档 / 文档 | 拖到文件夹移动 / Ctrl 复制 + 标签拖拽排序；嵌套归档链深度 8 / 缓存 12 项 512 MB；bsdtar 7z 实测；PDF 元数据与 DOCX/XLSX/PPTX 卡片；回收站 `$I/$R` 还原 / 删除 / 清空 |
+| 启动与常驻 | 3 次启动到首个窗口约 176–578 ms、3 秒后首页约 91.9–94.7 MB WS / 61.3–65.1 MB 私有（v0.8.0 153–218 ms、85.4 / 56.0 MB）；Shell 图标 / 托盘 / 单实例 / 新 UI 状态带来回归，下一轮列为优化目标 |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
-> 当前版本仍有的边界：虚拟滚动仅覆盖 Details / List，Icons / Photos / Columns 保持 400 项分页；内容搜索为有界实时字面扫描（不支持正则 / 持久化全文索引；
-> 每文件前 512 KB、文件 ≤8 MB、总量 128 MB、5 万条目、32 层深度；UTF-8 / UTF-16 BOM，文本类扩展名回退解码）；保存预设上限 20。
-> MCP 共 7 个只读工具（无 resources / prompts / 网络 / 索引写入）；归档浏览只读且不递归嵌套归档，不能编辑 / 重命名 / 删除内部条目，条目时间不可用，
-> 预览 >32 MB 与打开 >256 MB 拒绝，GZ 单文件，虚拟条目不做缩略图；工作区背景图仅单张本地栅格图片（PNG / JPEG / WebP / BMP ≤16 MB，无原生选择器 / 模糊滤镜，
-> 外部修改在打开设置 / 重新应用 / 重载时感知）；内存全进程受 AwAUI 渲染表面 / 字体 / 图集影响存在波动，只能保证应用缓存预算确定性有界；主题仍为流程内单窗口；
-> 搜索为文件名 / 实扫内容，不是 NTFS MFT/USN 内核级实时索引；归档不支持 7z/RAR 读取、PDF/Office 渲染；无拖放、标签页拆分、Shell 扩展、双语界面、多窗口或托盘；
-> 安装器与便携版均未签名，自动更新只替换便携 `Awaf.exe` 并需用户确认。
+> 当前版本仍有的边界：拖放仅内部文件行到文件夹行（无 Explorer/OLE 外部拖放、无面包屑 / 侧边栏 / 空白放置与边缘自动滚动、Columns 不可拖）；标签页重排包括固定 / 自定义标题标签。
+> 嵌套归档运行深度 8、嵌套缓存 12 项 / 512 MB、单嵌套包 ≤256 MB，不支持嵌套整包解压；7z/RAR 依赖系统 bsdtar 只读浏览 / 单条目提取，整包解压 / 加密 / 含通配符条目名受限；
+> PDF 为有界字节扫描（不解析 xref / 压缩对象流，页数可能为 0、>8 MB 只扫首尾 4 MB），OOXML 为摘要 / 文本预览非版式渲染；Shell 图标仅文件行 / 快速访问 / 驱动器 / 首页瓦片（标签 / 固定项保留矢量图标），
+> 首次缺失同步解析在 UI 线程；回收站仅扫描固定盘可访问 SID，其他用户目录跳过，双击直接还原；托盘菜单 / 点击无自动化视觉验证，关闭按钮仍退出，窗口夹取按虚拟屏外接矩形；
+> 快捷键覆盖 36 个核心操作，浮层 / 右键 / Quick Look 内部键与旧别名固定，少量静态提示不随重映射；可访问性为元数据 + focus-visible，不是完整读屏验证；
+> 启动与常驻较 v0.8.0 有回归；仍无拖放外部集成、标签拆分、Shell 右键扩展、默认文件管理器替换、双语界面、插件提供者与持久化全文索引；安装器与便携版未签名，自动更新仅替换便携 `Awaf.exe` 并需确认。
 > 完整清单见 [`ROADMAP.md`](ROADMAP.md)。
 >
 > 说明：`demo/Studio` 中的 `Interview.mp3` 与 `Product teaser.mp4` 现为真实微型媒体样例（由 `tools/demo_media/` 种子文件提供），
@@ -525,9 +554,9 @@ awaf/
 ## 版本路线
 
 版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**、**v0.2.0 Pulse**、**v0.2.1**、**v0.2.2**、**v0.3.0–v0.3.3 Lens**、
-**v0.4.0 Flow**、**v0.5.0 Flow+**、**v0.6.0 Prism**、**v0.7.0 Focus**（极简主题 / 检索引擎 / 全局快速搜索 / 聚合目录 / Quick Look 查找）与
-**v0.8.0 Surge**（大目录虚拟滚动 / 全文内容搜索与保存筛选 / 归档内只读浏览 / 工作区背景图 / 内存压榨）；
-下一步继续推进 **v0.8.x / v0.9**（拖放、标签页拆分与拖拽排序、7z/RAR 读取、Shell 扩展集成、双语与可重映射快捷键、插件提供者、多窗口 / 托盘、全文索引与 NTFS USN），最终到 **v1.0.0**。
+**v0.4.0 Flow**、**v0.5.0 Flow+**、**v0.6.0 Prism**、**v0.7.0 Focus**、**v0.8.0 Surge** 与
+**v0.9.0 Flux**（拖放与标签排序 / 嵌套归档·7z·RAR·PDF·Office / Shell 图标与回收站 / 托盘·单实例·窗口会话 / 快捷键重映射与可访问性）；
+下一步推进 **v0.9.x / v1.0**（标签拆分与双栏、外部拖放、Shell 右键扩展、双语与主题布局编辑器、插件提供者、持久化全文 / NTFS USN 索引、启动与内存回收、崩溃恢复与签名发布）。
 
 ## 许可与致谢
 

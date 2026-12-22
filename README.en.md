@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.8.0 Surge)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.6 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~17.0 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md).
+- **Latest (v0.9.0 Flux)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.3 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~19.7 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md).
+- **v0.8.0 Surge**: virtual scrolling, content search + saved filters, archive browsing, workspace backdrop, memory squeeze. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md).
 - **v0.7.0 Focus**: Minimal theme, Everything-style search cache, global Quick Search + MCP/CLI search, aggregated libraries, Quick Look find. Release notes: [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md).
 - **v0.6.0 Prism**: Theme Studio, operation history/redo, TAR/TAR.GZ creation, Ogg/Opus/MKV/WebM metadata and local read-only MCP/CLI. Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
 - **v0.5.0 Flow+**: smart search/index, pausable queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish and measured performance/memory. Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
@@ -32,7 +33,18 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.8.0 · Surge)
+## Highlights (v0.9.0 · Flux)
+
+**New in v0.9.0 — drag & drop, nested archives + PDF/Office previews, Shell icons/recycle bin, tray/single-instance/window session, remappable shortcuts & accessibility**
+
+- **Drag & drop + tab reorder**: drag selected files/folders (Details incl. virtualized rows, List, Icons, Photos) onto folder rows — default move, `Ctrl` copy through the pausable queue/Task Center/undo-redo; self/descendant/read-only guards; ghost, drop highlight, Esc cancel; drag sidebar tabs to reorder with active follow and persisted session order. 35 tests.
+- **Archive depth & document previews**: nested archive chains (depth 8, nested cache 12/512 MB, ≤256 MB inner archive, breadcrumbs/back-forward/up/exit/tabs/session restore/read-only guards); 7z/RAR read-only via Windows bsdtar (controlled args, timeout, output caps, `.part` atomic extraction, friendly fallback); PDF metadata card (version/pages/encrypted/title/author/creator/producer/dates) and OOXML summaries/text previews (DOCX paragraphs, XLSX sheets/first 8×8 cells, PPTX slide count/titles) with strict caps and DTD/XXE disabled. 33 tests.
+- **Shell icons + Recycle Bin virtual view**: real Windows icons via `SHGetFileInfoW`/`GetDIBits` (512-entry / 8 MB LRU + negative cache, glyph fallback, toggle), file rows/sidebar/drives/Home tiles; `awaf://recycle` virtual folder scanning fixed-drive `$Recycle.Bin\<SID>\$I/$R`, sidebar/home/recycle badge, origin/deleted/size columns, filter/sort, preview/properties, restore/permanent delete/empty with confirmations and read-only guards, safe tests. 18 tests.
+- **Tray / single instance / window session**: raw Win32 tray icon with menu (Show, Quick Search, Task Center, History, Check updates, Exit), `TaskbarCreated` recreate, minimize-to-tray option; per-user named-pipe single instance forwarding first path into a new tab, `--new-instance` escape; window position/size/maximized persistence with multi-monitor clamping; clear recent places/files button. 36 tests.
+- **Remappable shortcuts + accessibility**: 36 core actions remappable through Settings capture UI, validation/conflicts/reserved keys, persistence, reset one/all, dynamic F1 list/tooltips, fixed legacy aliases; `role`/`aria-label`/`aria-selected`/`aria-live` metadata and focus-visible styles across root/search/lists/tabs/status/dialogs/overlays. 31 tests.
+- **Quality**: **782/782 tests pass** (+153: dnd 35, documents/archive depth 33, tray/session 36, shell/recycle 18, keymap/accessibility 31); **30 dark + 4 light** scenes zero diagnostics; 28 screenshots; real v0.8.0 → v0.9.0 upgrade, installer `0.9.0` silent install/uninstall, published CLI/MCP smoke verified. Honest note: startup ~176–578 ms and 3s home ~91.9–94.7 MB WS / 61.3–65.1 MB private (v0.8.0 153–218 ms / 85.4 / 56.0 MB) — Shell icons/tray/single-instance/UI state regression is queued for next optimization.
+
+## Earlier highlights (v0.8.0 · Surge)
 
 **New in v0.8.0 — virtual scrolling, bounded content search + saved filters, archive browsing, backdrop images, memory squeeze**
 
@@ -206,7 +218,7 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.8.0
+powershell -File scripts\publish-installer.ps1 -Version 0.9.0
 
 # local read-only CLI (no window, no settings writes) / MCP stdio server (default off)
 .\.\artifacts\publish-aot\Awaf.exe --cli --json list demo\Studio --limit 5
@@ -214,18 +226,16 @@ powershell -File scripts\publish-installer.ps1 -Version 0.8.0
 .\.\artifacts\publish-aot\Awaf.exe --mcp   # newline-delimited JSON-RPC 2.0 over stdin/stdout
 ```
 
-## Quality (v0.8.0)
+## Quality (v0.9.0)
 
-- 629 xUnit tests passing: content search 30, interop additions 2, backdrop 22, virtual scroll 22, archive browsing 28, memory 18, plus all earlier 507.
-- Headless software-rendered visual checks: 30 dark scenes + 4 light scenes with zero diagnostics; 28 screenshots (new `content-dark`, `archivebrowse-dark`, `backdrop-dark`).
-- Release build 0 warnings / 0 errors; NativeAOT `Awaf.exe` 17,840,640 bytes (~17.0 MiB); Inno Setup `Awaf-Setup.exe` 7,986,074 bytes (~7.6 MB).
-- Real published v0.7.0 → v0.8.0 upgrade, installer `0.8.0` silent install/uninstall, published `--cli --json search-content 文件夹 --root demo\Studio` (3 hits) and `--mcp` 7 tools with `awaf_search_content` verified.
-- Performance: 10k rows 34 row nodes / 710 descendants; 300 small files content search ~60 ms; warm 12k index 0.407 ms / 138 KB, filtered 0.24 ms; 200k unmatched 1.44 ms.
-- Memory: home 153–218 ms startup, ~85.4 MB working set / ~56.0 MB private 3 s after start (v0.7 run 88.7 / 61.4 MB; AwAUI render surfaces dominate and vary with host load); deterministic cache bounds (64 MiB index, 32/16/32 MiB images, 16×32 MB archive temp).
+- 782 xUnit tests passing: drag-drop/tab reorder 35, archive depth/document previews 33, tray/session 36, Shell icons/Recycle Bin 18, keymap/accessibility 31, plus all earlier 629.
+- Headless scenes: 30 dark + 4 light, zero diagnostics; 28 screenshots regenerated; Release build 0 warnings / 0 errors.
+- NativeAOT `Awaf.exe` 20,628,992 bytes (~19.7 MB), Inno Setup `Awaf-Setup.exe` 8,673,115 bytes (~8.3 MB); real v0.8.0 → v0.9.0 upgrade, installer `0.9.0` silent install/uninstall, published CLI/MCP smoke verified.
+- Honest startup/memory note: added Shell icon cache, tray hidden window/icon, single-instance pipe and UI state; measured ~176–578 ms startup and ~91.9–94.7 MB WS / 61.3–65.1 MB private at 3s (v0.8.0: 153–218 ms, 85.4 / 56.0 MB). Next release targets startup/resident recovery.
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata → v0.5.0 Flow+: smart search/index, operation queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish, measured performance/memory → v0.6.0 Prism: Theme Studio, history/redo, wider formats, local read-only MCP/CLI → v0.7.0 Focus: Minimal theme, search cache, global Quick Search + MCP/CLI, aggregated libraries, Quick Look find → v0.8.0 Surge: virtual scrolling, content search + saved filters, archive browsing, workspace backdrop, memory squeeze (current) → v0.9 drag & drop, split tabs, 7z/RAR, Shell integration, bilingual/accessibility → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata → v0.5.0 Flow+: smart search/index, operation queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish, measured performance/memory → v0.6.0 Prism: Theme Studio, history/redo, wider formats, local read-only MCP/CLI → v0.7.0 Focus: Minimal theme, search cache, global Quick Search + MCP/CLI, aggregated libraries, Quick Look find → v0.8.0 Surge: virtual scrolling, content search, archive browsing, backdrop, memory squeeze → v0.9.0 Flux: drag & drop + tab reorder, nested archives + 7z/RAR + PDF/Office previews, Shell icons/Recycle Bin, tray/single-instance/window session, remappable shortcuts + accessibility (current) → v0.9.x/v1.0 split tabs/dual-pane, external drag & drop, Shell extensions, bilingual UI, plugins, persistent full-text/NTFS USN index, startup recovery, signing → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

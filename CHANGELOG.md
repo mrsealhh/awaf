@@ -5,7 +5,25 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.8.x / v0.9 follow-ups: drag & drop, split tabs/tab reorder, 7z/RAR reading, Shell integration, bilingual UI/accessibility/remappable shortcuts, plugin providers, multi-window/tray, full-text index/NTFS USN.
+- v0.9.x / v1.0 follow-ups: split tabs/dual-pane, external drag-drop/OLE, Shell context-menu extensions/default file manager, bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, startup/memory recovery, crash journal and signing.
+
+## [0.9.0] - 2026-12-22
+
+**Flux milestone: internal drag-drop + tab reorder, nested archive chains + 7z/RAR browsing + PDF/OOXML previews, Shell icons + Recycle Bin virtual view, tray/single-instance/window session, remappable shortcuts + accessibility (five parallel workstreams).**
+
+### Added
+
+- **Drag-drop + tab reorder**: row drag arm/threshold/ghost/drop highlight/cancel; move default, Ctrl copy; folder-row targets; validation self/descendant/read-only/same-parent; pausable queue + Task Center + undo/redo; tab drag reorder (`MoveTab`, live insertion, active follow, Esc restore, persisted order). 35 `DragDropTests`.
+- **Archive/document depth**: nested `awaf://archive/outer!/inner!/dir` chains (depth 8 runtime, `ArchiveNestedCache` 12 entries/512 MB, inner ≤256 MB), breadcrumbs/back-forward/up/exit/tabs/session/preview/open/read-only guards; 7z/RAR read-only via Windows bsdtar (bounded process, 10s timeout, output caps, single-entry `-xOf` atomic temp extraction, friendly fallback, whole-archive extract disabled); PDF metadata parser + OOXML DOCX/XLSX/PPTX summaries/text previews (`DocumentMetadata`, `PreviewKind.Document`, structured card, caps + DTD/XXE blocked). 33 `DocumentArchiveDepthTests`.
+- **Shell icons + Recycle Bin**: `ShellIconService` raw P/Invoke SHGetFileInfo/GetDIBits, 512 entries/8 MB LRU + negatives, fallback glyphs, toggle setting; integrated file rows/sidebar/drives/Home. `awaf://recycle` virtual folder via `RecycleBinService` scanning fixed-drive `$Recycle.Bin\<SID>\$I/$R` metadata/payloads, sidebar/home/badge, origin/deleted/size columns, sort/filter, preview/properties, restore/permanent delete/empty with confirmations, read-only guards, tabs/session. 18 tests.
+- **Tray + single instance + window session**: raw Win32 `Shell_NotifyIconW` v4 hidden window/message loop, native menu commands, TaskbarCreated rebuild, minimize-to-tray option, window show/hide helpers; named mutex + per-user `NamedPipeServerStream` single instance forwarding path to first instance in new tab; `WindowPlacementSettings` persistence/clamping; tray/window settings section + clear recent places/files. 36 `TraySessionTests`.
+- **Keymap + accessibility**: `Keymap.cs`/`KeymapService.cs`/`AwafStore.Keymap.cs` 36-action catalog with canonical gesture model, validation/reserved keys/fixed aliases, `ShortcutOverrides` settings normalization/conflict resolution, capture flow and Settings shortcuts section, dynamic F1/tooltips; semantic attributes across root/search/file area/rows/tabs/status/toasts/dialogs/overlays/progressbars and expanded focus-visible CSS. 31 tests.
+
+### Quality
+
+- **782 / 782** tests pass (+153 vs v0.8.0); **30 dark + 4 light** scenes zero diagnostics; **28 screenshots** regenerated.
+- NativeAOT `Awaf.exe` 20,628,992 bytes (`0.9.0.0`), `Awaf-Setup.exe` 8,673,115 bytes; v0.8.0 → v0.9.0 real upgrade and installer `0.9.0.0` silent install/uninstall verified; published CLI/MCP 7-tool smoke verified.
+- Memory/startup note: new Shell icon cache, tray, single-instance pipe and UI state raise startup to ~176–578 ms and 3s home to ~91.9–94.7 MB WS / 61.3–65.1 MB private (v0.8.0 153–218 ms / 85.4 / 56.0 MB) — carried as next optimization target.
 
 ## [0.8.0] - 2026-12-22
 
@@ -463,7 +481,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.6.0

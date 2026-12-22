@@ -326,13 +326,13 @@ public static class Program
             }
             case "update":
             {
-                UpdateService.TryParseVersion("v0.8.1", out var latestVersion);
+                UpdateService.TryParseVersion("v0.9.1", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
-                    "v0.8.1", latestVersion, "Awaf v0.8.1 · Surge+",
-                    "## Added\n- Bounded full-text content search, saved smart search presets and read-only MCP/CLI content search.\n- Read-only archive browsing inside ZIP/TAR/TAR.GZ and custom workspace backdrop image.\n\n## Improved\n- Virtualized Details/List rendering for huge folders and bounded caches with lazy icon parsing.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
-                    "https://github.com/mrsealhh/awaf/releases/tag/v0.8.1", "2026-12-22T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 18_400_000, "https://github.com/mrsealhh/awaf/releases/download/v0.8.1/Awaf.exe", new string('A', 64)),
-                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_200, "https://github.com/mrsealhh/awaf/releases/download/v0.8.1/SHA256SUMS.txt", null)]);
+                    "v0.9.1", latestVersion, "Awaf v0.9.1 · Flux+",
+                    "## Added\n- Drag files onto folders and drag tabs to reorder; PDF/Office previews, nested archives and 7z/RAR browsing.\n- Shell icons, Recycle Bin virtual folder, system tray, single-instance activation and remappable shortcuts.\n\n## Improved\n- Window placement persistence, recent cleanup and accessibility metadata with focus-visible styling.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
+                    "https://github.com/mrsealhh/awaf/releases/tag/v0.9.1", "2026-12-22T12:00:00Z",
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 19_300_000, "https://github.com/mrsealhh/awaf/releases/download/v0.9.1/Awaf.exe", new string('A', 64)),
+                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_300, "https://github.com/mrsealhh/awaf/releases/download/v0.9.1/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;
             }
