@@ -232,6 +232,9 @@ public sealed class FileAreaView : Component
         _ = store.Filter.Value;
         _ = store.ThumbnailVersion.Value;
         _ = store.VisibleLimit.Value;
+        _ = store.FileWindow.Value;
+        _ = store.FileViewport.Value;
+        _ = store.Density.Value;
         _ = store.ClipboardVersion.Value;
 
         var card = new Div { Class = (ClassValue)"file-card" };
@@ -405,14 +408,22 @@ public sealed class FileAreaView : Component
         bool isLibrary = store.ActiveLibraryId is not null;
         if (isLibrary && mode == ViewMode.Columns) mode = ViewMode.Details;
         card.Children.Add(BuildHeader(store, search, mode));
+        if (mode == ViewMode.Details)
+        {
+            AppendDetails(store, card, rows, search);
+            return;
+        }
+        if (mode == ViewMode.List)
+        {
+            AppendListGrid(store, card, rows, search);
+            return;
+        }
         int limit = store.VisibleLimit.Value;
         int count = Math.Min(rows.Count, limit);
 
         if (mode == ViewMode.Icons) AppendIconGrid(store, card, rows, count, search);
-        else if (mode == ViewMode.List) AppendListGrid(store, card, rows, count, search);
         else if (mode == ViewMode.Photos) AppendPhotoGrid(store, card, rows, count, search);
         else if (mode == ViewMode.Columns) card.Children.Add(new ColumnsView());
-        else AppendDetails(store, card, rows, count, search);
 
         if (rows.Count > count)
         {
@@ -426,6 +437,28 @@ public sealed class FileAreaView : Component
                 ],
             });
         }
+    }
+
+    static FileWindowState ResolveFileWindow(AwafStore store, IReadOnlyList<FileEntry> rows)
+    {
+        if (rows.Count <= VirtualWindowMath.VirtualizeThreshold)
+            return new FileWindowState(0, rows.Count, rows.Count, 1, 0, 0, store.FileWindow.Peek().RowStride, store.FileViewport.Peek().Height, false);
+        var window = store.FileWindow.Peek();
+        if (!window.Virtualized || window.Total != rows.Count || window.Count <= 0)
+            window = store.ComputeFileWindowSnapshot(rows.Count, store.FileScrollOffsetY);
+        return window;
+    }
+
+    static Div BuildWindowSpacer(string id, double height, bool list)
+    {
+        string style = VirtualWindowMath.PixelStyle(height);
+        if (list && Math.Round(Math.Max(0, height)) <= 0) style += "display:none;";
+        return new Div
+        {
+            Id = id,
+            Class = (ClassValue)(list ? "file-window-spacer list-window-spacer" : "file-window-spacer"),
+            Style = style,
+        };
     }
 
     static Node BuildHeader(AwafStore store, bool search, ViewMode mode)
@@ -502,12 +535,24 @@ public sealed class FileAreaView : Component
         return button;
     }
 
-    static void AppendDetails(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    static void AppendDetails(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
     {
-        var scroll = new Div { Class = (ClassValue)"file-scroll" };
+        var window = ResolveFileWindow(store, rows);
+        bool windowed = window.Virtualized && window.Count < rows.Count;
+        int start = windowed ? Math.Clamp(window.Start, 0, Math.Max(0, rows.Count - 1)) : 0;
+        int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
+        var scroll = new Div
+        {
+            Key = "file-scroll",
+            Class = (ClassValue)"file-scroll",
+            ScrollController = store.FileScrollController,
+            OnScroll = e => store.HandleFileScroll(e.Offset.Y),
+        };
         AttachBackgroundHandlers(store, scroll);
-        for (int i = 0; i < count; i++)
+        if (windowed) scroll.Children.Add(BuildWindowSpacer("file-window-top", window.TopSpacerPx, list: false));
+        for (int i = start; i < start + count; i++)
             scroll.Children.Add(BuildDetailRow(store, rows[i], i, search));
+        if (windowed) scroll.Children.Add(BuildWindowSpacer("file-window-bottom", window.BottomSpacerPx, list: false));
         card.Children.Add(scroll);
     }
 
@@ -522,13 +567,25 @@ public sealed class FileAreaView : Component
         card.Children.Add(scroll);
     }
 
-    static void AppendListGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    static void AppendListGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
     {
-        var scroll = new Div { Class = (ClassValue)"file-scroll list-scroll" };
+        var window = ResolveFileWindow(store, rows);
+        bool windowed = window.Virtualized && window.Count < rows.Count;
+        int start = windowed ? Math.Clamp(window.Start, 0, Math.Max(0, rows.Count - 1)) : 0;
+        int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
+        var scroll = new Div
+        {
+            Key = "file-scroll",
+            Class = (ClassValue)"file-scroll list-scroll",
+            ScrollController = store.FileScrollController,
+            OnScroll = e => store.HandleFileScroll(e.Offset.Y),
+        };
         AttachBackgroundHandlers(store, scroll);
         var grid = new Div { Class = (ClassValue)"list-grid" };
-        for (int i = 0; i < count; i++)
+        if (windowed) grid.Children.Add(BuildWindowSpacer("file-window-top", window.TopSpacerPx, list: true));
+        for (int i = start; i < start + count; i++)
             grid.Children.Add(BuildListItem(store, rows[i], i, search));
+        if (windowed) grid.Children.Add(BuildWindowSpacer("file-window-bottom", window.BottomSpacerPx, list: true));
         scroll.Children.Add(grid);
         card.Children.Add(scroll);
     }

@@ -836,6 +836,8 @@ public static class AppStyles
         .th.align-right { justify-content: flex-end; }
         .th-sort-icon { color: var(--accent); flex-shrink: 0; }
         .file-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; padding: 3px 0 7px 0; }
+        .file-window-spacer { flex-shrink: 0; width: 100%; pointer-events: none; }
+        .list-window-spacer { flex: 0 0 100%; width: 100%; pointer-events: none; }
         .file-row {
             height: 38px; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) 144px 120px 82px;
             align-items: center; column-gap: 8px; margin: 0 6px 2px 6px; padding: 0 12px;
