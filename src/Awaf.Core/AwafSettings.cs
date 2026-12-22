@@ -3,6 +3,55 @@ using System.Text.Json.Serialization;
 
 namespace Awaf.Core;
 
+/// <summary>Validation and normalization for Theme Studio personalization values.</summary>
+public static class ThemeSettingValues
+{
+    public const double MinGlassOpacity = 0.60;
+    public const double MaxGlassOpacity = 1.00;
+    public const double DefaultGlassOpacity = 0.85;
+
+    public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono"];
+    public static readonly string[] DensityIds = ["comfortable", "compact"];
+
+    public static string NormalizePreset(string? preset)
+    {
+        string value = (preset ?? "").Trim().ToLowerInvariant();
+        return Array.IndexOf(PresetIds, value) >= 0 ? value : "classic";
+    }
+
+    public static string NormalizeDensity(string? density)
+    {
+        string value = (density ?? "").Trim().ToLowerInvariant();
+        return value == "compact" ? "compact" : "comfortable";
+    }
+
+    public static double NormalizeGlassOpacity(double opacity)
+    {
+        if (double.IsNaN(opacity) || double.IsInfinity(opacity)) return DefaultGlassOpacity;
+        return Math.Round(Math.Clamp(opacity, MinGlassOpacity, MaxGlassOpacity), 2);
+    }
+
+    /// <summary>Accepts #RRGGBB (or RRGGBB) and returns lowercase #rrggbb, or empty when invalid.</summary>
+    public static string NormalizeHexColor(string? raw)
+    {
+        string value = (raw ?? "").Trim();
+        if (value.StartsWith('#')) value = value[1..];
+        if (value.Length != 6) return "";
+        foreach (char c in value)
+        {
+            bool hex = c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
+            if (!hex) return "";
+        }
+        return "#" + value.ToLowerInvariant();
+    }
+
+    public static bool TryNormalizeHexColor(string? raw, out string normalized)
+    {
+        normalized = NormalizeHexColor(raw);
+        return normalized.Length == 7;
+    }
+}
+
 public sealed record SavedTab(string Path, bool Pinned = false, string? Title = null);
 
 public sealed class FolderViewPreference
@@ -19,6 +68,10 @@ public sealed class AwafSettings
     public int SchemaVersion { get; set; } = 1;
     public bool IsLight { get; set; }
     public string Accent { get; set; } = "aurora";
+    public string ThemePreset { get; set; } = "classic";
+    public string AccentCustom { get; set; } = "";
+    public double GlassOpacity { get; set; } = ThemeSettingValues.DefaultGlassOpacity;
+    public string Density { get; set; } = "comfortable";
     public bool ShowHidden { get; set; }
     public bool ShowExtensions { get; set; } = true;
     public bool FoldersFirst { get; set; } = true;
@@ -44,6 +97,10 @@ public sealed class AwafSettings
     public void Normalize()
     {
         if (string.IsNullOrWhiteSpace(Accent)) Accent = "aurora";
+        ThemePreset = ThemeSettingValues.NormalizePreset(ThemePreset);
+        AccentCustom = ThemeSettingValues.NormalizeHexColor(AccentCustom);
+        GlassOpacity = ThemeSettingValues.NormalizeGlassOpacity(GlassOpacity);
+        Density = ThemeSettingValues.NormalizeDensity(Density);
         if (DefaultView is not ("details" or "icons" or "list" or "photos" or "columns")) DefaultView = "details";
         if (SortColumn is not ("Name" or "Modified" or "Type" or "Size")) SortColumn = "Name";
         PinnedFavorites ??= [];

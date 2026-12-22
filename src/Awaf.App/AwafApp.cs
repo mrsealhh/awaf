@@ -18,6 +18,7 @@ public sealed class AwafApp : Component
     protected override void OnMount()
     {
         if (Root is { } root) _store.RegisterHost(root);
+        ThemeRuntime.ApplyDynamicTheme(_store);
         _rootRef.Current?.Focus();
         _store.Start();
     }

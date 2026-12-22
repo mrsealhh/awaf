@@ -56,6 +56,11 @@ public sealed partial class AwafStore : IDisposable
 
     public State<bool> IsLight { get; } = new(false);
     public State<string> Accent { get; } = new("aurora");
+    public State<string> ThemePreset { get; } = new("classic");
+    public State<string> AccentCustom { get; } = new("");
+    public State<double> GlassOpacity { get; } = new(ThemeRuntime.DefaultGlassOpacity);
+    public State<string> Density { get; } = new("comfortable");
+    public State<string> ThemeAccentDraft { get; } = new("");
     public State<bool> ShowHidden { get; } = new(false);
     public State<bool> ShowExtensions { get; } = new(true);
     public State<bool> FoldersFirst { get; } = new(true);
@@ -182,6 +187,12 @@ public sealed partial class AwafStore : IDisposable
     {
         IsLight.Value = s.IsLight;
         Accent.Value = ThemeRuntime.NormalizeAccent(s.Accent);
+        ThemePreset.Value = ThemeRuntime.NormalizePreset(s.ThemePreset);
+        AccentCustom.Value = ThemeRuntime.NormalizeAccentCustom(s.AccentCustom);
+        ThemeAccentDraft.Value = AccentCustom.Value;
+        GlassOpacity.Value = ThemeRuntime.NormalizeGlassOpacity(s.GlassOpacity);
+        Density.Value = ThemeRuntime.NormalizeDensity(s.Density);
+        ThemeRuntime.ApplyDynamicTheme(this);
         ShowHidden.Value = s.ShowHidden;
         ShowExtensions.Value = s.ShowExtensions;
         FoldersFirst.Value = s.FoldersFirst;
@@ -212,6 +223,10 @@ public sealed partial class AwafStore : IDisposable
         {
             IsLight = IsLight.Peek(),
             Accent = Accent.Peek(),
+            ThemePreset = ThemePreset.Peek(),
+            AccentCustom = AccentCustom.Peek(),
+            GlassOpacity = GlassOpacity.Peek(),
+            Density = Density.Peek(),
             ShowHidden = ShowHidden.Peek(),
             ShowExtensions = ShowExtensions.Peek(),
             FoldersFirst = FoldersFirst.Peek(),
@@ -1373,9 +1388,75 @@ public sealed partial class AwafStore : IDisposable
     public void SetAccent(string accent)
     {
         accent = ThemeRuntime.NormalizeAccent(accent);
-        if (string.Equals(Accent.Peek(), accent, StringComparison.Ordinal)) return;
+        bool accentChanged = !string.Equals(Accent.Peek(), accent, StringComparison.Ordinal);
+        bool customActive = AccentCustom.Peek().Length > 0;
+        if (!accentChanged && !customActive) return;
         Accent.Value = accent;
+        if (customActive)
+        {
+            AccentCustom.Value = "";
+            ThemeAccentDraft.Value = "";
+            ThemeRuntime.ApplyDynamicTheme(this);
+        }
         Persist();
+    }
+
+    public void SetThemePreset(string preset)
+    {
+        preset = ThemeRuntime.NormalizePreset(preset);
+        if (string.Equals(ThemePreset.Peek(), preset, StringComparison.Ordinal)) return;
+        ThemePreset.Value = preset;
+        ThemeRuntime.ApplyDynamicTheme(this);
+        Persist();
+    }
+
+    public bool SetAccentCustom(string? hex)
+    {
+        if (!ThemeRuntime.TryNormalizeAccentCustom(hex, out string normalized)) return false;
+        ThemeAccentDraft.Value = normalized;
+        bool changed = !string.Equals(AccentCustom.Peek(), normalized, StringComparison.Ordinal);
+        AccentCustom.Value = normalized;
+        ThemeRuntime.ApplyDynamicTheme(this);
+        if (changed) Persist();
+        return true;
+    }
+
+    public void ClearAccentCustom()
+    {
+        ThemeAccentDraft.Value = "";
+        if (AccentCustom.Peek().Length == 0) return;
+        AccentCustom.Value = "";
+        ThemeRuntime.ApplyDynamicTheme(this);
+        Persist();
+    }
+
+    public void SetGlassOpacity(double opacity)
+    {
+        opacity = ThemeRuntime.NormalizeGlassOpacity(opacity);
+        if (Math.Abs(GlassOpacity.Peek() - opacity) < 0.0001) return;
+        GlassOpacity.Value = opacity;
+        ThemeRuntime.ApplyDynamicTheme(this);
+        Persist();
+    }
+
+    public void SetDensity(string density)
+    {
+        density = ThemeRuntime.NormalizeDensity(density);
+        if (string.Equals(Density.Peek(), density, StringComparison.Ordinal)) return;
+        Density.Value = density;
+        Persist();
+    }
+
+    public void ResetAppearance()
+    {
+        bool changed = false;
+        if (!string.Equals(ThemePreset.Peek(), "classic", StringComparison.Ordinal)) { ThemePreset.Value = "classic"; changed = true; }
+        if (AccentCustom.Peek().Length > 0) { AccentCustom.Value = ""; changed = true; }
+        if (ThemeAccentDraft.Peek().Length > 0) ThemeAccentDraft.Value = "";
+        if (Math.Abs(GlassOpacity.Peek() - ThemeRuntime.DefaultGlassOpacity) > 0.0001) { GlassOpacity.Value = ThemeRuntime.DefaultGlassOpacity; changed = true; }
+        if (!string.Equals(Density.Peek(), "comfortable", StringComparison.Ordinal)) { Density.Value = "comfortable"; changed = true; }
+        ThemeRuntime.ApplyDynamicTheme(this);
+        if (changed) Persist();
     }
 
     // ---- Search ----------------------------------------------------------------------------------------
