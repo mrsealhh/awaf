@@ -121,7 +121,12 @@ public sealed partial class AwafStore
             string created = result.Items[0].Destination;
             CloseDialog();
             await RefreshSelectingAsync(created);
-            PushUndo(new UndoEntry("新建文件夹", () => UndoDeleteCreatedAsync([created])));
+            PushUndo(new UndoEntry("新建文件夹", () => UndoDeleteCreatedAsync([created]))
+            {
+                Kind = OperationKind.NewFolder,
+                Detail = created,
+                Redo = () => RedoCreateAsync(parent, name, isDirectory: true, created),
+            });
             Notify("已创建文件夹", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "例如：项目资料");
     }
@@ -144,7 +149,12 @@ public sealed partial class AwafStore
             string created = result.Items[0].Destination;
             CloseDialog();
             await RefreshSelectingAsync(created);
-            PushUndo(new UndoEntry("新建文件", () => UndoDeleteCreatedAsync([created])));
+            PushUndo(new UndoEntry("新建文件", () => UndoDeleteCreatedAsync([created]))
+            {
+                Kind = OperationKind.NewFile,
+                Detail = created,
+                Redo = () => RedoCreateAsync(parent, name, isDirectory: false, created),
+            });
             Notify("已创建文件", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "例如：笔记.md");
     }
@@ -181,7 +191,12 @@ public sealed partial class AwafStore
             string newPath = result.Items.Count > 0 ? result.Items[0].Destination : Path.Combine(parent, newName);
             CloseDialog();
             await RefreshSelectingAsync(newPath);
-            PushUndo(new UndoEntry("重命名 " + oldName, () => UndoRenameAsync(newPath, oldName)));
+            PushUndo(new UndoEntry("重命名 " + oldName, () => UndoRenameAsync(newPath, oldName, oldPath))
+            {
+                Kind = OperationKind.Rename,
+                Detail = oldName + " → " + newName,
+                Redo = () => RedoRenameAsync(oldPath, newName, newPath),
+            });
             Notify("已重命名", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "输入新名称");
     }
@@ -203,25 +218,22 @@ public sealed partial class AwafStore
             CloseDialog();
             string? first = items.Length > 0 ? items[0].Destination : null;
             await RefreshSelectingAsync(first);
-            PushUndo(new UndoEntry($"批量重命名 {items.Length} 项", () => UndoBatchRenameAsync(items)));
+            PushUndo(new UndoEntry($"批量重命名 {items.Length} 项", () => UndoBatchRenameAsync(items))
+            {
+                Kind = OperationKind.BatchRename,
+                Detail = BatchRenameDetail(items),
+                Redo = () => RedoBatchRenameAsync(items),
+            });
             Notify($"已重命名 {items.Length} 项", NoticeKind.Success, "撤销", () => _ = UndoAsync());
         }, "例如：Project_{n} 或 {name}_{nn}");
     }
 
-    async Task UndoBatchRenameAsync(IReadOnlyList<FileOperationItem> items)
+    static string BatchRenameDetail(IReadOnlyList<FileOperationItem> items)
     {
-        var errors = new List<string>();
-        string? firstRestored = null;
-        foreach (var item in items)
-        {
-            if (!PathUtil.Exists(item.Destination)) { errors.Add($"找不到“{Path.GetFileName(item.Destination)}”。"); continue; }
-            string oldName = Path.GetFileName(item.Source);
-            var result = await AwaitOnUiAsync(_ops.RenameAsync(item.Destination, oldName));
-            if (result.Succeeded) firstRestored ??= item.Source;
-            else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原名称失败。");
-        }
-        if (firstRestored is not null && !IsHome) await RefreshSelectingAsync(firstRestored);
-        if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
+        if (items.Count == 0) return "";
+        string first = $"{Path.GetFileName(items[0].Source)} → {Path.GetFileName(items[0].Destination)}";
+        if (items.Count == 1) return first;
+        return $"{items.Count} 项 · {first} 等";
     }
 
     public void CopySelection(bool cut)
@@ -309,9 +321,21 @@ public sealed partial class AwafStore
         if (result.Items.Count > 0)
         {
             var items = result.Items.ToArray();
+            string destinationDir = Path.GetDirectoryName(items[0].Destination) ?? "";
+            string detail = items.Length == 1 ? items[0].Destination : $"{items.Length} 项 → {destinationDir}";
             UndoEntry undo = clip.Cut
                 ? new UndoEntry(verb + " " + items.Length + " 项", () => UndoMoveItemsAsync(items))
-                : new UndoEntry(verb + " " + items.Length + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()));
+                {
+                    Kind = OperationKind.Move,
+                    Detail = detail,
+                    Redo = () => RedoMoveItemsAsync(items),
+                }
+                : new UndoEntry(verb + " " + items.Length + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
+                {
+                    Kind = OperationKind.Copy,
+                    Detail = detail,
+                    Redo = () => RedoCopyItemsAsync(items),
+                };
             PushUndo(undo);
             if (result.Errors.Count > 0)
                 Notify($"已{verb} {items.Length} 项，{result.Errors.Count} 项未完成：{result.Errors[0]}", NoticeKind.Warning, "撤销", () => _ = UndoAsync());
@@ -370,6 +394,7 @@ public sealed partial class AwafStore
     async Task<OperationOutcome> RunDeleteAsync(
         string[] paths, bool permanent, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
     {
+        DateTime startedUtc = DateTime.UtcNow;
         FileOperationResult result;
         try
         {
@@ -397,7 +422,23 @@ public sealed partial class AwafStore
         if (result.Items.Count > 0)
         {
             string message = permanent ? $"已永久删除 {result.Items.Count} 项" : $"已把 {result.Items.Count} 项移到回收站";
-            Notify(message, NoticeKind.Success);
+            if (permanent)
+            {
+                ClearRedoHistory();
+                Notify(message, NoticeKind.Success);
+            }
+            else
+            {
+                string[] deletedPaths = result.Items.Select(i => i.Source).ToArray();
+                string label = deletedPaths.Length == 1 ? "移到回收站" : $"移到回收站 {deletedPaths.Length} 项";
+                PushUndo(new UndoEntry(label, () => UndoRecycleAsync(deletedPaths, startedUtc))
+                {
+                    Kind = OperationKind.RecycleDelete,
+                    Detail = deletedPaths.Length == 1 ? deletedPaths[0] : $"{deletedPaths.Length} 项 · {deletedPaths[0]}",
+                    Redo = () => RedoRecycleAsync(deletedPaths),
+                });
+                Notify(message, NoticeKind.Success, "撤销", () => _ = UndoAsync());
+            }
             return OperationOutcome.Success(message, result.Items.Count, paths.Length);
         }
         return OperationOutcome.Success("没有删除任何项目", 0, paths.Length);
@@ -406,71 +447,7 @@ public sealed partial class AwafStore
     public Task<bool> RefreshSelectingAsync(string? selectPath) =>
         IsHome ? Task.FromResult(true) : NavigateAsync(ActiveTabModel.Location, addToHistory: false, forceReload: true, selectPath: selectPath, notifyOnError: false);
 
-    // ---- Undo ------------------------------------------------------------------------------------------
-
-    void PushUndo(UndoEntry entry)
-    {
-        _undoStack.Add(entry);
-        if (_undoStack.Count > 24) _undoStack.RemoveAt(0);
-        UndoVersion.Value++;
-    }
-
-    public async Task UndoAsync()
-    {
-        if (_undoStack.Count == 0)
-        {
-            Notify("没有可撤销的操作。", NoticeKind.Info);
-            return;
-        }
-        var entry = _undoStack[^1];
-        _undoStack.RemoveAt(_undoStack.Count - 1);
-        UndoVersion.Value++;
-        try
-        {
-            await AwaitOnUiAsync(entry.Undo());
-            Notify("已撤销：" + entry.Label, NoticeKind.Success);
-        }
-        catch (Exception ex)
-        {
-            Notify("无法撤销：" + ex.Message, NoticeKind.Error);
-        }
-    }
-
-    async Task UndoDeleteCreatedAsync(IReadOnlyList<string> paths)
-    {
-        string[] existing = paths.Where(PathUtil.Exists).ToArray();
-        if (existing.Length == 0) throw new InvalidOperationException("要撤销的项目已经不存在。");
-        var result = await AwaitOnUiAsync(_ops.DeletePermanentAsync(existing));
-        if (!IsHome) await RefreshSelectingAsync(null);
-        if (!result.Succeeded) throw new InvalidOperationException(result.Errors[0]);
-    }
-
-    async Task UndoRenameAsync(string currentPath, string oldName)
-    {
-        if (!PathUtil.Exists(currentPath)) throw new InvalidOperationException("要撤销的项目已经不存在。");
-        var result = await AwaitOnUiAsync(_ops.RenameAsync(currentPath, oldName));
-        if (!result.Succeeded) throw new InvalidOperationException(result.Errors[0]);
-        string restored = result.Items.Count > 0 ? result.Items[0].Destination : currentPath;
-        if (!IsHome) await RefreshSelectingAsync(restored);
-    }
-
-    async Task UndoMoveItemsAsync(IReadOnlyList<FileOperationItem> items)
-    {
-        var errors = new List<string>();
-        string? lastRestored = null;
-        foreach (var item in items)
-        {
-            if (!PathUtil.Exists(item.Destination)) { errors.Add($"找不到“{Path.GetFileName(item.Destination)}”。"); continue; }
-            string? originalDir = Path.GetDirectoryName(item.Source);
-            if (string.IsNullOrEmpty(originalDir)) { errors.Add("找不到原始位置。"); continue; }
-            try { Directory.CreateDirectory(originalDir); } catch { }
-            var result = await AwaitOnUiAsync(_ops.MoveAsync([item.Destination], originalDir));
-            if (result.Succeeded && result.Items.Count > 0) lastRestored = result.Items[0].Destination;
-            else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原位置失败。");
-        }
-        if (lastRestored is not null && !IsHome) await RefreshSelectingAsync(lastRestored);
-        if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
-    }
+    // Undo/redo stack management and helpers live in AwafStore.History.cs.
 
     // ---- Properties ------------------------------------------------------------------------------------
 

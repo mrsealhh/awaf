@@ -138,7 +138,9 @@ public sealed partial class AwafStore
         Add("cmd-back", "后退", "回到上一个访问位置", "arrow-left", "导航", "Alt+Left", "back 后退", () => _ = GoBackAsync());
         Add("cmd-forward", "前进", "前往下一个访问位置", "arrow-right", "导航", "Alt+Right", "forward 前进", () => _ = GoForwardAsync());
         Add("cmd-up", "上一级", "返回父文件夹", "arrow-up", "导航", "Alt+Up", "up parent 上一级 父目录", () => _ = NavigateUpAsync());
-        Add("cmd-undo", "撤销上一步文件操作", CanUndo ? "撤销：" + UndoLabel : "没有可撤销的操作", "undo", "文件", "Ctrl+Z", "undo 撤销", () => _ = UndoAsync());
+        Add("cmd-undo", CanUndo ? "撤销：" + UndoLabel : "撤销", CanUndo ? "撤销上一步文件操作" : "没有可撤销的操作", "undo", "文件", "Ctrl+Z", "undo 撤销 上一步", () => { if (CanUndo) _ = UndoAsync(); });
+        Add("cmd-redo", CanRedo ? "重做：" + RedoLabel : "重做", CanRedo ? "重做上一步已撤销的文件操作" : "没有可重做的操作", "redo", "文件", "Ctrl+Y", "redo 重做 已撤销", () => { if (CanRedo) _ = RedoAsync(); });
+        Add("cmd-history", "操作历史", $"{_undoStack.Count} 项可撤销 · {_redoStack.Count} 项可重做 · 时间线", "history", "文件", "Ctrl+Shift+O", "history 操作历史 撤销 重做 记录 时间线", OpenHistory);
         Add("cmd-copy", "复制所选项目", "复制到 Awaf 剪贴板", "copy", "文件", "Ctrl+C", "copy 复制", () => CopySelection(false));
         Add("cmd-cut", "剪切所选项目", "移动到 Awaf 剪贴板", "scissors", "文件", "Ctrl+X", "cut 剪切 移动", () => CopySelection(true));
         Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", "Ctrl+V", "paste 粘贴", () => _ = PasteAsync());

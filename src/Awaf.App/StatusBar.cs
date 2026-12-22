@@ -19,6 +19,8 @@ public sealed class StatusBarView : Component
         _ = store.ClipboardVersion.Value;
         _ = store.TasksVersion.Value;
         _ = store.UndoVersion.Value;
+        _ = store.RedoVersion.Value;
+        _ = store.HistoryVersion.Value;
         _ = store.ShowHidden.Value;
         _ = store.Watching.Value;
 
@@ -98,19 +100,47 @@ public sealed class StatusBarView : Component
                 ],
             });
         }
-        else if (store.CanUndo)
+        if (store.CanUndo)
         {
-            middle.Children.Add(new Div
+            var undo = new Div
             {
+                Id = "status-undo",
                 Class = (ClassValue)"clip-chip undo-chip",
-                OnClick = __ => _ = store.UndoAsync(),
+                OnClick = e =>
+                {
+                    e.StopPropagation();
+                    _ = store.UndoAsync();
+                },
                 Children =
                 [
                     Ui.Glyph(UiIcons.Undo, "12px"),
                     new Text("撤销：" + store.UndoLabel) { Class = (ClassValue)"clip-text" },
                     new Text("Ctrl+Z") { Class = (ClassValue)"clip-kbd" },
                 ],
-            });
+            };
+            undo.Attributes["title"] = "撤销：" + store.UndoLabel + " (Ctrl+Z)";
+            middle.Children.Add(undo);
+        }
+        if (store.CanRedo)
+        {
+            var redo = new Div
+            {
+                Id = "status-redo",
+                Class = (ClassValue)"clip-chip redo-chip",
+                OnClick = e =>
+                {
+                    e.StopPropagation();
+                    _ = store.RedoAsync();
+                },
+                Children =
+                [
+                    Ui.Glyph(UiIcons.Redo, "12px"),
+                    new Text("重做：" + store.RedoLabel) { Class = (ClassValue)"clip-text" },
+                    new Text("Ctrl+Y") { Class = (ClassValue)"clip-kbd" },
+                ],
+            };
+            redo.Attributes["title"] = "重做：" + store.RedoLabel + " (Ctrl+Y)";
+            middle.Children.Add(redo);
         }
 
         var right = new Div { Class = (ClassValue)"status-right" };
@@ -208,6 +238,16 @@ public sealed class StatusBarView : Component
             right.Children.Add(new Div { Class = (ClassValue)"status-dot" });
             right.Children.Add(new Text("Ctrl K 命令") { Class = (ClassValue)"status-hint" });
         }
+        var historyCount = store.HistoryEntries.Count;
+        right.Children.Add(Ui.IconTextButton("history-btn", UiIcons.History,
+            historyCount > 0 ? $"历史 {historyCount}" : "历史",
+            e =>
+            {
+                e.StopPropagation();
+                store.ToggleHistory();
+            },
+            "btn sm history-btn" + (store.HistoryOpen.Value ? " has-active" : ""),
+            tooltip: "操作历史 (Ctrl+Shift+O)", iconSize: "12px"));
         right.Children.Add(Ui.IconTextButton("task-center-btn", UiIcons.Clock,
             tasks.Count > 0 ? $"任务 {tasks.Count}" : "任务",
             e =>

@@ -78,6 +78,9 @@ public sealed partial class AwafStore : IDisposable
     public State<PreviewTargetState> QuickLook { get; } = new(new PreviewTargetState(null, false));
     public State<SearchState?> Search { get; } = new((SearchState?)null);
     public State<int> UndoVersion { get; } = new(0);
+    public State<int> RedoVersion { get; } = new(0);
+    public State<int> HistoryVersion { get; } = new(0);
+    public State<bool> HistoryOpen { get; } = new(false);
     public State<NoticeState?> Notice { get; } = new((NoticeState?)null);
     public State<DialogState?> Dialog { get; } = new((DialogState?)null);
     public State<ContextMenuState?> ContextMenu { get; } = new((ContextMenuState?)null);
@@ -297,8 +300,7 @@ public sealed partial class AwafStore : IDisposable
     public bool CanGoBack => ActiveTabModel.History.CanGoBack;
     public bool CanGoForward => ActiveTabModel.History.CanGoForward;
     public bool CanGoUp => !IsHome;
-    public bool CanUndo => _undoStack.Count > 0;
-    public string? UndoLabel => _undoStack.Count > 0 ? _undoStack[^1].Label : null;
+    // CanUndo / UndoLabel / CanRedo / RedoLabel live in AwafStore.History.cs.
     public int SelectionCount => _selected.Count;
     public bool QuickLookVisible => QuickLookOpen.Peek();
 
