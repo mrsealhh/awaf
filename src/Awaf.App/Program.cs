@@ -13,6 +13,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        StartupTrace.Start();
         // Self-update helper mode: the downloaded new Awaf.exe replaces the old one after it exits, relaunches it,
         // and rolls back automatically if the new process fails its startup grace period. Never initializes UI here.
         if (args.Length >= 3 && string.Equals(args[0], UpdateInstaller.ApplyArgument, StringComparison.OrdinalIgnoreCase))
@@ -69,6 +70,8 @@ public static class Program
         SingleInstance? singleInstance = null;
         if (!forceNewInstance)
         {
+            // v0.10 startup: acquire the mutex immediately but defer the named-pipe listen loop until the window is up.
+            // A second instance launched in that window keeps retrying TrySend (4 s), so no activation is lost.
             singleInstance = SingleInstance.TryAcquire(path =>
             {
                 lock (activationGate)
@@ -81,7 +84,7 @@ public static class Program
                     }
                 }
                 storeRef.PostToUi(() => storeRef.HandleSecondInstanceActivation(path));
-            });
+            }, deferServerStart: true);
             if (singleInstance is null)
             {
                 bool signaled = SingleInstance.TrySend(initialLocation, timeoutMs: 4000);
@@ -92,12 +95,14 @@ public static class Program
                 }
                 return 0;
             }
+            StartupTrace.Mark("single-instance-acquired");
         }
 
         try
         {
             var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
                 checkUpdatesOnStart: !noUpdateCheck);
+            StartupTrace.Mark("store-created");
             if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
             if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;
 
@@ -124,7 +129,8 @@ public static class Program
                 host.UseFluentTheme();
                 store.RegisterHost(host.Root);
             });
-            return builder.RunApplication(new AwafDesktopApplication(store), args);
+            StartupTrace.Mark("run-application");
+            return builder.RunApplication(new AwafDesktopApplication(store, singleInstance), args);
         }
         finally
         {
@@ -150,9 +156,17 @@ public static class Program
 public sealed class AwafDesktopApplication : Application
 {
     readonly AwafStore _store;
-    TrayIconService? _tray;
+    readonly SingleInstance? _singleInstance;
+    DeferredTrayController? _trayController;
+    Timer? _instanceFallbackTimer;
+    int _windowReadyHandled;
+    int _firstFrameHandled;
 
-    public AwafDesktopApplication(AwafStore store) => _store = store;
+    public AwafDesktopApplication(AwafStore store, SingleInstance? singleInstance = null)
+    {
+        _store = store;
+        _singleInstance = singleInstance;
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -160,7 +174,10 @@ public sealed class AwafDesktopApplication : Application
         {
             case DesktopApplicationLifetime desktop:
                 desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                StartupTrace.Mark("window-create-start");
                 var savedPlacement = _store.ResolveStartupWindowPlacement();
+                var windowBitmap = AppIcon.WindowBitmap;
+                StartupTrace.Mark("window-icon-decoded");
                 var window = new Window(new WindowOptions
                 {
                     Title = "Awaf — Orbit through your files",
@@ -169,12 +186,24 @@ public sealed class AwafDesktopApplication : Application
                     State = savedPlacement?.Maximized == true ? WindowState.Maximized : WindowState.Normal,
                     MinWidth = 1120,
                     MinHeight = 700,
-                    Icon = AppIcon.WindowBitmap,
+                    Icon = windowBitmap,
                     Decorations = WindowDecorations.None,
                     StartupLocation = WindowStartupLocation.Manual,
                     TextAntialiasing = TextAntialiasingMode.Auto,
                 });
+                // v0.10 startup: the tray is created only after the first frame (or a long creation-time fallback), so
+                // minimize-to-tray must stay disabled until DeferredTrayController reports the tray as available.
+                _store.TrayHostDeferred = true;
                 _store.AttachWindow(window);
+                window.Opened += _ =>
+                {
+                    StartupTrace.Mark("window-opened");
+                    HookFrameCompleted(window);
+                    StartupTrace.Mark("frame-hooked");
+                    // The single-instance listener can start as soon as the window is shown; the tray waits for the
+                    // first presented frame below (with the long creation-time fallback covering a missing frame event).
+                    OnWindowReady();
+                };
                 window.ClosingRequested += _ =>
                 {
                     _store.CaptureWindowPlacement();
@@ -182,8 +211,7 @@ public sealed class AwafDesktopApplication : Application
                 };
                 window.Closed += _ =>
                 {
-                    _tray?.Dispose();
-                    _tray = null;
+                    DisposeStartupServices();
                     if (Lifetime is DesktopApplicationLifetime desktopLifetime) desktopLifetime.Shutdown(0);
                 };
                 _store.ExitRequestedByTray += () =>
@@ -192,9 +220,21 @@ public sealed class AwafDesktopApplication : Application
                     if (!window.IsClosed && Lifetime is DesktopApplicationLifetime exitLifetime) exitLifetime.Shutdown(0);
                 };
                 window.Content = new AwafApp(_store);
+                StartupTrace.Mark("window-content-set");
                 desktop.MainWindow = window;
-                _tray = new TrayIconService(_store);
-                _tray.Start();
+                StartupTrace.Mark("main-window-assigned");
+                HookFrameCompleted(window);
+                StartupTrace.Mark("window-created");
+                // Deferred tray + deferred single-instance pipe server: neither runs on the window-construction path.
+                _trayController = new DeferredTrayController(_store, () => new TrayIconService(_store));
+                // Long safety net only when neither Opened nor the first frame ever fires; the real start is scheduled
+                // from the first frame (+120 ms) so it never preempts the first paint.
+                _trayController.Schedule(1200);
+                if (_singleInstance is not null)
+                {
+                    // Safety net if no frame/Opened callback ever fires; normally StartSingleInstanceServer runs on Opened/first frame.
+                    _instanceFallbackTimer = new Timer(_ => StartSingleInstanceServer(), null, 800, Timeout.Infinite);
+                }
                 break;
             case SingleViewApplicationLifetime singleView:
                 singleView.MainView = new AwafApp(_store);
@@ -202,10 +242,62 @@ public sealed class AwafDesktopApplication : Application
         }
     }
 
+    void HookFrameCompleted(Window window)
+    {
+        try
+        {
+            if (window.Host is { } host) host.FrameCompleted += OnHostFrameCompleted;
+        }
+        catch
+        {
+            // Frame hook is diagnostics/scheduling only; the Opened fallback still starts tray and pipe server.
+        }
+    }
+
+    void OnHostFrameCompleted(UIHost host)
+    {
+        StartupTrace.MarkOnce("frame-callback");
+        StartupTrace.MarkFirstFrame(host);
+        if (Interlocked.Exchange(ref _firstFrameHandled, 1) != 0) return;
+        // First frame is on screen: ensure the single-instance listener is up and start the tray shortly after paint.
+        StartSingleInstanceServer();
+        _trayController?.Schedule(120);
+    }
+
+    void OnWindowReady()
+    {
+        StartupTrace.Mark("window-ready");
+        if (Interlocked.Exchange(ref _windowReadyHandled, 1) != 0) return;
+        StartSingleInstanceServer();
+    }
+
+    void StartSingleInstanceServer()
+    {
+        StartupTrace.Mark("pipe-start-enter");
+        var timer = Interlocked.Exchange(ref _instanceFallbackTimer, null);
+        timer?.Dispose();
+        StartupTrace.Mark("pipe-timer-disposed");
+        if (_singleInstance is null) return;
+        try
+        {
+            _singleInstance.StartServer();
+            StartupTrace.Mark("open-pipe-server");
+        }
+        catch (Exception ex) { AppPaths.Log("single-instance-start", ex); }
+    }
+
+    void DisposeStartupServices()
+    {
+        var timer = Interlocked.Exchange(ref _instanceFallbackTimer, null);
+        timer?.Dispose();
+        var tray = _trayController;
+        _trayController = null;
+        tray?.Dispose();
+    }
+
     public override void OnExit(int exitCode)
     {
-        _tray?.Dispose();
-        _tray = null;
+        DisposeStartupServices();
         _store.Dispose();
         base.OnExit(exitCode);
     }

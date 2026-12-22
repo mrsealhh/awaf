@@ -12,6 +12,7 @@ public sealed class HomeView : Component
 {
     protected override Node Build()
     {
+        StartupTrace.MarkOnce("home-build-start");
         var store = Use<AwafStore>();
         _ = store.SidebarVersion.Value;
         _ = store.ActiveTab.Value;
@@ -20,6 +21,7 @@ public sealed class HomeView : Component
         _ = store.Accent.Value;
         _ = store.RecycleListing.Value;
         _ = store.KeymapVersion.Value;
+        _ = store.ShellIconVersion.Value;
 
         var quick = ShellPlaces.GetQuickPlaces();
         var drives = ShellPlaces.GetDrives();
@@ -337,6 +339,7 @@ public sealed class HomeView : Component
             root.Children.Add(Card("已固定的文件夹", "Pinned favorites", null, pinnedRow));
         }
 
+        StartupTrace.MarkOnce("home-build-end");
         return new Div { Class = (ClassValue)"home-scroll", Children = [root] };
     }
 

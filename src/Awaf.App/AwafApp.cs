@@ -21,8 +21,15 @@ public sealed class AwafApp : Component
 
     protected override void OnMount()
     {
-        if (Root is { } root) _store.RegisterHost(root);
+        StartupTrace.Mark("app-mount");
+        if (Root is { } root)
+        {
+            root.LayoutCompleted += _ => StartupTrace.MarkOnce("layout-completed");
+            _store.RegisterHost(root);
+        }
+        StartupTrace.Mark("host-registered");
         ThemeRuntime.ApplyDynamicTheme(_store);
+        StartupTrace.Mark("theme-applied");
         _rootRef.Current?.Focus();
         _store.Start();
         // v0.10: desktop lifetime only; silently no-ops when no native HWND exists (headless/preview).
@@ -62,6 +69,7 @@ public sealed class AwafApp : Component
 
     protected override Node Build()
     {
+        StartupTrace.MarkOnce("app-build-start");
         var store = _store;
         string backdropPath = store.BackdropImagePath.Value;
         _ = store.BackdropOpacity.Value;
@@ -159,6 +167,7 @@ public sealed class AwafApp : Component
         };
         root.Attributes["role"] = "application";
         root.Attributes["aria-label"] = "Awaf";
+        StartupTrace.MarkOnce("app-build-end");
         return Provide(store, root);
     }
 }

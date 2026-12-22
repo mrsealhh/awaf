@@ -159,6 +159,7 @@ public sealed class SidebarView : Component
         _ = store.IsLight.Value;
         _ = store.LibraryVersion.Value;
         _ = store.UseShellIcons.Value;
+        _ = store.ShellIconVersion.Value;
         _ = store.RecycleListing.Value;
         string current = store.ActiveTabModel.Location;
         bool isHome = store.IsHome;
