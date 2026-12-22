@@ -34,6 +34,7 @@ public sealed partial class AwafStore
     {
         Dialog.Value = null;
         HashState.Value = null;
+        FocusListSoon();
         if (Watching.Peek()) ScheduleWatchRefresh();
     }
 

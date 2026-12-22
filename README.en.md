@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.5.0 Flow+)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.3 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~15.8 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
+- **Latest (v0.6.0 Prism)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~7.4 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~16.3 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
+- **v0.5.0 Flow+**: smart search/index, pausable queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish and measured performance/memory. Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
 - **v0.4.0 Flow**: Columns view, safe ZIP extraction and media metadata. Release notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
 - **v0.3.3 Lens**: List & Photos views. Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md).
 - **v0.3.2 Lens**: tab rename, duplicate, pin and close-others via context menu and palette. Release notes: [docs/releases/v0.3.2.md](docs/releases/v0.3.2.md).
@@ -27,9 +28,20 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **v0.2.1 Pulse**: preview fix, ZIP preview, first Windows installer. Release notes: [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md).
 - **v0.2.0 Pulse**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.2.0/Awaf.exe) — live sync + batch rename. Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
-- Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 13 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
+- Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 22 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.5.0 · Flow+)
+## Highlights (v0.6.0 · Prism)
+
+**New in v0.6.0 — Theme Studio, operation history & true redo, wider formats, local read-only MCP/CLI**
+
+- **Theme Studio**: five distinct theme packs (Classic Aurora / Midnight / Forest / Sunset / Graphite) with dedicated backdrop, glow, panel and border tokens for both dark and light; custom accent `#RRGGBB` applied live through a dynamic stylesheet with derived hover/ink/soft/border/selected/glow tokens shared by root and all overlays; glass opacity 60/75/85/100%; comfortable/compact density; live preview, persistence, reset and legacy settings compatibility.
+- **Operation History + true Redo**: redo stack (`Ctrl+Y` / `Ctrl+Shift+Z`) for new folder/file, rename, batch rename, copy, move, recycle-bin delete (now undoable via `$I/$R` restore), extract-to-subfolder and ZIP/TAR/TAR.GZ compression; `Ctrl+Shift+O` opens a modal history panel with separate undoable/redoable sections, kind icons, details, timestamps and states; undo 24 / redo 24 / history 60 bounded, conflict-safe failures keep entries.
+- **Format breadth**: create TAR and TAR.GZ (USTAR + PAX long paths, nested roots, empty folders, deterministic ordering, `.part` atomic write, progress/cancel/pause, unique names, Toast undo, context menu & palette); Ogg Vorbis/Opus and Matroska/WebM metadata parsing alongside WAV/MP3/FLAC/MP4; TAR/TAR.GZ/TGZ preview summaries.
+- **Local read-only MCP & CLI**: `Awaf.exe --mcp` exposes five stdio JSON-RPC tools (`awaf_list_directory`, `awaf_search_files`, `awaf_file_info`, `awaf_read_text`, `awaf_list_archive`); `--cli [--json] list|search|info|read|archive`; default off, no listening ports, no network, no UI/settings initialization and no user-file writes.
+- **Focus fix**: root element now shares `store.AppRootRef`, so dialog close / Quick Look focus restoration and global shortcuts stay reliable.
+- **Quality**: **389/389 tests pass** (+111: 24 theme, 28 history/redo, 24 formats, 35 interop), **24 dark + 4 light** scenes with zero diagnostics, 22 screenshots, NativeAOT single exe 16.33 MB / installer 7.43 MB; real published v0.5.0 → v0.6.0 upgrade, installer `0.6.0` silent install/uninstall, published `--cli --json list` and `--mcp` smoke verified. Startup to first window 114–141 ms; 3s home working set ~82.7 MB / private ~55.3 MB (~+3.6 MB vs v0.5.0 for the new theme/history/format/interop capabilities).
+
+## Earlier highlights (v0.5.0 · Flow+)
 
 **New in v0.5.0 — smart search, pausable task queue, archive workflow and measured performance/memory pass**
 
@@ -146,6 +158,8 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 | ![Update center](docs/assets/screenshot-update-dark.png) | ![ZIP preview](docs/assets/screenshot-archive-dark.png) |
 | **Rich Markdown preview (v0.3.0)** | **Syntax-highlighted code (v0.3.0)** |
 | ![Markdown preview](docs/assets/screenshot-markdown-dark.png) | ![C# syntax highlighting](docs/assets/screenshot-code-dark.png) |
+| **Theme Studio (v0.6.0)** | **Operation History & Redo (v0.6.0)** |
+| ![Theme Studio](docs/assets/screenshot-theme-dark.png) | ![Operation history](docs/assets/screenshot-history-dark.png) |
 
 ## Build & run
 
@@ -160,19 +174,24 @@ python tools\make_icons.py           # transparent PNG + multi-size ICO from the
 powershell -File scripts\verify.ps1  # build + xUnit tests + headless visual checks
 powershell -File scripts\capture.ps1 # regenerate README screenshots
 powershell -File scripts\publish-aot.ps1
-powershell -File scripts\publish-installer.ps1 -Version 0.5.0
+powershell -File scripts\publish-installer.ps1 -Version 0.6.0
+
+# local read-only CLI (no window, no settings writes) / MCP stdio server (default off)
+.\.\artifacts\publish-aot\Awaf.exe --cli --json list demo\Studio --limit 5
+.\.\artifacts\publish-aot\Awaf.exe --cli search demo\Studio "type:code" --max 20
+.\.\artifacts\publish-aot\Awaf.exe --mcp   # newline-delimited JSON-RPC 2.0 over stdin/stdout
 ```
 
-## Quality (v0.5.0)
+## Quality (v0.6.0)
 
-- 278 xUnit tests passing: search filters + persistent index/cache, pausable queue/Task Center, archive formats + TAR/GZ extraction + ZIP creation, bounded thumbnail/preview LRU + load pipeline, Quick Look zoom/copy/scroll, plus all earlier coverage.
-- Headless software-rendered visual checks: 23 dark scenes + 4 light scenes with zero diagnostics; 20 screenshots.
-- NativeAOT single exe (~15.8 MiB) launches; real in-place upgrade from published v0.4.0 to v0.5.0 and installer `0.5.0` silent install/uninstall verified with matching hash.
-- Benchmarks (same machine/data): flat 12k listing 42.9 → 27.9 ms, warm indexed search 4.8 → 1.36 ms, filtered indexed search 3.1 → 0.30 ms.
+- 389 xUnit tests passing: Theme Studio (24), operation history/redo incl. Recycle Bin restore (28), TAR/TAR.GZ creation + Ogg/Opus/MKV/WebM parsers (24), local read-only MCP/CLI (35), plus all v0.5.0 coverage.
+- Headless software-rendered visual checks: 24 dark scenes + 4 light scenes with zero diagnostics; 22 screenshots (new `theme-dark`, `history-dark`).
+- NativeAOT single exe (~16.3 MiB, `Awaf.exe`) and installer (~7.4 MB, `Awaf-Setup.exe`) built 0 warnings / 0 errors; real published v0.5.0 → v0.6.0 upgrade and installer `0.6.0` silent install/uninstall verified with matching hash; published `--cli` and `--mcp` smoke-tested.
+- Startup & resident memory (same Python/ctypes 3-run script): 114–141 ms to first window; ~82.7 MB working set / ~55.3 MB private 3s after startup (~+3.6 MB vs v0.5.0 for Theme Studio, history/redo, format parsers and interop).
 
 ## Documentation
 
-- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata → v0.5.0 Flow+: smart search/index, operation queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish, measured performance/memory (current) → v0.6 Prism → v1.0
+- [Roadmap](ROADMAP.md) — v0.1 Orbit → v0.2 Pulse → v0.2.1 product fix/installer → v0.2.2 updater/GitHub guide → v0.3.0 Lens preview depth → v0.3.1 hero + Quick Access → v0.3.2 tabs → v0.3.3 List/Photos → v0.4.0 Flow: Columns, ZIP extraction, media metadata → v0.5.0 Flow+: smart search/index, operation queue/Task Center, TAR/GZ + ZIP creation, Quick Look polish, measured performance/memory → v0.6.0 Prism: Theme Studio, history/redo, wider formats, local read-only MCP/CLI (current) → v0.6.x/v0.7 virtual scrolling, drag & drop, split tabs, Shell integration, bilingual/accessibility → v1.0
 - [Project page](https://mrsealhh.github.io/awaf/) · [Arke research & comparison](docs/ARKE_RESEARCH.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Keyboard guide](docs/KEYBOARD.md)

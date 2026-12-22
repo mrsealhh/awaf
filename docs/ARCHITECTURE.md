@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.5.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.6.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -319,13 +319,21 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 - `ArchiveFormatsTests.cs`（v0.5.0，15 个用例）：TAR / TAR.GZ / TGZ / GZ 构建与解压、格式识别、路径穿越防护与 ZIP 压缩创建。
 - `ThumbnailMemoryTests.cs`（v0.5.0，16 个用例）：LRU 条目 / 字节预算、像素估算、缩略图与预览图缓存上限、并发限制与代际取消。
 - `QuickLookEnhancementsTests.cs`（v0.5.0，5 个用例）：缩放 50%–400%、文本复制上限、滚动与焦点恢复。
+- `ThemeStudioTests.cs`（v0.6.0，24 个用例）：主题预设 / 自定义强调色 / 玻璃不透明度 / 密度的规范化与持久化、动态样式表 token
+  派生与根 / 浮层实时更新、设置抽屉主题工作室真实交互与旧设置兼容。
+- `HistoryRedoTests.cs`（v0.6.0，28 个用例）：撤销 / 重做栈（新建 / 重命名 / 批量重命名 / 复制 / 移动 / 回收站还原 / 解压 / 压缩）、
+  失败回滚、栈与快照上限、重入保护、历史面板无头交互、焦点与快捷键、命令面板入口。
+- `MoreFormatsTests.cs`（v0.6.0，24 个用例）：TAR / TAR.GZ 创建（USTAR/PAX、长路径、Unicode、空目录、取消清理、队列暂停、Toast 撤销）、
+  Ogg Vorbis/Opus 与 Matroska/WebM 元数据解析（截断 / 损坏 / 边界）、PreviewService 路由与摘要预览。
+- `InteropTests.cs`（v0.6.0，35 个用例）：MCP stdio JSON-RPC 握手 / tools/list / 五个只读工具 / 错误码 / 行长度上限 / EOF；
+  CLI 全部子命令 human 与 `--json` 输出、边界上限、只读与无索引写入验证。
 - `ArchiveExtractionTests.cs`（v0.4.0，10 个用例）：正常嵌套解压 / 进度、Zip Slip、冲突 Rename / Overwrite / Skip、损坏 / 空归档 / 上限、
   取消、目标目录唯一化、Store `CanExtractArchive` / 子文件夹解压撤销 / 当前目录解压。
 - `MediaMetadataTests.cs`（v0.4.0，10 个用例）：合成 WAV / MP3（Xing + CBR）/ FLAC / MP4 元数据解析、畸形 / 截断 / 取消边界、
   `PreviewService` 媒体路由与无头媒体卡片 / Quick Look 渲染。
 - `ColumnsViewTests.cs`（v0.4.0，6 个用例）：嵌套子列加载、子列选择 / 关闭、视图切换 / 导航 / 搜索取消、不可访问目录恢复、列数
   与每列 200 项上限；`UiTests.cs` 新增分栏工具栏 / `Ctrl+5` / 子列选择预览与 ZIP 解压撤销 UI 流程。
-- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
+- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|theme|history|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点
@@ -349,4 +357,8 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 操作队列（v0.5.0） | `PausableGate.cs`、`AwafStore.Queue.cs`、`TaskCenterOverlay.cs` | 新文件操作接 `EnqueueOperationAsync` 并每块调用 `gate.Wait` / `Checkpoint`；取消前清理 `.part`；历史与活动任务有界，队列默认顺序执行 |
 | 归档格式（v0.5.0） | `ArchiveService.cs`、`AwafStore.Archives.cs` | 解压统一走 `ExtractAsync`（支持 TAR/GZ + 失败回退），创建走 `CreateZipAsync`；路径穿越防护与 `.part` 原子落盘不可绕过；新格式需补 `ArchiveFormatsTests` |
 | 缩略图 / 预览内存（v0.5.0） | `ThumbnailMemoryCache.cs`、`AwafStore.Thumbnails.cs` | 缓存上限与 LRU 集中管理；原始字节后台读取、UI 线程解码；通过代际号与取消令牌丢弃过期结果；不要恢复无界字典 |
+| Theme Studio（v0.6.0） | `ThemeRuntime.cs`、`AppStyles.cs`、`AwafSettings.cs`、`SettingsOverlay` | 新预设 / 密度写 CSS 类，自定义强调色走 `AppStyleSheets.RegisterOrUpdate` 动态表；根与 `.app-scope` 共用 token；新增字段必须进 `Normalize` / `Clone` 与 `ThemeStudioTests` |
+| 操作历史 / 重做（v0.6.0） | `AwafStore.History.cs`、`HistoryOverlay.cs`、`RecycleBinRestore.cs`、`Models.cs` | 新操作通过 `PushUndo(new UndoEntry(...){ Kind, Detail, Redo })` 注册可逆动作；重做在 `_historyBusy` 下运行并自行处理冲突回滚；不要绕过上限或清空逻辑 |
+| 本机 MCP / CLI（v0.6.0） | `LocalTools.cs`、`LocalMcpServer.cs`、`LocalCli.cs`、`Program.cs` | 只读、有限额、NativeAOT 手写 JSON；`Program` 在 UI / Store / 更新初始化前处理 `--mcp` / `--cli`；禁止加入网络监听或用户文件写操作 |
+| 媒体扩展（v0.6.0） | `MediaMetadata.OggMatroska.cs`、`ArchiveService.TarCreation.cs` | 解析器为 partial、有界头扫描（8 MB）且损坏返回 null；TAR 采用 USTAR + PAX，`.part` 原子写入；新增格式需补 `MoreFormatsTests` |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

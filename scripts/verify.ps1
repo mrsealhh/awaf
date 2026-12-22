@@ -23,7 +23,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if (-not $SkipScreenshots) {
     Write-Host "== Headless visual checks =="
     $preview = "tools\Awaf.Preview\bin\Release\net10.0-windows\Awaf.Preview.exe"
-    $scenes = @("home", "files", "icons", "list", "photos", "columns", "search", "quicklook", "settings", "command", "context", "properties", "batch", "archive", "markdown", "code", "media", "tabs", "update", "about", "prompt", "shortcuts")
+    $scenes = @("home", "files", "icons", "list", "photos", "columns", "search", "quicklook", "settings", "theme", "history", "command", "context", "properties", "batch", "archive", "markdown", "code", "media", "tabs", "update", "about", "prompt", "shortcuts")
     New-Item -ItemType Directory -Force -Path artifacts\preview | Out-Null
     foreach ($scene in $scenes) {
         & $preview --scene $scene --out "artifacts\preview\$scene-dark.png" | Out-Host

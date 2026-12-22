@@ -206,6 +206,39 @@ public static class Program
             case "settings":
                 store.OpenSettings();
                 break;
+            case "theme":
+                store.SetThemePreset("midnight");
+                store.SetAccentCustom("#ff9b6e");
+                store.SetGlassOpacity(0.75);
+                store.SetDensity("compact");
+                store.OpenSettings();
+                break;
+            case "history":
+            {
+                var now = DateTime.Now;
+                store.PushUndo(new UndoEntry("新建文件夹 “Notes”", () => Task.CompletedTask)
+                {
+                    Kind = OperationKind.NewFolder, Detail = "Studio/Notes", Timestamp = now.AddMinutes(-18), Redo = () => Task.CompletedTask,
+                });
+                store.PushUndo(new UndoEntry("重命名 “Cover art.png”", () => Task.CompletedTask)
+                {
+                    Kind = OperationKind.Rename, Detail = "Cover art.png → Hero cover.png", Timestamp = now.AddMinutes(-11), Redo = () => Task.CompletedTask,
+                });
+                store.PushUndo(new UndoEntry("压缩 “Website backup.zip”", () => Task.CompletedTask)
+                {
+                    Kind = OperationKind.Compress, Detail = "Studio/Website backup.zip", Timestamp = now.AddMinutes(-5), Redo = () => Task.CompletedTask,
+                });
+                store.PushUndo(new UndoEntry("解压 “Website backup.zip”", () => Task.CompletedTask)
+                {
+                    Kind = OperationKind.Extract, Detail = "Website backup.zip → Website backup", Timestamp = now.AddMinutes(-1), Redo = () => Task.CompletedTask,
+                });
+                _ = store.UndoAsync();
+                WaitUntil(platform, clock, () => store.CanRedo, 4000);
+                store.Notice.Value = null;
+                Pump(platform, clock, 2);
+                store.OpenHistory();
+                break;
+            }
             case "command":
                 store.OpenCommandPalette();
                 if (!string.IsNullOrEmpty(query)) store.SetCommandQuery(query);
@@ -244,13 +277,13 @@ public static class Program
             }
             case "update":
             {
-                UpdateService.TryParseVersion("v0.5.1", out var latestVersion);
+                UpdateService.TryParseVersion("v0.6.1", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
-                    "v0.5.1", latestVersion, "Awaf v0.5.1 · Flow+",
-                    "## Added\n- Content search and saved smart-filter presets.\n- Split tabs and archive browsing inside the tab workspace.\n\n## Improved\n- Faster large-folder rendering with windowed UI and background indexing.\n- Further memory reductions while browsing large photo folders.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
-                    "https://github.com/mrsealhh/awaf/releases/tag/v0.5.1", "2026-12-22T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 17_200_000, "https://github.com/mrsealhh/awaf/releases/download/v0.5.1/Awaf.exe", new string('A', 64)),
-                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 1_900, "https://github.com/mrsealhh/awaf/releases/download/v0.5.1/SHA256SUMS.txt", null)]);
+                    "v0.6.1", latestVersion, "Awaf v0.6.1 · Prism+",
+                    "## Added\n- Split tabs, drag-and-drop tabs and archive browsing inside the tab workspace.\n- Saved smart-filter presets and content search.\n\n## Improved\n- Faster large-folder rendering with windowed UI and background indexing.\n- Further memory reductions while browsing large photo folders.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
+                    "https://github.com/mrsealhh/awaf/releases/tag/v0.6.1", "2026-12-22T12:00:00Z",
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 17_500_000, "https://github.com/mrsealhh/awaf/releases/download/v0.6.1/Awaf.exe", new string('A', 64)),
+                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_000, "https://github.com/mrsealhh/awaf/releases/download/v0.6.1/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;
             }

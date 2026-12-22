@@ -7,9 +7,13 @@ namespace Awaf.App;
 public sealed class AwafApp : Component
 {
     readonly AwafStore _store;
-    readonly Ref<Element> _rootRef = new();
+    readonly Ref<Element> _rootRef;
 
-    public AwafApp(AwafStore store) => _store = store;
+    public AwafApp(AwafStore store)
+    {
+        _store = store;
+        _rootRef = store.AppRootRef;
+    }
 
     public AwafStore Store => _store;
 

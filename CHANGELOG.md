@@ -5,7 +5,32 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.5.x follow-ups: virtual scrolling/windowing for large folders, drag & drop, split tabs, more archive/media formats, Shell integration, bilingual UI and theme customization.
+- v0.6.x / v0.7 follow-ups: virtual scrolling/windowing for large folders, drag & drop, split tabs/tab reorder, 7z/RAR reading, Shell integration, bilingual UI/accessibility/remappable shortcuts, plugin providers, multi-window/tray.
+
+## [0.6.0] - 2026-12-22
+
+**Prism milestone: Theme Studio personalization, operation history with true redo & Recycle Bin restore, TAR/TAR.GZ creation + Ogg/Opus/MKV/WebM metadata, and a default-off read-only local MCP/CLI (built via four parallel workstreams).**
+
+### Added
+
+- **Theme Studio**: `ThemePreset` (`classic` / `midnight` / `forest` / `sunset` / `mono`) with dedicated dark/light backdrop, glow, panel, border, sidebar and overlay tokens; `AccentCustom` (`#RRGGBB`, normalized, validated) applied live via AwAUI dynamic stylesheet derived accent tokens shared by root and overlays; `GlassOpacity` (0.60–1.00, UI 60/75/85/100%); `Density` (`comfortable` / `compact`); store APIs `SetThemePreset`, `SetAccentCustom`, `ClearAccentCustom`, `SetGlassOpacity`, `SetDensity`, `ResetAppearance`; Settings UI preview and controls (`theme-*` IDs); settings normalize/clone/persist with legacy defaults.
+- **Operation History + true Redo**: redo stack (`Ctrl+Y`, `Ctrl+Shift+Z`) covering new folder/file, single rename, batch rename, copy, move, recycle-bin delete, extract-to-subfolder and ZIP/TAR/TAR.GZ compression; `RecycleBinRestore.RestoreAsync` restores `$I`/`$R` pairs making recycle delete undoable; `HistoryOverlay` (`Ctrl+Shift+O` / palette / status bar) with undoable and redoable sections, icons, details, timestamps, states and empty states; bounds undo 24 / redo 24 / history 60; reentrancy guard; failed undo/redo keeps entries with error toast; palette `cmd-redo`/`cmd-history`, dynamic labels, status-bar redo/history buttons, shortcut help updated.
+- **Archive creation breadth**: `ArchiveService.CreateTarAsync`, `CreateTarGzAsync`, `CreateArchiveAsync` (USTAR + PAX long/Unicode paths, nested roots, empty dirs, deterministic ordering, skips reparse points/self, `.part` atomic move, progress/cancel/pause gate); `SuggestArchivePath(parent, baseName, format)`; store `CompressSelectedAsync(format)` / `CompressSelectedAsAsync` / `CompressSelectionToAsync` with task queue TAR/TAR.GZ labels, context menu `ctx-compress-tar` / `ctx-compress-tar-gz`, palette `cmd-compress-tar` / `cmd-compress-tar-gz`, Toast undo; `.tar`/`.tar.gz`/`.tgz` summary preview.
+- **Media metadata breadth**: bounded Ogg Vorbis/Opus parser (ID headers, OpusHead/pre-skip, Vorbis comments/OpusTags, granule duration, sample rate/channels/codec/tags/bitrate); Matroska/WebM EBML parser (TimecodeScale/Duration/Title, tracks codec mapping, width/height, sample rate/channels, tags); bounded 8 MB header scan, corrupt/truncated returns null; preview routing/classification updated.
+- **Local read-only MCP server & CLI**: `LocalTools` shared bounded tools (`LocalTools.ListDirectory`, `SearchFiles`, `FileInfo`, `ReadText`, `ListArchive`); `LocalMcpServer.Run` newline-delimited JSON-RPC 2.0 stdio (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, error codes, 1 MB line bound) exposing `awaf_list_directory`, `awaf_search_files`, `awaf_file_info`, `awaf_read_text`, `awaf_list_archive`; `LocalCli.RunCli` (`--cli [--json] list|search|info|read|archive`, `--help`, `--limit`, `--max`, `--max-chars`, `--hash`, `--hidden`); `Program.cs` early `--mcp`/`--cli` branches before UI/store/update/settings; no network/ports/user-file writes; NativeAOT-safe manual JSON serialization.
+- **ArchiveService listing APIs**: `List`, `ListAsync`, `ArchiveEntryInfo`, `ArchiveListResult` power read-only archive listing/preview (1 GB / 20,000 scanned entries caps).
+
+### Fixed
+
+- Root focus reference unified in `AwafApp` (`store.AppRootRef`), making `FocusListSoon`, dialog-close focus restore, Quick Look focus restoration and global shortcuts reliable after modal dialogs (diagnosed from a parallel UI test flake; `CloseDialog` also schedules focus restore).
+
+### Quality
+
+- **389 / 389** xUnit tests pass: +24 `ThemeStudioTests`, +28 `HistoryRedoTests`, +24 `MoreFormatsTests`, +35 `InteropTests` (plus v0.5.0's 278).
+- Headless scenes: **24 dark + 4 light**, zero diagnostics (new `theme`, `history` scenes); **22 screenshots**; Release build 0 warnings / 0 errors.
+- Real published v0.5.0 → v0.6.0 upgrade verified (helper exit 0, target `0.6.0.0`, relaunched process alive, backup/staging cleaned); `Awaf-Setup.exe` `0.6.0.0` silent install/uninstall verified with matching hash; published `--cli --json list` and `--mcp` initialize/tools/list smoke-tested.
+- Startup/memory (same Python/ctypes script, 3 runs): 114–141 ms to first window; home working set ~82.7 MB / private ~55.3 MB after 3s (~+3.6 MB vs v0.5.0 for Theme Studio, history/redo, format parsers and interop layer). NativeAOT exe 17,120,768 bytes; installer 7,792,212 bytes.
+- Version bumped to `0.6.0` (`0.6.0.0`), About/hero labels and preview sample updated, docs/screenshots synced.
 
 ## [0.5.0] - 2026-12-22
 
@@ -396,7 +421,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.6.0
 [0.5.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.5.0
 [0.4.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.4.0
 [0.3.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.3.3

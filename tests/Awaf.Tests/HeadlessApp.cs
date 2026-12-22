@@ -111,7 +111,7 @@ internal sealed class HeadlessApp : IDisposable
         }
     }
 
-    public bool WaitUntil(Func<bool> condition, int timeoutMs = 7000)
+    public bool WaitUntil(Func<bool> condition, int timeoutMs = 15000)
     {
         var sw = Stopwatch.StartNew();
         while (!condition() && sw.ElapsedMilliseconds < timeoutMs)

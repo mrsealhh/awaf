@@ -25,6 +25,8 @@
 | `Delete` | 移到回收站 |
 | `Shift + Delete` | 永久删除（弹出确认对话框） |
 | `Ctrl + Z` | 撤销上一步文件操作；也可点击状态栏的撤销条目或 Toast 的“撤销” |
+| `Ctrl + Y` / `Ctrl + Shift + Z` | 重做已撤销的文件操作；支持新建 / 重命名 / 批量重命名 / 复制 / 移动 / 回收站删除 / 解压子文件夹 / 压缩归档 |
+| `Ctrl + Shift + O` | 打开 / 关闭操作历史面板（可撤销 / 可重做栈可视化；面板内 `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 继续生效） |
 | `Alt + Enter` | 查看所选项目属性与 SHA-256 |
 | `Ctrl + T` | 新建标签页（主页） |
 | `Ctrl + W` | 关闭当前标签页；仅剩一个标签时回到主页 |
@@ -75,3 +77,16 @@
   （上限 96 KB）；面板按钮可复制预览路径；`PageUp` / `PageDown` / `Home` / `End` 滚动内容；关闭后焦点回到工作区。
 - **归档**：选中 ZIP / TAR / TAR.GZ / TGZ / GZ 后右键或 `Ctrl+K` 执行“解压到子文件夹 / 解压到当前文件夹”；选中文件或多选后
   “压缩为 ZIP”，完成 Toast 可一键撤销新建归档。
+
+## v0.6.0 主题工作室、操作历史、格式与 CLI / MCP
+
+- **主题工作室**：`Ctrl+,` 打开设置，顶部“主题工作室”：选择 5 套预设（极光 / 午夜 / 森境 / 暮霞 / 石墨）、在 `theme-accent-custom` 输入
+  `#RRGGBB` 后点“应用”（或“恢复预设”）、选择玻璃不透明度 60 / 75 / 85 / 100% 与舒适 / 紧凑密度；所有改动实时生效并持久化，
+  “重置”仅恢复外观字段。
+- **操作历史 / 重做**：`Ctrl+Shift+O` 打开历史面板；`Ctrl+Z` 撤销、`Ctrl+Y` / `Ctrl+Shift+Z` 重做；`Esc` 或点击遮罩关闭。
+  状态栏“历史”按钮、撤销 / 重做 chip 与 `Ctrl+K` 中的“操作历史 / 撤销 / 重做”等价。回收站删除现可撤销并从回收站恢复。
+- **归档创建与媒体**：右键 / `Ctrl+K` 可“压缩为 ZIP / TAR / TAR.GZ”；`.tar` / `.tar.gz` / `.tgz` 可在预览窗格查看条目摘要；
+  Ogg / Opus / MKV / WebM 显示时长、编码、分辨率、采样率与标签（不播放）。
+- **本机只读 CLI / MCP**（默认关闭，不弹出窗口，不写设置或用户文件）：
+  `Awaf.exe --cli [--json] list <path>`、`search <root> <query...>`、`info <path> [--hash]`、`read <path>`、`archive <path>`；
+  `Awaf.exe --mcp` 在 stdin/stdout 上提供换行分隔 JSON-RPC 2.0 只读工具（不监听端口、无网络）。
