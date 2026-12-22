@@ -102,7 +102,7 @@ public sealed class FolderViewPreference
     public FolderViewPreference Copy() => new() { View = View, SortColumn = SortColumn, SortDescending = SortDescending };
 }
 
-public sealed class AwafSettings
+public sealed partial class AwafSettings
 {
     public int SchemaVersion { get; set; } = 1;
     public bool IsLight { get; set; }
@@ -229,6 +229,7 @@ public sealed class AwafSettings
             normalized = bounded;
         }
         FolderViews = normalized;
+        WindowPlacement = WindowPlacementRules.NormalizeForStorage(WindowPlacement);
     }
 
     public static string NormalizeFolderKey(string path)
@@ -253,6 +254,7 @@ public sealed class AwafSettings
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
         copy.BackdropImagePath = BackdropImagePath;
         copy.BackdropOpacity = BackdropOpacity;
+        copy.WindowPlacement = WindowPlacement?.Copy();
         return copy;
     }
 }

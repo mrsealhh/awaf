@@ -240,6 +240,7 @@ public sealed partial class AwafStore : IDisposable
         foreach (var pair in s.FolderViews)
             _folderViews[pair.Key] = pair.Value.Copy();
         ApplyLibrarySettings(s);
+        ApplyTraySettings(s);
     }
 
     public void Persist()
@@ -281,6 +282,7 @@ public sealed partial class AwafStore : IDisposable
                     ? (Path.GetDirectoryName(persistedArchive) ?? _recentLocations.FirstOrDefault())
                     : ActiveTabModel.Location,
         };
+        WriteTraySettings(s);
         SettingsStore.Save(s, _settingsPath);
     }
 
@@ -320,6 +322,7 @@ public sealed partial class AwafStore : IDisposable
             Reactive.CurrentThreadDispatcher = dispatcher;
             Reactive.DefaultDispatcher = dispatcher;
         }
+        FlushPendingUiActions();
     }
 
     public void AttachWindow(Window window)
@@ -331,6 +334,7 @@ public sealed partial class AwafStore : IDisposable
             IsMaximized.Value = w.WindowState == WindowState.Maximized;
             if (w.WindowState == WindowState.Minimized) TrimMemory(trimSearchIndex: true);
         };
+        HookWindowPlacement(window);
     }
 
     public Window? HostWindow => _window;
@@ -342,7 +346,11 @@ public sealed partial class AwafStore : IDisposable
     }
 
     public void BeginDragMove() { if (_window is not null) _window.BeginDragMove(); }
-    public void MinimizeWindow() { _window?.Minimize(); }
+    public void MinimizeWindow()
+    {
+        if (MinimizeToTray.Peek() && EnableTrayIcon.Peek()) { HideWindowToTray(); return; }
+        _window?.Minimize();
+    }
     public void ToggleMaximizeWindow() { _window?.ToggleMaximize(); }
     public void CloseWindow() { _window?.Close(); }
     public void BeginResize(WindowResizeEdge edge) { _window?.BeginDragResize(edge); }
@@ -913,6 +921,7 @@ public sealed partial class AwafStore : IDisposable
         _recentLocations.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         _recentLocations.Insert(0, path);
         if (_recentLocations.Count > 12) _recentLocations.RemoveRange(12, _recentLocations.Count - 12);
+        RecentVersion.Value++;
         SidebarVersion.Value++;
     }
 
@@ -921,6 +930,7 @@ public sealed partial class AwafStore : IDisposable
         _recentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         _recentFiles.Insert(0, path);
         if (_recentFiles.Count > 10) _recentFiles.RemoveRange(10, _recentFiles.Count - 10);
+        RecentVersion.Value++;
     }
 
     public bool IsPinnedFavorite(string path) =>

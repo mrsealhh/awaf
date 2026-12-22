@@ -1086,6 +1086,9 @@ public sealed partial class SettingsOverlay : Component
                     : $"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。",
                 Ui.Button("settings-clear-folder-views", "清除记忆", _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0))));
 
+        // Window placement, tray and recent history cleanup
+        body.Children.Add(BuildWindowSection(store));
+
         // Aggregated library directories (自定义聚合下载/文档/图片/音乐/视频来源)
         body.Children.Add(BuildLibrarySection(store));
 
