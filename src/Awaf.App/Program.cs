@@ -103,7 +103,7 @@ public static class Program
         try
         {
             var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
-                checkUpdatesOnStart: !noUpdateCheck);
+                checkUpdatesOnStart: !noUpdateCheck, shellIntegration: ShellIntegrationService.CreateForCurrentProcess());
             StartupTrace.Mark("store-created");
             if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
             if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;

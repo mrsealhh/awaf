@@ -20,6 +20,7 @@ public sealed partial class AwafStore : IDisposable
     readonly HttpClient? _injectedUpdateHttp;
     readonly string _updateDirectory;
     readonly string _searchIndexDirectory;
+    readonly ShellIntegrationService _shellIntegration;
     bool _started;
     HttpClient? _updateHttp;
 
@@ -133,9 +134,14 @@ public sealed partial class AwafStore : IDisposable
         string? updateDirectory = null,
         string? indexDirectory = null,
         string? recycleBinRootOverride = null,
-        string? recoveryPath = null)
+        string? recoveryPath = null,
+        ShellIntegrationService? shellIntegration = null)
     {
         _persist = persist;
+        // Production wires the real HKCU store from Program.Main; tests, headless UI and preview default to an
+        // in-memory registry so they never touch the real registry.
+        _shellIntegration = shellIntegration ?? ShellIntegrationService.CreateInMemory();
+        ShellIntegrationStatus.Value = _shellIntegration.GetStatus();
         _autoLoadRequested = autoLoad;
         _checkUpdatesOnStart = checkUpdatesOnStart;
         _injectedUpdateHttp = updateHttp;
