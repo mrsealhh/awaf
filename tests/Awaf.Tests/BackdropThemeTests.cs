@@ -427,6 +427,7 @@ public sealed class BackdropThemeTests
             store.SetAccent("ember");
             store.ToggleHidden();
             store.SetThemePreset("sunset");
+            store.SetSolidMode(true);
             store.SetGlassOpacity(0.60);
             store.SetDensity("compact");
             store.SetBackdropOpacity(0.45);
@@ -434,6 +435,8 @@ public sealed class BackdropThemeTests
             int version = store.BackdropVersion.Peek();
 
             store.ResetAppearance();
+            Assert.False(store.SolidMode.Peek());
+            Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(store));
             Assert.Equal("", store.BackdropImagePath.Peek());
             Assert.Equal("", store.ThemeBackdropDraft.Peek());
             Assert.Equal("", store.BackdropError.Peek());

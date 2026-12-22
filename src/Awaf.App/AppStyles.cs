@@ -55,6 +55,10 @@ public static class AppStyles
             --accent-faint: rgba(95, 242, 224, 0.03);
             --accent-shadow: rgba(45, 220, 205, 0.18);
             --row-selected: rgba(95, 242, 224, 0.115);
+            --sel-bg: rgba(255, 255, 255, 0.09);
+            --sel-border: rgba(255, 255, 255, 0.16);
+            --sel-icon-bg: rgba(255, 255, 255, 0.10);
+            --sel-icon-border: rgba(255, 255, 255, 0.16);
             --glow-a: rgba(24, 220, 205, 0.27);
             --glow-b: rgba(64, 128, 255, 0.20);
             --glow-c: rgba(146, 91, 255, 0.13);
@@ -155,6 +159,10 @@ public static class AppStyles
             --accent-faint: rgba(11, 142, 144, 0.025);
             --accent-shadow: rgba(11, 142, 144, 0.18);
             --row-selected: rgba(11, 142, 144, 0.105);
+            --sel-bg: rgba(0, 0, 0, 0.07);
+            --sel-border: rgba(0, 0, 0, 0.14);
+            --sel-icon-bg: rgba(0, 0, 0, 0.08);
+            --sel-icon-border: rgba(0, 0, 0, 0.14);
             --glow-a: rgba(40, 196, 190, 0.22);
             --glow-b: rgba(90, 160, 255, 0.18);
             --glow-c: rgba(160, 130, 255, 0.13);
@@ -737,7 +745,7 @@ public static class AppStyles
             background-color: var(--glass-1); color: var(--text); cursor: pointer; text-align: left;
         }
         .side-home:hover { border-color: var(--border-strong); background-color: var(--glass-2); }
-        .side-home.is-active { border-color: var(--accent-border); background-image: linear-gradient(135deg, var(--accent-soft), var(--glass-1)); }
+        .side-home.is-active { border-color: var(--sel-border); background-color: var(--sel-bg); box-shadow: inset 2px 0 0 var(--accent); }
         .home-orb { width: 34px; height: 34px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; background-color: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
         .side-home-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .side-home-title { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
@@ -756,13 +764,13 @@ public static class AppStyles
             background-color: transparent; color: var(--text-2); cursor: pointer;
         }
         .fav-tile:hover { background-color: var(--hover); border-color: var(--border-soft); color: var(--text); }
-        .fav-tile.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--text); }
+        .fav-tile.is-active { background-color: var(--sel-bg); border-color: var(--sel-border); color: var(--text); }
         .fav-icon { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .fav-label { font-size: 10.5px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
         .side-pinned { gap: 2px; }
         .pinned-row { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 9px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; }
         .pinned-row:hover { background-color: var(--hover); }
-        .pinned-row.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); }
+        .pinned-row.is-active { background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: inset 2px 0 0 var(--accent); }
         .pinned-icon { color: var(--accent); flex-shrink: 0; }
         .pinned-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .unpin-btn { width: 24px; height: 24px; border-radius: 7px; opacity: 0.55; flex-shrink: 0; }
@@ -770,9 +778,9 @@ public static class AppStyles
         .side-drives { gap: 2px; }
         .drive-row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 8px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; }
         .drive-row:hover { background-color: var(--hover); border-color: var(--border-soft); }
-        .drive-row.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); }
+        .drive-row.is-active { background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: inset 2px 0 0 var(--accent); }
         .drive-icon { width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--glass-2); color: var(--text-2); border: 1px solid var(--border-soft); }
-        .drive-row.is-active .drive-icon { color: var(--accent); background-color: var(--accent-soft); border-color: var(--accent-border); }
+        .drive-row.is-active .drive-icon { color: var(--accent); background-color: var(--sel-icon-bg); border-color: var(--sel-icon-border); }
         .drive-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
         .drive-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
         .drive-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -786,9 +794,9 @@ public static class AppStyles
         .side-tabs { gap: 2px; }
         .tab-row { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 7px; border-radius: 11px; border: 1px solid transparent; cursor: pointer; }
         .tab-row:hover { background-color: var(--hover); }
-        .tab-row.is-active { background-image: linear-gradient(135deg, var(--accent-soft), var(--glass-1)); border-color: var(--accent-border); box-shadow: inset 2px 0 0 var(--accent); }
+        .tab-row.is-active { background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: inset 2px 0 0 var(--accent); }
         .tab-icon { width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--glass-2); color: var(--text-2); }
-        .tab-row.is-active .tab-icon { background-color: var(--accent); color: var(--accent-ink); }
+        .tab-row.is-active .tab-icon { background-color: var(--sel-icon-bg); color: var(--accent); }
         .tab-text { flex: 1; min-width: 0; }
         .tab-title { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tab-row.is-active .tab-title { color: var(--text); font-weight: 700; }
@@ -819,7 +827,7 @@ public static class AppStyles
         .address-wrap {
             flex: 1; min-width: 0; height: 38px; display: flex; align-items: center; gap: 8px;
             padding: 0 5px 0 12px; border: 1px solid var(--accent-border); border-radius: 13px;
-            background-color: var(--glass-2); box-shadow: 0 0 0 3px var(--accent-soft);
+            background-color: var(--glass-2); box-shadow: none;
         }
         .address-icon { color: var(--accent); flex-shrink: 0; }
         .address-input { flex: 1; min-width: 0; height: 34px; padding: 0; border: none; border-radius: 0; background-color: transparent; color: var(--text); font-size: 12.5px; box-shadow: none; }
@@ -859,7 +867,7 @@ public static class AppStyles
         }
         .file-row.is-search { grid-template-columns: minmax(0, 1fr) 160px 136px 78px; }
         .file-row:hover { background-color: var(--row-hover); }
-        .file-row.is-selected { background-image: linear-gradient(90deg, var(--row-selected), var(--accent-faint)); border-color: var(--accent-border); box-shadow: inset 2px 0 0 var(--accent); }
+        .file-row.is-selected { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .file-row.is-cut { opacity: 0.55; }
         .cell { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .cell-name { display: flex; align-items: center; gap: 9px; }
@@ -900,7 +908,7 @@ public static class AppStyles
             padding: 12px 7px 8px 7px; border-radius: 15px; border: 1px solid transparent; cursor: default;
         }
         .icon-card:hover { background-color: var(--row-hover); border-color: var(--border-soft); }
-        .icon-card.is-selected { background-color: var(--row-selected); border-color: var(--accent-border); box-shadow: 0 8px 24px var(--accent-shadow); }
+        .icon-card.is-selected { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .icon-card.is-cut { opacity: 0.55; }
         .icon-thumb { position: relative; width: 84px; height: 84px; border-radius: 22px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
         .icon-thumb.has-image { width: 80px; height: 80px; padding: 0; border-radius: 18px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
@@ -914,7 +922,7 @@ public static class AppStyles
         .list-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px 6px; padding: 12px 12px 18px 12px; }
         .list-item { width: 228px; height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 6px; border-radius: 9px; border: 1px solid transparent; cursor: default; }
         .list-item:hover { background-color: var(--row-hover); border-color: var(--border-soft); }
-        .list-item.is-selected { background-color: var(--row-selected); border-color: var(--accent-border); }
+        .list-item.is-selected { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .list-item.is-cut { opacity: 0.55; }
         .list-icon { width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
         .list-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -924,7 +932,7 @@ public static class AppStyles
         .photo-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; padding: 14px 14px 18px 14px; }
         .photo-card { width: 212px; height: 212px; flex-shrink: 0; position: relative; display: flex; flex-direction: column; gap: 5px; padding: 8px 8px 9px 8px; border-radius: 18px; border: 1px solid var(--border-soft); background-color: var(--glass-1); cursor: default; }
         .photo-card:hover { background-color: var(--glass-2); border-color: var(--border-strong); }
-        .photo-card.is-selected { background-color: var(--row-selected); border-color: var(--accent-border); box-shadow: 0 10px 28px var(--accent-shadow); }
+        .photo-card.is-selected { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .photo-card.is-cut { opacity: 0.55; }
         .photo-thumb { position: relative; width: 100%; height: 148px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 13px; border: 1px solid var(--border-soft); }
         .photo-thumb.has-image { padding: 0; background-color: var(--glass-2); }
@@ -949,7 +957,7 @@ public static class AppStyles
         .column-row { height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 7px 0 6px; margin-bottom: 1px; border-radius: 8px; border: 1px solid transparent; cursor: default; }
         .column-row:hover { background-color: var(--row-hover); border-color: var(--border-soft); }
         .column-row.is-trail { background-color: var(--accent-faint); border-color: var(--border-soft); }
-        .column-row.is-selected { background-image: linear-gradient(90deg, var(--row-selected), var(--accent-faint)); border-color: var(--accent-border); box-shadow: inset 2px 0 0 var(--accent); }
+        .column-row.is-selected { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .column-row.is-cut { opacity: 0.55; }
         .column-row-icon { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
         .column-row-name { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -957,7 +965,7 @@ public static class AppStyles
         .column-row.is-trail .column-row-name { color: var(--text-2); }
         .column-row-link { color: var(--faint); flex-shrink: 0; }
         .column-row-chevron { color: var(--faint); flex-shrink: 0; }
-        .column-row.is-selected .column-row-chevron { color: var(--accent); }
+        .column-row.is-selected .column-row-chevron { color: var(--text-2); }
         .column-state { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 18px 14px; text-align: center; }
         .column-state-icon { width: 40px; height: 40px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background-color: var(--glass-1); border: 1px solid var(--border-soft); color: var(--muted); }
         .column-state-icon.is-error { color: var(--danger); border-color: rgba(255, 117, 117, 0.28); }
@@ -1307,9 +1315,9 @@ public static class AppStyles
         .cmdk-input { flex: 1; min-width: 0; height: 46px; padding: 0; border: none; border-radius: 0; background-color: transparent; color: var(--text); font-size: 15px; box-shadow: none; }
         .cmdk-list { flex: 1; min-height: 0; max-height: 416px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 8px; }
         .cmdk-item { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; }
-        .cmdk-item.is-active { background-image: linear-gradient(90deg, var(--accent-soft), var(--glass-1)); border-color: var(--accent-border); }
+        .cmdk-item.is-active, .quick-search-row.is-active { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .cmdk-icon { width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--glass-2); color: var(--text-2); }
-        .cmdk-item.is-active .cmdk-icon { background-color: var(--accent); color: var(--accent-ink); }
+        .cmdk-item.is-active .cmdk-icon { background-color: var(--sel-icon-bg); color: var(--accent); }
         .cmdk-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .cmdk-item-title { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .cmdk-item-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1463,7 +1471,7 @@ public static class AppStyles
         .accent-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
         .accent-swatch { height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
         .accent-swatch:hover { border-color: var(--border-strong); color: var(--text); }
-        .accent-swatch.is-active { border-color: var(--accent-border); background-color: var(--accent-soft); color: var(--text); }
+        .accent-swatch.is-active { border-color: var(--sel-border); background-color: var(--sel-bg); color: var(--text); }
         .accent-dot { width: 12px; height: 12px; border-radius: 999px; flex-shrink: 0; box-shadow: 0 0 10px rgba(255, 255, 255, 0.16); }
         .accent-name { overflow: hidden; text-overflow: ellipsis; }
         .switch { width: 42px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-start; padding: 3px; border-radius: 999px; border: 1px solid var(--border-strong); background-color: var(--glass-2); cursor: pointer; }
@@ -1618,6 +1626,21 @@ public static class AppStyles
         .hist-foot-key { flex-shrink: 0; font-weight: 700; color: var(--text-2); }
         /* ---------- Theme Studio ---------- */
         .settings-drawer, .modal, .cmdk-panel, .ql-window, .tc-panel { backdrop-filter: blur(24px) saturate(145%); }
+        .theme-solid-row { display: flex; min-width: 0; padding: 0; }
+        .solid-mode-card {
+            width: 100%; min-height: 46px; height: 100%; padding: 5px 8px; display: flex; align-items: center; justify-content: space-between; gap: 7px;
+            border-radius: 12px; border: 1px solid var(--border); background-color: var(--glass-1); color: var(--text); cursor: pointer; text-align: left;
+        }
+        .solid-mode-card:hover { border-color: var(--border-strong); background-color: var(--glass-2); }
+        .solid-mode-card.is-active { border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .solid-mode-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; }
+        .solid-mode-swatch { position: relative; width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; overflow: hidden; border: 1px solid var(--border-strong); background-color: var(--panel-solid); }
+        .solid-mode-swatch::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background-color: var(--accent); }
+        .solid-mode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        .solid-mode-title { font-size: 11px; line-height: 14px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .solid-mode-desc { font-size: 8.5px; line-height: 10px; color: var(--muted); white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+        .solid-mode-card.is-active .solid-mode-desc { color: var(--text-2); }
+        .solid-mode-switch { flex-shrink: 0; pointer-events: none; }
         .theme-preview {
             display: flex; flex-direction: column; gap: 5px; padding: 7px 9px 8px 9px;
             border-radius: 14px; border: 1px solid var(--border); background-color: var(--panel);
@@ -1641,11 +1664,11 @@ public static class AppStyles
             border: 1px solid var(--border-soft); background-color: var(--glass-1);
         }
         .theme-preview-row { height: 16px; display: flex; align-items: center; gap: 6px; padding: 0 5px; border-radius: 5px; border: 1px solid transparent; }
-        .theme-preview-row.is-selected { background-image: linear-gradient(90deg, var(--row-selected), var(--accent-faint)); border-color: var(--accent-border); }
+        .theme-preview-row.is-selected { background-color: var(--sel-bg); border-color: var(--sel-border); }
         .theme-preview-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; background-color: var(--accent-soft); border: 1px solid var(--accent-border); }
         .theme-preview-row.is-selected .theme-preview-dot { background-color: var(--accent); }
         .theme-preview-line { flex: 1; min-width: 0; height: 4px; border-radius: 999px; background-color: var(--border-strong); opacity: 0.55; }
-        .theme-preview-row.is-selected .theme-preview-line { background-image: linear-gradient(90deg, var(--accent), var(--accent-2)); opacity: 0.85; }
+        .theme-preview-row.is-selected .theme-preview-line { background-color: var(--text-2); opacity: 0.85; }
         .theme-preview-meta { width: 42px; height: 4px; border-radius: 999px; background-color: var(--border); opacity: 0.7; flex-shrink: 0; }
         .theme-preset-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
         .theme-preset-card {
@@ -1654,7 +1677,7 @@ public static class AppStyles
             color: var(--text-2); cursor: pointer; text-align: center;
         }
         .theme-preset-card:hover { border-color: var(--border-strong); background-color: var(--glass-2); color: var(--text); }
-        .theme-preset-card.is-active { border-color: var(--accent-border); background-color: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-border); }
+        .theme-preset-card.is-active { border-color: var(--sel-border); background-color: var(--sel-bg); color: var(--text); box-shadow: none; }
         .theme-preset-swatch { width: 100%; height: 14px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.14); flex-shrink: 0; }
         .theme-preset-swatch.preset-swatch-classic { background-image: linear-gradient(135deg, #0d3b45, #204c86 52%, #5a3bb0); }
         .theme-preset-swatch.preset-swatch-midnight { background-image: linear-gradient(135deg, #050a1c, #1c2f7a 58%, #4c2aa8); }
@@ -1670,7 +1693,7 @@ public static class AppStyles
             border: 1px solid var(--border); background-color: var(--glass-1); color: var(--text);
             font-family: "Cascadia Mono", Consolas, monospace; font-size: 11.5px; letter-spacing: 0.3px;
         }
-        .theme-hex-input:focus, .theme-hex-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+        .theme-hex-input:focus, .theme-hex-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: none; }
         .theme-custom-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
         .theme-custom-status { display: flex; align-items: center; gap: 6px; min-height: 14px; font-size: 10px; color: var(--muted); white-space: normal; }
         .theme-accent-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 9.5px; font-weight: 600; white-space: nowrap; }
@@ -1691,7 +1714,7 @@ public static class AppStyles
 
         /* ---------- Theme Studio compact studio layout ---------- */
         .settings-scroll > .set-section:first-child { padding: 8px 11px 5px 11px; gap: 0; }
-        .theme-top-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 7px; align-items: stretch; padding-bottom: 4px; }
+        .theme-top-grid { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 0.95fr) minmax(0, 1.1fr); gap: 7px; align-items: stretch; padding-bottom: 4px; }
         .theme-preview {
             flex-direction: row; align-items: center; gap: 6px; padding: 4px 7px; min-height: 38px;
             border-radius: 12px; border: 1px solid var(--border); background-color: var(--panel);
@@ -1742,7 +1765,7 @@ public static class AppStyles
             border: 1px solid var(--border); background-color: var(--glass-1); color: var(--text);
             font-size: 10px; box-sizing: border-box;
         }
-        .theme-backdrop-input:focus, .theme-backdrop-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+        .theme-backdrop-input:focus, .theme-backdrop-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: none; }
         .theme-backdrop-block .btn.sm { height: 24px; padding: 0 7px; font-size: 9.5px; border-radius: 8px; }
 
         /* ---------- Remappable shortcuts (Settings → 快捷键) ---------- */
@@ -1758,7 +1781,7 @@ public static class AppStyles
         .keymap-group-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
         .keymap-row { min-height: 34px; display: flex; align-items: center; gap: 5px; padding: 3px 5px 3px 8px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .keymap-row.is-custom { border-color: var(--accent-border); background-color: var(--accent-soft); }
-        .keymap-row.is-capturing { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+        .keymap-row.is-capturing { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none; }
         .keymap-label-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
         .keymap-label { font-size: 10.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .keymap-default-hint { font-size: 8.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1839,6 +1862,8 @@ public static class AppStyles
         .density-compact .settings-foot { min-height: 34px; }
         .density-compact .theme-preview { padding: 5px 6px; gap: 5px; }
         .density-compact .theme-preset-card { padding: 2px 3px; gap: 1px; }
+        .density-compact .solid-mode-card { min-height: 40px; padding: 3px 6px; }
+        .density-compact .solid-mode-desc { font-size: 8px; line-height: 9px; -webkit-line-clamp: 2; }
         .density-compact .modal { gap: 10px; padding: 16px; }
         .density-compact .cmdk-item { min-height: 40px; padding: 4px 9px; }
         .density-compact .ctx-item { min-height: 28px; }
@@ -1866,21 +1891,23 @@ public static class AppStyles
         }
         .app.preset-minimal .side-home.is-active, .app-scope.preset-minimal .side-home.is-active,
         .app.preset-minimal .cmdk-item.is-active, .app-scope.preset-minimal .cmdk-item.is-active {
-            background-image: none; background-color: var(--hover); border-color: var(--border-soft); box-shadow: none;
+            background-image: none; background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: none;
+        }
+        .app.preset-minimal .side-home.is-active, .app-scope.preset-minimal .side-home.is-active {
+            box-shadow: inset 2px 0 0 var(--accent);
         }
         .app.preset-minimal .tab-row.is-active, .app-scope.preset-minimal .tab-row.is-active {
-            background-image: none; background-color: var(--hover); border-color: var(--border-soft);
+            background-image: none; background-color: var(--sel-bg); border-color: var(--sel-border);
             box-shadow: inset 2px 0 0 var(--accent);
         }
         .app.preset-minimal .file-row.is-selected, .app-scope.preset-minimal .file-row.is-selected,
         .app.preset-minimal .column-row.is-selected, .app-scope.preset-minimal .column-row.is-selected {
-            background-image: none; background-color: var(--row-selected); border-color: var(--border-strong);
-            box-shadow: inset 2px 0 0 var(--accent);
+            background-image: none; background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: none;
         }
         .app.preset-minimal .icon-card.is-selected, .app-scope.preset-minimal .icon-card.is-selected,
         .app.preset-minimal .list-item.is-selected, .app-scope.preset-minimal .list-item.is-selected,
         .app.preset-minimal .photo-card.is-selected, .app-scope.preset-minimal .photo-card.is-selected {
-            background-color: var(--row-selected); border-color: var(--border-strong); box-shadow: none;
+            background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: none;
         }
         .app.preset-minimal .drive-fill, .app-scope.preset-minimal .drive-fill,
         .app.preset-minimal .update-progress-fill, .app-scope.preset-minimal .update-progress-fill,
@@ -1896,10 +1923,10 @@ public static class AppStyles
         }
         .app.preset-minimal .theme-preview, .app-scope.preset-minimal .theme-preview { box-shadow: none; }
         .app.preset-minimal .theme-preview-row.is-selected, .app-scope.preset-minimal .theme-preview-row.is-selected {
-            background-image: none; background-color: var(--row-selected); border-color: var(--border-strong);
+            background-image: none; background-color: var(--sel-bg); border-color: var(--sel-border);
         }
         .app.preset-minimal .theme-preview-row.is-selected .theme-preview-line, .app-scope.preset-minimal .theme-preview-row.is-selected .theme-preview-line {
-            background-image: none; background-color: var(--accent);
+            background-image: none; background-color: var(--text-2);
         }
         .app.preset-minimal .btn:focus-visible, .app-scope.preset-minimal .btn:focus-visible,
         .app.preset-minimal .icon-btn:focus-visible, .app-scope.preset-minimal .icon-btn:focus-visible,
@@ -1907,7 +1934,7 @@ public static class AppStyles
         .app.preset-minimal .seg-opt:focus-visible, .app-scope.preset-minimal .seg-opt:focus-visible,
         .app.preset-minimal .accent-swatch:focus-visible, .app-scope.preset-minimal .accent-swatch:focus-visible,
         .app.preset-minimal .theme-preset-card:focus-visible, .app-scope.preset-minimal .theme-preset-card:focus-visible {
-            border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border);
+            border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none;
         }
 
         /* ---------- Focus treatment (override Fluent defaults on borderless fields) ---------- */
@@ -1917,7 +1944,7 @@ public static class AppStyles
             outline: none; border: none; border-radius: 0; box-shadow: none; background-color: transparent;
         }
         .modal-input:focus, .modal-input:focus-visible {
-            outline: none; border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background-color: var(--glass-2);
+            outline: none; border: 1px solid var(--accent); box-shadow: none; background-color: var(--glass-2);
         }
         .btn:focus-visible, .icon-btn:focus-visible, .seg-btn:focus-visible, .seg-opt:focus-visible,
         .fav-tile:focus-visible, .side-home:focus-visible, .tab-row:focus-visible, .crumb:focus-visible, .quick-card:focus-visible,
@@ -1926,22 +1953,22 @@ public static class AppStyles
         .file-row:focus-visible, .icon-card:focus-visible, .list-item:focus-visible, .photo-card:focus-visible,
         .column-row:focus-visible, .drive-row:focus-visible, .pinned-row:focus-visible, .library-nav-row:focus-visible,
         .theme-preset-card:focus-visible, .keymap-pill:focus-visible, .keymap-reset:focus-visible,
-        .home-pin-chip:focus-visible, .quick-search-row:focus-visible {
-            outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft);
+        .home-pin-chip:focus-visible, .quick-search-row:focus-visible, .solid-mode-card:focus-visible {
+            outline: 2px solid var(--accent); outline-offset: -2px; border-color: var(--accent); box-shadow: none;
         }
         .search-input:focus-visible, .cmdk-input:focus-visible, .address-input:focus-visible,
         .ql-find-input:focus-visible, .lib-input:focus-visible, .theme-backdrop-input:focus-visible,
         .theme-hex-input:focus-visible, .quick-search-input:focus-visible, .modal-input:focus-visible {
             outline: none; caret-color: var(--accent);
         }
-        .search-box:focus-within, .quick-search-head:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft); }
+        .search-box:focus-within, .quick-search-head:focus-within { border-color: var(--accent); box-shadow: none; }
 
         /* ---------- Quick Look content search ---------- */
         .ql-find-toggle.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
         .ql-find-bar { flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-bottom: 1px solid var(--border-soft); background-color: var(--glass-2); }
         .ql-find-icon { color: var(--muted); flex-shrink: 0; }
         .ql-find-input { width: 190px; height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text); font-size: 11.5px; }
-        .ql-find-input:focus, .ql-find-input:focus-visible { outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft); background-color: var(--glass-2); }
+        .ql-find-input:focus, .ql-find-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: none; background-color: var(--glass-2); }
         .ql-find-count { min-width: 54px; font-size: 10.5px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
         .ql-find-message { flex: 1; min-width: 0; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .ql-find-btn { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
@@ -1960,7 +1987,7 @@ public static class AppStyles
         .library-nav-list { display: flex; flex-direction: column; gap: 3px; }
         .library-nav-row { min-height: 38px; width: 100%; display: flex; align-items: center; gap: 9px; padding: 4px 8px 4px 7px; border-radius: 11px; border: 1px solid transparent; background-color: transparent; color: var(--text); cursor: pointer; text-align: left; }
         .library-nav-row:hover { background-color: var(--hover); border-color: var(--border-soft); }
-        .library-nav-row.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); }
+        .library-nav-row.is-active { background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: inset 2px 0 0 var(--accent); }
         .library-nav-icon { width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
         .library-nav-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
         .library-nav-name { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2002,7 +2029,7 @@ public static class AppStyles
         .lib-empty { padding: 5px 6px; border-radius: 8px; border: 1px dashed var(--border-soft); font-size: 10.5px; color: var(--muted); }
         .lib-add-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
         .lib-input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--text); font-size: 11px; }
-        .lib-input:focus, .lib-input:focus-visible { outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft); }
+        .lib-input:focus, .lib-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: none; }
         .lib-add-btn, .lib-reset-btn { flex-shrink: 0; height: 28px; white-space: nowrap; }
         .density-compact .library-nav-row { min-height: 32px; padding: 3px 7px; }
         .density-compact .library-nav-icon { width: 24px; height: 24px; border-radius: 8px; }
@@ -2041,5 +2068,300 @@ public static class AppStyles
         .recycle-quick-card .quick-card-icon { color: #f5b45a; }
         .shell-icon { flex-shrink: 0; object-fit: contain; }
         .recycle-restore-btn, .recycle-delete-btn, .recycle-empty-btn { white-space: nowrap; }
+
+        /* ---------- Solid color mode: flat, opaque classic File Explorer appearance ---------- */
+        .app.solid-mode.solid-mode.solid-mode.solid-mode.theme-dark,
+        .app-scope.solid-mode.solid-mode.solid-mode.solid-mode.theme-dark {
+            --solid-window: #1f1f1f;
+            --solid-panel: #262626;
+            --solid-sidebar: #2b2b2b;
+            --solid-header: #272727;
+            --solid-control: #2d2d2d;
+            --solid-border: #3a3a3a;
+            --solid-border-soft: #303030;
+            --solid-border-strong: #555555;
+            --solid-hover: #333333;
+            --solid-selected: #3a3a3a;
+            --solid-text: #f2f2f2;
+            --solid-text-2: #b8b8b8;
+            --solid-muted: #9a9a9a;
+            --solid-faint: #7a7a7a;
+            --solid-overlay-dim: rgba(0, 0, 0, 0.55);
+
+            --bg: #1f1f1f;
+            --glass-1: #2d2d2d;
+            --glass-2: #333333;
+            --glass-highlight: transparent;
+            --panel: #262626;
+            --panel-solid: #262626;
+            --sidebar-bg: #2b2b2b;
+            --hover: #333333;
+            --row-hover: #333333;
+            --table-head: #272727;
+            --border-soft: #303030;
+            --border: #3a3a3a;
+            --border-strong: #555555;
+            --text: #f2f2f2;
+            --text-2: #b8b8b8;
+            --muted: #9a9a9a;
+            --faint: #7a7a7a;
+            --danger: #ff7a7a;
+            --success: #62d6a8;
+            --warning: #ffc45c;
+            --code-bg: #191919;
+            --code-text: #d8d8d8;
+            --ql-bg: #1f1f1f;
+            --toast-bg: #262626;
+            --hero-a: #262626;
+            --hero-b: #262626;
+            --hero-c: #262626;
+            --grid-line: transparent;
+            --scrollbar-thumb: #555555;
+            --scrollbar-track: #1f1f1f;
+            --shadow: none;
+            --accent-soft: #3a3a3a;
+            --accent-border: #555555;
+            --accent-faint: transparent;
+            --accent-shadow: transparent;
+            --row-selected: #3a3a3a;
+            --sel-bg: #3a3a3a;
+            --sel-border: #5e5e5e;
+            --sel-icon-bg: #474747;
+            --sel-icon-border: #5e5e5e;
+            --glow-a: transparent;
+            --glow-b: transparent;
+            --glow-c: transparent;
+        }
+
+        .app.solid-mode.solid-mode.solid-mode.solid-mode.theme-light,
+        .app-scope.solid-mode.solid-mode.solid-mode.solid-mode.theme-light {
+            --solid-window: #ffffff;
+            --solid-panel: #f9f9f9;
+            --solid-sidebar: #f3f3f3;
+            --solid-header: #f5f5f5;
+            --solid-control: #ffffff;
+            --solid-border: #e1e1e1;
+            --solid-border-soft: #ebebeb;
+            --solid-border-strong: #bdbdbd;
+            --solid-hover: #eeeeee;
+            --solid-selected: #e8e8e8;
+            --solid-text: #1b1b1b;
+            --solid-text-2: #5a5a5a;
+            --solid-muted: #6d6d6d;
+            --solid-faint: #8a8a8a;
+            --solid-overlay-dim: rgba(0, 0, 0, 0.30);
+
+            --bg: #ffffff;
+            --glass-1: #ffffff;
+            --glass-2: #eeeeee;
+            --glass-highlight: transparent;
+            --panel: #f9f9f9;
+            --panel-solid: #f9f9f9;
+            --sidebar-bg: #f3f3f3;
+            --hover: #eeeeee;
+            --row-hover: #eeeeee;
+            --table-head: #f5f5f5;
+            --border-soft: #ebebeb;
+            --border: #e1e1e1;
+            --border-strong: #bdbdbd;
+            --text: #1b1b1b;
+            --text-2: #5a5a5a;
+            --muted: #6d6d6d;
+            --faint: #8a8a8a;
+            --danger: #c0392b;
+            --success: #1c7c54;
+            --warning: #9a6200;
+            --code-bg: #f5f5f5;
+            --code-text: #2a2a2a;
+            --ql-bg: #ffffff;
+            --toast-bg: #f9f9f9;
+            --hero-a: #f9f9f9;
+            --hero-b: #f9f9f9;
+            --hero-c: #f9f9f9;
+            --grid-line: transparent;
+            --scrollbar-thumb: #c1c1c1;
+            --scrollbar-track: #f3f3f3;
+            --shadow: none;
+            --accent-soft: #e8e8e8;
+            --accent-border: #bdbdbd;
+            --accent-faint: transparent;
+            --accent-shadow: transparent;
+            --row-selected: #e8e8e8;
+            --sel-bg: #e8e8e8;
+            --sel-border: #bdbdbd;
+            --sel-icon-bg: #d9d9d9;
+            --sel-icon-border: #bdbdbd;
+            --glow-a: transparent;
+            --glow-b: transparent;
+            --glow-c: transparent;
+        }
+
+        /* Remove glass, gradients, shadows, decorative motion and oversized radii everywhere (root + portals). */
+        .app.solid-mode, .app-scope.solid-mode,
+        .app.solid-mode *, .app-scope.solid-mode * {
+            background-image: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            box-shadow: none;
+            text-shadow: none !important;
+            filter: none !important;
+            animation: none !important;
+            transition: none !important;
+            border-radius: 2px;
+        }
+        .app.solid-mode .bg-layer, .app-scope.solid-mode .bg-layer,
+        .app.solid-mode .bg-backdrop, .app-scope.solid-mode .bg-backdrop,
+        .app.solid-mode .hero-visual, .app-scope.solid-mode .hero-visual { display: none; }
+
+        /* Flat dimmed backdrops; dialogs, drawers and utility panels are opaque solid surfaces. */
+        .cmdk-backdrop.solid-mode, .ql-backdrop.solid-mode, .modal-backdrop.solid-mode,
+        .settings-backdrop.solid-mode, .tc-backdrop.solid-mode, .hist-backdrop.solid-mode {
+            background-color: var(--solid-overlay-dim); backdrop-filter: none;
+        }
+        .ctx-backdrop.solid-mode { background-color: transparent; }
+        .app.solid-mode .settings-drawer, .app-scope.solid-mode .settings-drawer,
+        .app.solid-mode .modal, .app-scope.solid-mode .modal,
+        .app.solid-mode .cmdk-panel, .app-scope.solid-mode .cmdk-panel,
+        .app.solid-mode .ql-window, .app-scope.solid-mode .ql-window,
+        .app.solid-mode .tc-panel, .app-scope.solid-mode .tc-panel,
+        .app.solid-mode .hist-panel, .app-scope.solid-mode .hist-panel,
+        .app.solid-mode .ctx-menu, .app-scope.solid-mode .ctx-menu,
+        .app.solid-mode .toast, .app-scope.solid-mode .toast,
+        .app.solid-mode .drag-ghost, .app-scope.solid-mode .drag-ghost {
+            background-color: var(--solid-panel); border-color: var(--solid-border-strong); border-radius: 6px;
+        }
+        .solid-mode .ql-body { background-color: var(--solid-window); }
+        .solid-mode .ql-head, .solid-mode .cmdk-head, .solid-mode .tc-head, .solid-mode .hist-head,
+        .solid-mode .settings-head, .solid-mode .ql-foot, .solid-mode .cmdk-foot, .solid-mode .tc-foot,
+        .solid-mode .hist-foot, .solid-mode .settings-foot, .solid-mode .tc-row, .solid-mode .hist-row,
+        .solid-mode .set-section, .solid-mode .theme-preview {
+            background-color: var(--solid-header); border-color: var(--solid-border);
+        }
+        .solid-mode .tc-row, .solid-mode .hist-row, .solid-mode .set-section,
+        .solid-mode .theme-preview { background-color: var(--solid-control); border-radius: 4px; }
+
+        /* Classic Explorer chrome: flat title bar, sidebar, file card, toolbar and status bar with thin separators. */
+        .app.solid-mode .titlebar, .app-scope.solid-mode .titlebar { background-color: var(--solid-header); border-bottom: 1px solid var(--solid-border); }
+        .app.solid-mode .sidebar, .app-scope.solid-mode .sidebar { background-color: var(--solid-sidebar); border-right: 1px solid var(--solid-border); }
+        .app.solid-mode .sidebar-foot, .app-scope.solid-mode .sidebar-foot { background-color: var(--solid-header); border-top: 1px solid var(--solid-border); }
+        .app.solid-mode .main-area, .app-scope.solid-mode .main-area { background-color: var(--solid-window); }
+        .app.solid-mode .toolbar, .app-scope.solid-mode .toolbar { background-color: transparent; border-bottom: 1px solid var(--solid-border-soft); }
+        .app.solid-mode .statusbar, .app-scope.solid-mode .statusbar { background-color: var(--solid-header); border-top: 1px solid var(--solid-border); padding: 0 8px; }
+        .app.solid-mode .file-card, .app-scope.solid-mode .file-card,
+        .app.solid-mode .preview-pane, .app-scope.solid-mode .preview-pane {
+            background-color: var(--solid-panel); border-color: var(--solid-border); border-radius: 4px;
+        }
+        .app.solid-mode .file-head, .app-scope.solid-mode .file-head,
+        .app.solid-mode .icons-head, .app-scope.solid-mode .icons-head,
+        .app.solid-mode .column-pane-head, .app-scope.solid-mode .column-pane-head {
+            background-color: var(--solid-header); border-bottom-color: var(--solid-border);
+        }
+        .app.solid-mode .file-scroll, .app-scope.solid-mode .file-scroll { padding: 2px 0 5px 0; }
+        .app.solid-mode .file-row, .app-scope.solid-mode .file-row { height: 34px; margin: 0 4px 1px 4px; padding: 0 10px; border-radius: 2px; }
+        .app.solid-mode .column-pane.is-child, .app-scope.solid-mode .column-pane.is-child { background-color: var(--solid-window); }
+        .app.solid-mode .column-row, .app-scope.solid-mode .column-row { height: 30px; border-radius: 2px; }
+        .app.solid-mode .list-item, .app-scope.solid-mode .list-item { border-radius: 2px; }
+        .app.solid-mode .icon-card, .app-scope.solid-mode .icon-card,
+        .app.solid-mode .photo-card, .app-scope.solid-mode .photo-card { border-radius: 4px; }
+        .app.solid-mode .home-hero, .app-scope.solid-mode .home-hero { background-color: var(--solid-panel); border-color: var(--solid-border); border-radius: 4px; }
+        .app.solid-mode .hero-copy, .app-scope.solid-mode .hero-copy { width: 100%; }
+        .app.solid-mode .stat, .app-scope.solid-mode .stat,
+        .app.solid-mode .home-card, .app-scope.solid-mode .home-card { background-color: var(--solid-panel); border-color: var(--solid-border); border-radius: 4px; }
+        .app.solid-mode .search-banner, .app-scope.solid-mode .search-banner,
+        .app.solid-mode .library-banner, .app-scope.solid-mode .library-banner { background-color: var(--solid-header); }
+
+        /* Flat controls, inputs and segmented toggles. */
+        .app.solid-mode .btn, .app-scope.solid-mode .btn { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
+        .app.solid-mode .btn:hover, .app-scope.solid-mode .btn:hover { background-color: var(--solid-hover); border-color: var(--solid-border-strong); }
+        .app.solid-mode .btn.primary, .app-scope.solid-mode .btn.primary,
+        .app.solid-mode .btn.primary.disabled:hover, .app-scope.solid-mode .btn.primary.disabled:hover {
+            background-color: var(--accent); background-image: none; border-color: var(--accent); color: var(--accent-ink);
+        }
+        .app.solid-mode .btn.primary:hover, .app-scope.solid-mode .btn.primary:hover { background-color: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink); }
+        .app.solid-mode .btn.ghost, .app-scope.solid-mode .btn.ghost { background-color: transparent; border-color: transparent; }
+        .app.solid-mode .btn.danger, .app-scope.solid-mode .btn.danger { background-color: var(--solid-control); border-color: var(--solid-border); color: var(--danger); }
+        .app.solid-mode .seg, .app-scope.solid-mode .seg,
+        .app.solid-mode .theme-seg, .app-scope.solid-mode .theme-seg,
+        .app.solid-mode .settings-seg, .app-scope.solid-mode .settings-seg { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
+        .app.solid-mode .search-box, .app-scope.solid-mode .search-box,
+        .app.solid-mode .breadcrumbs, .app-scope.solid-mode .breadcrumbs,
+        .app.solid-mode .address-wrap, .app-scope.solid-mode .address-wrap,
+        .app.solid-mode .cmdk-trigger, .app-scope.solid-mode .cmdk-trigger,
+        .app.solid-mode .title-nav, .app-scope.solid-mode .title-nav,
+        .app.solid-mode .theme-hex-input, .app-scope.solid-mode .theme-hex-input,
+        .app.solid-mode .theme-backdrop-input, .app-scope.solid-mode .theme-backdrop-input,
+        .app.solid-mode .lib-input, .app-scope.solid-mode .lib-input,
+        .app.solid-mode .ql-find-input, .app-scope.solid-mode .ql-find-input,
+        .app.solid-mode .modal-input, .app-scope.solid-mode .modal-input {
+            background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px;
+        }
+        .app.solid-mode .address-wrap, .app-scope.solid-mode .address-wrap { border-color: var(--accent); }
+        .app.solid-mode .search-box:focus-within, .app-scope.solid-mode .search-box:focus-within,
+        .app.solid-mode .quick-search-head:focus-within, .app-scope.solid-mode .quick-search-head:focus-within,
+        .app.solid-mode .theme-hex-input:focus, .app-scope.solid-mode .theme-hex-input:focus,
+        .app.solid-mode .theme-backdrop-input:focus, .app-scope.solid-mode .theme-backdrop-input:focus,
+        .app.solid-mode .lib-input:focus, .app-scope.solid-mode .lib-input:focus,
+        .app.solid-mode .ql-find-input:focus, .app-scope.solid-mode .ql-find-input:focus,
+        .app.solid-mode .modal-input:focus, .app-scope.solid-mode .modal-input:focus { border-color: var(--accent); }
+
+        /* Simple type icons: drop colored tone tiles, keep the icon glyphs. */
+        .app.solid-mode .file-icon, .app-scope.solid-mode .file-icon,
+        .app.solid-mode .list-icon, .app-scope.solid-mode .list-icon,
+        .app.solid-mode .column-row-icon, .app-scope.solid-mode .column-row-icon,
+        .app.solid-mode .icon-thumb, .app-scope.solid-mode .icon-thumb,
+        .app.solid-mode .photo-thumb, .app-scope.solid-mode .photo-thumb,
+        .app.solid-mode .fav-icon, .app-scope.solid-mode .fav-icon,
+        .app.solid-mode .library-nav-icon, .app-scope.solid-mode .library-nav-icon,
+        .app.solid-mode .quick-card-icon, .app-scope.solid-mode .quick-card-icon,
+        .app.solid-mode .recent-icon, .app-scope.solid-mode .recent-icon,
+        .app.solid-mode .stat-icon, .app-scope.solid-mode .stat-icon,
+        .app.solid-mode .tab-icon, .app-scope.solid-mode .tab-icon,
+        .app.solid-mode .drive-icon, .app-scope.solid-mode .drive-icon { background-color: transparent; border-color: transparent; }
+
+        /* Flat preview surfaces and progress fills (gradient fallbacks). */
+        .app.solid-mode .preview-media, .app-scope.solid-mode .preview-media,
+        .app.solid-mode .preview-media-hero, .app-scope.solid-mode .preview-media-hero,
+        .app.solid-mode .preview-archive-head, .app-scope.solid-mode .preview-archive-head,
+        .app.solid-mode .preview-folder-hero, .app-scope.solid-mode .preview-folder-hero,
+        .app.solid-mode .preview-folder-tile, .app-scope.solid-mode .preview-folder-tile,
+        .app.solid-mode .preview-empty-orb, .app-scope.solid-mode .preview-empty-orb { background-color: var(--solid-header); border-color: var(--solid-border-soft); border-radius: 4px; }
+        .app.solid-mode .preview-media-badge, .app-scope.solid-mode .preview-media-badge { background-color: #1f1f1f; border-color: #3a3a3a; color: #f2f2f2; }
+        .app.solid-mode .drive-fill, .app-scope.solid-mode .drive-fill,
+        .app.solid-mode .update-progress-fill, .app-scope.solid-mode .update-progress-fill,
+        .app.solid-mode .tc-fill, .app-scope.solid-mode .tc-fill,
+        .app.solid-mode .theme-preview-accent, .app-scope.solid-mode .theme-preview-accent { background-color: var(--accent); }
+        .app.solid-mode .drive-fill.is-full, .app-scope.solid-mode .drive-fill.is-full { background-color: #d9534f; }
+        .app.solid-mode .tc-row.status-paused .tc-fill, .app-scope.solid-mode .tc-row.status-paused .tc-fill { background-color: var(--warning); }
+        .app.solid-mode .tc-track.is-indeterminate .tc-fill, .app-scope.solid-mode .tc-track.is-indeterminate .tc-fill { background-color: var(--solid-border-strong); }
+        .solid-mode .theme-preset-swatch { background-color: var(--solid-border); }
+        .solid-mode .theme-preset-swatch.preset-swatch-classic { background-color: #2f6f7a; }
+        .solid-mode .theme-preset-swatch.preset-swatch-midnight { background-color: #26336b; }
+        .solid-mode .theme-preset-swatch.preset-swatch-forest { background-color: #2f6a4f; }
+        .solid-mode .theme-preset-swatch.preset-swatch-sunset { background-color: #8a4a44; }
+        .solid-mode .theme-preset-swatch.preset-swatch-mono { background-color: #55585f; }
+        .solid-mode .theme-preset-swatch.preset-swatch-minimal { background-color: #b9b7b2; }
+        .solid-mode .theme-accent-swatch-custom .accent-dot { background-color: var(--accent); }
+
+        /* Calm solid selection: opaque neutral tint + thin border; only active sidebar rows keep a 2px accent rail. */
+        .app.solid-mode .file-row.is-selected, .app-scope.solid-mode .file-row.is-selected,
+        .app.solid-mode .column-row.is-selected, .app-scope.solid-mode .column-row.is-selected,
+        .app.solid-mode .list-item.is-selected, .app-scope.solid-mode .list-item.is-selected,
+        .app.solid-mode .icon-card.is-selected, .app-scope.solid-mode .icon-card.is-selected,
+        .app.solid-mode .photo-card.is-selected, .app-scope.solid-mode .photo-card.is-selected,
+        .app.solid-mode .cmdk-item.is-active, .app-scope.solid-mode .cmdk-item.is-active,
+        .app.solid-mode .quick-search-row.is-active, .app-scope.solid-mode .quick-search-row.is-active,
+        .app.solid-mode .theme-preview-row.is-selected, .app-scope.solid-mode .theme-preview-row.is-selected,
+        .app.solid-mode .theme-preset-card.is-active, .app-scope.solid-mode .theme-preset-card.is-active,
+        .app.solid-mode .accent-swatch.is-active, .app-scope.solid-mode .accent-swatch.is-active,
+        .app.solid-mode .fav-tile.is-active, .app-scope.solid-mode .fav-tile.is-active {
+            background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: none;
+        }
+        .app.solid-mode .side-home.is-active, .app-scope.solid-mode .side-home.is-active,
+        .app.solid-mode .tab-row.is-active, .app-scope.solid-mode .tab-row.is-active,
+        .app.solid-mode .pinned-row.is-active, .app-scope.solid-mode .pinned-row.is-active,
+        .app.solid-mode .drive-row.is-active, .app-scope.solid-mode .drive-row.is-active,
+        .app.solid-mode .library-nav-row.is-active, .app-scope.solid-mode .library-nav-row.is-active {
+            background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: inset 2px 0 0 var(--accent);
+        }
         """;
 }

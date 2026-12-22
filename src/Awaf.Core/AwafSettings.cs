@@ -13,9 +13,13 @@ public static class ThemeSettingValues
     public const double MinBackdropOpacity = 0.05;
     public const double MaxBackdropOpacity = 0.60;
     public const double DefaultBackdropOpacity = 0.28;
+    public const bool DefaultSolidMode = false;
 
     public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono", "minimal"];
     public static readonly string[] DensityIds = ["comfortable", "compact"];
+
+    /// <summary>Solid color mode is an opt-in flat appearance; legacy profiles without the field stay off.</summary>
+    public static bool NormalizeSolidMode(bool solid) => solid;
 
     public static string NormalizePreset(string? preset)
     {
@@ -111,6 +115,7 @@ public sealed partial class AwafSettings
     public bool IsLight { get; set; }
     public string Accent { get; set; } = "aurora";
     public string ThemePreset { get; set; } = "classic";
+    public bool SolidMode { get; set; }
     public string AccentCustom { get; set; } = "";
     public double GlassOpacity { get; set; } = ThemeSettingValues.DefaultGlassOpacity;
     public string Density { get; set; } = "comfortable";
@@ -201,6 +206,7 @@ public sealed partial class AwafSettings
         ShortcutOverrides = ShortcutCatalog.NormalizeOverrides(ShortcutOverrides);
         if (string.IsNullOrWhiteSpace(Accent)) Accent = "aurora";
         ThemePreset = ThemeSettingValues.NormalizePreset(ThemePreset);
+        SolidMode = ThemeSettingValues.NormalizeSolidMode(SolidMode);
         AccentCustom = ThemeSettingValues.NormalizeHexColor(AccentCustom);
         GlassOpacity = ThemeSettingValues.NormalizeGlassOpacity(GlassOpacity);
         Density = ThemeSettingValues.NormalizeDensity(Density);
@@ -264,6 +270,7 @@ public sealed partial class AwafSettings
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
         copy.BackdropImagePath = BackdropImagePath;
         copy.BackdropOpacity = BackdropOpacity;
+        copy.SolidMode = SolidMode;
         copy.WindowPlacement = WindowPlacement?.Copy();
         copy.ShortcutConfigVersion = ShortcutConfigVersion;
         copy.ShortcutOverrides = ShortcutOverrides is null

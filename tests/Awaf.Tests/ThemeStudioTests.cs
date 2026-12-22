@@ -323,6 +323,7 @@ public sealed class ThemeStudioTests
         store.SetAccent("violet");
         store.ToggleHidden();
         store.SetThemePreset("sunset");
+        store.SetSolidMode(true);
         store.SetAccentCustom("#AA5500");
         store.SetGlassOpacity(0.60);
         store.SetDensity("compact");
@@ -330,6 +331,7 @@ public sealed class ThemeStudioTests
 
         store.ResetAppearance();
         Assert.Equal("classic", store.ThemePreset.Peek());
+        Assert.False(store.SolidMode.Peek());
         Assert.Equal("", store.AccentCustom.Peek());
         Assert.Equal("", store.ThemeAccentDraft.Peek());
         Assert.Equal(0.85, store.GlassOpacity.Peek());
@@ -589,6 +591,7 @@ public sealed class ThemeStudioTests
         store.SetAccent("ember");
         store.ToggleHidden();
         store.SetThemePreset("mono");
+        store.SetSolidMode(true);
         store.SetAccentCustom("#CC3366");
         store.SetGlassOpacity(0.60);
         store.SetDensity("compact");
@@ -600,6 +603,7 @@ public sealed class ThemeStudioTests
         app.Click(app.RequireById("theme-reset"));
         app.Pump(4);
         Assert.Equal("classic", store.ThemePreset.Peek());
+        Assert.False(store.SolidMode.Peek());
         Assert.Equal("", store.AccentCustom.Peek());
         Assert.Equal(0.85, store.GlassOpacity.Peek());
         Assert.Equal("comfortable", store.Density.Peek());
@@ -612,6 +616,7 @@ public sealed class ThemeStudioTests
         Assert.Contains("preset-classic", rootClass);
         Assert.Contains("glass-85", rootClass);
         Assert.Contains("density-comfortable", rootClass);
+        Assert.DoesNotContain("solid-mode", rootClass);
         Assert.DoesNotContain("accent-custom", rootClass);
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);

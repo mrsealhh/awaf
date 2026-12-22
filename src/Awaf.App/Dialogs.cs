@@ -766,6 +766,7 @@ public sealed partial class SettingsOverlay : Component
         _ = store.IsLight.Value;
         _ = store.Accent.Value;
         _ = store.ThemePreset.Value;
+        _ = store.SolidMode.Value;
         _ = store.AccentCustom.Value;
         _ = store.ThemeAccentDraft.Value;
         _ = store.GlassOpacity.Value;
@@ -794,6 +795,9 @@ public sealed partial class SettingsOverlay : Component
         int glassPercent = (int)Math.Round(glassOpacity * 100, MidpointRounding.AwayFromZero);
         var accentInfo = ThemeRuntime.AccentInfo(store.Accent.Value);
         var presetInfo = ThemeRuntime.PresetInfo(presetId);
+        bool solid = store.SolidMode.Value;
+        string previewState = solid ? "纯色模式 · 无毛玻璃" : $"玻璃 {glassPercent}%";
+        string previewChipText = solid ? "SOLID" : hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle;
 
         var body = new Div { Class = (ClassValue)"settings-scroll" };
         _ = store.LibraryVersion.Value;
@@ -809,7 +813,7 @@ public sealed partial class SettingsOverlay : Component
                 Children =
                 [
                     new Text("主题预览") { Class = (ClassValue)"theme-preview-title" },
-                    new Text($"{presetInfo.Label} · {(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label)} · 玻璃 {glassPercent}% · {(density == "compact" ? "紧凑" : "舒适")}")
+                    new Text($"{presetInfo.Label} · {(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label)} · {previewState} · {(density == "compact" ? "紧凑" : "舒适")}")
                         { Class = (ClassValue)"theme-preview-sub" },
                 ],
             },
@@ -824,13 +828,56 @@ public sealed partial class SettingsOverlay : Component
                 Alt = "背景图预览",
             });
         }
-        previewChildren.Add(new Div { Class = (ClassValue)"theme-preview-chip", Children = [new Text(hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle)] });
+        previewChildren.Add(new Div { Class = (ClassValue)"theme-preview-chip", Children = [new Text(previewChipText)] });
         previewChildren.Add(Ui.Button("theme-reset", "重置", _ => store.ResetAppearance(), "btn sm theme-reset-btn", tooltip: "重置主题工作室设置（含背景图）"));
         var preview = new Div
         {
             Id = "theme-preview",
-            Class = (ClassValue)("theme-preview" + (density == "compact" ? " is-compact" : "")),
+            Class = (ClassValue)("theme-preview" + (density == "compact" ? " is-compact" : "") + (solid ? " is-solid" : "")),
             Children = previewChildren,
+        };
+
+        // Solid color mode: flat, opaque classic Explorer appearance (overrides glass/gradients/shadows without changing preset).
+        var solidCard = new AwAUI.UI.Button
+        {
+            Id = "set-solid-mode",
+            Class = (ClassValue)("solid-mode-card" + (solid ? " is-active" : "")),
+            OnClick = _ => store.ToggleSolidMode(),
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"solid-mode-main",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"solid-mode-swatch" },
+                        new Div
+                        {
+                            Class = (ClassValue)"solid-mode-text",
+                            Children =
+                            [
+                                new Text("纯色模式 · SOLID") { Class = (ClassValue)"solid-mode-title" },
+                                new Text("经典系统文件管理器风格：纯色不透明表面、无毛玻璃 / 渐变 / 阴影，简洁自然") { Class = (ClassValue)"solid-mode-desc" },
+                            ],
+                        },
+                    ],
+                },
+                new Div
+                {
+                    Class = (ClassValue)("switch solid-mode-switch" + (solid ? " is-on" : "")),
+                    Children = [new Div { Class = (ClassValue)"switch-knob" }],
+                },
+            ],
+        };
+        solidCard.Attributes["role"] = "switch";
+        solidCard.Attributes["aria-checked"] = solid ? "true" : "false";
+        solidCard.Attributes["aria-label"] = "纯色模式 · SOLID";
+        solidCard.Attributes["title"] = "切换纯色模式：经典系统文件管理器风格，纯色不透明、无毛玻璃 / 渐变 / 阴影";
+        var solidRow = new Div
+        {
+            Id = "theme-solid-mode",
+            Class = (ClassValue)("theme-solid-row" + (solid ? " is-active" : "")),
+            Children = [solidCard],
         };
 
         // Appearance: mode, presets, custom accent, glass opacity, density
@@ -970,7 +1017,7 @@ public sealed partial class SettingsOverlay : Component
             new Div
             {
                 Class = (ClassValue)"theme-top-grid",
-                Children = [preview, modeCell],
+                Children = [preview, modeCell, solidRow],
             },
             new Div
             {
