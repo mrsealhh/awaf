@@ -330,6 +330,16 @@ public static class LocalMcpServer
                 LocalGlobalSearchResult result = LocalTools.SearchGlobal(query, roots, max ?? LocalTools.DefaultSearchMaxResults, includeHidden, useIndex);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
+            case "awaf_search_content":
+            {
+                string query = RequireString(args, "query");
+                IReadOnlyList<string>? roots = OptionalStringList(args, "roots");
+                int? max = OptionalInt(args, "max_results");
+                bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
+                LocalContentSearchResult result = LocalTools.SearchContent(
+                    query, roots, max ?? LocalTools.DefaultContentMaxResults, includeHidden);
+                return (LocalJson.Serialize(result), !result.Succeeded);
+            }
             case "awaf_file_info":
             {
                 string path = RequireString(args, "path");
@@ -432,6 +442,21 @@ public static class LocalMcpServer
         WriteIntProperty(w, "max_results", "最多返回的命中数量（合并所有根目录后截断）。", 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
         WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统项。", false);
         WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。", true);
+        WriteSchemaEnd(w, ["query"]);
+
+        WriteToolStart(w, "awaf_search_content", "只读有界全文内容搜索：按 UTF-8/UTF-16 文本解码扫描文本、代码、Markdown、配置文件，多个关键字按不区分大小写的 AND 匹配（引号内为短语），支持 Awaf 智能筛选 type:/ext:/size:/modified: 作为附加文件筛选。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。");
+        WriteProperty(w, "query", "string", "要搜索的文件内容关键字（至少一个内容词），可附加 type:/ext:/size:/modified: 筛选，例如 needle ext:cs size:>1kb。");
+        w.WriteStartObject("roots");
+        w.WriteString("type", "array");
+        w.WriteString("description", "搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。");
+        w.WriteStartObject("items");
+        w.WriteString("type", "string");
+        w.WriteEndObject();
+        w.WriteNumber("minItems", 1);
+        w.WriteNumber("maxItems", LocalTools.MaxGlobalRoots);
+        w.WriteEndObject();
+        WriteIntProperty(w, "max_results", "最多返回的文件命中数量（每个文件最多一条，截断时 truncated 为 true）。", 1, LocalTools.MaxContentMaxResults, LocalTools.DefaultContentMaxResults);
+        WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统文件。", false);
         WriteSchemaEnd(w, ["query"]);
 
         WriteToolStart(w, "awaf_file_info", "只读读取文件或文件夹的元数据，可选计算常规文件的 SHA-256（最大 64 MB）。");

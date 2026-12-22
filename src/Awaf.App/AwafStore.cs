@@ -217,6 +217,13 @@ public sealed partial class AwafStore : IDisposable
         _recentLocations.AddRange(s.RecentLocations);
         _recentFiles.Clear();
         _recentFiles.AddRange(s.RecentFiles);
+        _savedSearches.Clear();
+        if (s.SavedSearches is not null)
+        {
+            foreach (SavedSearch saved in s.SavedSearches)
+                if (saved is not null) _savedSearches.Add(saved.Copy());
+        }
+        PublishSavedSearches();
         _folderViews.Clear();
         foreach (var pair in s.FolderViews)
             _folderViews[pair.Key] = pair.Value.Copy();
@@ -249,6 +256,7 @@ public sealed partial class AwafStore : IDisposable
             PinnedFavorites = [.. _pinnedFavorites],
             RecentLocations = [.. _recentLocations],
             RecentFiles = [.. _recentFiles],
+            SavedSearches = [.. _savedSearches.Select(saved => saved.Copy())],
             Tabs = [.. _tabs.Select(t => new SavedTab(t.Location, t.Pinned, t.CustomTitle))],
             Libraries = SnapshotLibraries(),
             FolderViews = _folderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase),

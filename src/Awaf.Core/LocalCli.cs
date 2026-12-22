@@ -15,6 +15,7 @@ public static class LocalCli
           Awaf.exe --cli [--json] list <path> [--limit N] [--hidden]
           Awaf.exe --cli [--json] search <root> <query...> [--max N] [--hidden]
           Awaf.exe --cli [--json] search-all <query...> [--root DIR]... [--max N] [--hidden] [--no-index]
+          Awaf.exe --cli [--json] search-content <query...> [--root DIR]... [--max N] [--hidden]
           Awaf.exe --cli [--json] info <path> [--hash]
           Awaf.exe --cli [--json] read <path> [--max-chars N]
           Awaf.exe --cli [--json] archive <path> [--limit N]
@@ -22,10 +23,10 @@ public static class LocalCli
 
         选项：
           --json          在标准输出打印单个 JSON 文档
-          --hidden        包含隐藏和系统项（list / search）
+          --hidden        包含隐藏和系统项（list / search / search-all / search-content）
           --limit N       条目数量上限（list 默认 200 最大 1000；archive 默认 100 最大 500）
-          --max N         搜索命中数量上限（默认 100 最大 500）
-          --root DIR      全局搜索根目录，可重复指定（最多 16 个；默认所有就绪的固定磁盘）
+          --max N         搜索命中数量上限（search/search-all 默认 100 最大 500；search-content 默认 50 最大 200）
+          --root DIR      搜索根目录，可重复指定（最多 16 个；search-all/search-content 默认所有就绪的固定磁盘）
           --no-index      全局搜索不复用持久化索引（只直接扫描；默认只读复用新鲜索引，从不写入索引）
           --max-chars N   文本字符数量上限（默认 4000 最大 16000）
           --hash          计算 SHA-256（常规文件，最大 64 MB）
@@ -66,6 +67,7 @@ public static class LocalCli
             case "list": return RunList(rest, json, stdout, stderr);
             case "search": return RunSearch(rest, json, stdout, stderr);
             case "search-all": return RunSearchAll(rest, json, stdout, stderr);
+            case "search-content": return RunSearchContent(rest, json, stdout, stderr);
             case "info": return RunInfo(rest, json, stdout, stderr);
             case "read": return RunRead(rest, json, stdout, stderr);
             case "archive": return RunArchive(rest, json, stdout, stderr);
@@ -203,6 +205,55 @@ public static class LocalCli
             string source = hit.Indexed ? "  [索引]" : "";
             stdout.WriteLine($"{tag} {hit.Name}  ({folder}){source}");
             stdout.WriteLine($"  {hit.Path}");
+        }
+        return 0;
+    }
+
+    static int RunSearchContent(string[] args, bool json, TextWriter stdout, TextWriter stderr)
+    {
+        var multi = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (!TryParseArguments(args, ["--hidden"], ["--root", "--max"], out var positionals, out var flags, out var values, out string parseError, multi))
+            return UsageError(stdout, stderr, json, parseError);
+        if (positionals.Count == 0)
+            return UsageError(stdout, stderr, json, "search-content 需要搜索内容关键字参数。");
+        if (!TryGetPositiveInt(values, "--max", out int max, out string optionError))
+            return UsageError(stdout, stderr, json, optionError);
+
+        multi.TryGetValue("--root", out List<string>? roots);
+        string query = string.Join(' ', positionals);
+        LocalContentSearchResult result = LocalTools.SearchContent(
+            query,
+            roots,
+            max > 0 ? max : LocalTools.DefaultContentMaxResults,
+            flags.Contains("--hidden"));
+        if (!result.Succeeded)
+            return ToolError(stdout, stderr, json, result.Error ?? "内容搜索失败。");
+
+        if (json)
+        {
+            stdout.WriteLine(LocalJson.Serialize(result));
+            return 0;
+        }
+
+        stdout.WriteLine($"内容搜索  查询：{result.Query}");
+        if (result.Roots.Count > 0)
+            stdout.WriteLine($"范围：{result.Roots.Count} 个根目录  {string.Join("  ", result.Roots)}");
+        string elapsed = result.ElapsedMs.ToString("0.###", CultureInfo.InvariantCulture);
+        string trunc = result.Truncated ? "，已截断" : "";
+        stdout.WriteLine($"命中 {result.Hits.Count} 项（上限 {result.MaxResults}），扫描 {result.ScannedFiles} 个文件（{result.ScannedBytes} 字节），用时 {elapsed} ms{trunc}");
+        if (!string.IsNullOrEmpty(result.FilterSummary)) stdout.WriteLine($"筛选：{result.FilterSummary}");
+        foreach (string warning in result.Warnings) stdout.WriteLine($"警告：{warning}");
+        foreach (LocalGlobalSearchRoot status in result.RootStatuses)
+            if (status.Error is not null) stdout.WriteLine($"根目录不可用：{status.Root}  {status.Error}");
+        if (result.Hits.Count == 0)
+        {
+            stdout.WriteLine("（没有匹配项）");
+            return 0;
+        }
+        foreach (LocalContentSearchHit hit in result.Hits)
+        {
+            stdout.WriteLine($"{hit.Path}:{hit.Line}:{hit.Column}");
+            stdout.WriteLine($"  {hit.Snippet}");
         }
         return 0;
     }
