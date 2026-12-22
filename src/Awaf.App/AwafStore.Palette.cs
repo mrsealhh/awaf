@@ -165,6 +165,9 @@ public sealed partial class AwafStore
         Add("cmd-view-list", "列表视图", "紧凑的多列名称列表，适合快速浏览大量项目", "panels", "视图", EffectiveShortcut("view-list"), "list compact columns 列表 紧凑 多列 视图", () => SetViewMode(Awaf.App.ViewMode.List));
         Add("cmd-view-photos", "照片视图", "大缩略图网格，以照片墙展示图片与文件夹", "image", "视图", EffectiveShortcut("view-photos"), "photos gallery thumbnails 照片 图片 画廊 缩略图 视图", () => SetViewMode(Awaf.App.ViewMode.Photos));
         Add("cmd-view-columns", "分栏视图", "以多列方式逐级展开子文件夹，像 Finder 一样浏览目录树", "columns", "视图", EffectiveShortcut("view-columns"), "columns miller finder panes 分栏 列 多列 逐级 视图", () => SetViewMode(Awaf.App.ViewMode.Columns));
+        Add("cmd-dual-pane", DualPaneEnabled.Peek() ? "退出双窗格" : "开启双窗格（左右分栏）", DualPaneEnabled.Peek() ? "当前：已开启 · 右侧窗格独立浏览" : "左右并排显示两个文件窗格，可独立导航并跨窗格拖放", "columns", "视图", EffectiveShortcut("dual-pane"), "dual pane split view 双窗格 分栏 左右 并排 拆分", ToggleDualPane);
+        Add("cmd-dual-pane-switch", "切换活动窗格", DualPaneEnabled.Peek() ? (ActivePane.Peek() == PaneSide.Secondary ? "当前：右侧窗格" : "当前：左侧窗格") : "需先开启双窗格", "panels", "视图", "", "switch active pane dual split 双窗格 活动 窗格 切换 左右", ToggleActivePane);
+        Add("cmd-dual-pane-mirror", "在另一窗格打开当前文件夹", "把当前活动窗格的真实文件夹同步到另一侧窗格", "panels", "视图", "", "dual pane mirror sync other 双窗格 同步 另一侧 打开", MirrorActivePaneToOther);
         Add("cmd-sort-name", "按名称排序", "切换名称升序/降序", "sort", "视图", "", "sort name 排序 名称", () => SetSort(Awaf.Core.SortColumn.Name));
         Add("cmd-sort-modified", "按修改时间排序", "切换修改时间升序/降序", "clock", "视图", "", "sort modified date time 排序 修改 时间", () => SetSort(Awaf.Core.SortColumn.Modified));
         Add("cmd-sort-type", "按类型排序", "切换类型升序/降序", "layers", "视图", "", "sort type kind 排序 类型", () => SetSort(Awaf.Core.SortColumn.Type));

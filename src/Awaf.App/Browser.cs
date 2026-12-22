@@ -47,6 +47,16 @@ public sealed class MainAreaView : Component
         var store = Use<AwafStore>();
         _ = store.ActiveTab.Value;
         _ = store.TabsVersion.Value;
+        _ = store.DualPaneEnabled.Value;
+        _ = store.ActivePane.Value;
+        if (store.DualPaneEnabled.Value)
+        {
+            return new Div
+            {
+                Class = (ClassValue)"main-area is-split",
+                Children = [new DualPaneView(), new StatusBarView()],
+            };
+        }
         bool home = store.IsHome;
         bool preview = store.ShowPreview.Value;
 
@@ -89,6 +99,7 @@ public sealed class PathBarView : Component
         _ = store.AddressEditing.Value;
         _ = store.KeymapVersion.Value;
         _ = store.DragVersion.Value;
+        _ = store.DualPaneEnabled.Value;
 
         var bar = new Div { Class = (ClassValue)"toolbar" };
         string? activeLibrary = store.ActiveLibraryId;
@@ -290,6 +301,8 @@ public sealed class PathBarView : Component
         actions.Children.Add(viewSeg);
         actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
             store.ShowPreview.Value ? "icon-btn tb-icon is-active" : "icon-btn tb-icon", size: "16px"));
+        actions.Children.Add(Ui.IconButton("tb-dual-pane", UiIcons.Columns, $"开启双窗格 ({store.EffectiveShortcutDisplay("dual-pane")})", _ => store.ToggleDualPane(),
+            "icon-btn tb-icon", size: "16px"));
         bar.Children.Add(actions);
 
         return bar;
@@ -789,6 +802,7 @@ public sealed class FileAreaView : Component
         scroll.OnClick = e =>
         {
             if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+            store.ActivatePane(PaneSide.Primary);
             store.ClearSelection();
         };
     }
@@ -814,7 +828,10 @@ public sealed class FileAreaView : Component
                 return;
             }
             if (e.Button == PointerButtons.Left && !AwafStore.IsInteractivePointerTarget(e.Target))
+            {
+                if (store.DualPaneEnabled.Peek()) store.ActivatePane(PaneSide.Primary);
                 store.ArmEntryDrag(entry, e.Position, e.PointerId);
+            }
         };
     }
 

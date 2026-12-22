@@ -51,11 +51,12 @@ public sealed partial class AwafStore
 
     enum EntryDragHover { None, Row, Crumb, Tab, Background, Path }
 
-    sealed class PendingEntryDrag(FileEntry entry, Point start, long pointerId)
+    sealed class PendingEntryDrag(FileEntry entry, Point start, long pointerId, PaneSide pane = PaneSide.Primary)
     {
         public FileEntry Entry { get; } = entry;
         public Point Start { get; } = start;
         public long PointerId { get; } = pointerId;
+        public PaneSide Pane { get; } = pane;
     }
 
     sealed class EntryDragSession
@@ -64,12 +65,14 @@ public sealed partial class AwafStore
         public required Point Start { get; init; }
         public required IReadOnlyList<FileEntry> Entries { get; init; }
         public required HashSet<string> PathSet { get; init; }
+        public PaneSide SourcePane { get; init; } = PaneSide.Primary;
         public long PointerId { get; init; }
         public bool Copy { get; set; }
         public string? HoverPath { get; set; }
         public bool HoverIsFolder { get; set; }
         public string? HoverDropPath { get; set; }
         public EntryDragHover HoverKind { get; set; } = EntryDragHover.None;
+        public PaneSide HoverBackgroundPane { get; set; } = PaneSide.Primary;
         public int HoverCrumbIndex { get; set; } = -1;
         public int HoverTabIndex { get; set; } = -1;
         public DragTargetKind TargetKind { get; set; } = DragTargetKind.None;
@@ -203,15 +206,7 @@ public sealed partial class AwafStore
     }
 
     /// <summary>Extra class names for the file-area background while an entry drag hovers blank space.</summary>
-    public string BackgroundDropClass
-    {
-        get
-        {
-            var drag = _entryDrag;
-            if (drag is null || drag.HoverKind != EntryDragHover.Background) return "";
-            return drag.TargetKind == DragTargetKind.Background ? " is-drop-target" : " is-drop-invalid";
-        }
-    }
+    public string BackgroundDropClass => BackgroundDropClassFor(PaneSide.Primary);
 
     /// <summary>True while a click synthesized at the end of a drag must be swallowed (row click / tab click consume it).</summary>
     public bool ConsumeDragClickSuppression()
@@ -268,26 +263,46 @@ public sealed partial class AwafStore
     }
 
     /// <summary>Arms an entry drag on pointer-down of an already-selected row; movement beyond the threshold starts it.</summary>
-    public void ArmEntryDrag(FileEntry entry, Point start, long pointerId = 0)
+    public void ArmEntryDrag(FileEntry entry, Point start, long pointerId = 0) =>
+        ArmPaneEntryDrag(PaneSide.Primary, entry, start, pointerId);
+
+    /// <summary>Arms an entry drag from the secondary pane selection.</summary>
+    public void ArmSecondaryEntryDrag(FileEntry entry, Point start, long pointerId = 0) =>
+        ArmPaneEntryDrag(PaneSide.Secondary, entry, start, pointerId);
+
+    void ArmPaneEntryDrag(PaneSide pane, FileEntry entry, Point start, long pointerId)
     {
         if (_disposed) return;
         _pendingEntryDrag = null;
-        if (IsArchiveView || IsLibraryView) return;
-        if (!IsSelected(entry.Path)) return;
+        if (pane == PaneSide.Primary && (IsArchiveView || IsLibraryView)) return;
+        if (pane == PaneSide.Secondary && !DualPaneEnabled.Peek()) return;
+        if (!IsPaneSelected(pane, entry.Path)) return;
         if (_entryDrag is not null || _tabDrag is not null) CancelDragInternal(suppressClick: false);
-        _pendingEntryDrag = new PendingEntryDrag(entry, start, pointerId);
+        _pendingEntryDrag = new PendingEntryDrag(entry, start, pointerId, pane);
     }
+
+    bool IsPaneSelected(PaneSide pane, string path) =>
+        pane == PaneSide.Secondary ? _secondarySelected.Contains(path) : _selected.Contains(path);
+
+    IReadOnlyList<FileEntry> SelectedEntriesForPane(PaneSide pane) =>
+        pane == PaneSide.Secondary ? SecondarySelectedEntries() : SelectedEntries();
 
     /// <summary>Starts dragging the current selection immediately (used after the movement threshold and by tests).</summary>
     public bool BeginEntryDrag(FileEntry entry, Point start, KeyModifiers modifiers = KeyModifiers.None) =>
-        BeginEntryDragCore(entry, start, modifiers, 0);
+        BeginEntryDragCore(entry, start, modifiers, 0, PaneSide.Primary);
 
-    bool BeginEntryDragCore(FileEntry entry, Point start, KeyModifiers modifiers, long pointerId)
+    /// <summary>Starts dragging the current secondary-pane selection immediately.</summary>
+    public bool BeginSecondaryEntryDrag(FileEntry entry, Point start, KeyModifiers modifiers = KeyModifiers.None) =>
+        BeginEntryDragCore(entry, start, modifiers, 0, PaneSide.Secondary);
+
+    bool BeginEntryDragCore(FileEntry entry, Point start, KeyModifiers modifiers, long pointerId, PaneSide sourcePane = PaneSide.Primary)
     {
-        if (_disposed || IsArchiveView || IsLibraryView) return false;
+        if (_disposed) return false;
+        if (sourcePane == PaneSide.Primary && (IsArchiveView || IsLibraryView)) return false;
+        if (sourcePane == PaneSide.Secondary && !DualPaneEnabled.Peek()) return false;
         _pendingEntryDrag = null;
-        if (!IsSelected(entry.Path)) return false;
-        var entries = SelectedEntries();
+        if (!IsPaneSelected(sourcePane, entry.Path)) return false;
+        var entries = SelectedEntriesForPane(sourcePane);
         if (entries.Count == 0) return false;
         if (_tabDrag is not null) CancelDragInternal(suppressClick: false);
         _pendingTabDrag = null;
@@ -300,6 +315,7 @@ public sealed partial class AwafStore
             Start = start,
             Entries = entries,
             PathSet = set,
+            SourcePane = sourcePane,
             PointerId = pointerId,
             Copy = copy,
         };
@@ -330,7 +346,7 @@ public sealed partial class AwafStore
             DragPointer.Value = position;
             AutoScrollForDrag(position);
             var hit = HitTestDropTarget(position);
-            return ApplyEntryDragTarget(hit.Hover, hit.RowPath, hit.IsFolder, hit.Index, hit.Index, modifiers, hit.DropPath);
+            return ApplyEntryDragTarget(hit.Hover, hit.RowPath, hit.IsFolder, hit.Index, hit.Index, modifiers, hit.DropPath, hit.Pane);
         }
         if (_tabDrag is not null)
         {
@@ -367,7 +383,14 @@ public sealed partial class AwafStore
     public bool UpdateEntryDragBackground(KeyModifiers modifiers = KeyModifiers.None)
     {
         if (_disposed) return false;
-        return ApplyEntryDragTarget(EntryDragHover.Background, null, false, -1, -1, modifiers);
+        return ApplyEntryDragTarget(EntryDragHover.Background, null, false, -1, -1, modifiers, null, PaneSide.Primary);
+    }
+
+    /// <summary>DOM-independent target resolution for an active entry drag hovering the secondary pane's blank background.</summary>
+    public bool UpdateEntryDragSecondaryBackground(KeyModifiers modifiers = KeyModifiers.None)
+    {
+        if (_disposed) return false;
+        return ApplyEntryDragTarget(EntryDragHover.Background, null, false, -1, -1, modifiers, null, PaneSide.Secondary);
     }
 
     /// <summary>DOM-independent target resolution for an active entry drag hovering a real folder drop zone (sidebar place/drive, home card, column pane).</summary>
@@ -379,7 +402,7 @@ public sealed partial class AwafStore
         return ApplyEntryDragTarget(EntryDragHover.Path, null, false, -1, -1, modifiers, targetPath);
     }
 
-    bool ApplyEntryDragTarget(EntryDragHover hoverKind, string? rowPath, bool rowIsFolder, int crumbIndex, int tabIndex, KeyModifiers modifiers, string? dropPath = null)
+    bool ApplyEntryDragTarget(EntryDragHover hoverKind, string? rowPath, bool rowIsFolder, int crumbIndex, int tabIndex, KeyModifiers modifiers, string? dropPath = null, PaneSide backgroundPane = PaneSide.Primary)
     {
         var drag = _entryDrag;
         if (drag is null) return false;
@@ -403,6 +426,7 @@ public sealed partial class AwafStore
         if (drag.HoverKind == hoverKind && drag.Copy == copy &&
             string.Equals(drag.HoverPath, hover, StringComparison.OrdinalIgnoreCase) &&
             drag.HoverIsFolder == hoverFolder && drag.HoverCrumbIndex == hoverCrumb && drag.HoverTabIndex == hoverTab &&
+            drag.HoverBackgroundPane == (hoverKind == EntryDragHover.Background ? backgroundPane : PaneSide.Primary) &&
             string.Equals(drag.HoverDropPath, hoverDrop, StringComparison.OrdinalIgnoreCase))
             return drag.TargetPath is not null;
 
@@ -465,6 +489,18 @@ public sealed partial class AwafStore
                 }
                 break;
             case EntryDragHover.Background:
+                if (backgroundPane == PaneSide.Secondary)
+                {
+                    string secondaryFolder = SecondaryLocation;
+                    if (string.IsNullOrWhiteSpace(secondaryFolder) || IsVirtualLocation(secondaryFolder) || !Directory.Exists(secondaryFolder))
+                    {
+                        check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "右侧窗格当前文件夹不可用，无法拖放到这里。", null);
+                        break;
+                    }
+                    check = ValidateDropTarget(drag.Entries, secondaryFolder, copy);
+                    if (check.Allowed) { kind = DragTargetKind.Background; targetPath = check.TargetPath; }
+                    break;
+                }
                 if (IsHome || IsLibraryView || IsArchiveView || IsRecycleView || CurrentFolder.Length == 0)
                 {
                     string message = IsArchiveView ? "归档视图只读，无法拖放到这里。"
@@ -498,6 +534,7 @@ public sealed partial class AwafStore
                        drag.TargetTabIndex != targetTab ||
                        drag.TargetCrumbIndex != targetCrumb ||
                        drag.Block != check.Block ||
+                       drag.HoverBackgroundPane != (hoverKind == EntryDragHover.Background ? backgroundPane : PaneSide.Primary) ||
                        !string.Equals(drag.HoverPath, hover, StringComparison.OrdinalIgnoreCase) ||
                        drag.HoverIsFolder != hoverFolder ||
                        drag.HoverCrumbIndex != hoverCrumb ||
@@ -510,6 +547,7 @@ public sealed partial class AwafStore
         drag.HoverIsFolder = hoverFolder;
         drag.HoverCrumbIndex = hoverCrumb;
         drag.HoverTabIndex = hoverTab;
+        drag.HoverBackgroundPane = hoverKind == EntryDragHover.Background ? backgroundPane : PaneSide.Primary;
         drag.HoverDropPath = hoverDrop;
         drag.TargetKind = kind;
         drag.TargetPath = targetPath;
@@ -786,9 +824,10 @@ public sealed partial class AwafStore
             }
         }
         if (targetIsCurrent)
-            await RefreshSelectingAsync(select).ConfigureAwait(true);
+            await RefreshPrimarySelectingAsync(select).ConfigureAwait(true);
         else if (sourceInCurrent)
-            await RefreshSelectingAsync(null).ConfigureAwait(true);
+            await RefreshPrimarySelectingAsync(null).ConfigureAwait(true);
+        await RefreshSecondaryAfterDropAsync(select, targetDir, copy, sources).ConfigureAwait(true);
 
         int active = ActiveTab.Peek();
         if (targetTabIndex >= 0 && targetTabIndex < _tabs.Count && targetTabIndex != active)
@@ -1125,7 +1164,7 @@ public sealed partial class AwafStore
             if (!leftDown) { _pendingEntryDrag = null; return; }
             if (Math.Max(Math.Abs(position.X - pendingEntry.Start.X), Math.Abs(position.Y - pendingEntry.Start.Y)) < EntryDragThresholdPx) return;
             _pendingEntryDrag = null;
-            if (!BeginEntryDragCore(pendingEntry.Entry, pendingEntry.Start, modifiers, pendingEntry.PointerId)) return;
+            if (!BeginEntryDragCore(pendingEntry.Entry, pendingEntry.Start, modifiers, pendingEntry.PointerId, pendingEntry.Pane)) return;
             UpdateDragPointer(position, modifiers);
             return;
         }
@@ -1170,7 +1209,7 @@ public sealed partial class AwafStore
         return false;
     }
 
-    readonly record struct DropHit(EntryDragHover Hover, string? RowPath = null, bool IsFolder = false, int Index = -1, string? DropPath = null);
+    readonly record struct DropHit(EntryDragHover Hover, string? RowPath = null, bool IsFolder = false, int Index = -1, string? DropPath = null, PaneSide Pane = PaneSide.Primary);
 
     DropHit HitTestDropTarget(Point position)
     {
@@ -1195,8 +1234,14 @@ public sealed partial class AwafStore
             string? dropPath = cur.GetAttribute("data-drop-path");
             if (!string.IsNullOrEmpty(dropPath))
                 return new DropHit(EntryDragHover.Path, DropPath: dropPath);
-            if (cur.GetAttribute("data-drop-background") is not null)
-                return new DropHit(EntryDragHover.Background);
+            string? background = cur.GetAttribute("data-drop-background");
+            if (background is not null)
+            {
+                PaneSide backgroundPane = background.StartsWith("secondary", StringComparison.OrdinalIgnoreCase)
+                    ? PaneSide.Secondary
+                    : PaneSide.Primary;
+                return new DropHit(EntryDragHover.Background, Pane: backgroundPane);
+            }
             if (cur.Id == "app-root") break;
         }
         return new DropHit(EntryDragHover.None);

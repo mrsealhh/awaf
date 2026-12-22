@@ -428,7 +428,7 @@ public sealed class QuickLookOverlay : Component
 }
 
 /// <summary>Custom right-click menu for files, multi-selection and empty folder space.</summary>
-public sealed class ContextMenuOverlay : Component
+public sealed partial class ContextMenuOverlay : Component
 {
     protected override Node Build()
     {
@@ -443,6 +443,12 @@ public sealed class ContextMenuOverlay : Component
         {
             BuildPlaceMenu(store, menu, items);
             estimatedHeight = 520;
+        }
+        else if (menu.Pane == PaneSide.Secondary)
+        {
+            if (menu.OnEmpty) BuildSecondaryBackgroundMenu(store, items);
+            else BuildSecondaryEntryMenu(store, menu, items);
+            estimatedHeight = 560;
         }
         else if (menu.OnEmpty)
         {

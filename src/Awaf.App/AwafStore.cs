@@ -213,6 +213,7 @@ public sealed partial class AwafStore : IDisposable
         _started = true;
         StartupTrace.Mark("store-start");
         _ = LoadActiveTabAsync(_startupSelectPath);
+        if (DualPaneEnabled.Peek()) _ = EnsureSecondaryLoadedAsync();
         if (_checkUpdatesOnStart && AutoCheckUpdates.Peek()) ScheduleStartupUpdateCheck();
     }
 
@@ -261,6 +262,7 @@ public sealed partial class AwafStore : IDisposable
         ApplyLibrarySettings(s);
         ApplyTraySettings(s);
         ApplyShortcutSettings(s);
+        ApplyDualPaneSettings(s);
     }
 
     public void Persist()
@@ -306,6 +308,7 @@ public sealed partial class AwafStore : IDisposable
         };
         WriteTraySettings(s);
         WriteShortcutSettings(s);
+        WriteDualPaneSettings(s);
         SettingsStore.Save(s, _settingsPath);
         ScheduleRecoverySnapshot();
     }
@@ -334,6 +337,7 @@ public sealed partial class AwafStore : IDisposable
         DisposeThumbnailMemory();
         DisposeBackdrop();
         DisposeExternalDropBridge();
+        DisposeSplit();
         _pendingTabSelect.Clear();
         RuntimeMemory.DetachStore(this);
         GC.SuppressFinalize(this);
@@ -702,6 +706,7 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task GoBackAsync()
     {
+        if (IsSecondaryActive) { await SecondaryGoBackAsync().ConfigureAwait(true); return; }
         var tab = ActiveTabModel;
         if (!tab.History.GoBack(out string location)) return;
         ResetTransientForNavigation();
@@ -710,6 +715,7 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task GoForwardAsync()
     {
+        if (IsSecondaryActive) { await SecondaryGoForwardAsync().ConfigureAwait(true); return; }
         var tab = ActiveTabModel;
         if (!tab.History.GoForward(out string location)) return;
         ResetTransientForNavigation();
@@ -718,6 +724,7 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task NavigateUpAsync()
     {
+        if (IsSecondaryActive) { await SecondaryNavigateUpAsync().ConfigureAwait(true); return; }
         if (IsHome) return;
         if (IsLibraryView)
         {
@@ -742,6 +749,7 @@ public sealed partial class AwafStore : IDisposable
 
     public Task RefreshAsync()
     {
+        if (IsSecondaryActive) return SecondaryRefreshAsync();
         if (IsHome)
         {
             SidebarVersion.Value++;
@@ -1193,6 +1201,7 @@ public sealed partial class AwafStore : IDisposable
 
     public bool HandleRowClick(FileEntry entry, int index, KeyModifiers mods)
     {
+        if (DualPaneEnabled.Peek() && ActivePane.Peek() != PaneSide.Primary) ActivatePane(PaneSide.Primary);
         if (ConsumeDragClickSuppression()) return false;
         bool ctrl = (mods & KeyModifiers.Control) != 0;
         bool shift = (mods & KeyModifiers.Shift) != 0;
@@ -1359,6 +1368,7 @@ public sealed partial class AwafStore : IDisposable
             CancelPreview();
             Preview.Value = new PreviewTargetState(null, false);
         }
+        SyncSecondaryPreviewVisibility();
         Persist();
     }
 
@@ -1366,13 +1376,13 @@ public sealed partial class AwafStore : IDisposable
     {
         if (QuickLookOpen.Peek()) return;
         ResetQuickLookFindForContentChange();
-        var selected = SelectedEntries();
+        var selected = ActivePaneSelectedEntries();
         if (selected.Count == 0)
         {
-            var rows = CurrentRows;
+            var rows = ActivePaneRows;
             if (rows.Count == 0) return;
-            SelectSingle(rows[0].Path, 0);
-            selected = SelectedEntries();
+            SelectActivePaneSingle(rows[0].Path, 0);
+            selected = ActivePaneSelectedEntries();
         }
         if (selected.Count != 1)
         {
@@ -1427,25 +1437,25 @@ public sealed partial class AwafStore : IDisposable
 
     public void QuickLookStep(int delta)
     {
-        var rows = CurrentRows;
+        var rows = ActivePaneRows;
         if (rows.Count == 0) return;
-        var selectedNow = SelectedEntries();
+        var selectedNow = ActivePaneSelectedEntries();
         string? currentPath = QuickLook.Value.Data?.Path ?? (selectedNow.Count > 0 ? selectedNow[0].Path : null);
         int index = currentPath is null ? -1 : IndexOfRow(rows, currentPath);
         if (index < 0) index = 0;
         int next = (index + delta + rows.Count) % rows.Count;
-        SelectSingle(rows[next].Path, next);
-        var selected = SelectedEntries();
+        SelectActivePaneSingle(rows[next].Path, next);
+        var selected = ActivePaneSelectedEntries();
         if (selected.Count == 1) _ = LoadQuickAsync(selected[0].Path);
     }
 
     public async Task ActivateQuickLookAsync()
     {
-        var selected = SelectedEntries();
+        var selected = ActivePaneSelectedEntries();
         if (selected.Count != 1) return;
         var entry = selected[0];
         CloseQuickLook();
-        await OpenEntryAsync(entry).ConfigureAwait(true);
+        await OpenActivePaneEntryAsync(entry).ConfigureAwait(true);
     }
 
     // ---- Sorting, filter & view ------------------------------------------------------------------------

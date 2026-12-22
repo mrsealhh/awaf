@@ -111,6 +111,7 @@ public sealed partial class AwafStore
 
     public void PromptNewFolder()
     {
+        if (IsSecondaryActive) { PromptNewFolderSecondary(); return; }
         if (IsRecycleView)
         {
             Notify("回收站是虚拟位置，无法新建文件夹；请先还原项目或返回文件夹。", NoticeKind.Info);
@@ -154,6 +155,7 @@ public sealed partial class AwafStore
 
     public void PromptNewFile()
     {
+        if (IsSecondaryActive) { PromptNewFileSecondary(); return; }
         if (IsRecycleView)
         {
             Notify("回收站是虚拟位置，无法新建文件；请先还原项目或返回文件夹。", NoticeKind.Info);
@@ -197,6 +199,7 @@ public sealed partial class AwafStore
 
     public void PromptRename()
     {
+        if (IsSecondaryActive) { PromptRenameSecondary(); return; }
         if (IsRecycleView)
         {
             Notify("回收站是虚拟位置，无法重命名项目；请先还原到原位置后再重命名。", NoticeKind.Info);
@@ -284,6 +287,7 @@ public sealed partial class AwafStore
 
     public void CopySelection(bool cut)
     {
+        if (IsSecondaryActive) { CopySecondarySelection(cut); return; }
         if (IsRecycleView)
         {
             Notify("回收站是虚拟位置，无法复制或剪切项目；请先还原到原位置后再操作。", NoticeKind.Info);
@@ -328,6 +332,7 @@ public sealed partial class AwafStore
 
     public Task PasteAsync()
     {
+        if (IsSecondaryActive) return PasteIntoFolderAsync(SecondaryTab.Location);
         if (IsRecycleView)
         {
             Notify("回收站是虚拟位置，无法粘贴；请先还原项目或返回文件夹。", NoticeKind.Info);
@@ -453,6 +458,7 @@ public sealed partial class AwafStore
 
     public void DeleteSelection(bool permanent)
     {
+        if (IsSecondaryActive) { DeleteSecondarySelection(permanent); return; }
         if (IsRecycleView)
         {
             DeleteSelectedRecyclePermanently();
@@ -546,8 +552,16 @@ public sealed partial class AwafStore
         return OperationOutcome.Success("没有删除任何项目", 0, paths.Length);
     }
 
-    public Task<bool> RefreshSelectingAsync(string? selectPath) =>
+    Task<bool> RefreshPrimarySelectingAsync(string? selectPath) =>
         IsHome ? Task.FromResult(true) : NavigateAsync(ActiveTabModel.Location, addToHistory: false, forceReload: true, selectPath: selectPath, notifyOnError: false);
+
+    public async Task<bool> RefreshSelectingAsync(string? selectPath)
+    {
+        bool ok = await RefreshPrimarySelectingAsync(selectPath).ConfigureAwait(true);
+        if (DualPaneEnabled.Peek() && _secondaryTab is not null)
+            await RefreshSecondaryIfLoadedAsync().ConfigureAwait(true);
+        return ok;
+    }
 
     // Undo/redo stack management and helpers live in AwafStore.History.cs.
 
@@ -581,7 +595,7 @@ public sealed partial class AwafStore
 
     public void ShowSelectedProperties()
     {
-        var selected = SelectedEntries();
+        var selected = ActivePaneSelectedEntries();
         if (selected.Count != 1)
         {
             Notify("请选择一个项目以查看属性。", NoticeKind.Info);
@@ -620,6 +634,7 @@ public sealed partial class AwafStore
 
     public void OpenRowContextMenu(FileEntry entry, double x, double y)
     {
+        if (DualPaneEnabled.Peek() && ActivePane.Peek() != PaneSide.Primary) ActivatePane(PaneSide.Primary);
         if (!_selected.Contains(entry.Path))
         {
             int index = IndexOfRow(CurrentRows, entry.Path);
@@ -632,6 +647,7 @@ public sealed partial class AwafStore
 
     public void OpenBackgroundContextMenu(double x, double y)
     {
+        if (DualPaneEnabled.Peek() && ActivePane.Peek() != PaneSide.Primary) ActivatePane(PaneSide.Primary);
         ContextMenu.Value = new ContextMenuState(x, y, null, [], true);
     }
 

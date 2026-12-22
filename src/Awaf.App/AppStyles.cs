@@ -810,6 +810,31 @@ public static class AppStyles
         /* ---------- Main area & toolbar ---------- */
         .main-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 0 12px; overflow: hidden; }
         .content-split { flex: 1; min-height: 0; display: flex; gap: 10px; overflow: hidden; }
+        .dual-pane { flex: 1; min-height: 0; min-width: 0; display: flex; gap: 10px; overflow: hidden; }
+        .split-pane {
+            flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+            padding: 8px; border: 1px solid var(--border-soft); border-radius: 14px; background-color: var(--glass-1);
+            transition: border-color 120ms ease, background-color 120ms ease;
+        }
+        .split-pane.is-active { border-color: var(--accent-border); background-color: var(--glass-2); box-shadow: inset 0 0 0 1px var(--accent-border); }
+        .split-pane-header { height: 38px; flex-shrink: 0; gap: 6px; min-width: 0; }
+        .split-pane-heading { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 190px; flex-shrink: 1; }
+        .split-pane-badge {
+            width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+            font-size: 11px; font-weight: 700; color: var(--accent); background-color: var(--glass-2); border: 1px solid var(--border);
+        }
+        .split-pane.is-active .split-pane-badge { background-color: var(--accent-soft); border-color: var(--accent-border); }
+        .split-pane-title { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .split-pane-nav { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+        .split-nav-btn { width: 28px; height: 28px; border-radius: 8px; }
+        .split-breadcrumbs { height: 32px; border-radius: 10px; font-size: 11.5px; }
+        .split-pane-content { gap: 8px; }
+        .split-file-card { min-width: 0; }
+        .split-preview-pane { min-width: 210px; max-width: 290px; }
+        .split-preview-tag { font-size: 9px; letter-spacing: 0.08em; color: var(--faint); text-transform: uppercase; }
+        .split-close-btn:hover { color: var(--danger); }
+        .density-compact .dual-pane { gap: 7px; }
+        .density-compact .split-pane { padding: 5px; gap: 5px; }
         .toolbar { height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
         .breadcrumbs {
             flex: 1; min-width: 0; height: 38px; display: flex; align-items: center; gap: 3px;

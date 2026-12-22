@@ -134,6 +134,8 @@ public sealed partial class AwafSettings
     public string SortColumn { get; set; } = "Name";
     public bool SortDescending { get; set; }
     public bool SingleClickOpen { get; set; }
+    public bool DualPane { get; set; }
+    public string DualPaneSecondaryPath { get; set; } = "";
     public List<string> PinnedFavorites { get; set; } = [];
     public List<string> RecentLocations { get; set; } = [];
     public List<string> RecentFiles { get; set; } = [];
@@ -214,6 +216,7 @@ public sealed partial class AwafSettings
         BackdropOpacity = ThemeSettingValues.NormalizeBackdropOpacity(BackdropOpacity);
         if (DefaultView is not ("details" or "icons" or "list" or "photos" or "columns")) DefaultView = "details";
         if (SortColumn is not ("Name" or "Modified" or "Type" or "Size")) SortColumn = "Name";
+        DualPaneSecondaryPath = (DualPaneSecondaryPath ?? "").Trim();
         PinnedFavorites ??= [];
         RecentLocations ??= [];
         RecentFiles ??= [];
