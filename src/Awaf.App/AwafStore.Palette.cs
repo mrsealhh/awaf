@@ -146,6 +146,8 @@ public sealed partial class AwafStore
         Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", "Delete", "delete recycle 删除 回收站", () => DeleteSelection(false));
         Add("cmd-properties", "属性", "查看大小、时间、路径与 SHA-256", "info", "文件", "Alt+Enter", "properties info 属性 信息", ShowSelectedProperties);
         Add("cmd-compress-zip", "压缩为 ZIP", "把所选文件 / 文件夹压缩为当前目录下的 ZIP（进度、取消、可撤销）", "package", "文件", "", "compress archive zip create 压缩 打包 归档 zip", () => CompressSelected());
+        Add("cmd-compress-tar", "压缩为 TAR", "把所选文件 / 文件夹打包为当前目录下的 TAR（进度、取消、可撤销）", "package", "文件", "", "compress archive tar create 压缩 打包 归档 tar", () => _ = CompressSelectedAsAsync(ArchiveFormat.Tar));
+        Add("cmd-compress-tar-gz", "压缩为 TAR.GZ", "把所选文件 / 文件夹压缩为当前目录下的 TAR.GZ / TGZ（进度、取消、可撤销）", "package", "文件", "", "compress archive tar.gz tgz gzip create 压缩 打包 归档 tar.gz tgz", () => _ = CompressSelectedAsAsync(ArchiveFormat.TarGz));
         Add("cmd-extract-subfolder", "解压到子文件夹", "将所选压缩包（ZIP / TAR / TAR.GZ / TGZ / GZ）解压到同目录子文件夹，可撤销", "package", "文件", "", "extract unzip tar gzip archive 解压 压缩包 子文件夹", () => ExtractSelectedArchive(true));
         Add("cmd-extract-here", "解压到当前文件夹", "将所选压缩包直接解压到所在文件夹（冲突文件自动重命名）", "archive", "文件", "", "extract unzip tar gzip archive 解压 压缩包 当前文件夹", () => ExtractSelectedArchive(false));
         Add("cmd-copy-path", "复制完整路径", "把所选项目的完整路径复制到剪贴板", "link", "文件", "", "copy path 路径", () => { var s = SelectedEntries(); if (s.Count > 0) CopyPathToClipboard(s[0].Path); });
