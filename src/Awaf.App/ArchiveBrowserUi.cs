@@ -1,0 +1,83 @@
+using Awaf.Core;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>Banner helpers for the read-only virtual archive browser view.</summary>
+public static class ArchiveUi
+{
+    public static Node BuildBanner(AwafStore store)
+    {
+        if (!store.IsArchiveView) return new Div();
+        _ = store.ArchiveListing.Value;
+        var listing = store.ArchiveListing.Value;
+        string archiveName = listing?.ArchiveName ?? "";
+        if (archiveName.Length == 0 && store.ActiveArchivePath is { } activeArchivePath)
+            archiveName = ArchiveBrowserService.ArchiveNameFor(activeArchivePath);
+        if (archiveName.Length == 0) archiveName = "归档";
+        string inner = listing?.InnerDirectory ?? store.ActiveArchiveInnerDirectory ?? "";
+        bool loading = listing?.Loading ?? true;
+        string format = listing?.FormatLabel ?? ArchiveBrowserService.FormatLabel(null);
+        string locationText = inner.Length == 0 ? "根目录" : inner;
+
+        string sub;
+        if (listing is { Loading: false, Succeeded: true })
+            sub = $"{format} · {locationText} · 当前目录 {Formatting.Count(listing.CurrentEntryCount)} 项 · 归档共 {Formatting.Count(listing.TotalEntries)} 个条目";
+        else if (loading)
+            sub = $"正在读取归档… · {format} · {locationText}";
+        else
+            sub = $"{format} · {locationText} · 只读虚拟列表";
+
+        var textColumn = new Div { Class = (ClassValue)"search-banner-text" };
+        textColumn.Children.Add(new Div
+        {
+            Id = "archive-banner-title",
+            Class = (ClassValue)"search-banner-title",
+            Children = [new Text($"归档 · {archiveName}")],
+        });
+        textColumn.Children.Add(new Div
+        {
+            Id = "archive-banner-sub",
+            Class = (ClassValue)"search-banner-sub",
+            Children = [new Text(sub)],
+        });
+
+        if (listing is not null && !listing.Loading)
+        {
+            string? warning = null;
+            if (!string.IsNullOrWhiteSpace(listing.Error))
+                warning = "无法读取归档：" + listing.Error;
+            else if (listing.Truncated)
+                warning = $"归档条目较多，仅列出前 {Formatting.Count(ArchiveBrowserService.ListLimit)} 个条目；可解压后查看全部。";
+            else if (listing.SkippedEntries > 0)
+                warning = $"已跳过 {Formatting.Count(listing.SkippedEntries)} 个不安全或特殊条目。";
+            if (warning is not null)
+            {
+                textColumn.Children.Add(new Text(warning)
+                {
+                    Id = "archive-banner-warning",
+                    Class = (ClassValue)"search-banner-warning",
+                });
+            }
+        }
+
+        var banner = new Div
+        {
+            Id = "archive-banner",
+            Class = (ClassValue)"search-banner library-banner archive-banner",
+            Children =
+            [
+                new Div { Class = (ClassValue)"search-banner-icon", Children = [Ui.Glyph(UiIcons.Package, "16px")] },
+                textColumn,
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.IconTextButton("archive-extract-btn", UiIcons.FolderPlus, "解压到子文件夹", __ => { _ = store.ExtractBrowsedArchiveToSubfolderAsync(); },
+                    "btn sm", disabled: loading, tooltip: "将整个归档解压到压缩包所在文件夹的新子文件夹", iconSize: "13px"),
+                Ui.IconButton("archive-refresh-btn", UiIcons.Refresh, "刷新归档 (F5)", __ => { _ = store.RefreshAsync(); }, "icon-btn", size: "15px"),
+                Ui.IconTextButton("archive-exit-btn", UiIcons.CornerDownLeft, "退出归档", __ => { _ = store.ExitArchiveAsync(); }, "btn sm", tooltip: "返回压缩包所在的真实文件夹", iconSize: "13px"),
+            ],
+        };
+        string? activeArchive = store.ActiveArchivePath;
+        banner.Attributes["title"] = "归档（只读虚拟视图）：" + (activeArchive ?? archiveName) + (inner.Length > 0 ? " ‹ " + inner : "");
+        return banner;
+    }
+}

@@ -195,7 +195,8 @@ public sealed class QuickLookOverlay : Component
         if (string.IsNullOrEmpty(name)) name = "Quick Look";
         var kind = loaded ? data!.FileKind : (FileClassifier.IsPreviewableRasterImage(name) ? FileKind.Image : FileClassifier.Classify(name, false));
         string meta = loaded
-            ? $"{FileClassifier.TypeName(data!.FileKind, Path.GetExtension(data.Path), data.Kind == PreviewKind.Folder)} · {(data.Kind == PreviewKind.Folder ? $"{data.ChildCount} 个项目" : Formatting.Size(data.Size))} · {Formatting.RelativeDate(data.Modified, DateTime.Now)}"
+            ? $"{FileClassifier.TypeName(data!.FileKind, Path.GetExtension(data.Path), data.Kind == PreviewKind.Folder)} · {(data.Kind == PreviewKind.Folder ? $"{data.ChildCount} 个项目" : Formatting.Size(data.Size))}" +
+              (data.Modified == DateTime.MinValue ? " · 只读" : $" · {Formatting.RelativeDate(data.Modified, DateTime.Now)}")
             : "正在准备预览…";
 
         Action open = () =>
@@ -444,6 +445,24 @@ public sealed class ContextMenuOverlay : Component
 
     static void BuildBackgroundMenu(AwafStore store, NodeList items)
     {
+        // ---- v0.8 archive browsing: read-only archive background menu ----
+        if (store.IsArchiveView)
+        {
+            items.Add(new Text("归档（只读虚拟视图）") { Class = (ClassValue)"ctx-section" });
+            items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+            items.Add(Item(store, "bg-refresh", "刷新归档", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
+            items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
+            items.Add(Item(store, "bg-ext", store.ShowExtensions.Peek() ? "隐藏文件扩展名" : "显示文件扩展名", UiIcons.FileText, store.ToggleShowExtensions));
+            items.Add(Separator());
+            items.Add(Item(store, "bg-new-folder", "新建文件夹（归档视图只读）", UiIcons.FolderPlus, store.PromptNewFolder, disabled: true));
+            items.Add(Item(store, "bg-paste", "粘贴（归档视图只读）", UiIcons.Clipboard, () => _ = store.PasteAsync(), disabled: true));
+            items.Add(Separator());
+            items.Add(Item(store, "archive-bg-extract", "解压到子文件夹", UiIcons.FolderPlus, () => _ = store.ExtractBrowsedArchiveToSubfolderAsync()));
+            items.Add(Item(store, "archive-bg-exit", "退出归档", UiIcons.CornerDownLeft, () => _ = store.ExitArchiveAsync()));
+            items.Add(Separator());
+            items.Add(Item(store, "bg-shortcuts", "键盘快捷键", UiIcons.Keyboard, store.OpenShortcutsDialog, hint: "F1"));
+            return;
+        }
         bool searching = store.Search.Peek() is not null;
         items.Add(new Text(searching ? "搜索结果" : "当前文件夹") { Class = (ClassValue)"ctx-section" });
         if (searching)
@@ -490,10 +509,69 @@ public sealed class ContextMenuOverlay : Component
         items.Add(Item(store, "bg-shortcuts", "键盘快捷键", UiIcons.Keyboard, store.OpenShortcutsDialog, hint: "F1"));
     }
 
+    static void BuildArchiveEntryMenu(AwafStore store, ContextMenuState menu, NodeList items)
+    {
+        var entry = menu.Entry!;
+        var targets = menu.Targets;
+        bool single = targets.Count == 1;
+        string displayName = single ? entry.DisplayName(store.ShowExtensions.Value) : $"{targets.Count} 个项目";
+        string subtitle = single
+            ? (entry.IsDirectory ? "归档内文件夹 · 只读" : $"{entry.TypeName} · {Formatting.Size(entry.Size)} · 只读")
+            : "已选择 " + targets.Count + " 项";
+        items.Add(new Div
+        {
+            Class = (ClassValue)"ctx-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)("ctx-head-icon tone-" + FileVisuals.Tone(entry.Kind)), Children = [Ui.Glyph(single ? UiIcons.ForKind(entry.Kind) : UiIcons.Layers, "20px")] },
+                new Div
+                {
+                    Class = (ClassValue)"ctx-head-text",
+                    Children =
+                    [
+                        new Text(displayName) { Class = (ClassValue)"ctx-title" },
+                        new Text(subtitle) { Class = (ClassValue)"ctx-sub" },
+                    ],
+                },
+            ],
+        });
+
+        var quick = new Div { Class = (ClassValue)"ctx-quick" };
+        quick.Children.Add(QuickButton(store, "ctx-q-cut", UiIcons.Scissors, "剪切", () => store.CopySelection(true), disabled: true));
+        quick.Children.Add(QuickButton(store, "ctx-q-copy", UiIcons.Copy, "复制", () => store.CopySelection(false), disabled: true));
+        quick.Children.Add(QuickButton(store, "ctx-q-rename", UiIcons.Pencil, "重命名", store.PromptRename, disabled: true));
+        quick.Children.Add(QuickButton(store, "ctx-q-delete", UiIcons.Trash, "删除", () => store.DeleteSelection(false), danger: true, disabled: true));
+        items.Add(quick);
+
+        if (single)
+        {
+            items.Add(Item(store, "archive-open", entry.IsDirectory ? "打开文件夹" : "打开", UiIcons.FolderOpen, () => _ = store.OpenEntryAsync(entry), hint: "Enter"));
+            if (entry.IsDirectory)
+                items.Add(Item(store, "ctx-open-tab", "在新标签页中打开", UiIcons.FolderPlus, () => _ = store.OpenEntryInNewTabAsync(entry)));
+            items.Add(Item(store, "archive-quicklook", "快速查看", UiIcons.Eye, store.OpenQuickLook, hint: "Space"));
+            items.Add(Item(store, "ctx-properties", "属性", UiIcons.Info, () => store.ShowProperties(entry), hint: "Alt+Enter"));
+        }
+        else
+        {
+            items.Add(Item(store, "archive-open", $"打开 {targets.Count} 个项目中的第一个", UiIcons.FolderOpen, () => _ = store.OpenEntryAsync(entry), hint: "Enter"));
+        }
+        items.Add(Item(store, "ctx-copy-path", entry.IsDirectory ? "复制虚拟路径" : "复制完整路径", UiIcons.Link, () => store.CopyPathToClipboard(entry.Path)));
+        items.Add(Separator());
+        items.Add(Item(store, "archive-exit", "退出归档", UiIcons.CornerDownLeft, () => _ = store.ExitArchiveAsync()));
+        items.Add(Item(store, "ctx-recycle", "移到回收站（归档只读）", UiIcons.Trash, () => store.DeleteSelection(false), disabled: true, hint: "只读"));
+        items.Add(Item(store, "ctx-delete-perm", "永久删除（归档只读）", UiIcons.Alert, () => store.DeleteSelection(true), danger: true, disabled: true, hint: "只读"));
+    }
+
     static void BuildEntryMenu(AwafStore store, ContextMenuState menu, NodeList items)
     {
         var entry = menu.Entry!;
         var targets = menu.Targets;
+        // ---- v0.8 archive browsing: tailored read-only archive entry menu ----
+        if (store.IsArchiveView)
+        {
+            BuildArchiveEntryMenu(store, menu, items);
+            return;
+        }
         bool multi = targets.Count > 1;
         bool single = targets.Count == 1;
         bool library = store.ActiveLibraryId is not null;

@@ -146,6 +146,11 @@ public sealed partial class AwafStore : IDisposable
                     if (library is null || !library.Enabled) continue;
                     loc = Locations.LibraryLocation(libraryId);
                 }
+                else if (Locations.TryParseArchiveLocation(loc, out string archivePath, out string innerDirectory))
+                {
+                    if (!File.Exists(archivePath)) continue;
+                    loc = Locations.ArchiveLocation(archivePath, innerDirectory);
+                }
                 else if (!Locations.IsHome(loc) && !Directory.Exists(loc)) continue;
                 _tabs.Add(new WorkspaceTab(loc, saved.Pinned, saved.Title));
             }
@@ -253,7 +258,11 @@ public sealed partial class AwafStore : IDisposable
             Libraries = SnapshotLibraries(),
             FolderViews = _folderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase),
             ActiveTab = Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1)),
-            LastFolder = IsHome || IsLibraryView ? _recentLocations.FirstOrDefault() : ActiveTabModel.Location,
+            LastFolder = IsHome || IsLibraryView
+                ? _recentLocations.FirstOrDefault()
+                : ActiveArchivePath is { } persistedArchive
+                    ? (Path.GetDirectoryName(persistedArchive) ?? _recentLocations.FirstOrDefault())
+                    : ActiveTabModel.Location,
         };
         SettingsStore.Save(s, _settingsPath);
     }
@@ -271,6 +280,7 @@ public sealed partial class AwafStore : IDisposable
         DisposeQuickSearch();
         CancelSearchCts();
         CancelColumnLoad();
+        DisposeArchiveBrowse();
         DisposeQueue();
         DisposeThumbnailMemory();
         GC.SuppressFinalize(this);
@@ -320,7 +330,7 @@ public sealed partial class AwafStore : IDisposable
     public ClipboardState? Clipboard => _clipboard;
     public WorkspaceTab ActiveTabModel => _tabs[Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1))];
     public bool IsHome => Locations.IsHome(ActiveTabModel.Location);
-    public string CurrentFolder => IsHome || IsLibraryView ? "" : ActiveTabModel.Location;
+    public string CurrentFolder => IsHome || IsLibraryView || IsArchiveView ? "" : ActiveTabModel.Location;
     public bool CanGoBack => ActiveTabModel.History.CanGoBack;
     public bool CanGoForward => ActiveTabModel.History.CanGoForward;
     public bool CanGoUp => !IsHome;
@@ -412,6 +422,10 @@ public sealed partial class AwafStore : IDisposable
             }
             loc = Locations.LibraryLocation(libraryId);
         }
+        else if (Locations.TryParseArchiveLocation(location, out string archivePath, out string innerDirectory))
+        {
+            loc = Locations.ArchiveLocation(archivePath, innerDirectory);
+        }
         else
         {
             if (File.Exists(location) && !Directory.Exists(location))
@@ -477,6 +491,9 @@ public sealed partial class AwafStore : IDisposable
 
     async Task<bool> LoadLocationAsync(string location, string? selectPath = null)
     {
+        if (Locations.TryParseArchiveLocation(location, out string archivePath, out string innerDirectory))
+            return await LoadArchiveAsync(archivePath, innerDirectory, selectPath).ConfigureAwait(true);
+        if (ArchiveListing.Peek() is not null) ArchiveListing.Value = null;
         if (Locations.TryGetLibraryId(location, out string libraryId))
             return await LoadLibraryAsync(libraryId, selectPath).ConfigureAwait(true);
         if (LibraryListing.Peek() is not null) LibraryListing.Value = null;
@@ -778,6 +795,12 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task SubmitAddressAsync()
     {
+        if (IsArchiveView)
+        {
+            AddressEditing.Value = false;
+            Notify("归档视图的位置是虚拟路径，不能直接跳转；请退出归档后在真实文件夹中输入路径。", NoticeKind.Info);
+            return;
+        }
         if (IsLibraryView)
         {
             AddressEditing.Value = false;
@@ -815,6 +838,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void BeginEditAddress()
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图的位置是虚拟路径，不能直接编辑；请先退出归档。", NoticeKind.Info);
+            return;
+        }
         if (IsLibraryView)
         {
             Notify("聚合视图的位置是虚拟路径，不能直接编辑；请使用“管理来源”调整聚合目录。", NoticeKind.Info);
@@ -855,7 +883,7 @@ public sealed partial class AwafStore : IDisposable
 
     public void PinFavorite(string path)
     {
-        if (IsHome || Locations.IsLibrary(path) || string.IsNullOrWhiteSpace(path)) return;
+        if (IsHome || Locations.IsLibrary(path) || Locations.IsArchive(path) || string.IsNullOrWhiteSpace(path)) return;
         if (!IsPinnedFavorite(path))
         {
             _pinnedFavorites.Add(path);
@@ -880,6 +908,7 @@ public sealed partial class AwafStore : IDisposable
 
     public void TogglePinCurrentFolder()
     {
+        if (IsArchiveView) { Notify("归档视图为虚拟位置，不能固定到收藏；请退出归档后再固定真实文件夹。", NoticeKind.Info); return; }
         if (IsLibraryView) { Notify("聚合视图为虚拟位置，不能固定到收藏；请打开来源文件夹后再固定。", NoticeKind.Info); return; }
         if (IsHome) { Notify("主页不需要固定。", NoticeKind.Info); return; }
         string path = ActiveTabModel.Location;
@@ -895,11 +924,26 @@ public sealed partial class AwafStore : IDisposable
             await NavigateAsync(entry.Path).ConfigureAwait(true);
             return;
         }
+        if (Locations.IsArchive(entry.Path))
+        {
+            await OpenFileWithShellAsync(entry.Path).ConfigureAwait(true);
+            return;
+        }
+        if (CanBrowseArchive(entry))
+        {
+            await OpenArchiveAsync(entry.Path).ConfigureAwait(true);
+            return;
+        }
         await OpenFileWithShellAsync(entry.Path).ConfigureAwait(true);
     }
 
     public async Task OpenFileWithShellAsync(string path)
     {
+        if (Locations.IsArchive(path))
+        {
+            await OpenArchiveEntryInShellAsync(path).ConfigureAwait(true);
+            return;
+        }
         try
         {
             var psi = new ProcessStartInfo(path) { UseShellExecute = true };
@@ -922,6 +966,16 @@ public sealed partial class AwafStore : IDisposable
             await NewTabAsync(entry.Path).ConfigureAwait(true);
             return;
         }
+        if (Locations.IsArchive(entry.Path))
+        {
+            await OpenFileWithShellAsync(entry.Path).ConfigureAwait(true);
+            return;
+        }
+        if (CanBrowseArchive(entry))
+        {
+            await NewTabAsync(Locations.ArchiveLocation(entry.Path)).ConfigureAwait(true);
+            return;
+        }
         await OpenFileWithShellAsync(entry.Path).ConfigureAwait(true);
     }
 
@@ -942,9 +996,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void OpenInTerminal(string? folder = null)
     {
-        if (IsLibraryView && folder is null)
+        if ((IsLibraryView || IsArchiveView) && folder is null)
         {
-            Notify("聚合视图是只读虚拟位置，无法直接打开终端；请打开来源文件夹后再操作。", NoticeKind.Info);
+            Notify(IsArchiveView
+                ? "归档视图是只读虚拟位置，无法直接打开终端；请退出归档后在真实文件夹中操作。"
+                : "聚合视图是只读虚拟位置，无法直接打开终端；请打开来源文件夹后再操作。", NoticeKind.Info);
             return;
         }
         folder = folder ?? CurrentFolder;
@@ -1139,7 +1195,8 @@ public sealed partial class AwafStore : IDisposable
         PreviewData? data = null;
         try
         {
-            data = await RunOnUiAsync(() => PreviewService.Load(path, cts.Token), cts.Token);
+            var knownEntry = FindArchiveEntryForPreview(path);
+            data = await ResolvePreviewDataAsync(path, knownEntry, cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
@@ -1213,7 +1270,8 @@ public sealed partial class AwafStore : IDisposable
         PreviewData? data = null;
         try
         {
-            data = await RunOnUiAsync(() => PreviewService.Load(path, cts.Token), cts.Token);
+            var knownEntry = FindArchiveEntryForPreview(path);
+            data = await ResolvePreviewDataAsync(path, knownEntry, cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
@@ -1337,9 +1395,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void SetViewMode(ViewMode mode)
     {
-        if (IsLibraryView && mode == Awaf.App.ViewMode.Columns)
+        if ((IsLibraryView || IsArchiveView) && mode == Awaf.App.ViewMode.Columns)
         {
-            Notify("聚合视图不支持分栏（Columns）视图，已改用详细信息视图。", NoticeKind.Info);
+            Notify(IsArchiveView
+                ? "归档视图不支持分栏（Columns）视图，已改用详细信息视图。"
+                : "聚合视图不支持分栏（Columns）视图，已改用详细信息视图。", NoticeKind.Info);
             mode = Awaf.App.ViewMode.Details;
         }
         if (ViewMode.Peek() == mode) return;
@@ -1519,6 +1579,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void CommitSearch()
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或解压/退出归档后搜索。", NoticeKind.Info);
+            return;
+        }
         if (IsLibraryView)
         {
             Notify("聚合视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或打开来源文件夹后搜索。", NoticeKind.Info);

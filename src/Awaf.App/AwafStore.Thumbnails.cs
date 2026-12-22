@@ -78,6 +78,7 @@ public sealed partial class AwafStore
 
     public ImageSource? ThumbnailFor(FileEntry entry)
     {
+        if (Locations.IsArchive(entry.Path)) return null;
         if (ViewMode.Peek() is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Columns ||
             entry.IsDirectory || entry.Size <= 0 || entry.Size > MaxThumbnailFileBytes) return null;
         if (!FileClassifier.IsPreviewableRasterImage(entry.Name)) return null;
