@@ -326,6 +326,7 @@ public sealed class ThemeStudioTests
         store.SetAccentCustom("#AA5500");
         store.SetGlassOpacity(0.60);
         store.SetDensity("compact");
+        store.SetBackdropOpacity(0.45);
 
         store.ResetAppearance();
         Assert.Equal("classic", store.ThemePreset.Peek());
@@ -333,6 +334,8 @@ public sealed class ThemeStudioTests
         Assert.Equal("", store.ThemeAccentDraft.Peek());
         Assert.Equal(0.85, store.GlassOpacity.Peek());
         Assert.Equal("comfortable", store.Density.Peek());
+        Assert.Equal("", store.BackdropImagePath.Peek());
+        Assert.Equal(0.28, store.BackdropOpacity.Peek());
         Assert.True(store.IsLight.Peek());
         Assert.Equal("violet", store.Accent.Peek());
         Assert.True(store.ShowHidden.Peek());
@@ -589,6 +592,7 @@ public sealed class ThemeStudioTests
         store.SetAccentCustom("#CC3366");
         store.SetGlassOpacity(0.60);
         store.SetDensity("compact");
+        store.SetBackdropOpacity(0.45);
         store.OpenSettings();
         app.Pump(4);
         Assert.NotNull(app.RequireById("theme-reset"));
@@ -599,6 +603,8 @@ public sealed class ThemeStudioTests
         Assert.Equal("", store.AccentCustom.Peek());
         Assert.Equal(0.85, store.GlassOpacity.Peek());
         Assert.Equal("comfortable", store.Density.Peek());
+        Assert.Equal("", store.BackdropImagePath.Peek());
+        Assert.Equal(0.28, store.BackdropOpacity.Peek());
         Assert.True(store.IsLight.Peek());
         Assert.Equal("ember", store.Accent.Peek());
         Assert.True(store.ShowHidden.Peek());

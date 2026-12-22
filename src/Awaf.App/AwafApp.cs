@@ -53,18 +53,41 @@ public sealed class AwafApp : Component
     protected override Node Build()
     {
         var store = _store;
+        string backdropPath = store.BackdropImagePath.Value;
+        _ = store.BackdropOpacity.Value;
+        _ = store.BackdropVersion.Value;
+        var backdropSource = store.BackdropSource;
+        bool hasBackdrop = backdropSource is not null && backdropPath.Length > 0;
+        var backdropChildren = new NodeList();
+        if (hasBackdrop)
+        {
+            backdropChildren.Add(new Div
+            {
+                Class = (ClassValue)"bg-backdrop",
+                Children =
+                [
+                    new Image
+                    {
+                        Id = "bg-backdrop-image",
+                        Class = (ClassValue)"bg-backdrop-image",
+                        Source = backdropSource,
+                        Alt = "工作区背景图",
+                    },
+                    new Div { Class = (ClassValue)"bg-backdrop-dim" },
+                ],
+            });
+        }
+        backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-a" });
+        backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-b" });
+        backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-c" });
+        backdropChildren.Add(new Div { Class = (ClassValue)"bg-grid" });
+
         var rootChildren = new NodeList
         {
             new Div
             {
-                Class = (ClassValue)"bg-layer",
-                Children =
-                [
-                    new Div { Class = (ClassValue)"bg-glow glow-a" },
-                    new Div { Class = (ClassValue)"bg-glow glow-b" },
-                    new Div { Class = (ClassValue)"bg-glow glow-c" },
-                    new Div { Class = (ClassValue)"bg-grid" },
-                ],
+                Class = (ClassValue)("bg-layer" + (hasBackdrop ? " has-backdrop" : "")),
+                Children = backdropChildren,
             },
             new Div
             {

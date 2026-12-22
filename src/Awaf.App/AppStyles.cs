@@ -582,6 +582,20 @@ public static class AppStyles
             background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
             background-size: 44px 44px;
         }
+        .bg-layer.has-backdrop .bg-glow { opacity: 0.16; }
+        .bg-layer.has-backdrop .bg-grid { opacity: 0.18; }
+        .bg-backdrop { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+        .bg-backdrop-image {
+            position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+            object-fit: cover; opacity: var(--backdrop-opacity); pointer-events: none;
+        }
+        .bg-backdrop-dim {
+            position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none;
+            background-image: linear-gradient(180deg, rgba(4, 10, 14, 0.30), rgba(4, 10, 14, 0.48));
+        }
+        .theme-light .bg-backdrop-dim {
+            background-image: linear-gradient(180deg, rgba(250, 250, 248, 0.30), rgba(250, 250, 248, 0.46));
+        }
         .app-content { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 
         .resize-edge { position: absolute; z-index: 80; }
@@ -1675,9 +1689,9 @@ public static class AppStyles
 
         /* ---------- Theme Studio compact studio layout ---------- */
         .settings-scroll > .set-section:first-child { padding: 8px 11px 5px 11px; gap: 0; }
-        .theme-top-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 7px; align-items: stretch; padding-bottom: 5px; }
+        .theme-top-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 7px; align-items: stretch; padding-bottom: 4px; }
         .theme-preview {
-            flex-direction: row; align-items: center; gap: 6px; padding: 6px 7px; min-height: 44px;
+            flex-direction: row; align-items: center; gap: 6px; padding: 4px 7px; min-height: 38px;
             border-radius: 12px; border: 1px solid var(--border); background-color: var(--panel);
             box-shadow: 0 8px 22px var(--accent-shadow); overflow: hidden;
         }
@@ -1687,24 +1701,24 @@ public static class AppStyles
         .theme-preview-sub { font-size: 8.5px; line-height: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .theme-preview-chip { flex-shrink: 0; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--accent-border); background-color: var(--accent-soft); color: var(--accent); font-size: 7.5px; font-weight: 800; letter-spacing: 0.6px; }
         .theme-reset-btn { height: 24px; padding: 0 7px; font-size: 9.5px; border-radius: 8px; flex-shrink: 0; }
-        .theme-mode-cell { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 5px 7px; border-radius: 12px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .theme-mode-cell { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 7px 4px 7px; border-radius: 12px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .theme-mode-controls { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; }
         .theme-mode-controls .settings-seg { padding: 1px; border-radius: 8px; }
-        .theme-mode-controls .seg-opt { height: 21px; padding: 0 6px; font-size: 9.5px; }
+        .theme-mode-controls .seg-opt { height: 20px; padding: 0 6px; font-size: 9.5px; }
         .theme-motion { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
         .theme-mini-label { font-size: 9px; color: var(--muted); white-space: nowrap; }
         .theme-motion .switch { width: 30px; height: 18px; padding: 2px; }
         .theme-motion .switch-knob { width: 12px; height: 12px; }
-        .theme-block { display: flex; flex-direction: column; gap: 3px; padding: 4px 2px; border-top: 1px solid var(--border-soft); }
+        .theme-block { display: flex; flex-direction: column; gap: 2px; padding: 2px 2px; border-top: 1px solid var(--border-soft); }
         .theme-block-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
         .theme-block-head .set-title { font-size: 11.5px; flex-shrink: 0; }
         .theme-block-head .set-desc { flex: 1; min-width: 0; font-size: 9.5px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .theme-preset-card { height: 39px; padding: 2px 3px; gap: 1px; border-radius: 9px; }
+        .theme-preset-card { height: 36px; padding: 2px 3px; gap: 1px; border-radius: 9px; }
         .theme-preset-swatch { height: 10px; border-radius: 4px; }
         .theme-preset-name { font-size: 9.5px; line-height: 10px; }
         .theme-preset-sub { font-size: 6.5px; line-height: 7px; letter-spacing: 0.4px; }
-        .theme-accent-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 7px; padding: 5px 2px; border-top: 1px solid var(--border-soft); }
-        .theme-accent-cell { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 5px 7px 6px 7px; border-radius: 11px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .theme-accent-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 7px; padding: 4px 2px; border-top: 1px solid var(--border-soft); }
+        .theme-accent-cell { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 3px 6px 4px 6px; border-radius: 11px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .theme-hex-input { height: 26px; min-width: 84px; padding: 0 8px; font-size: 10.5px; border-radius: 8px; }
         .theme-custom-actions .btn.sm, .theme-accent-cell .btn.sm { height: 24px; padding: 0 7px; font-size: 9.5px; border-radius: 8px; }
         .theme-accent-cell .accent-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -1714,10 +1728,25 @@ public static class AppStyles
         .theme-custom-status .set-desc { flex: 1; min-width: 0; font-size: 9px; line-height: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .theme-accent-chip { padding: 1px 6px; font-size: 8.5px; }
         .theme-accent-dot { width: 8px; height: 8px; }
-        .theme-dual-grid { padding: 5px 2px 1px 2px; gap: 7px; border-top: 1px solid var(--border-soft); }
-        .theme-dual-cell { padding: 4px 7px 5px 7px; gap: 3px; border-radius: 11px; }
+        .theme-dual-grid { padding: 4px 2px 0 2px; gap: 7px; border-top: 1px solid var(--border-soft); }
+        .theme-dual-cell { padding: 3px 6px; gap: 3px; border-radius: 11px; }
         .theme-seg { padding: 2px; border-radius: 9px; }
         .theme-seg .seg-opt { height: 22px; padding: 0 4px; font-size: 9.5px; }
+        .theme-backdrop-block { display: flex; flex-direction: column; padding: 4px 2px 2px 2px; border-top: 1px solid var(--border-soft); }
+        .theme-backdrop-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+        .theme-backdrop-label { flex-shrink: 0; font-size: 11.5px; font-weight: 700; color: var(--text); }
+        .theme-backdrop-input {
+            flex: 1; min-width: 100px; height: 24px; padding: 0 7px; border-radius: 8px;
+            border: 1px solid var(--border); background-color: var(--glass-1); color: var(--text);
+            font-size: 10px; box-sizing: border-box;
+        }
+        .theme-backdrop-input:focus, .theme-backdrop-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+        .theme-backdrop-block .btn.sm { height: 24px; padding: 0 7px; font-size: 9.5px; border-radius: 8px; }
+        .theme-backdrop-status { flex: 0 1 auto; min-width: 0; max-width: 130px; font-size: 9px; line-height: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .theme-backdrop-status.is-error { color: var(--danger); }
+        .theme-backdrop-opacity { flex-shrink: 0; }
+        .theme-backdrop-opacity .seg-opt { min-width: 40px; padding: 0 5px; }
+        .theme-preview-backdrop { width: 24px; height: 24px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border-soft); }
 
         /* ---------- Compact density ---------- */
         .density-compact .titlebar { height: 46px; }
@@ -1794,6 +1823,8 @@ public static class AppStyles
         .app.preset-minimal .bg-glow, .app-scope.preset-minimal .bg-glow,
         .app.preset-minimal .bg-grid, .app-scope.preset-minimal .bg-grid,
         .app.preset-minimal .hero-glow, .app-scope.preset-minimal .hero-glow { opacity: 0; }
+        .app.preset-minimal .bg-layer.has-backdrop .bg-glow, .app-scope.preset-minimal .bg-layer.has-backdrop .bg-glow,
+        .app.preset-minimal .bg-layer.has-backdrop .bg-grid, .app-scope.preset-minimal .bg-layer.has-backdrop .bg-grid { opacity: 0; }
         .app.preset-minimal .home-hero, .app-scope.preset-minimal .home-hero {
             background-image: linear-gradient(180deg, var(--hero-a), var(--hero-c));
             box-shadow: none;
