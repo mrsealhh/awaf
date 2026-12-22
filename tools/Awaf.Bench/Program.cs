@@ -15,6 +15,8 @@ public static class Program
         string root = args.Length > 0 ? Path.GetFullPath(args[0]) : Path.GetFullPath("artifacts/bench-data");
         string output = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.GetFullPath("artifacts/bench-core.json");
         int files = args.Length > 2 && int.TryParse(args[2], out int f) ? f : 12000;
+        // Run in-memory synthetic benchmarks before creating the 12k disk tree so background file scanning/IO cannot skew them.
+        var synthetic = RunSyntheticBenchmarks();
         EnsureTree(root, files);
 
         // Warmup (JIT/caches).
@@ -48,12 +50,14 @@ public static class Program
         results.Add(Measure("search_index_warm_ms", 20, () => FileIndexService.SearchUsingIndex(root, "report 42", false, 1000, null, indexDir).Hits.Count, true));
         results.Add(Measure("search_index_filter_warm_ms", 20, () => FileIndexService.SearchUsingIndex(root, "size:>1kb modified:<7d type:document report", false, 1000, null, indexDir).Hits.Count, true));
 
+        results.AddRange(synthetic.Metrics);
         var payload = new
         {
             timestamp = DateTime.UtcNow.ToString("O"),
             root,
             files,
             process = new { workingSetMb = Math.Round(Process.GetCurrentProcess().WorkingSet64 / 1048576.0, 2) },
+            syntheticIndexes = synthetic.Indexes,
             metrics = results,
         };
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -62,6 +66,53 @@ public static class Program
             Console.WriteLine($"{m.Name}: median={m.MedianMs}ms min={m.MinMs}ms alloc={m.AllocatedBytesPerOp}B result={m.Result}");
         Console.WriteLine("Wrote " + output);
         return 0;
+    }
+
+    static (List<Metric> Metrics, List<object> Indexes) RunSyntheticBenchmarks()
+    {
+        var metrics = new List<Metric>();
+        var indexes = new List<object>();
+        string[] queries =
+        [
+            "report",
+            "zzz-unmatched-token",
+            "客户名单",
+            "annual report-0123",
+            "annual report",
+            "photo type:image ext:png size:>1kb",
+            "type:image size:>1kb",
+        ];
+        string[] labels =
+        [
+            "single_report", "single_unmatched", "single_cjk", "multi_selective",
+            "multi_common", "filtered_photo", "filter_only_image",
+        ];
+        foreach (int size in new[] { 100_000, 200_000 })
+        {
+            IndexEntry[] entries = BuildSyntheticEntries(size);
+            long heapBefore = GC.GetTotalMemory(true);
+            var index = FilenameIndex.FromEntries(@"C:\synthetic", entries, DateTime.UtcNow);
+            long heapAfter = GC.GetTotalMemory(true);
+            indexes.Add(new
+            {
+                entries = size,
+                normalizedSearchCacheBytes = index.SearchCacheBytes,
+                heapDeltaBytesIncludingEntryCopy = heapAfter - heapBefore,
+            });
+            for (int round = 0; round < 40; round++)
+            {
+                for (int q = 0; q < queries.Length; q++)
+                    _ = FileSearchService.SearchIndex(index, queries[q], false, 1000);
+            }
+            string sizeTag = (size / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + "k";
+            for (int q = 0; q < queries.Length; q++)
+            {
+                string query = queries[q];
+                metrics.Add(Measure($"search_index_{sizeTag}_{labels[q]}_ms", 25,
+                    () => FileSearchService.SearchIndex(index, query, false, 1000).Hits.Count, true));
+            }
+        }
+        return (metrics, indexes);
     }
 
     static Metric Measure(string name, int iterations, Func<int> action, bool reportAlloc)
@@ -81,6 +132,58 @@ public static class Program
         samples.Sort();
         double median = samples[samples.Count / 2];
         return new Metric(name, Math.Round(median, 3), Math.Round(samples[0], 3), reportAlloc ? alloc / iterations : 0, result);
+    }
+
+    static IndexEntry[] BuildSyntheticEntries(int count)
+    {
+        string[] folders =
+        [
+            "", "docs", "photos", "photos\\2026", "projects\\awa", "projects\\awa\\src",
+            "archive\\2025", "财务资料", "客户资料\\2026",
+        ];
+        string[] topics =
+        [
+            "annual report", "budget report", "design review", "meeting notes", "project plan",
+            "财务报告", "预算报告", "客户资料", "旅行照片", "产品设计", "quarterly report", "readme",
+        ];
+        string[] extensions = [".txt", ".pdf", ".png", ".jpg", ".cs", ".md", ".zip", ".xlsx", ".docx", ".json"];
+        string[] cjkNames = ["年度总结", "财务报表", "预算报告", "客户名单", "项目计划书", "产品说明书"];
+        FileKind[] kinds =
+        [
+            FileKind.Text, FileKind.Pdf, FileKind.Image, FileKind.Image, FileKind.Code,
+            FileKind.Markdown, FileKind.Archive, FileKind.Spreadsheet, FileKind.Document, FileKind.Config,
+        ];
+        var baseDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var entries = new IndexEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            int bucket = i % 100;
+            string topic = topics[(i / 7 + i * 3) % topics.Length];
+            string name = bucket switch
+            {
+                0 => $"report 42 sample {i:000000}",
+                1 => $"photo-{i:000000}",
+                2 => $"design-note-{i:000000}",
+                3 => $"{cjkNames[i % cjkNames.Length]}-{i:000000}",
+                _ => $"{topic}-{i:000000}",
+            };
+            bool isDir = bucket == 99;
+            int extIdx = (i * 13 + i / 11) % extensions.Length;
+            string? ext = isDir ? null : extensions[extIdx];
+            if (!isDir) name += ext;
+            string folder = folders[(i / 17 + i * 5) % folders.Length];
+            long size = isDir ? 0 : ((i * 7919L) % (5L * 1024 * 1024)) + 120;
+            DateTime modified = baseDate.AddHours(i % (24 * 730));
+            entries[i] = new IndexEntry(
+                name, folder, ext, isDir,
+                IsHidden: i % 211 == 0,
+                IsSystem: i % 997 == 0,
+                IsReparsePoint: i % 401 == 0,
+                InHiddenFolder: false,
+                size, modified.Ticks, modified.Ticks,
+                isDir ? FileKind.Folder : kinds[extIdx]);
+        }
+        return entries;
     }
 
     static void EnsureFlatTree(string root, int fileCount)

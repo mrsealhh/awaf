@@ -73,6 +73,8 @@ public sealed class FilenameIndex
     };
 
     readonly IndexEntry[] _entries;
+    readonly char[] _normalizedNames;
+    readonly int[] _nameOffsets;
 
     FilenameIndex(string root, DateTime builtAtUtc, bool truncated, int directoriesScanned, IndexEntry[] entries)
     {
@@ -81,6 +83,66 @@ public sealed class FilenameIndex
         Truncated = truncated;
         DirectoriesScanned = directoriesScanned;
         _entries = entries;
+        BuildNormalizedNames(entries, out _normalizedNames, out _nameOffsets);
+    }
+
+    /// <summary>
+    /// Creates an immutable in-memory index snapshot directly from entries (for tests, tools and synthetic benchmarks).
+    /// The input list is copied; <paramref name="root"/> is stored as given.
+    /// </summary>
+    public static FilenameIndex FromEntries(
+        string root,
+        IReadOnlyList<IndexEntry> entries,
+        DateTime? builtAtUtc = null,
+        bool truncated = false,
+        int directoriesScanned = 0)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(entries);
+        if (directoriesScanned < 0) throw new ArgumentOutOfRangeException(nameof(directoriesScanned));
+        if (entries.Count > MaxEntryCount) throw new ArgumentOutOfRangeException(nameof(entries));
+        var copy = new IndexEntry[entries.Count];
+        for (int i = 0; i < copy.Length; i++)
+        {
+            copy[i] = entries[i];
+            if (copy[i].Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
+        }
+        return new FilenameIndex(root, builtAtUtc ?? DateTime.UtcNow, truncated, directoriesScanned, copy);
+    }
+
+    internal IndexEntry[] EntryArray => _entries;
+
+    /// <summary>Ordinal-uppercase names concatenated into one flat buffer; entry <c>i</c> occupies <c>[offsets[i], offsets[i+1])</c>.</summary>
+    internal char[] NormalizedNames => _normalizedNames;
+
+    internal int[] NameOffsets => _nameOffsets;
+
+    /// <summary>Bytes retained for the precomputed flat name buffer and offsets used by in-memory matching.</summary>
+    public long SearchCacheBytes => (long)_normalizedNames.Length * sizeof(char) + (long)_nameOffsets.Length * sizeof(int);
+
+    static void BuildNormalizedNames(IndexEntry[] entries, out char[] chars, out int[] offsets)
+    {
+        offsets = new int[entries.Length + 1];
+        long total = 0;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            string name = entries[i].Name;
+            if (name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
+            total += name.Length;
+            if (total > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大，无法建立内存检索缓存。");
+        }
+        chars = GC.AllocateUninitializedArray<char>((int)total);
+        int position = 0;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            offsets[i] = position;
+            string name = entries[i].Name;
+            for (int c = 0; c < name.Length; c++)
+                chars[position++] = char.IsAscii(name[c])
+                    ? (name[c] >= 'a' && name[c] <= 'z' ? (char)(name[c] - 32) : name[c])
+                    : char.ToUpperInvariant(name[c]);
+        }
+        offsets[entries.Length] = position;
     }
 
     public string Root { get; }
