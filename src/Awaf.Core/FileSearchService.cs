@@ -169,43 +169,7 @@ public static class FileSearchService
     {
         ArgumentNullException.ThrowIfNull(index);
         ArgumentNullException.ThrowIfNull(query);
-        ct.ThrowIfCancellationRequested();
-        if (query.IsEmpty)
-            return new SearchOutcome(index.Root, query.Raw, [], index.DirectoriesScanned, false, elapsed, null, FromIndex: true);
-
-        var hits = new List<SearchHit>();
-        bool truncated = index.Truncated;
-        var entries = index.Entries;
-        string root = index.Root;
-        for (int i = 0; i < entries.Count; i++)
-        {
-            if ((i & 0x3FF) == 0) ct.ThrowIfCancellationRequested();
-            IndexEntry item = entries[i];
-            if (!includeHidden && item.IsEffectivelyHidden) continue;
-            int score = query.ScoreName(item.Name);
-            if (score < 0) continue;
-            if (!query.MatchesValues(item.Kind, item.Extension, item.IsDirectory, item.Size, item.Modified)) continue;
-            hits.Add(new SearchHit(item.ToFileEntry(root), item.RelativeFolder, score));
-            if (hits.Count >= maxResults)
-            {
-                truncated = true;
-                break;
-            }
-        }
-
-        SortHits(hits);
-        return new SearchOutcome(
-            root,
-            query.Raw,
-            hits,
-            index.DirectoriesScanned,
-            truncated,
-            elapsed,
-            null,
-            FromIndex: true,
-            FilterSummary: query.HasFilters ? query.FilterSummary : null,
-            FilterLabels: query.HasFilters ? query.FilterLabels : null,
-            Warnings: query.Warnings.Count > 0 ? query.Warnings : null);
+        return SearchIndexEngine.Search(index, query, includeHidden, maxResults, elapsed, ct);
     }
 
     public static SearchOutcome SearchIndex(
@@ -238,6 +202,14 @@ public static class FileSearchService
         });
     }
 
-    static int Depth(string relativeFolder) =>
-        relativeFolder.Length == 0 ? 0 : relativeFolder.Count(c => c == Path.DirectorySeparatorChar) + 1;
+    static int Depth(string relativeFolder)
+    {
+        if (relativeFolder.Length == 0) return 0;
+        int depth = 1;
+        for (int i = 0; i < relativeFolder.Length; i++)
+        {
+            if (relativeFolder[i] == Path.DirectorySeparatorChar) depth++;
+        }
+        return depth;
+    }
 }
