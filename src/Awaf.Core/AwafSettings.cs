@@ -10,7 +10,7 @@ public static class ThemeSettingValues
     public const double MaxGlassOpacity = 1.00;
     public const double DefaultGlassOpacity = 0.85;
 
-    public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono"];
+    public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono", "minimal"];
     public static readonly string[] DensityIds = ["comfortable", "compact"];
 
     public static string NormalizePreset(string? preset)
