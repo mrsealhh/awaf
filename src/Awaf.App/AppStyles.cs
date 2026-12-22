@@ -806,6 +806,8 @@ public static class AppStyles
         .clip-clear-btn { width: 20px; height: 20px; border-radius: 6px; }
         .undo-chip { cursor: pointer; }
         .undo-chip:hover { background-color: var(--accent-border); }
+        .redo-chip { cursor: pointer; border-color: var(--border-soft); background-color: var(--glass-1); color: var(--text-2); }
+        .redo-chip:hover { border-color: var(--accent-border); background-color: var(--accent-soft); }
         .task-chip { max-width: 440px; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 4px 0 9px; border-radius: 10px; border: 1px solid var(--accent-border); background-color: var(--glass-1); flex-shrink: 0; cursor: pointer; }
         .task-chip:hover { border-color: var(--accent); }
         .task-chip.is-paused { border-color: rgba(255, 196, 92, 0.38); background-color: rgba(255, 196, 92, 0.08); }
@@ -826,6 +828,9 @@ public static class AppStyles
         .task-center-btn { height: 26px; padding: 0 8px; gap: 5px; border-radius: 9px; font-size: 10px; font-weight: 600; color: var(--text-2); border: 1px solid var(--border-soft); background-color: var(--glass-1); flex-shrink: 0; }
         .task-center-btn:hover { border-color: var(--accent-border); color: var(--accent); background-color: var(--accent-soft); }
         .task-center-btn.has-active { border-color: var(--accent-border); color: var(--accent); background-color: var(--accent-soft); }
+        .history-btn { height: 26px; padding: 0 8px; gap: 5px; border-radius: 9px; font-size: 10px; font-weight: 600; color: var(--text-2); border: 1px solid var(--border-soft); background-color: var(--glass-1); flex-shrink: 0; }
+        .history-btn:hover { border-color: var(--accent-border); color: var(--accent); background-color: var(--accent-soft); }
+        .history-btn.has-active { border-color: var(--accent-border); color: var(--accent); background-color: var(--accent-soft); }
         .watch-chip { height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); flex-shrink: 0; }
         .watch-dot { width: 6px; height: 6px; border-radius: 999px; background-color: var(--success); box-shadow: 0 0 8px var(--success); flex-shrink: 0; }
         .watch-text { font-size: 10px; font-weight: 600; color: var(--muted); white-space: nowrap; }
@@ -1210,6 +1215,49 @@ public static class AppStyles
         .tc-foot-hint { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tc-foot-key { flex-shrink: 0; font-weight: 700; color: var(--text-2); }
         @keyframes awaf-tc-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
+
+        /* ---------- Operation History ---------- */
+        .hist-backdrop { display: flex; align-items: center; justify-content: center; padding: 24px; background-color: rgba(2, 8, 12, 0.58); backdrop-filter: blur(12px); }
+        .hist-panel { width: 760px; max-width: 92vw; max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; border: 1px solid var(--border-strong); background-color: var(--panel-solid); box-shadow: 0 30px 100px rgba(0, 0, 0, 0.58); }
+        .hist-head { min-height: 62px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border-soft); flex-wrap: wrap; }
+        .hist-head-icon { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
+        .hist-head-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        .hist-title { font-size: 15px; line-height: 20px; font-weight: 800; color: var(--text); white-space: nowrap; }
+        .hist-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hist-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .hist-head-btn { height: 28px; padding: 0 10px; font-size: 10.5px; gap: 5px; }
+        .hist-close { width: 30px; height: 30px; border-radius: 9px; }
+        .hist-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 12px 12px; }
+        .hist-section { display: flex; flex-direction: column; gap: 6px; }
+        .hist-section-head { display: flex; align-items: center; gap: 7px; padding: 6px 4px 2px 4px; min-width: 0; }
+        .hist-section-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; background-color: var(--accent); }
+        .hist-section-redo .hist-section-dot { background-color: var(--faint); }
+        .hist-section-title { font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; color: var(--text-2); white-space: nowrap; }
+        .hist-section-count { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text-2); font-size: 9.5px; font-weight: 700; flex-shrink: 0; }
+        .hist-section-hint { font-size: 9.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hist-section-kbd { flex-shrink: 0; padding: 2px 7px; border-radius: 7px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--muted); font-size: 9px; font-weight: 700; white-space: nowrap; }
+        .hist-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 11px; border-radius: 13px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .hist-row:hover { border-color: var(--border); }
+        .hist-row-icon { width: 31px; height: 31px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--text-2); }
+        .hist-row-undo .hist-row-icon { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .hist-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+        .hist-row-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+        .hist-row-title { font-size: 12px; line-height: 17px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hist-pill { flex-shrink: 0; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--text-2); font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+        .hist-pill-undoable { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .hist-pill-redoable { color: var(--warning); border-color: rgba(255, 196, 92, 0.34); background-color: rgba(255, 196, 92, 0.10); }
+        .hist-row-kind { flex-shrink: 0; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+        .hist-row-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .hist-row-detail { flex: 1; min-width: 0; font-size: 10.5px; line-height: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hist-row-time { flex-shrink: 0; font-size: 9.5px; color: var(--faint); white-space: nowrap; }
+        .hist-empty { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 20px 16px 18px 16px; text-align: center; border-radius: 13px; border: 1px dashed var(--border-soft); background-color: var(--glass-1); }
+        .hist-empty-icon { color: var(--muted); }
+        .hist-section-undo .hist-empty-icon { color: var(--success); }
+        .hist-empty-title { font-size: 12px; font-weight: 700; color: var(--text); }
+        .hist-empty-sub { max-width: 460px; font-size: 10.5px; line-height: 17px; color: var(--muted); white-space: normal; }
+        .hist-foot { min-height: 38px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-top: 1px solid var(--border-soft); background-color: var(--glass-1); overflow: hidden; }
+        .hist-foot-hint { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hist-foot-key { flex-shrink: 0; font-weight: 700; color: var(--text-2); }
 
         /* ---------- Focus treatment (override Fluent defaults on borderless fields) ---------- */
         .search-input:focus, .search-input:focus-visible,

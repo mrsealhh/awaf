@@ -28,6 +28,8 @@ public sealed partial class AwafStore
         new("Delete", "移到回收站"),
         new("Shift + Delete", "永久删除（会先确认）"),
         new("Ctrl + Z", "撤销上一步文件操作"),
+        new("Ctrl + Y / Ctrl + Shift + Z", "重做已撤销的文件操作"),
+        new("Ctrl + Shift + O", "打开 / 关闭操作历史"),
         new("Alt + Enter", "查看属性与 SHA-256"),
         new("Ctrl + T / W", "新建标签页 / 关闭当前标签页"),
         new("Ctrl + Tab / Ctrl + Shift + Tab", "切换到下一个 / 上一个标签页"),
@@ -57,6 +59,25 @@ public sealed partial class AwafStore
         string lower = key.ToLowerInvariant();
 
         // Overlays get first refusal so their keys never leak into the file list.
+        if (HistoryOpen.Peek())
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseHistory();
+                return true;
+            }
+            if (ctrl && lower == "z")
+            {
+                if (shift) _ = RedoAsync();
+                else _ = UndoAsync();
+                return true;
+            }
+            if (ctrl && !shift && lower == "y") { _ = RedoAsync(); return true; }
+            if (ctrl && shift && lower == "o") { ToggleHistory(); return true; }
+            // Let focused overlay buttons activate with Enter/Space; swallow every other shortcut.
+            if (IsButtonTarget(e) && (key == " " || key.Equals("Enter", StringComparison.OrdinalIgnoreCase))) return false;
+            return true;
+        }
         if (TaskCenterOpen.Peek())
         {
             if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
@@ -140,7 +161,9 @@ public sealed partial class AwafStore
             if (lower == "c") { CopySelection(false); return true; }
             if (lower == "x") { CopySelection(true); return true; }
             if (lower == "v") { _ = PasteAsync(); return true; }
-            if (lower == "z") { _ = UndoAsync(); return true; }
+            if (lower == "z") { if (shift) _ = RedoAsync(); else _ = UndoAsync(); return true; }
+            if (lower == "y" && !shift) { _ = RedoAsync(); return true; }
+            if (lower == "o" && shift) { ToggleHistory(); return true; }
             if (lower == "f") { if (shift) CommitSearch(); else FocusSearch(); return true; }
             if (lower == "l") { BeginEditAddress(); return true; }
             if (lower == "k" || (lower == "p" && shift)) { OpenCommandPalette(); return true; }

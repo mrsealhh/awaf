@@ -77,6 +77,7 @@ public static class UiIcons
     public static SvgDocument PinFilled { get; } = Fill("<path d=\"M8 2h8a1 1 0 0 1 .9 1.5L15.5 8l2.9 2.9a1 1 0 0 1 .3.7V13a1 1 0 0 1-1 1h-4.7v6.4a1 1 0 0 1-2 0V14H6.3a1 1 0 0 1-1-1v-1.4a1 1 0 0 1 .3-.7L8.5 8 7.1 3.5A1 1 0 0 1 8 2z\"/>");
     public static SvgDocument Star { get; } = Stroke("<path d=\"M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9z\"/>");
     public static SvgDocument StarFilled { get; } = Fill("<path d=\"M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9z\"/>");
+    public static SvgDocument History { get; } = Stroke("<path d=\"M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5\"/><path d=\"M12 7v5l3 2\"/>");
     public static SvgDocument Undo { get; } = Stroke("<path d=\"M9 7L4 12l5 5\"/><path d=\"M4 12h10a6 6 0 0 1 0 12h-1\"/>");
     public static SvgDocument Redo { get; } = Stroke("<path d=\"M15 7l5 5-5 5\"/><path d=\"M20 12H10a6 6 0 0 0 0 12h1\"/>");
     public static SvgDocument Sparkles { get; } = Stroke("<path d=\"M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 16l.8 2.1L22 19l-2.2.9L19 22l-.8-2.1L16 19l2.2-.9z\"/>");
@@ -174,6 +175,8 @@ public static class UiIcons
         "package" => Package,
         "archive" => FileArchive,
         "undo" => Undo,
+        "redo" => Redo,
+        "history" => History,
         "refresh" => Refresh,
         "info" => Info,
         "zap" => Zap,

@@ -40,7 +40,36 @@ public sealed record ContextMenuState(double X, double Y, FileEntry? Entry, IRea
 
 public sealed record TabMenuState(int TabIndex, double X, double Y);
 
-public sealed record UndoEntry(string Label, Func<Task> Undo);
+/// <summary>Coarse category of a file operation shown as an icon/label in the operation history.</summary>
+public enum OperationKind { Other, NewFolder, NewFile, Rename, BatchRename, Copy, Move, RecycleDelete, Extract, Compress }
+
+/// <summary>Where an undoable operation currently sits: applied on the undo stack, or undone on the redo stack.</summary>
+public enum HistoryEntryState { Undoable, Redoable, Undone, Applied }
+
+/// <summary>Immutable snapshot row of the operation history timeline (newest first from the store).</summary>
+public sealed record OperationHistoryEntry(
+    int Id,
+    string Label,
+    string Detail,
+    OperationKind Kind,
+    DateTime Timestamp,
+    HistoryEntryState State,
+    bool CanRedo);
+
+/// <summary>
+/// An undoable operation. <see cref="Undo"/> reverts it; the optional <see cref="Redo"/> re-applies it
+/// after a successful undo. Entries without a redo delegate are undone once and not offered for redo.
+/// </summary>
+public sealed record UndoEntry(string Label, Func<Task> Undo)
+{
+    public string Detail { get; init; } = "";
+    public OperationKind Kind { get; init; } = OperationKind.Other;
+    public Func<Task>? Redo { get; init; }
+    public DateTime Timestamp { get; init; } = DateTime.Now;
+    public int Id { get; internal set; }
+    public HistoryEntryState State { get; internal set; } = HistoryEntryState.Undoable;
+    public bool CanRedo => Redo is not null;
+}
 
 public sealed record ListingState(
     string Path,

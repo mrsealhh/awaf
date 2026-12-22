@@ -60,7 +60,12 @@ public sealed partial class AwafStore
             if (canUndo)
             {
                 string undoPath = finalDestination;
-                PushUndo(new UndoEntry("解压 " + entry.Name, () => UndoDeleteCreatedAsync([undoPath])));
+                PushUndo(new UndoEntry("解压 " + entry.Name, () => UndoDeleteCreatedAsync([undoPath]))
+                {
+                    Kind = OperationKind.Extract,
+                    Detail = entry.Name + " → " + Path.GetFileName(undoPath),
+                    Redo = () => RedoExtractAsync(archivePath, undoPath),
+                });
                 Notify($"已解压 {result.FilesExtracted} 个文件到“{Path.GetFileName(finalDestination)}”", NoticeKind.Success, "撤销", () => _ = UndoAsync());
             }
             else
@@ -126,6 +131,7 @@ public sealed partial class AwafStore
         if (result.Succeeded)
         {
             if (inCurrentFolder) await RefreshSelectingAsync(archivePath).ConfigureAwait(true);
+            ClearRedoHistory();
             string message = result.Skipped > 0
                 ? $"已解压 {result.FilesExtracted} 个文件到当前文件夹，跳过 {result.Skipped} 项"
                 : $"已解压 {result.FilesExtracted} 个文件到当前文件夹";
@@ -403,6 +409,7 @@ public sealed partial class AwafStore
         }
 
         string destination = ArchiveService.SuggestArchivePath(targetDirectory, baseName, format);
+        string[] sourcePaths = entries.Where(e => e is not null && !string.IsNullOrWhiteSpace(e.Path)).Select(e => e.Path).ToArray();
         var result = await CompressAsync(entries, destination, format).ConfigureAwait(true);
         string finalZip = string.IsNullOrWhiteSpace(result.ZipPath) ? destination : result.ZipPath;
         bool archiveCreated = File.Exists(finalZip) && (result.FilesAdded > 0 || result.DirectoriesAdded > 0);
@@ -410,7 +417,13 @@ public sealed partial class AwafStore
         if (result.Succeeded && archiveCreated)
         {
             await RefreshParentSelectingAsync(finalZip).ConfigureAwait(true);
-            PushUndo(new UndoEntry("压缩 " + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([finalZip])));
+            string undoZip = finalZip;
+            PushUndo(new UndoEntry("压缩 " + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([undoZip]))
+            {
+                Kind = OperationKind.Compress,
+                Detail = undoZip,
+                Redo = () => RedoCompressAsync(sourcePaths, undoZip, format),
+            });
             string message = result.FilesAdded > 0
                 ? $"已压缩 {result.FilesAdded} 个文件到“{Path.GetFileName(finalZip)}”"
                 : $"已创建压缩包“{Path.GetFileName(finalZip)}”";
@@ -428,7 +441,13 @@ public sealed partial class AwafStore
         if (archiveCreated)
         {
             await RefreshParentSelectingAsync(finalZip).ConfigureAwait(true);
-            PushUndo(new UndoEntry("压缩 " + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([finalZip])));
+            string undoZip = finalZip;
+            PushUndo(new UndoEntry("压缩 " + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([undoZip]))
+            {
+                Kind = OperationKind.Compress,
+                Detail = undoZip,
+                Redo = () => RedoCompressAsync(sourcePaths, undoZip, format),
+            });
             Notify($"已压缩 {result.FilesAdded} 个文件到“{Path.GetFileName(finalZip)}”，但{FirstError(result)}", NoticeKind.Warning, "撤销", () => _ = UndoAsync());
             return result;
         }
