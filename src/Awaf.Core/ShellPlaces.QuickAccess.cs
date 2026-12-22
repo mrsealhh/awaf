@@ -42,6 +42,7 @@ public static partial class ShellPlaces
             s_quickAccessCache = [];
             s_quickAccessFetchedAt = 0;
         }
+        InvalidateQuickPlacesCache();
     }
 
     /// <summary>Merges Windows Quick Access pins ahead of Awaf's canonical known folders, de-duplicating by path.</summary>

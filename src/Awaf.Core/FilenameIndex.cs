@@ -75,6 +75,7 @@ public sealed class FilenameIndex
     readonly IndexEntry[] _entries;
     readonly char[] _normalizedNames;
     readonly int[] _nameOffsets;
+    readonly long _estimatedMemoryBytes;
 
     FilenameIndex(string root, DateTime builtAtUtc, bool truncated, int directoriesScanned, IndexEntry[] entries)
     {
@@ -84,6 +85,13 @@ public sealed class FilenameIndex
         DirectoriesScanned = directoriesScanned;
         _entries = entries;
         BuildNormalizedNames(entries, out _normalizedNames, out _nameOffsets);
+        long nameChars = 0;
+        for (int i = 0; i < entries.Length; i++) nameChars += entries[i].Name.Length;
+        // Entry array (struct refs) + per-entry string headers/chars + flat normalized search cache. Folder and
+        // extension strings are usually shared and are covered by the conservative per-entry overhead.
+        _estimatedMemoryBytes = (long)_normalizedNames.Length * sizeof(char) + (long)_nameOffsets.Length * sizeof(int) +
+            (long)entries.Length * (System.Runtime.CompilerServices.Unsafe.SizeOf<IndexEntry>() + 24) +
+            nameChars * sizeof(char);
     }
 
     /// <summary>
@@ -119,6 +127,9 @@ public sealed class FilenameIndex
 
     /// <summary>Bytes retained for the precomputed flat name buffer and offsets used by in-memory matching.</summary>
     public long SearchCacheBytes => (long)_normalizedNames.Length * sizeof(char) + (long)_nameOffsets.Length * sizeof(int);
+
+    /// <summary>Conservative estimate of all managed memory retained by this snapshot (used to bound the service cache).</summary>
+    public long EstimatedMemoryBytes => _estimatedMemoryBytes;
 
     static void BuildNormalizedNames(IndexEntry[] entries, out char[] chars, out int[] offsets)
     {

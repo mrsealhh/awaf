@@ -179,14 +179,19 @@ public static class LibraryCatalog
     public static List<LibraryCollection> NormalizeCollections(IEnumerable<LibraryCollection>? input)
     {
         var result = new List<LibraryCollection>(Ids.Length);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool HasId(string id)
+        {
+            for (int i = 0; i < result.Count; i++)
+                if (string.Equals(result[i].Id, id, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
         if (input is not null)
         {
             foreach (var raw in input)
             {
                 if (raw is null) continue;
                 string id = NormalizeId(raw.Id);
-                if (!IsKnown(id) || !seen.Add(id)) continue;
+                if (!IsKnown(id) || HasId(id)) continue;
                 string name = string.IsNullOrWhiteSpace(raw.Name) ? DefaultLabel(id) : raw.Name.Trim();
                 if (name.Length > 32) name = name[..32].TrimEnd();
                 if (name.Length == 0) name = DefaultLabel(id);
@@ -201,7 +206,7 @@ public static class LibraryCatalog
         }
         foreach (string id in Ids)
         {
-            if (seen.Add(id)) result.Add(CreateDefault(id));
+            if (!HasId(id)) result.Add(CreateDefault(id));
         }
         return result;
     }
@@ -253,14 +258,16 @@ public static class LibraryCatalog
     {
         var result = new List<string>();
         if (directories is null) return result;
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string? raw in directories)
         {
             if (result.Count >= MaxSourcesPerLibrary) break;
             if (string.IsNullOrWhiteSpace(raw)) continue;
             if (!TryNormalizeSource(raw, out string normalized, out _)) continue;
-            if (normalized.Length == 0 || !seen.Add(normalized)) continue;
-            result.Add(normalized);
+            if (normalized.Length == 0) continue;
+            bool duplicate = false;
+            for (int i = 0; i < result.Count; i++)
+                if (string.Equals(result[i], normalized, StringComparison.OrdinalIgnoreCase)) { duplicate = true; break; }
+            if (!duplicate) result.Add(normalized);
         }
         return result;
     }
