@@ -5,7 +5,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.11 / v1.0 follow-ups: split tabs/dual-pane, external drag-drop/OLE, Shell context-menu extensions/default file manager, bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal and signing.
+- v0.12 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal and signing.
+
+## [0.11.0] - 2026-12-23
+
+**Atlas milestone: dual-pane split view, external OLE drag-out to Explorer, and per-user Windows Shell integration (three parallel workstreams).**
+
+### Added
+
+- **Dual-pane split view**: toggleable split mode (`Ctrl+\`, toolbar `tb-dual-pane`, palette `cmd-dual-pane` / `cmd-dual-pane-switch` / `cmd-dual-pane-mirror`, Settings -> 双窗格), persisted setting + secondary pane last folder; independent secondary pane location/history/listing/selection/preview/title/breadcrumbs/refresh/up; active-pane routing for navigation, keyboard, Quick Look, properties and file commands; dedicated secondary row/background context menus; cross-pane drag-drop onto folder rows, background and breadcrumbs; closing split returns safely to single pane. 6 `DualPaneTests`.
+- **External Explorer drag-out**: releasing an internal entry drag with no valid internal target and the pointer outside the Awaf window starts a native OLE `DoDragDrop` using `CF_HDROP` and `Preferred DropEffect` (move default, Ctrl copy), NativeAOT-safe manual COM vtables (`IDataObject`, `IEnumFORMATETC`, `IDropSource`), real-path filtering, virtual/missing/drive-root/duplicate rejection, headless/no-HWND no-op, safe failure logging. 10 `DragOutTests`.
+- **Windows Shell integration**: opt-in per-user HKCU context-menu verbs (folder, folder background, file) invoking the current Awaf executable; experimental reversible per-user default folder/drive handler with prior-default backup and one-click restore; injectable registry abstraction (`InMemoryRegistryStore` for tests/headless/preview, `Win32RegistryStore` production); Settings -> Windows 集成 status and controls; strictly HKCU, no HKLM/HKCR/admin changes. 12 `ShellIntegrationTests`.
+
+### Quality
+
+- **964 / 964** tests pass (936 v0.10.0 + 6 dual-pane + 10 drag-out + 12 shell integration); Release build 0 warnings / 0 errors.
+- NativeAOT `Awaf.exe` and Inno Setup `Awaf-Setup.exe` rebuilt for `0.11.0.0`; CLI/MCP smoke and silent installer install/uninstall verified; 28 screenshots regenerated.
 
 ## [0.10.0] - 2026-12-23
 
@@ -502,7 +517,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.10.0
 [0.9.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.8.0
