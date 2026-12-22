@@ -206,6 +206,34 @@ public static class Program
             case "settings":
                 store.OpenSettings();
                 break;
+            case "minimal":
+                store.SetThemePreset("minimal");
+                store.OpenSettings();
+                break;
+            case "quicksearch":
+                store.SetQuickSearchRoots(folder);
+                store.OpenQuickSearch();
+                store.SetQuickSearchQuery("notes");
+                _ = store.RunQuickSearchNowAsync();
+                WaitUntil(platform, clock, () => !store.QuickSearchLoading.Peek() &&
+                    store.QuickSearchResults.Peek().Count > 0, 12000);
+                break;
+            case "library":
+            {
+                var docs = store.GetLibrary("documents");
+                if (docs is not null)
+                {
+                    foreach (string existing in docs.Directories.ToArray())
+                        store.RemoveLibraryDirectory("documents", existing);
+                    store.AddLibraryDirectory("documents", folder);
+                    store.Notice.Value = null;
+                }
+                _ = store.OpenLibrary("documents");
+                WaitUntil(platform, clock, () => store.ActiveLibraryId == "documents" &&
+                    store.LibraryListing.Peek() is { Loading: false, Entries.Count: > 0 }, 12000);
+                store.Notice.Value = null;
+                break;
+            }
             case "theme":
                 store.SetThemePreset("midnight");
                 store.SetAccentCustom("#ff9b6e");
@@ -277,13 +305,13 @@ public static class Program
             }
             case "update":
             {
-                UpdateService.TryParseVersion("v0.6.1", out var latestVersion);
+                UpdateService.TryParseVersion("v0.7.1", out var latestVersion);
                 var release = new Awaf.Core.ReleaseInfo(
-                    "v0.6.1", latestVersion, "Awaf v0.6.1 · Prism+",
-                    "## Added\n- Split tabs, drag-and-drop tabs and archive browsing inside the tab workspace.\n- Saved smart-filter presets and content search.\n\n## Improved\n- Faster large-folder rendering with windowed UI and background indexing.\n- Further memory reductions while browsing large photo folders.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
-                    "https://github.com/mrsealhh/awaf/releases/tag/v0.6.1", "2026-12-22T12:00:00Z",
-                    [new Awaf.Core.UpdateAsset("Awaf.exe", 17_500_000, "https://github.com/mrsealhh/awaf/releases/download/v0.6.1/Awaf.exe", new string('A', 64)),
-                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_000, "https://github.com/mrsealhh/awaf/releases/download/v0.6.1/SHA256SUMS.txt", null)]);
+                    "v0.7.1", latestVersion, "Awaf v0.7.1 · Focus+",
+                    "## Added\n- Minimal monochrome theme preset and customizable aggregated libraries (downloads, documents, pictures, music, videos).\n- Global quick search overlay (Ctrl+Shift+S), Quick Look content find (Ctrl+F) and read-only MCP/CLI global search.\n\n## Improved\n- Flat normalized-name search cache makes scan-heavy index queries several times faster.\n\n## Verification\n- Automated tests, headless visual scenes and SHA-256 checksums published on GitHub Releases.",
+                    "https://github.com/mrsealhh/awaf/releases/tag/v0.7.1", "2026-12-22T12:00:00Z",
+                    [new Awaf.Core.UpdateAsset("Awaf.exe", 17_900_000, "https://github.com/mrsealhh/awaf/releases/download/v0.7.1/Awaf.exe", new string('A', 64)),
+                     new Awaf.Core.UpdateAsset("SHA256SUMS.txt", 2_100, "https://github.com/mrsealhh/awaf/releases/download/v0.7.1/SHA256SUMS.txt", null)]);
                 store.PreviewUpdateDialog(release);
                 break;
             }

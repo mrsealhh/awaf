@@ -616,9 +616,9 @@ public sealed class DialogOverlay : Component
         var features = new Div { Class = (ClassValue)"about-features" };
         foreach (var (icon, title, text) in new (AwAUI.Svg.SvgDocument, string, string)[]
         {
-            (UiIcons.Zap, "智能搜索、队列与实时同步", "持久化文件名索引与 type / ext / size / modified 过滤；文件操作可暂停、恢复、取消与重试；实时同步静默刷新。"),
-            (UiIcons.Eye, "Markdown、语法高亮与媒体", "Markdown 表格 / 代码块原生渲染；16 类源码高亮；WAV / MP3 / FLAC / MP4 / Ogg / Opus / MKV / WebM 显示时长、分辨率、编码与标签。"),
-            (UiIcons.Layers, "五种视图、主题工作室与历史", "按文件夹记忆视图；5 套主题预设、自定义强调色、玻璃不透明度与界面密度；完整撤销 / 重做与操作历史面板；Windows 快速访问与标签页管理。"),
+            (UiIcons.Zap, "快速搜索与 Everything 级索引", "Ctrl+Shift+S 全局快速搜索、2–5× 扫描提速的持久化文件名索引、type / ext / size / modified 过滤；只读 MCP / CLI 全局搜索；操作队列暂停 / 重试与实时同步。"),
+            (UiIcons.Eye, "Markdown、语法高亮、媒体与 Quick Look 查找", "Markdown / 16 类源码高亮、8 类媒体元数据；Quick Look Ctrl+F 查找匹配计数、上下跳转、高亮当前行并自动滚动定位。"),
+            (UiIcons.Layers, "六套主题、聚合目录与历史", "新增低饱和极简主题；5 类可自定义聚合库（下载 / 文档 / 图片 / 音乐 / 视频，多来源目录）；完整撤销 / 重做与操作历史面板；五种视图与标签页管理。"),
             (UiIcons.Shield, "本地优先与归档工作流", "无账号、无遥测；ZIP / TAR / TGZ / GZ 安全解压并可压缩为 ZIP / TAR / TAR.GZ；防路径穿越、进度、取消、撤销与暂停队列。"),
             (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
             (UiIcons.Github, "本机只读 MCP / CLI 与开源协作", "--cli 查询列表 / 搜索 / 信息 / 文本 / 归档；--mcp stdio JSON-RPC 只读工具默认关闭、不监听端口、不修改文件；GitHub 发布与 Issue 一键打开。"),
@@ -665,7 +665,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.6.0 · Prism") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.7.0 · Focus") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -1070,7 +1070,7 @@ public sealed partial class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.6.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.7.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

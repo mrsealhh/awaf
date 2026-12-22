@@ -1,6 +1,6 @@
 # Awaf 架构说明
 
-本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.6.0；目录与文件在仓库根目录
+本文说明 Awaf 的分层、状态流、线程模型、关键流程与扩展点。对应代码版本 v0.7.0；目录与文件在仓库根目录
 `src/Awaf.Core`、`src/Awaf.App`、`tools/Awaf.Preview`、`tests/Awaf.Tests`。
 
 ## 1. 分层与依赖方向
@@ -327,13 +327,23 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
   Ogg Vorbis/Opus 与 Matroska/WebM 元数据解析（截断 / 损坏 / 边界）、PreviewService 路由与摘要预览。
 - `InteropTests.cs`（v0.6.0，35 个用例）：MCP stdio JSON-RPC 握手 / tools/list / 五个只读工具 / 错误码 / 行长度上限 / EOF；
   CLI 全部子命令 human 与 `--json` 输出、边界上限、只读与无索引写入验证。
+- `ThemeStudioTests.cs`（v0.7.0 新增 6 个，共 30 个）：极简预设注册 / 规范化 / 持久化、根与浮层 class、中性色与去装饰 CSS、深浅主题渲染、
+  自定义强调色覆盖、主题工作室 6 卡片布局与点击切换。
+- `SearchEngineTests.cs`（v0.7.0，19 个用例）：扁平大写名称缓存 + `SearchIndexEngine` 与暴力参考实现随机等价、Unicode 大小写边界、CJK / 标点 /
+  多词 / 过滤 / 隐藏项 / 截断 / 确定性排序 / 并发安全 / 取消、索引快照复制校验与 v1 存取兼容。
+- `QuickSearchTests.cs`（v0.7.0，17 个用例）：全局快速搜索开关、快捷键 / 命令面板入口、索引与多根命中、防抖与过期查询取消、
+  键盘选择 / 打开 / 定位、索引状态/耗时、空结果与不可用根、焦点恢复、无头暗亮零诊断。
+- `AggregateLibraryTests.cs`（v0.7.0，37 个用例）：聚合分类默认 / 规范化 / 去重 / 上限 / 兼容 / 克隆 / 持久化；多来源聚合、分类过滤、隐藏项、
+  缺失与受限来源、重解析点、截断与取消；虚拟位置导航 / 标签页 / 会话恢复 / 预览 / 真实路径操作 / 只读写保护 / 监听刷新；设置界面添加 / 移除 / 启停 / 重置。
+- `QuickLookFindTests.cs`（v0.7.0，31 个用例）：纯文本 / 代码 / Markdown 匹配计算（大小写、CJK、非重叠、空值、边界）、上下跳转与循环、
+  Ctrl+F / Enter / Shift+Enter / F3 / Esc 分层与输入安全、当前行 / 块高亮、长内容滚动偏移、不支持类型提示、打开关闭 / 导航重置、暗亮零诊断。
 - `ArchiveExtractionTests.cs`（v0.4.0，10 个用例）：正常嵌套解压 / 进度、Zip Slip、冲突 Rename / Overwrite / Skip、损坏 / 空归档 / 上限、
   取消、目标目录唯一化、Store `CanExtractArchive` / 子文件夹解压撤销 / 当前目录解压。
 - `MediaMetadataTests.cs`（v0.4.0，10 个用例）：合成 WAV / MP3（Xing + CBR）/ FLAC / MP4 元数据解析、畸形 / 截断 / 取消边界、
   `PreviewService` 媒体路由与无头媒体卡片 / Quick Look 渲染。
 - `ColumnsViewTests.cs`（v0.4.0，6 个用例）：嵌套子列加载、子列选择 / 关闭、视图切换 / 导航 / 搜索取消、不可访问目录恢复、列数
   与每列 200 项上限；`UiTests.cs` 新增分栏工具栏 / `Ctrl+5` / 子列选择预览与 ZIP 解压撤销 UI 流程。
-- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|theme|history|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
+- `tools/Awaf.Preview`：`--scene home|files|icons|list|photos|columns|search|quicklook|settings|minimal|quicksearch|library|theme|history|command|context|prompt|batch|archive|markdown|code|media|tabs|update|properties|about|shortcuts`
   与 `--theme light|dark --accent ... --out ...`，任一错误或警告都会返回非零退出码。
 
 ## 12. 扩展点
@@ -361,4 +371,9 @@ AwAUI 的 `State<T>` 在**构造时**捕获当前线程调度器（`Reactive.Cur
 | 操作历史 / 重做（v0.6.0） | `AwafStore.History.cs`、`HistoryOverlay.cs`、`RecycleBinRestore.cs`、`Models.cs` | 新操作通过 `PushUndo(new UndoEntry(...){ Kind, Detail, Redo })` 注册可逆动作；重做在 `_historyBusy` 下运行并自行处理冲突回滚；不要绕过上限或清空逻辑 |
 | 本机 MCP / CLI（v0.6.0） | `LocalTools.cs`、`LocalMcpServer.cs`、`LocalCli.cs`、`Program.cs` | 只读、有限额、NativeAOT 手写 JSON；`Program` 在 UI / Store / 更新初始化前处理 `--mcp` / `--cli`；禁止加入网络监听或用户文件写操作 |
 | 媒体扩展（v0.6.0） | `MediaMetadata.OggMatroska.cs`、`ArchiveService.TarCreation.cs` | 解析器为 partial、有界头扫描（8 MB）且损坏返回 null；TAR 采用 USTAR + PAX，`.part` 原子写入；新增格式需补 `MoreFormatsTests` |
+| 检索引擎（v0.7.0） | `SearchIndexEngine.cs`、`FilenameIndex.cs`、`FileSearchService.cs` | `FilenameIndex.SearchCacheBytes` 约 1.10× 名称字符，随快照不可变；`SearchIndexEngine` 使用 Span 顺序扫描与编译过滤，修改语义必须同步 `SearchEngineTests` 随机等价校验与 `tools/Awaf.Bench` |
+| 快速搜索（v0.7.0） | `AwafStore.QuickSearch.cs`、`QuickSearchOverlay.cs`、`LocalTools.cs`、`LocalMcpServer.cs`、`LocalCli.cs` | 根默认就绪固定磁盘、可用 `SetQuickSearchRoots` 覆盖；120ms 防抖 + 代际取消；MCP/CLI 只读复用新鲜索引（`TryLoad` 不写），新增工具保持手写 NativeAOT JSON 与 1MB 行限制 |
+| 聚合目录（v0.7.0） | `LibraryCatalog.cs`、`LibraryAggregator.cs`、`AwafStore.Library.cs`、`SettingsLibrarySection.cs`、`LibraryViews.cs` | 虚拟位置 `awaf://library/<id>` 严格只读守卫，聚合上限 20k 匹配 / 200k 扫描 / 深度 16 并跳过重解析点；新增分类 / 过滤规则同步 Catalog 与测试；来源监听离开视图必须停止 |
+| Quick Look 查找（v0.7.0） | `AwafStore.QuickLookFind.cs`、`Overlays.cs`、`PreviewViews.cs`、`PreviewRichUi.cs` | 搜索范围与复制文本一致（最多 96KB / 前 360 Markdown 块）；输入聚焦时不得触发缩放 / 翻页；滚动定位用布局后 `RequestAfterLayout` + `ScrollController.JumpTo`，测试断言 `QuickLookFindScrollOffsetY` |
+| 极简主题（v0.7.0） | `ThemeRuntime.cs`、`AppStyles.cs` | 中性强调色仅在 `.preset-minimal:not(.accent-custom)` 生效，自定义强调色动态表覆盖；去除装饰层在极简作用域内完成，勿影响其他五个预设 |
 | 批量改名规则（后续） | `FileOperationService.RenameBatchCore` | 保持“先全量校验、再两阶段改名、失败回滚”的顺序；新变量需同时扩展 `TryValidateTemplate` / `ExpandTemplate` 与测试 |

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.6.0%20Prism-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.7.0%20Focus-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.6.0 Prism** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.4 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.6.0 Prism** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 16.3 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.7.0 Focus** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 7.5 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.7.0 Focus** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 16.7 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -55,11 +55,35 @@
 | v0.3.3 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.3.3) | `Awaf.exe`、`Awaf-Setup.exe`、18 张截图（含列表视图与照片视图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md)） |
 | v0.4.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.4.0) | `Awaf.exe`、`Awaf-Setup.exe`、20 张截图（含分栏视图与媒体预览）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)） |
 | v0.5.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.5.0) | `Awaf.exe`、`Awaf-Setup.exe`、20 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)） |
-| v0.6.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.6.0) | `Awaf.exe`、`Awaf-Setup.exe`、22 张截图（含主题工作室与操作历史）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)） |
+| v0.6.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.6.0) | `Awaf.exe`、`Awaf-Setup.exe`、22 张截图（含主题工作室与操作历史）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)） |
+| v0.7.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.7.0) | `Awaf.exe`、`Awaf-Setup.exe`、25 张截图（含极简主题、全局快速搜索、聚合目录）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.6.0 · Prism：主题工作室 / 历史与重做 / 格式广度 / 本机只读 MCP 与 CLI（当前最新）
+## v0.7.0 · Focus：极简主题 / Everything 级检索引擎 / 全局快速搜索与 MCP / 聚合目录 / Quick Look 查找定位（当前最新）
+
+- **极简主题（`minimal` · 极简）**：第六套主题预设，深色石墨墨黑 / 浅色暖纸双主题；去除背景光晕、网格、渐变按钮和彩色洗色，采用中性石墨强调色与低对比装饰，保留清晰焦点环与可读性；
+  仍支持显式自定义强调色覆盖；主题工作室 6 卡片直接切换与持久化。
+- **Everything 级检索引擎**：`FilenameIndex` 预计算不可变扁平大写字符缓存（连续 `char[]` + 偏移表，`.awafidx` v1 兼容），
+  `SearchIndexEngine` 基于 `ReadOnlySpan<char>` 顺序向量化匹配与编译后结构化过滤；12k 热查询 **1.36 → 0.48 ms**、分配 **372 → 138 KB**；
+  100k/200k 合成索引扫描型查询提升约 **3–8×**（200k 未命中 9.16 → 1.74 ms、200k CJK 17.9 → 3.68 ms、100k 多词选择性 6.0 → 0.79 ms）；
+  缓存约名称字符数的 1.10×（200k 约 8.4 MiB）。
+- **全局快速搜索 + 只读 MCP / CLI**：`Ctrl+Shift+S` 快速搜索浮层（固定磁盘或自定义根，索引热缓存、120ms 防抖、过期查询取消、进度/耗时/根状态、
+  结果匹配高亮、`↑↓ Enter` 打开 / `Ctrl+Enter` 定位 / `Esc` 关闭）；MCP 新增 `awaf_global_search`（6 个只读工具；`use_index` 只读复用新鲜索引，
+  不建不写）；CLI 新增 `--cli [--json] search-all <query> [--root DIR]... [--max N] [--hidden] [--no-index]`。
+- **自定义聚合目录**：下载 / 文档 / 图片 / 音乐 / 视频 五类聚合库，每类可启用/停用并配置多来源目录（Windows 已知文件夹默认，规范化去重上限 16）；
+  聚合视图递归汇总文件（分类过滤：下载全部、文档文档类、图片图片、音乐音频、视频视频），20k 匹配 / 200k 扫描 / 深度 16 上限，
+  `来源位置` 列区分同名文件，预览 / Quick Look / 属性 / 重命名 / 删除 / 复制剪切操作真实路径，虚拟视图写操作安全禁用，监听自动刷新；
+  设置 → “聚合目录” 管理来源、添加校验、移除与重置。
+- **Quick Look 内容查找定位**：`Ctrl+F` 打开查找栏，匹配计数（`当前/总数` / 无匹配 / 不可搜索），`Enter` / `Shift+Enter` / `F3` / `Shift+F3` 上下跳转，
+  `Esc` 先关查找栏再关 Quick Look；纯文本 / 代码逐行高亮、Markdown 渲染块高亮当前命中并通过布局后计算调用 `ScrollController.JumpTo` 滚动定位；
+  输入时不会误触发缩放 / 关闭快捷键。
+- **质量**：**507 / 507** 测试通过（v0.6.0 389 + 118 新增：极简 6、引擎 19、快速搜索 17、MCP/CLI +8、聚合目录 37、Quick Look 查找 31）；
+  无头场景 **27 深 + 4 浅** 零诊断；**25 张截图**；实测已发布 v0.6.0 → v0.7.0 自动更新、`Awaf-Setup.exe` 静默安装 / 卸载与发布二进制
+  `--cli search-all` / `--mcp awaf_global_search` 通过；启动到首个窗口 231–324 ms，3 秒后首页工作集约 88.7 MB / 私有 61.4 MB
+  （较 v0.6.0 约 +6 MB，来自搜索缓存 / 快速搜索 / 聚合与查找状态；均有界）。
+
+## v0.6.0 · Prism：主题工作室 / 历史与重做 / 格式广度 / 本机只读 MCP 与 CLI
 
 - **主题工作室**：5 套主题预设（极光 / 午夜 / 森境 / 暮霞 / 石墨，深浅主题各有背景、光晕、面板与边框色），
   自定义强调色 `#RRGGBB` 实时生效（动态样式表派生 hover / ink / soft / border / selected / glow 全套 token，根与所有浮层同步），
@@ -238,7 +262,10 @@
 | **搜索** | 输入即筛选当前文件夹；`Enter` 后台递归搜索子文件夹；**智能过滤语法 `type:` / `ext:` / `size:` / `modified:`**（中英文别名、范围、日期与相对天数）；**持久化文件名索引 + 内存热缓存**（`%LOCALAPPDATA%\Awaf\index`，10 分钟 TTL，坏索引回退直扫）；横幅显示索引构建进度、`索引命中`、过滤标签与警告；结果可预览与右键操作 |
 | **实时同步** | 当前文件夹 `FileSystemWatcher` 监听 + 320ms 去抖 + 静默重新枚举；筛选 / 搜索 / 选择 / 预览保留；状态栏“实时同步”指示；隐藏项过滤；受限目录自动降级；自身操作期间延迟刷新 |
 | **文件操作** | 新建文件夹 / 文件、单个重命名、**批量重命名模板**、复制 / 剪切 / 粘贴、回收站（可撤销还原）/ 永久删除二次确认；**ZIP / TAR / TAR.GZ / TGZ / GZ 安全解压到子文件夹 / 当前文件夹**（防路径穿越、冲突重命名、进度 / 取消 / 上限）；**压缩为 ZIP / TAR / TAR.GZ**（单选 / 多选，进度 / 取消 / Toast 撤销）；**操作队列**：复制 / 移动 / 删除 / 解压 / 压缩可暂停、恢复、取消、重试，Task Center 历史 30 条与状态栏快速控制；**撤销 / 重做**覆盖新建、重命名、批量重命名、复制、移动、回收站删除、解压子文件夹与压缩归档 |
-| **主题工作室** | 5 套主题预设（极光 / 午夜 / 森境 / 暮霞 / 石墨）+ 自定义强调色（`#RRGGBB` 实时派生全套 token）+ 玻璃不透明度 60/75/85/100% + 界面密度舒适 / 紧凑；设置内实时预览、持久化与一键恢复；根与所有浮层 / 弹窗同步生效 |
+| **主题工作室** | 6 套主题预设（极光 / 午夜 / 森境 / 暮霞 / 石墨 / **极简**）+ 自定义强调色（`#RRGGBB` 实时派生全套 token）+ 玻璃不透明度 60/75/85/100% + 界面密度舒适 / 紧凑；设置内实时预览、持久化与一键恢复；根与所有浮层 / 弹窗同步生效 |
+| **快速搜索** | `Ctrl+Shift+S` 全局快速搜索：默认所有就绪固定磁盘（或自定义根），持久化索引热缓存、120ms 防抖、过期请求取消、建索引进度/耗时/根状态、匹配词高亮；`↑↓ Home/End PageUp/Down` 选择、`Enter` 打开、`Ctrl+Enter` 定位、`Esc` 关闭恢复焦点；命令面板与状态栏入口 |
+| **聚合目录** | 下载 / 文档 / 图片 / 音乐 / 视频 五类聚合库；多来源目录可启用/停用/添加/移除/重置；虚拟位置 `awaf://library/<id>` 支持标签页、前进后退与会话恢复；显示 `来源位置`、实时过滤/排序/预览、写操作只读保护、来源目录监听刷新；上限 20k 匹配 / 200k 扫描 / 深度 16，跳过重解析点 |
+| **Quick Look 查找** | `Ctrl+F` 查找栏、`当前/总数` 计数、上下跳转（`Enter` / `Shift+Enter` / `F3` / `Shift+F3`）、当前行 / Markdown 块高亮与自动滚动定位；不支持预览类型给出提示；`Esc` 分层关闭 |
 | **操作历史** | `Ctrl+Shift+O` 或状态栏“历史”按钮打开历史面板：可撤销与可重做栈分区、类型图标、操作详情、时间与状态标签；“撤销 / 重做”按钮、`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`、命令面板动态标签；`Esc` / 点击遮罩关闭并恢复工作区焦点 |
 | **本机 MCP / CLI** | `--mcp` stdio JSON-RPC 2.0 只读服务（目录列表、搜索、文件信息、读取文本、归档清单；默认关闭、不监听端口、无网络）；`--cli [--json] list / search / info / read / archive` 命令行查询；不初始化 UI 与设置、不修改用户文件 |
 | **任务中心** | `Ctrl+Shift+J` 或状态栏“任务”按钮打开：活动 / 排队任务进度条与暂停 / 恢复 / 取消、全部暂停 / 继续、清除已完成、失败任务重试与历史记录；状态栏显示排队 / 暂停数量 |
@@ -246,11 +273,11 @@
 | **命令面板** | `Ctrl+K` / `Ctrl+Shift+P`：搜索命令、主页、收藏、固定目录、最近位置与驱动器；压缩 / 解压、视图切换、标签页管理等命令；输入即过滤，方向键选择，`Enter` 执行 |
 | **自有菜单** | 右键文件 / 多选 / 空白区域：顶部四宫格快捷动作、打开、在新标签页打开、快速查看、**压缩为 ZIP / TAR / TAR.GZ / 解压到子文件夹 / 解压到当前文件夹**、复制完整路径、在资源管理器中显示、固定收藏、属性、移到回收站、永久删除；菜单自动避开窗口边缘 |
 | **属性** | 自绘属性对话框：类型、大小、时间、属性、位置、链接目标；文件在后台计算 SHA-256（大于 256 MB 时跳过）；一键复制路径 / 在资源管理器中显示 |
-| **外观** | 深色「深海极光」与浅色「晨雾白」、5 套主题预设（极光 / 午夜 / 森境 / 暮霞 / 石墨）、四套预设强调色 + 自定义强调色、玻璃不透明度、舒适 / 紧凑密度、玻璃面板、圆角卡片、减少动效、自定义无边框标题栏与八向拖拽调整窗口 |
-| **设置** | 右侧设置抽屉：**主题工作室（预设 / 自定义强调色 / 玻璃 / 密度 / 预览 / 重置）**、深浅模式、预设强调色、减少动效、隐藏文件、扩展名、文件夹优先、单击打开、默认视图、**按文件夹视图 / 排序记忆（最近祖先继承，可清除）**、预览窗格、**启动自动检查更新**、版本状态与 GitHub 引导按钮；设置保存在 `%APPDATA%\Awaf\settings.json`，原子写入，无遥测 |
+| **外观** | 深色「深海极光」与浅色「晨雾白」、6 套主题预设（极光 / 午夜 / 森境 / 暮霞 / 石墨 / **极简**）、四套预设强调色 + 自定义强调色、玻璃不透明度、舒适 / 紧凑密度、玻璃面板、圆角卡片、减少动效、自定义无边框标题栏与八向拖拽调整窗口 |
+| **设置** | 右侧设置抽屉：**主题工作室（6 预设 / 自定义强调色 / 玻璃 / 密度 / 预览 / 重置）**、深浅模式、预设强调色、减少动效、隐藏文件、扩展名、文件夹优先、单击打开、默认视图、**按文件夹视图 / 排序记忆**、**聚合目录（5 类来源 / 启停 / 添加移除 / 重置）**、预览窗格、**启动自动检查更新**、版本状态与 GitHub 引导按钮；设置保存在 `%APPDATA%\Awaf\settings.json`，原子写入，无遥测 |
 | **软件更新** | 启动延迟静默检查 + 手动检查（设置 / 关于 / 命令面板）；GitHub Releases 最新稳定版解析；HTTPS 流式下载与进度 / 取消；优先 `digest` 或回退 `SHA256SUMS.txt` 的 SHA-256 强校验；一键重启替换、失败自动恢复备份并重启旧版；跳过指定版本；仅允许 GitHub HTTPS 外链；`--no-update-check` 可临时禁用启动检查 |
 | **GitHub 引导** | 首页条带、设置“软件更新与 GitHub”区块、关于按钮、更新中心按钮、命令面板命令与 GitHub Pages 项目主页（下载 / 更新流程 / 截图 / FAQ）；覆盖仓库、Releases、项目主页与问题反馈入口 |
-| **安装与分发** | NativeAOT 单文件 `Awaf.exe`（约 16.3 MiB）；Inno Setup 安装器 `Awaf-Setup.exe`（约 7.4 MB，当前用户安装、开始菜单 / 可选桌面图标、卸载）；发布资产含 `SHA256SUMS.txt`、22 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`；GitHub Actions CI + Pages |
+| **安装与分发** | NativeAOT 单文件 `Awaf.exe`（约 16.7 MiB）；Inno Setup 安装器 `Awaf-Setup.exe`（约 7.5 MB，当前用户安装、开始菜单 / 可选桌面图标、卸载）；发布资产含 `SHA256SUMS.txt`、25 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`；GitHub Actions CI + Pages |
 
 ## 界面预览
 
@@ -279,6 +306,10 @@
 | ![Columns 分栏视图](docs/assets/screenshot-columns-dark.png) | ![媒体元数据预览](docs/assets/screenshot-media-dark.png) |
 | **主题工作室 · 午夜 + 自定义暖橙（v0.6.0）** | **操作历史与重做栈（v0.6.0）** |
 | ![主题工作室](docs/assets/screenshot-theme-dark.png) | ![操作历史](docs/assets/screenshot-history-dark.png) |
+| **极简主题（v0.7.0）** | **全局快速搜索（v0.7.0）** |
+| ![极简主题](docs/assets/screenshot-minimal-dark.png) | ![全局快速搜索](docs/assets/screenshot-quicksearch-dark.png) |
+| **自定义聚合目录（v0.7.0）** | **主题工作室（v0.6.0）** |
+| ![聚合目录](docs/assets/screenshot-library-dark.png) | ![主题工作室](docs/assets/screenshot-theme-dark.png) |
 
 更多截图见 [`docs/assets/`](docs/assets/)。所有截图均由 `tools/Awaf.Preview` 通过 AwAUI 无头平台 + 软件渲染器
 真实渲染生成，不是设计稿；命令 `scripts/capture.ps1` 可重复产出，且对诊断错误与警告零容忍。
@@ -339,7 +370,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -Siz
 dotnet publish src\Awaf.App\Awaf.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts\publish-aot
 
 # 构建 Inno Setup 安装器（需要 Inno Setup 6；输出 artifacts\Awaf-Setup.exe）
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.6.0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.7.0
 ```
 
 > 自动更新助手：新版本下载并通过 SHA-256 校验后，由「立即重启并安装」以 `Awaf.exe --apply-update <旧PID> <目标路径>`
@@ -351,27 +382,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 
 ## 工程进展与质量
 
-| 项目 | v0.6.0 状态 |
+| 项目 | v0.7.0 状态 |
 | --- | --- |
 | 目标框架 / 语言 | `net10.0-windows`，C# 15（由 .NET 11 SDK 构建） |
 | UI 引擎 | AwAUI **0.2.26**（NuGet 最新稳定版；不使用源码子模块） |
-| 自动化测试 | **389 / 389 通过**：在 v0.5.0 基础上新增 111 个——主题工作室（24）、操作历史 / 重做 / 回收站还原（28）、TAR/TAR.GZ 创建与 Ogg/Opus/MKV/WebM（24）、本机 MCP/CLI（35） |
-| 无头可视化 | **24 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；22 张截图重新生成（含 `theme` 与 `history` 新场景） |
-| 真实窗口与升级 | 已用 `--software` 启动并确认窗口存活；用已发布 v0.5.0 实测更新助手升级到 v0.6.0（退出码 0、目标替换为 `0.6.0.0`、新进程存活、备份与暂存清理）；发布二进制 `--cli --json list` 与 `--mcp` initialize/tools/list 实测通过 |
-| 安装器 | Inno Setup 6 `Awaf-Setup.exe`（`0.6.0.0`）编译成功；静默安装到临时目录、校验版本与哈希、静默卸载并确认目录无残留 |
-| 回收站 | `DeleteToRecycleBinAsync` 与新增还原（`$I/$R`）均用临时文件 / 文件夹实测；删除可撤销、可重做 |
-| 启动与常驻 | 同脚本 3 次启动到首个窗口 114–141 ms；3 秒后首页工作集约 82.7 MB、私有约 55.3 MB（较 v0.5.0 约 +3.6 MB，用于主题 / 历史 / 格式与互操作层） |
+| 自动化测试 | **507 / 507 通过**：v0.6.0 389 + 118 新增——极简主题 6、检索引擎 19、快速搜索 17、MCP/CLI 搜索 8、聚合目录 37、Quick Look 查找 31 |
+| 无头可视化 | **27 个深色场景 + 4 个浅色场景**，诊断错误 0、警告 0；25 张截图（新增 `minimal`、`quicksearch`、`library` 场景） |
+| 真实窗口与升级 | 用已发布 v0.6.0 实测更新助手升级到 v0.7.0（退出码 0、目标替换为 `0.7.0.0`、新进程存活、备份与暂存清理）；发布二进制 `--cli --json search-all` 与 `--mcp` 6 工具调用通过 |
+| 安装器 | Inno Setup 6 `Awaf-Setup.exe`（`0.7.0.0`）编译成功；静默安装到临时目录、校验版本与哈希、静默卸载并确认目录无残留 |
+| 检索引擎基准 | 12k 热索引查询 1.36 → 0.48 ms（372 → 138 KB 分配）；过滤查询 0.30 → 0.20 ms；200k 合成索引未命中 9.16 → 1.74 ms、CJK 17.9 → 3.68 ms；搜索缓存 ~1.10× 名称字符（200k 约 8.4 MiB） |
+| 启动与常驻 | 3 次启动到首个窗口 231–324 ms；3 秒后首页工作集约 88.7 MB、私有约 61.4 MB（较 v0.6.0 约 +6 MB，来自搜索缓存、快速搜索、聚合与查找状态，均有界） |
 | 警告 / 错误 | Release 构建 0 警告 0 错误；xUnit 测试项目 0 警告 |
 
-> 当前版本仍有的边界：大目录采用每页 400 项分页而非虚拟滚动；搜索索引为文件名索引（无全文内容搜索），TTL 10 分钟、
-> 最多 20 万条 / 5 万个目录，内存热缓存最多 8 个根并校验文件戳；操作队列默认顺序执行（`MaxConcurrentTasks=1`），暂停发生在
-> 文件 / 256 KB 块边界；撤销 / 重做栈各 24、历史 60 条，永久删除与“解压到当前文件夹”不可撤销，重做失败可能在目标留下需手动清理的部分输出；
-> 缩略图缓存有界（解码 120 项 / 48 MiB、待解码 64 项 / 24 MiB、预览图 16 项 / 64 MiB），读取并发限 4；归档支持 ZIP / TAR / TAR.GZ /
-> TGZ / GZ 解压并可创建 ZIP / TAR / TAR.GZ（不支持 7z / RAR 读取、TAR 浏览或 PDF / Office 预览）；音视频元数据支持 WAV / MP3 / FLAC /
-> MP4（M4A/M4V/MOV）/ Ogg Vorbis / Opus / MKV / WebM，不播放；Matroska 仅扫描前 8 MB，Ogg 仅 Vorbis/Opus 逻辑流；主题工作室为流程内单窗口
-> 动态样式，不支持任意背景图上传；本机 MCP 仅暴露只读工具（无 resources / prompts / 网络），CLI 与 MCP 读取文本限 64 KB / 16,000 字符，
-> SHA-256 限 ≤64 MB 常规文件，归档清单限 1 GB / 20,000 条；无拖放、Shell 扩展菜单、默认文件管理器替换、多窗口、托盘或双语界面；
-> 安装器与便携版均未签名；自动更新只替换便携 `Awaf.exe` 且需用户确认，受保护目录可能保留旧版。
+> 当前版本仍有的边界：搜索为**文件名索引**而非 NTFS MFT/USN 内核级实时索引，不支持全文内容搜索；索引 200k 条 / 5 万目录 / 深度 64、TTL 10 分钟、
+> 内存缓存最多 8 个根；快速搜索首轮大磁盘需建索引并显示进度，之后复用热缓存；`Ctrl+Shift+F` 仍是当前搜索递归提交，快速搜索为 `Ctrl+Shift+S`。
+> 聚合目录仅列出文件（不含文件夹），按类别过滤（图片不含 Vector/Design，文档不含媒体 / 归档 / 可执行 / 未知），上限 20k 匹配 / 200k 扫描 / 深度 16，
+> 虚拟视图内新建 / 粘贴 / 解压 / 压缩 / 递归搜索被禁用且给出提示；重命名 / 删除 / 复制剪切作用于真实路径；受限或网络目录监听可能降级。
+> Quick Look 查找仅覆盖 Quick Look（不含预览窗格），纯文本 / 代码按 96 KB 预览与行高亮，Markdown 按前 360 个渲染块纯文本匹配（不匹配原始语法标记），
+> 高亮为行 / 块级而非子串内联 `<mark>`；不支持的内容显示“当前内容不支持文本搜索”。本机 MCP 6 个只读工具、无 resources/prompts/网络监听，
+> 不建不写索引；CLI 省略 `--root` 时搜索所有就绪固定盘；文本读取限 64 KB / 16,000 字符，SHA-256 限 ≤64 MB 常规文件；主题工作室仍为流程内单窗口，
+> 不支持背景图上传；归档不支持 7z/RAR 读取、TAR 浏览或 PDF/Office 预览；无拖放、虚拟滚动、Shell 扩展、双语界面、多窗口或托盘；安装器与便携版均未签名，
+> 自动更新仅替换便携 `Awaf.exe` 并需用户确认。
 > 完整清单见 [`ROADMAP.md`](ROADMAP.md)。
 >
 > 说明：`demo/Studio` 中的 `Interview.mp3` 与 `Product teaser.mp4` 现为真实微型媒体样例（由 `tools/demo_media/` 种子文件提供），
@@ -461,11 +492,10 @@ awaf/
 
 ## 版本路线
 
-版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**（基础浏览 / 预览 / 文件操作底座）、
-**v0.2.0 Pulse**（实时同步与批量重命名）、**v0.2.1**（首项预览修复 / ZIP 摘要预览 / 安装器）、
-**v0.2.2**（自动更新中心 / GitHub 引导 / Pages 主页）、**v0.3.0 Lens 预览深度**（富 Markdown / 语法高亮 / 按文件夹视图记忆）
-与 **v0.3.1**（首页主视觉重做 / Windows 快速访问导入）、**v0.3.2**（标签页管理）、**v0.3.3**（列表 / 照片视图）、**v0.4.0 Flow**（Columns 分栏视图 / 安全 ZIP 解压 / 音视频元数据预览）、**v0.5.0 Flow+**（智能搜索与持久化索引 / 可暂停操作队列与 Task Center / TAR·TGZ·GZ 解压与 ZIP 压缩 / Quick Look 缩放复制 / 缩略图有界内存与核心枚举性能优化）与 **v0.6.0 Prism**（主题工作室 / 操作历史与重做 / TAR·TAR.GZ 创建与 Ogg·Opus·MKV·WebM 元数据 / 本机只读 MCP 与 CLI）；
-下一步继续推进 **v0.6.x / v0.7**（虚拟滚动、拖放、分栏标签页、7z/RAR 读取、Shell 集成、双语与可重映射快捷键、插件提供者、多窗口 / 托盘），最终到 **v1.0.0**。
+版本递进计划见 [`ROADMAP.md`](ROADMAP.md)。已落地 **v0.1.0 Orbit**、**v0.2.0 Pulse**、**v0.2.1**、**v0.2.2**、**v0.3.0–v0.3.3 Lens**、
+**v0.4.0 Flow**（Columns / ZIP 解压 / 媒体元数据）、**v0.5.0 Flow+**（智能搜索与队列 / 归档 / 内存性能）、**v0.6.0 Prism**（主题工作室 / 历史重做 / 格式广度 / 只读 MCP·CLI）
+与 **v0.7.0 Focus**（极简主题 / Everything 级检索引擎 / 全局快速搜索与 MCP·CLI 搜索 / 自定义聚合目录 / Quick Look 内容查找定位）；
+下一步继续推进 **v0.7.x / v0.8**（虚拟滚动、拖放、分栏标签页、7z/RAR 读取、Shell 集成、双语与可重映射快捷键、插件提供者、多窗口 / 托盘），最终到 **v1.0.0**。
 
 ## 许可与致谢
 

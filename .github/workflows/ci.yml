@@ -29,7 +29,7 @@ jobs:
       - name: Headless visual checks
         run: |
           $preview = "tools/Awaf.Preview/bin/Release/net10.0-windows/Awaf.Preview.exe"
-          foreach ($scene in @("home","files","icons","list","photos","columns","search","quicklook","settings","theme","history","command","context","properties","batch","archive","markdown","code","media","tabs","update","about","prompt","shortcuts")) {
+          foreach ($scene in @("home","files","icons","list","photos","columns","search","quicklook","settings","minimal","quicksearch","library","theme","history","command","context","properties","batch","archive","markdown","code","media","tabs","update","about","prompt","shortcuts")) {
             & $preview --scene $scene --out "artifacts/preview/$scene-dark.png"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

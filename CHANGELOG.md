@@ -5,7 +5,27 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.6.x / v0.7 follow-ups: virtual scrolling/windowing for large folders, drag & drop, split tabs/tab reorder, 7z/RAR reading, Shell integration, bilingual UI/accessibility/remappable shortcuts, plugin providers, multi-window/tray.
+- v0.7.x / v0.8 follow-ups: virtual scrolling/windowing, drag & drop, split tabs/tab reorder, 7z/RAR reading, Shell integration, bilingual UI/accessibility/remappable shortcuts, plugin providers, multi-window/tray.
+
+## [0.7.0] - 2026-12-22
+
+**Focus milestone: Minimal neutral theme, Everything-style flat search cache, global Quick Search + read-only MCP/CLI global search, customizable aggregated libraries and Quick Look content find (five parallel workstreams).**
+
+### Added
+
+- **Minimal theme (`minimal` · 极简)**: sixth Theme Studio preset; dark charcoal/ink and light warm-paper surfaces, restrained neutral graphite accent, glows/grid/gradients removed, flat quiet controls, explicit focus-visible ring retained; custom accent still overrides live via dynamic stylesheet; Theme Studio grid expanded to six cards; persisted/normalized with legacy compatibility.
+- **Search engine**: `FilenameIndex` builds an immutable flat ordinal-uppercase `char[]` + `int[]` offsets cache for disk snapshots and `FromEntries`; `.awafidx` v1 compatible; new `SearchIndexEngine` uses `ReadOnlySpan<char>` ordinal scan, compiled filters and hit-path reuse; exact semantics preserved. Memory ~1.10× name chars (4.2 MiB at 100k / 8.4 MiB at 200k). Benchmarks: 12k warm 1.36 → 0.48 ms / 372,208 → 138,195 B; filtered 0.30 → 0.20 ms; synthetic 100k/200k scan-heavy queries 3–8× faster. 19 `SearchEngineTests`.
+- **Global Quick Search**: `Ctrl+Shift+S` (also palette `cmd-quick-search`, status-bar `quick-search-btn`) modal overlay; defaults to all ready fixed drives or explicit `QuickSearchRoots`; per-root index via `FileIndexService.SearchUsingIndexAsync` with hot cache, 120 ms debounce, generation cancellation, indexing progress/active root/elapsed/root statuses/warnings; up to 200 results (max 500), cross-root dedupe/ranking/highlight; keyboard/mouse activation; Enter opens, Ctrl+Enter reveals, Esc closes/restores focus; modal isolation; new `QuickSearchTests` (17).
+- **MCP/CLI global search**: 6th MCP tool `awaf_global_search` (`query`, optional `roots` 1–16, `max_results` 1–500, `include_hidden`, `use_index` default true) uses read-only fresh `FilenameIndex.TryLoad` + `FileSearchService` fallback (never builds/saves); `awaf_search_files` optional `use_index`; `LocalTools.SearchIndexReadOnly` / `SearchGlobal`; CLI `search-all <query> [--root DIR]... [--max N] [--hidden] [--no-index]`; +8 InteropTests (25 total).
+- **Customizable aggregated libraries**: five categories `downloads` (all files), `documents` (Document/Markdown/Text/PDF/Spreadsheet/Presentation/Ebook/Config/Code), `pictures` (Image), `music` (Audio), `videos` (Video); `AwafSettings.Libraries` with known-folder defaults, normalize/dedupe/cap 16/clone/persist; `LibraryCatalog`/`LibraryAggregator` recursive multi-source scan (skip reparse, hidden option, max 20k matched / 200k scanned / depth 16, dedupe, per-source statuses/errors, cancellation); store APIs (`OpenLibrary`, add/remove/reset/toggle sources, `ActiveLibraryId`, `LibraryListing`, origin hints), virtual `awaf://library/<id>` locations with tabs/back-forward/session restore; sidebar “聚合” section, banner with manage/refresh/error/truncation, `来源位置` column, real-path preview/rename/delete/copy/cut, read-only guards for virtual writes, Columns→Details degradation, debounced source watchers; `SettingsLibrarySection` appearance/editor with IDs `lib-*`; 37 `AggregateLibraryTests`.
+- **Quick Look find**: `Ctrl+F` find bar (`ql-find-*`), `OrdinalIgnoreCase` non-overlapping matches over 96 KB text/code and rendered Markdown text (360 blocks); count/status text, next/prev wrap, Enter/Shift+Enter/F3/Shift+F3, Esc layering; input-focused safe shortcut handling; current line/block highlight (`ql-find-current-line` / `ql-find-current-block`, `has-find-match`), all match lines/blocks weak highlight; `RequestAfterLayout` + `ScrollController.JumpTo` deterministic scrolling with `QuickLookFindScrollOffsetY`; reset on open/close/navigation; unsupported hint; 31 `QuickLookFindTests`.
+- **Quick Search title layout fix**: matched-term name segments laid out in a single non-wrapping row with ellipsis after visual screenshot review.
+
+### Quality
+
+- **507 / 507** xUnit tests pass (+118 vs v0.6.0); **27 dark + 4 light** scenes zero diagnostics; **25 screenshots**.
+- NativeAOT `Awaf.exe` 17,455,616 bytes (`0.7.0.0`), `Awaf-Setup.exe` 7,880,226 bytes; real v0.6.0 → v0.7.0 upgrade and silent installer `0.7.0.0` install/uninstall verified; published CLI `search-all` (2 hits) and MCP 6-tool / `awaf_global_search` verified.
+- Startup 231–324 ms; 3 s home working set ~88.7 MB / private ~61.4 MB (~+6 MB vs v0.6.0 for bounded search cache, quick search, libraries, find state).
 
 ## [0.6.0] - 2026-12-22
 
@@ -421,7 +441,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.6.0
 [0.5.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.5.0
 [0.4.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.4.0

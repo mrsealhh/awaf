@@ -216,10 +216,14 @@ public sealed class QuickSearchOverlay : Component
 
     static Node NameNode(string name, IReadOnlyList<string> terms)
     {
-        var title = new Div { Class = (ClassValue)"cmdk-item-title quick-search-name" };
+        var title = new Div
+        {
+            Class = (ClassValue)"cmdk-item-title quick-search-name",
+            Style = "display:flex;flex-direction:row;align-items:center;white-space:nowrap;overflow:hidden;min-width:0;",
+        };
         if (terms.Count == 0 || name.Length == 0)
         {
-            title.Children.Add(new Text(name));
+            title.Children.Add(new Text(name) { Style = "white-space:nowrap;" });
             return title;
         }
 
@@ -239,15 +243,15 @@ public sealed class QuickSearchOverlay : Component
             }
             if (bestIndex < 0)
             {
-                title.Children.Add(new Text(name[position..]));
+                title.Children.Add(new Text(name[position..]) { Style = "white-space:nowrap;" });
                 break;
             }
             if (bestIndex > position)
-                title.Children.Add(new Text(name[position..bestIndex]));
+                title.Children.Add(new Text(name[position..bestIndex]) { Style = "white-space:nowrap;" });
             title.Children.Add(new Text(name.Substring(bestIndex, bestLength))
             {
                 Class = (ClassValue)"quick-search-match",
-                Style = "color:var(--accent);font-weight:800;",
+                Style = "color:var(--accent);font-weight:800;white-space:nowrap;",
             });
             position = bestIndex + bestLength;
         }
