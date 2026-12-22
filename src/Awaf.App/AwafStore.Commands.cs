@@ -84,6 +84,7 @@ public sealed partial class AwafStore
     public void OpenSettings()
     {
         CommandOpen.Value = false;
+        RefreshBackdrop();
         SettingsOpen.Value = true;
         Persist();
     }

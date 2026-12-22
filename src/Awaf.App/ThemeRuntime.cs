@@ -19,6 +19,9 @@ public static class ThemeRuntime
     public const double MinGlassOpacity = ThemeSettingValues.MinGlassOpacity;
     public const double MaxGlassOpacity = ThemeSettingValues.MaxGlassOpacity;
     public const double DefaultGlassOpacity = ThemeSettingValues.DefaultGlassOpacity;
+    public const double MinBackdropOpacity = ThemeSettingValues.MinBackdropOpacity;
+    public const double MaxBackdropOpacity = ThemeSettingValues.MaxBackdropOpacity;
+    public const double DefaultBackdropOpacity = ThemeSettingValues.DefaultBackdropOpacity;
 
     public static readonly AccentInfo[] Accents =
     [
@@ -50,6 +53,10 @@ public static class ThemeRuntime
     public static string NormalizeDensity(string? density) => ThemeSettingValues.NormalizeDensity(density);
 
     public static double NormalizeGlassOpacity(double opacity) => ThemeSettingValues.NormalizeGlassOpacity(opacity);
+
+    public static double NormalizeBackdropOpacity(double opacity) => ThemeSettingValues.NormalizeBackdropOpacity(opacity);
+
+    public static string NormalizeBackdropPath(string? raw) => ThemeSettingValues.NormalizeBackdropPath(raw);
 
     public static string NormalizeAccentCustom(string? raw) => ThemeSettingValues.NormalizeHexColor(raw);
 
@@ -88,7 +95,8 @@ public static class ThemeRuntime
         string density = NormalizeDensity(store.Density.Value);
         string motion = store.ReduceMotion.Value ? "reduce-motion" : "motion";
         string custom = NormalizeAccentCustom(store.AccentCustom.Value).Length == 7 ? " accent-custom" : "";
-        return $"app {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density} {motion}";
+        string backdrop = BackdropClasses(store);
+        return $"app {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density} {motion}{backdrop}";
     }
 
     public static string ScopeClass(AwafStore store)
@@ -99,7 +107,24 @@ public static class ThemeRuntime
         string glass = GlassClass(store.GlassOpacity.Value);
         string density = NormalizeDensity(store.Density.Value);
         string custom = NormalizeAccentCustom(store.AccentCustom.Value).Length == 7 ? " accent-custom" : "";
-        return $"app-scope {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density}";
+        string backdrop = BackdropClasses(store);
+        return $"app-scope {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density}{backdrop}";
+    }
+
+    public static string BackdropOpacityClass(double opacity)
+    {
+        double normalized = NormalizeBackdropOpacity(opacity);
+        int percent = (int)Math.Round(normalized * 100, MidpointRounding.AwayFromZero);
+        return "backdrop-" + percent.ToString(CultureInfo.InvariantCulture);
+    }
+
+    static string BackdropClasses(AwafStore store)
+    {
+        _ = store.BackdropVersion.Value;
+        string path = store.BackdropImagePath.Value;
+        double opacity = NormalizeBackdropOpacity(store.BackdropOpacity.Value);
+        bool active = store.BackdropSource is not null && !string.IsNullOrEmpty(path);
+        return active ? " has-backdrop " + BackdropOpacityClass(opacity) : "";
     }
 
     /// <summary>Registers or refreshes the live dynamic theme stylesheet. Safe to call on the UI thread whenever appearance changes.</summary>
@@ -139,6 +164,16 @@ public static class ThemeRuntime
             AppendRule(sb,
                 $".app.theme-light.preset-{preset}.{glassClass}, .app-scope.theme-light.preset-{preset}.{glassClass}",
                 BuildGlassTokens(preset, light: true, t));
+        }
+
+        _ = store.BackdropVersion.Value;
+        double backdropOpacity = NormalizeBackdropOpacity(store.BackdropOpacity.Value);
+        if (store.BackdropSource is not null && store.BackdropImagePath.Value.Length > 0)
+        {
+            string backdropClass = BackdropOpacityClass(backdropOpacity);
+            AppendRule(sb,
+                $".app.has-backdrop.{backdropClass}, .app-scope.has-backdrop.{backdropClass}",
+                ["--backdrop-opacity: " + backdropOpacity.ToString("0.00", CultureInfo.InvariantCulture) + ";"]);
         }
         return sb.ToString();
     }

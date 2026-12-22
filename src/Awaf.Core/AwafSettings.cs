@@ -9,6 +9,9 @@ public static class ThemeSettingValues
     public const double MinGlassOpacity = 0.60;
     public const double MaxGlassOpacity = 1.00;
     public const double DefaultGlassOpacity = 0.85;
+    public const double MinBackdropOpacity = 0.05;
+    public const double MaxBackdropOpacity = 0.60;
+    public const double DefaultBackdropOpacity = 0.28;
 
     public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono", "minimal"];
     public static readonly string[] DensityIds = ["comfortable", "compact"];
@@ -29,6 +32,20 @@ public static class ThemeSettingValues
     {
         if (double.IsNaN(opacity) || double.IsInfinity(opacity)) return DefaultGlassOpacity;
         return Math.Round(Math.Clamp(opacity, MinGlassOpacity, MaxGlassOpacity), 2);
+    }
+
+    public static double NormalizeBackdropOpacity(double opacity)
+    {
+        if (double.IsNaN(opacity) || double.IsInfinity(opacity)) return DefaultBackdropOpacity;
+        return Math.Round(Math.Clamp(opacity, MinBackdropOpacity, MaxBackdropOpacity), 2);
+    }
+
+    /// <summary>Trims quotes, expands ~ / environment variables and resolves a full path; returns empty for blank or malformed input.</summary>
+    public static string NormalizeBackdropPath(string? raw)
+    {
+        string text = (raw ?? "").Trim().Trim('"').Trim();
+        if (text.Length == 0 || text.IndexOf('\0') >= 0) return "";
+        return PathUtil.TryNormalize(text, null, out string full, out _) ? full : "";
     }
 
     /// <summary>Accepts #RRGGBB (or RRGGBB) and returns lowercase #rrggbb, or empty when invalid.</summary>
@@ -72,6 +89,8 @@ public sealed class AwafSettings
     public string AccentCustom { get; set; } = "";
     public double GlassOpacity { get; set; } = ThemeSettingValues.DefaultGlassOpacity;
     public string Density { get; set; } = "comfortable";
+    public string BackdropImagePath { get; set; } = "";
+    public double BackdropOpacity { get; set; } = ThemeSettingValues.DefaultBackdropOpacity;
     public bool ShowHidden { get; set; }
     public bool ShowExtensions { get; set; } = true;
     public bool FoldersFirst { get; set; } = true;
@@ -102,6 +121,8 @@ public sealed class AwafSettings
         AccentCustom = ThemeSettingValues.NormalizeHexColor(AccentCustom);
         GlassOpacity = ThemeSettingValues.NormalizeGlassOpacity(GlassOpacity);
         Density = ThemeSettingValues.NormalizeDensity(Density);
+        BackdropImagePath = ThemeSettingValues.NormalizeBackdropPath(BackdropImagePath);
+        BackdropOpacity = ThemeSettingValues.NormalizeBackdropOpacity(BackdropOpacity);
         if (DefaultView is not ("details" or "icons" or "list" or "photos" or "columns")) DefaultView = "details";
         if (SortColumn is not ("Name" or "Modified" or "Type" or "Size")) SortColumn = "Name";
         PinnedFavorites ??= [];
@@ -155,6 +176,8 @@ public sealed class AwafSettings
         copy.Tabs = [.. Tabs];
         copy.Libraries = LibraryCatalog.CloneCollections(Libraries);
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
+        copy.BackdropImagePath = BackdropImagePath;
+        copy.BackdropOpacity = BackdropOpacity;
         return copy;
     }
 }

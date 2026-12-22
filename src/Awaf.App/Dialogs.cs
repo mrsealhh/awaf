@@ -710,6 +710,11 @@ public sealed partial class SettingsOverlay : Component
         _ = store.ThemeAccentDraft.Value;
         _ = store.GlassOpacity.Value;
         _ = store.Density.Value;
+        _ = store.BackdropImagePath.Value;
+        _ = store.BackdropOpacity.Value;
+        _ = store.BackdropVersion.Value;
+        _ = store.BackdropError.Value;
+        _ = store.ThemeBackdropDraft.Value;
         _ = store.ShowHidden.Value;
         _ = store.ShowExtensions.Value;
         _ = store.FoldersFirst.Value;
@@ -735,26 +740,37 @@ public sealed partial class SettingsOverlay : Component
         _ = store.LibraryDraftVersion.Value;
 
         // Theme Studio live preview
+        var previewChildren = new NodeList
+        {
+            new Div { Class = (ClassValue)"theme-preview-accent" },
+            new Div
+            {
+                Class = (ClassValue)"theme-preview-text",
+                Children =
+                [
+                    new Text("主题预览") { Class = (ClassValue)"theme-preview-title" },
+                    new Text($"{presetInfo.Label} · {(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label)} · 玻璃 {glassPercent}% · {(density == "compact" ? "紧凑" : "舒适")}")
+                        { Class = (ClassValue)"theme-preview-sub" },
+                ],
+            },
+        };
+        if (store.BackdropSource is { } previewBackdrop && store.BackdropImagePath.Value.Length > 0)
+        {
+            previewChildren.Add(new Image
+            {
+                Id = "theme-preview-backdrop",
+                Class = (ClassValue)"theme-preview-backdrop",
+                Source = previewBackdrop,
+                Alt = "背景图预览",
+            });
+        }
+        previewChildren.Add(new Div { Class = (ClassValue)"theme-preview-chip", Children = [new Text(hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle)] });
+        previewChildren.Add(Ui.Button("theme-reset", "重置", _ => store.ResetAppearance(), "btn sm theme-reset-btn", tooltip: "重置主题工作室设置（含背景图）"));
         var preview = new Div
         {
             Id = "theme-preview",
             Class = (ClassValue)("theme-preview" + (density == "compact" ? " is-compact" : "")),
-            Children =
-            [
-                new Div { Class = (ClassValue)"theme-preview-accent" },
-                new Div
-                {
-                    Class = (ClassValue)"theme-preview-text",
-                    Children =
-                    [
-                        new Text("主题预览") { Class = (ClassValue)"theme-preview-title" },
-                        new Text($"{presetInfo.Label} · {(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label)} · 玻璃 {glassPercent}% · {(density == "compact" ? "紧凑" : "舒适")}")
-                            { Class = (ClassValue)"theme-preview-sub" },
-                    ],
-                },
-                new Div { Class = (ClassValue)"theme-preview-chip", Children = [new Text(hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle)] },
-                Ui.Button("theme-reset", "重置", _ => store.ResetAppearance(), "btn sm theme-reset-btn", tooltip: "重置主题工作室设置"),
-            ],
+            Children = previewChildren,
         };
 
         // Appearance: mode, presets, custom accent, glass opacity, density
@@ -999,7 +1015,8 @@ public sealed partial class SettingsOverlay : Component
                         ],
                     },
                 ],
-            }));
+            },
+            BuildBackdropBlock(store)));
 
         // Browsing
         var viewSeg = new Div { Class = (ClassValue)"seg settings-seg settings-view-seg" };

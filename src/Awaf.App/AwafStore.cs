@@ -61,6 +61,11 @@ public sealed partial class AwafStore : IDisposable
     public State<double> GlassOpacity { get; } = new(ThemeRuntime.DefaultGlassOpacity);
     public State<string> Density { get; } = new("comfortable");
     public State<string> ThemeAccentDraft { get; } = new("");
+    public State<string> ThemeBackdropDraft { get; } = new("");
+    public State<string> BackdropImagePath { get; } = new("");
+    public State<double> BackdropOpacity { get; } = new(ThemeRuntime.DefaultBackdropOpacity);
+    public State<int> BackdropVersion { get; } = new(0);
+    public State<string> BackdropError { get; } = new("");
     public State<bool> ShowHidden { get; } = new(false);
     public State<bool> ShowExtensions { get; } = new(true);
     public State<bool> FoldersFirst { get; } = new(true);
@@ -198,6 +203,8 @@ public sealed partial class AwafStore : IDisposable
         ThemeAccentDraft.Value = AccentCustom.Value;
         GlassOpacity.Value = ThemeRuntime.NormalizeGlassOpacity(s.GlassOpacity);
         Density.Value = ThemeRuntime.NormalizeDensity(s.Density);
+        BackdropOpacity.Value = ThemeRuntime.NormalizeBackdropOpacity(s.BackdropOpacity);
+        ApplyBackdropFromSettings(ThemeRuntime.NormalizeBackdropPath(s.BackdropImagePath));
         ThemeRuntime.ApplyDynamicTheme(this);
         ShowHidden.Value = s.ShowHidden;
         ShowExtensions.Value = s.ShowExtensions;
@@ -234,6 +241,8 @@ public sealed partial class AwafStore : IDisposable
             AccentCustom = AccentCustom.Peek(),
             GlassOpacity = GlassOpacity.Peek(),
             Density = Density.Peek(),
+            BackdropImagePath = BackdropImagePath.Peek(),
+            BackdropOpacity = BackdropOpacity.Peek(),
             ShowHidden = ShowHidden.Peek(),
             ShowExtensions = ShowExtensions.Peek(),
             FoldersFirst = FoldersFirst.Peek(),
@@ -273,6 +282,7 @@ public sealed partial class AwafStore : IDisposable
         CancelColumnLoad();
         DisposeQueue();
         DisposeThumbnailMemory();
+        DisposeBackdrop();
         GC.SuppressFinalize(this);
     }
 
@@ -1503,6 +1513,7 @@ public sealed partial class AwafStore : IDisposable
         Persist();
     }
 
+    /// <summary>Resets Theme Studio appearance (preset, custom accent, glass, density, backdrop image and opacity) while preserving theme mode, accent choice and unrelated settings.</summary>
     public void ResetAppearance()
     {
         bool changed = false;
@@ -1511,6 +1522,7 @@ public sealed partial class AwafStore : IDisposable
         if (ThemeAccentDraft.Peek().Length > 0) ThemeAccentDraft.Value = "";
         if (Math.Abs(GlassOpacity.Peek() - ThemeRuntime.DefaultGlassOpacity) > 0.0001) { GlassOpacity.Value = ThemeRuntime.DefaultGlassOpacity; changed = true; }
         if (!string.Equals(Density.Peek(), "comfortable", StringComparison.Ordinal)) { Density.Value = "comfortable"; changed = true; }
+        if (ResetBackdropForAppearance()) changed = true;
         ThemeRuntime.ApplyDynamicTheme(this);
         if (changed) Persist();
     }
