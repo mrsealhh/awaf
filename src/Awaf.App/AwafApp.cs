@@ -133,7 +133,7 @@ public sealed class AwafApp : Component
         if (store.Notice.Value is not null)
             rootChildren.Add(new Portal { ZOrder = 70, Children = [new ToastView()] });
 
-        return Provide(store, new Div
+        var root = new Div
         {
             Id = "app-root",
             Ref = _rootRef,
@@ -141,6 +141,9 @@ public sealed class AwafApp : Component
             Class = (ClassValue)ThemeRuntime.RootClass(store),
             OnKeyDown = OnRootKeyDown,
             Children = rootChildren,
-        });
+        };
+        root.Attributes["role"] = "application";
+        root.Attributes["aria-label"] = "Awaf";
+        return Provide(store, root);
     }
 }

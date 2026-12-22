@@ -89,7 +89,11 @@ public sealed partial class AwafStore
         Persist();
     }
 
-    public void CloseSettings() => SettingsOpen.Value = false;
+    public void CloseSettings()
+    {
+        if (KeymapCapturingAction.Peek() is not null) CancelShortcutCapture();
+        SettingsOpen.Value = false;
+    }
 
     // ---- File mutations --------------------------------------------------------------------------------
 

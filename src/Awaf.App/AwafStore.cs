@@ -240,6 +240,7 @@ public sealed partial class AwafStore : IDisposable
         foreach (var pair in s.FolderViews)
             _folderViews[pair.Key] = pair.Value.Copy();
         ApplyLibrarySettings(s);
+        ApplyShortcutSettings(s);
     }
 
     public void Persist()
@@ -281,6 +282,7 @@ public sealed partial class AwafStore : IDisposable
                     ? (Path.GetDirectoryName(persistedArchive) ?? _recentLocations.FirstOrDefault())
                     : ActiveTabModel.Location,
         };
+        WriteShortcutSettings(s);
         SettingsStore.Save(s, _settingsPath);
     }
 

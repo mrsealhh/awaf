@@ -55,6 +55,12 @@ public sealed partial class AwafStore
     public bool HandleShortcut(KeyEvent e)
     {
         string key = e.Key;
+        // Keymap recording intercepts every key before overlays/shortcuts; Esc cancels.
+        if (KeymapCapturingAction.Peek() is not null)
+        {
+            _ = HandleKeymapCapture(e);
+            return true;
+        }
         if (string.IsNullOrEmpty(key)) return false;
         bool ctrl = (e.Modifiers & KeyModifiers.Control) != 0;
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
@@ -76,7 +82,7 @@ public sealed partial class AwafStore
                 return true;
             }
             if (ctrl && !shift && lower == "y") { _ = RedoAsync(); return true; }
-            if (ctrl && shift && lower == "o") { ToggleHistory(); return true; }
+            if (MatchesShortcutAction("history", e)) { ToggleHistory(); return true; }
             // Let focused overlay buttons activate with Enter/Space; swallow every other shortcut.
             if (IsButtonTarget(e) && (key == " " || key.Equals("Enter", StringComparison.OrdinalIgnoreCase))) return false;
             return true;
@@ -88,8 +94,9 @@ public sealed partial class AwafStore
                 CloseTaskCenter();
                 return true;
             }
-            // The modal Task Center swallows shortcuts except its own toggle.
-            if (!(ctrl && shift && lower == "j")) return true;
+            // The modal Task Center swallows shortcuts except its own (remappable) toggle.
+            if (MatchesShortcutAction("task-center", e)) { ToggleTaskCenter(); return true; }
+            return true;
         }
         if (CommandOpen.Peek()) return HandleCommandKeyDown(e);
         if (QuickLookOpen.Peek()) return HandleQuickLookKey(e);
@@ -141,7 +148,7 @@ public sealed partial class AwafStore
         }
 
         // Global quick search works even while editing the address bar or current-folder filter.
-        if (ctrl && shift && lower == "s") { ToggleQuickSearch(); return true; }
+        if (MatchesShortcutAction("quick-search", e)) { ToggleQuickSearch(); return true; }
 
         bool editing = IsEditingTarget(e);
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
@@ -154,50 +161,18 @@ public sealed partial class AwafStore
         }
         if (editing) return false;
 
-        // Function keys and non-modifier navigation.
-        if (key.Equals("F1", StringComparison.OrdinalIgnoreCase)) { OpenShortcutsDialog(); return true; }
-        if (key.Equals("F2", StringComparison.OrdinalIgnoreCase)) { PromptRename(); return true; }
-        if (key.Equals("F5", StringComparison.OrdinalIgnoreCase)) { _ = RefreshAsync(); return true; }
-
-        if (alt && !ctrl)
+        // All remappable core actions resolve through the effective keymap (override or catalog default).
+        foreach (var action in ShortcutCatalog.Actions)
         {
-            if (key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase)) { _ = GoBackAsync(); return true; }
-            if (key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase)) { _ = GoForwardAsync(); return true; }
-            if (key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { _ = NavigateUpAsync(); return true; }
-            if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase)) { ShowSelectedProperties(); return true; }
-            return false;
+            if (action.Id == "quick-search") continue; // global: handled before the editing guard
+            if (!MatchesShortcutAction(action.Id, e)) continue;
+            if (action.Id == "quick-look" && IsButtonTarget(e) && (key == " " || key.Equals("Enter", StringComparison.OrdinalIgnoreCase)))
+                return false;
+            if (InvokeShortcutAction(action.Id)) return true;
         }
 
-        if (ctrl)
-        {
-            if (lower == "a") { SelectAll(); return true; }
-            if (lower == "c") { CopySelection(false); return true; }
-            if (lower == "x") { CopySelection(true); return true; }
-            if (lower == "v") { _ = PasteAsync(); return true; }
-            if (lower == "z") { if (shift) _ = RedoAsync(); else _ = UndoAsync(); return true; }
-            if (lower == "y" && !shift) { _ = RedoAsync(); return true; }
-            if (lower == "o" && shift) { ToggleHistory(); return true; }
-            if (lower == "f") { if (shift) CommitSearch(); else FocusSearch(); return true; }
-            if (lower == "l") { BeginEditAddress(); return true; }
-            if (lower == "k" || (lower == "p" && shift)) { OpenCommandPalette(); return true; }
-            if (lower == "j" && shift) { ToggleTaskCenter(); return true; }
-            if (lower == "t" && !shift) { _ = NewTabAsync(); return true; }
-            if (lower == "w") { _ = CloseTabAsync(ActiveTab.Peek()); return true; }
-            if (key.Equals("Tab", StringComparison.OrdinalIgnoreCase)) { _ = CycleTabAsync(shift ? -1 : 1); return true; }
-            if (lower == "1" && !shift) { SetViewMode(Awaf.App.ViewMode.Details); return true; }
-            if (lower == "2" && !shift) { SetViewMode(Awaf.App.ViewMode.Icons); return true; }
-            if (lower == "3" && !shift) { SetViewMode(Awaf.App.ViewMode.List); return true; }
-            if (lower == "4" && !shift) { SetViewMode(Awaf.App.ViewMode.Photos); return true; }
-            if (lower == "5" && !shift) { SetViewMode(Awaf.App.ViewMode.Columns); return true; }
-            if (lower == "d" && !shift) { TogglePinCurrentFolder(); return true; }
-            if (lower == "h" && shift) { ToggleHidden(); return true; }
-            if (lower == "n" && shift) { PromptNewFolder(); return true; }
-            if (lower == ",") { OpenSettings(); return true; }
-            return false;
-        }
-
-        if (key.Equals("Backspace", StringComparison.OrdinalIgnoreCase)) { _ = NavigateUpAsync(); return true; }
-        if (key.Equals("Delete", StringComparison.OrdinalIgnoreCase)) { DeleteSelection(permanent: shift); return true; }
+        // Legacy fixed alias: Backspace always navigates up (even if the primary up gesture is remapped).
+        if (!ctrl && !alt && key.Equals("Backspace", StringComparison.OrdinalIgnoreCase)) { _ = NavigateUpAsync(); return true; }
 
         if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase))
         {
@@ -212,13 +187,6 @@ public sealed partial class AwafStore
             return false;
         }
 
-        if (key == " ")
-        {
-            if (IsButtonTarget(e)) return false;
-            OpenQuickLook();
-            return true;
-        }
-
         if (key.Equals("ArrowDown", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(1, shift); return true; }
         if (key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-1, shift); return true; }
         if (key.Equals("PageDown", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(9, shift); return true; }
@@ -228,6 +196,50 @@ public sealed partial class AwafStore
         if (ViewMode.Peek() != Awaf.App.ViewMode.Details && key.Equals("ArrowRight", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(1, shift); return true; }
         if (ViewMode.Peek() != Awaf.App.ViewMode.Details && key.Equals("ArrowLeft", StringComparison.OrdinalIgnoreCase)) { MoveSelectionBy(-1, shift); return true; }
         return false;
+    }
+
+    bool InvokeShortcutAction(string actionId)
+    {
+        switch (actionId)
+        {
+            case "back": _ = GoBackAsync(); return true;
+            case "forward": _ = GoForwardAsync(); return true;
+            case "up": _ = NavigateUpAsync(); return true;
+            case "refresh": _ = RefreshAsync(); return true;
+            case "address": BeginEditAddress(); return true;
+            case "pin-folder": TogglePinCurrentFolder(); return true;
+            case "palette": OpenCommandPalette(); return true;
+            case "quick-search": ToggleQuickSearch(); return true;
+            case "focus-search": FocusSearch(); return true;
+            case "recursive-search": CommitSearch(); return true;
+            case "new-folder": PromptNewFolder(); return true;
+            case "rename": PromptRename(); return true;
+            case "copy": CopySelection(false); return true;
+            case "cut": CopySelection(true); return true;
+            case "paste": _ = PasteAsync(); return true;
+            case "undo": _ = UndoAsync(); return true;
+            case "redo": _ = RedoAsync(); return true;
+            case "properties": ShowSelectedProperties(); return true;
+            case "delete": DeleteSelection(false); return true;
+            case "delete-permanent": DeleteSelection(true); return true;
+            case "select-all": SelectAll(); return true;
+            case "toggle-hidden": ToggleHidden(); return true;
+            case "quick-look": OpenQuickLook(); return true;
+            case "view-details": SetViewMode(Awaf.App.ViewMode.Details); return true;
+            case "view-icons": SetViewMode(Awaf.App.ViewMode.Icons); return true;
+            case "view-list": SetViewMode(Awaf.App.ViewMode.List); return true;
+            case "view-photos": SetViewMode(Awaf.App.ViewMode.Photos); return true;
+            case "view-columns": SetViewMode(Awaf.App.ViewMode.Columns); return true;
+            case "new-tab": _ = NewTabAsync(); return true;
+            case "close-tab": _ = CloseTabAsync(ActiveTab.Peek()); return true;
+            case "next-tab": _ = CycleTabAsync(1); return true;
+            case "prev-tab": _ = CycleTabAsync(-1); return true;
+            case "history": ToggleHistory(); return true;
+            case "task-center": ToggleTaskCenter(); return true;
+            case "help": OpenShortcutsDialog(); return true;
+            case "settings": OpenSettings(); return true;
+            default: return false;
+        }
     }
 
     bool HandleQuickLookKey(KeyEvent e)

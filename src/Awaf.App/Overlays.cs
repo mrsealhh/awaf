@@ -37,11 +37,23 @@ public sealed class ToastView : Component
             }, "btn sm toast-action-btn"));
         }
         children.Add(Ui.IconButton("toast-close", UiIcons.Close, "关闭提示", _ => store.DismissNotice(), "icon-btn toast-close", size: "12px"));
-        return new Div
+        var toast = new Div
+        {
+            Id = "toast",
+            Class = (ClassValue)("toast tone-" + tone),
+            Children = children,
+        };
+        toast.Attributes["role"] = "status";
+        toast.Attributes["aria-live"] = "polite";
+        toast.Attributes["aria-atomic"] = "true";
+        var layer = new Div
         {
             Class = (ClassValue)"toast-layer",
-            Children = [new Div { Class = (ClassValue)("toast tone-" + tone), Children = children }],
+            Children = [toast],
         };
+        layer.Attributes["role"] = "status";
+        layer.Attributes["aria-live"] = "polite";
+        return layer;
     }
 }
 
@@ -54,9 +66,33 @@ public sealed class CommandPaletteOverlay : Component
         string query = store.CommandQuery.Value;
         int selectedIndex = store.CommandIndex.Value;
         _ = store.CommandVersion.Value;
+        _ = store.KeymapVersion.Value;
         var items = store.BuildPaletteItems(query);
         if (items.Count > 0) selectedIndex = Math.Clamp(selectedIndex, 0, items.Count - 1);
 
+        var commandInput = new Input
+        {
+            Id = "cmdk-input",
+            Ref = store.CommandInputRef,
+            Class = (ClassValue)"cmdk-input",
+            Value = query,
+            Placeholder = "输入命令、位置或驱动器…",
+            OnInput = e => store.SetCommandQuery(e.Value),
+            OnSubmit = _ => store.ExecuteSelectedPaletteItem(),
+            OnKeyDown = e =>
+            {
+                if (store.HandleCommandKeyDown(e))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                }
+            },
+        };
+        commandInput.Attributes["role"] = "combobox";
+        commandInput.Attributes["aria-label"] = "命令面板搜索";
+        commandInput.Attributes["aria-expanded"] = "true";
+        commandInput.Attributes["aria-controls"] = "cmdk-list";
+        commandInput.Attributes["aria-autocomplete"] = "list";
         var panelChildren = new NodeList
         {
             new Div
@@ -65,30 +101,16 @@ public sealed class CommandPaletteOverlay : Component
                 Children =
                 [
                     Ui.Glyph(UiIcons.Search, "18px", "cmdk-search-icon"),
-                    new Input
-                    {
-                        Id = "cmdk-input",
-                        Ref = store.CommandInputRef,
-                        Class = (ClassValue)"cmdk-input",
-                        Value = query,
-                        Placeholder = "输入命令、位置或驱动器…",
-                        OnInput = e => store.SetCommandQuery(e.Value),
-                        OnSubmit = _ => store.ExecuteSelectedPaletteItem(),
-                        OnKeyDown = e =>
-                        {
-                            if (store.HandleCommandKeyDown(e))
-                            {
-                                e.PreventDefault();
-                                e.StopPropagation();
-                            }
-                        },
-                    },
+                    commandInput,
                     new Div { Class = (ClassValue)"search-kbd", Children = [new Text("ESC")] },
                 ],
             },
         };
 
-        var list = new Div { Class = (ClassValue)"cmdk-list" };
+        var list = new Div { Id = "cmdk-list", Class = (ClassValue)"cmdk-list" };
+        list.Attributes["role"] = "listbox";
+        list.Attributes["aria-label"] = "命令与位置";
+        var commandListBox = list;
         if (items.Count == 0)
         {
             list.Children.Add(new Div
@@ -135,6 +157,9 @@ public sealed class CommandPaletteOverlay : Component
                         item.Shortcut.Length > 0 ? new Div { Class = (ClassValue)"cmdk-shortcut", Children = [new Text(item.Shortcut)] } : null,
                     ],
                 };
+                row.Attributes["role"] = "option";
+                row.Attributes["aria-selected"] = active ? "true" : "false";
+                row.Attributes["aria-label"] = item.Title;
                 list.Children.Add(row);
             }
         }
@@ -152,20 +177,21 @@ public sealed class CommandPaletteOverlay : Component
             ],
         });
 
+        var panel = new Div
+        {
+            Class = (ClassValue)"cmdk-panel",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            Children = panelChildren,
+        };
+        panel.Attributes["role"] = "dialog";
+        panel.Attributes["aria-modal"] = "true";
+        panel.Attributes["aria-label"] = "命令面板";
         return new Div
         {
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer cmdk-backdrop"),
             OnPointerDown = _ => store.CloseCommandPalette(),
-            Children =
-            [
-                new Div
-                {
-                    Class = (ClassValue)"cmdk-panel",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    Children = panelChildren,
-                },
-            ],
+            Children = [panel],
         };
     }
 }
@@ -291,6 +317,8 @@ public sealed class QuickLookOverlay : Component
                     }
                 },
             };
+            findInput.Attributes["role"] = "searchbox";
+            findInput.Attributes["aria-label"] = "在预览中查找";
             var barChildren = new NodeList
             {
                 Ui.Glyph(UiIcons.Search, "14px", "ql-find-icon"),
@@ -361,6 +389,25 @@ public sealed class QuickLookOverlay : Component
             ],
         };
 
+        var qlWindow = new Div
+        {
+            Class = (ClassValue)"ql-window",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            OnKeyDown = e =>
+            {
+                // Portal surfaces live outside app-root, so focused Quick Look buttons need this local escape hatch.
+                if (store.HandleShortcut(e))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                }
+            },
+            Children = findBar is null ? [header, body, footer] : [header, findBar, body, footer],
+        };
+        qlWindow.Attributes["role"] = "dialog";
+        qlWindow.Attributes["aria-modal"] = "true";
+        qlWindow.Attributes["aria-label"] = "Quick Look 快速预览";
         return new Div
         {
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ql-backdrop"),
@@ -368,25 +415,7 @@ public sealed class QuickLookOverlay : Component
             {
                 if (ReferenceEquals(e.Target, e.CurrentTarget)) store.CloseQuickLook();
             },
-            Children =
-            [
-                new Div
-                {
-                    Class = (ClassValue)"ql-window",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    OnKeyDown = e =>
-                    {
-                        // Portal surfaces live outside app-root, so focused Quick Look buttons need this local escape hatch.
-                        if (store.HandleShortcut(e))
-                        {
-                            e.PreventDefault();
-                            e.StopPropagation();
-                        }
-                    },
-                    Children = findBar is null ? [header, body, footer] : [header, findBar, body, footer],
-                },
-            ],
+            Children = [qlWindow],
         };
     }
 
@@ -424,22 +453,22 @@ public sealed class ContextMenuOverlay : Component
         double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 292));
         double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - estimatedHeight));
 
+        var menuPanel = new Div
+        {
+            Class = (ClassValue)"ctx-menu",
+            Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            Children = items,
+        };
+        menuPanel.Attributes["role"] = "menu";
+        menuPanel.Attributes["aria-label"] = menu.OnEmpty ? "背景菜单" : "文件菜单";
         return new Div
         {
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ctx-backdrop"),
             OnPointerDown = _ => store.CloseContextMenu(),
             OnClick = _ => store.CloseContextMenu(),
-            Children =
-            [
-                new Div
-                {
-                    Class = (ClassValue)"ctx-menu",
-                    Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    Children = items,
-                },
-            ],
+            Children = [menuPanel],
         };
     }
 
@@ -745,6 +774,16 @@ public sealed class TabContextMenuOverlay : Component
             TabItem(store, "tab-menu-close-others", "关闭其他标签页", UiIcons.Close, () => _ = store.CloseOtherTabsAsync(index), disabled: store.Tabs.Count <= 1),
             TabItem(store, "tab-menu-close", "关闭标签页", UiIcons.Trash, () => _ = store.CloseTabAsync(index), danger: true),
         };
+        var tabMenuPanel = new Div
+        {
+            Class = (ClassValue)"ctx-menu ctx-tab-menu",
+            Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            Children = items,
+        };
+        tabMenuPanel.Attributes["role"] = "menu";
+        tabMenuPanel.Attributes["aria-label"] = "标签页菜单";
         return new Div
         {
             Ref = _rootRef,
@@ -759,17 +798,7 @@ public sealed class TabContextMenuOverlay : Component
                 e.StopPropagation();
                 store.CloseTabMenu();
             },
-            Children =
-            [
-                new Div
-                {
-                    Class = (ClassValue)"ctx-menu ctx-tab-menu",
-                    Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    Children = items,
-                },
-            ],
+            Children = [tabMenuPanel],
         };
     }
 

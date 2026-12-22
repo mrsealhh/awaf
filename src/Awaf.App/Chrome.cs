@@ -12,6 +12,7 @@ public sealed class TitleBarView : Component
     {
         var store = Use<AwafStore>();
         _ = store.TabsVersion.Value;
+        _ = store.KeymapVersion.Value;
         int activeTab = store.ActiveTab.Value;
         _ = activeTab;
         bool maximized = store.IsMaximized.Value;
@@ -45,10 +46,10 @@ public sealed class TitleBarView : Component
             Class = (ClassValue)"title-nav",
             Children =
             [
-                Ui.IconButton("nav-back", UiIcons.ArrowLeft, "后退 (Alt+←)", __ => _ = store.GoBackAsync(), "icon-btn title-icon", !store.CanGoBack),
-                Ui.IconButton("nav-forward", UiIcons.ArrowRight, "前进 (Alt+→)", __ => _ = store.GoForwardAsync(), "icon-btn title-icon", !store.CanGoForward),
-                Ui.IconButton("nav-up", UiIcons.ArrowUp, "上一级 (Alt+↑)", __ => _ = store.NavigateUpAsync(), "icon-btn title-icon", !store.CanGoUp),
-                Ui.IconButton("nav-refresh", UiIcons.Refresh, "刷新 (F5)", __ => _ = store.RefreshAsync(), "icon-btn title-icon"),
+                Ui.IconButton("nav-back", UiIcons.ArrowLeft, $"后退 ({store.EffectiveShortcutDisplay("back")})", __ => _ = store.GoBackAsync(), "icon-btn title-icon", !store.CanGoBack),
+                Ui.IconButton("nav-forward", UiIcons.ArrowRight, $"前进 ({store.EffectiveShortcutDisplay("forward")})", __ => _ = store.GoForwardAsync(), "icon-btn title-icon", !store.CanGoForward),
+                Ui.IconButton("nav-up", UiIcons.ArrowUp, $"上一级 ({store.EffectiveShortcutDisplay("up")})", __ => _ = store.NavigateUpAsync(), "icon-btn title-icon", !store.CanGoUp),
+                Ui.IconButton("nav-refresh", UiIcons.Refresh, $"刷新 ({store.EffectiveShortcutDisplay("refresh")})", __ => _ = store.RefreshAsync(), "icon-btn title-icon"),
             ],
         };
 
@@ -76,7 +77,9 @@ public sealed class TitleBarView : Component
                 }
             },
         };
-        searchInput.Attributes["title"] = "输入即筛选当前文件夹；按 Enter 递归搜索子文件夹并加速索引。支持过滤：type:image / ext:png / size:>10mb / modified:<7d";
+        searchInput.Attributes["role"] = "searchbox";
+        searchInput.Attributes["aria-label"] = $"搜索当前文件夹（{store.EffectiveShortcutDisplay("focus-search")}），Enter 递归搜索";
+        searchInput.Attributes["title"] = $"输入即筛选当前文件夹（{store.EffectiveShortcutDisplay("focus-search")}）；按 Enter 递归搜索子文件夹并加速索引。支持过滤：type:image / ext:png / size:>10mb / modified:<7d";
         searchChildren.Add(searchInput);
         if (query.Length > 0)
         {
@@ -88,7 +91,7 @@ public sealed class TitleBarView : Component
         }
         else
         {
-            searchChildren.Add(new Div { Class = (ClassValue)"search-kbd", Children = [new Text("Ctrl F")] });
+            searchChildren.Add(new Div { Class = (ClassValue)"search-kbd", Children = [new Text(store.EffectiveShortcutCompact("focus-search"))] });
         }
         var search = new Div
         {
@@ -96,7 +99,7 @@ public sealed class TitleBarView : Component
             Children = searchChildren,
         };
 
-        var paletteButton = Ui.IconTextButton("open-command", UiIcons.Command, "Ctrl K", _ => store.OpenCommandPalette(), "cmdk-trigger", tooltip: "命令面板 (Ctrl+K)", iconSize: "14px");
+        var paletteButton = Ui.IconTextButton("open-command", UiIcons.Command, store.EffectiveShortcutCompact("palette"), _ => store.OpenCommandPalette(), "cmdk-trigger", tooltip: $"命令面板 ({store.EffectiveShortcutDisplay("palette")})", iconSize: "14px");
 
         var center = new Div
         {
@@ -151,6 +154,7 @@ public sealed class SidebarView : Component
         _ = store.SidebarVersion.Value;
         _ = store.TabsVersion.Value;
         _ = store.ActiveTab.Value;
+        _ = store.KeymapVersion.Value;
         _ = store.IsLight.Value;
         _ = store.LibraryVersion.Value;
         string current = store.ActiveTabModel.Location;
@@ -180,6 +184,8 @@ public sealed class SidebarView : Component
             ],
         };
         home.Attributes["title"] = "主页";
+        home.Attributes["aria-label"] = "主页";
+        home.Attributes["aria-current"] = isHome ? "page" : "false";
         scroll.Children.Add(home);
 
         // Favorites
@@ -204,6 +210,7 @@ public sealed class SidebarView : Component
             };
             tile.Attributes["title"] = place.Label + "\n" + place.Path;
             tile.Attributes["aria-label"] = place.Label;
+            tile.Attributes["aria-pressed"] = active ? "true" : "false";
             favGrid.Children.Add(tile);
         }
         scroll.Children.Add(new Div
@@ -257,6 +264,7 @@ public sealed class SidebarView : Component
                 };
                 libraryRow.Attributes["title"] = $"{library.Name} · 聚合视图（{library.Directories.Count} 个来源）\n" + string.Join("\n", library.Directories);
                 libraryRow.Attributes["aria-label"] = library.Name + " 聚合视图";
+                libraryRow.Attributes["aria-pressed"] = activeLibrary ? "true" : "false";
                 libraryList.Children.Add(libraryRow);
             }
             librarySection.Children.Add(libraryList);
@@ -344,6 +352,9 @@ public sealed class SidebarView : Component
                 ],
             };
             row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText;
+            row.Attributes["role"] = "button";
+            row.Attributes["aria-label"] = drive.DisplayName + "，" + drive.CapacityText;
+            if (active) row.Attributes["aria-current"] = "page";
             drives.Children.Add(row);
         }
         scroll.Children.Add(drives);
@@ -358,9 +369,13 @@ public sealed class SidebarView : Component
                 new Text("标签页") { Class = (ClassValue)"side-heading-title" },
                 new Text(store.Tabs.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconButton("tab-add", UiIcons.Plus, "新建标签页 (Ctrl+T)", __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px"),
+                Ui.IconButton("tab-add", UiIcons.Plus, $"新建标签页 ({store.EffectiveShortcutDisplay("new-tab")})", __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px"),
             ],
         });
+        var tabList = new Div { Class = (ClassValue)"tabs-list" };
+        tabList.Attributes["role"] = "tablist";
+        tabList.Attributes["aria-label"] = "标签页";
+        tabList.Attributes["aria-orientation"] = "vertical";
         int tabIndex = 0;
         foreach (var tab in store.Tabs.ToArray())
         {
@@ -405,8 +420,13 @@ public sealed class SidebarView : Component
                 Children = rowChildren,
             };
             row.Attributes["title"] = tab.PathHint + "\n右键：重命名 / 复制 / 固定 / 关闭";
-            tabsSection.Children.Add(row);
+            row.Attributes["role"] = "tab";
+            row.Attributes["aria-selected"] = active ? "true" : "false";
+            row.Attributes["aria-label"] = tab.Title;
+            row.TabIndex = 0;
+            tabList.Children.Add(row);
         }
+        tabsSection.Children.Add(tabList);
         scroll.Children.Add(tabsSection);
 
         var footer = new Div
@@ -414,7 +434,7 @@ public sealed class SidebarView : Component
             Class = (ClassValue)"sidebar-foot",
             Children =
             [
-                Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", iconSize: "15px"),
+                Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", tooltip: $"设置 ({store.EffectiveShortcutDisplay("settings")})", iconSize: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
                 new Text("v0.8.0") { Class = (ClassValue)"side-version" },
             ],

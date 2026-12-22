@@ -18,6 +18,7 @@ public sealed class HomeView : Component
         _ = store.TabsVersion.Value;
         _ = store.IsLight.Value;
         _ = store.Accent.Value;
+        _ = store.KeymapVersion.Value;
 
         var quick = ShellPlaces.GetQuickPlaces();
         var drives = ShellPlaces.GetDrives();
@@ -55,7 +56,7 @@ public sealed class HomeView : Component
                         [
                             Ui.IconTextButton("hero-open-home", UiIcons.FolderOpen, "打开个人文件夹", __ => _ = store.NavigateAsync(home), "btn primary hero-btn", tooltip: home, iconSize: "16px"),
                             Ui.IconTextButton("hero-open-downloads", UiIcons.Download, "浏览下载", __ => _ = store.NavigateAsync(downloads), "btn hero-btn", tooltip: downloads, iconSize: "16px"),
-                            new Div { Class = (ClassValue)"hero-kbd-hint", Children = [new Text("Ctrl K"), new Text("命令面板")] },
+                            new Div { Class = (ClassValue)"hero-kbd-hint", Children = [new Text(store.EffectiveShortcutCompact("palette")), new Text("命令面板")] },
                         ],
                     },
                 ],
@@ -66,7 +67,7 @@ public sealed class HomeView : Component
         // Stats
         var stats = new Div { Class = (ClassValue)"home-stats" };
         stats.Children.Add(StatCard(UiIcons.StarFilled, "teal", quick.Count.ToString(CultureInfo.InvariantCulture), "快速访问位置", "桌面、下载、文档与媒体库"));
-        stats.Children.Add(StatCard(UiIcons.PinFilled, "violet", store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture), "已固定文件夹", store.PinnedFavorites.Count == 0 ? "右键文件夹或按 Ctrl+D 固定" : PathUtil.GetDisplayName(store.PinnedFavorites[0])));
+        stats.Children.Add(StatCard(UiIcons.PinFilled, "violet", store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture), "已固定文件夹", store.PinnedFavorites.Count == 0 ? "右键文件夹或按 " + store.EffectiveShortcut("pin-folder") + " 固定" : PathUtil.GetDisplayName(store.PinnedFavorites[0])));
         stats.Children.Add(StatCard(UiIcons.HardDrive, "azure", drives.Count.ToString(CultureInfo.InvariantCulture), "就绪驱动器", drives.Count > 0 ? drives[0].DisplayName : "未检测到驱动器"));
         stats.Children.Add(StatCard(UiIcons.Clock, "amber", (recent.Length + recentFiles.Length).ToString(CultureInfo.InvariantCulture), "最近记录", "只保存在本机设置中"));
         root.Children.Add(stats);
@@ -78,6 +79,8 @@ public sealed class HomeView : Component
 
         // Quick access card
         var quickGrid = new Div { Class = (ClassValue)"home-quick-grid" };
+        quickGrid.Attributes["role"] = "list";
+        quickGrid.Attributes["aria-label"] = "快速访问";
         foreach (var place in quick.Take(8))
         {
             var card = new AwAUI.UI.Button
@@ -101,11 +104,12 @@ public sealed class HomeView : Component
                 ],
             };
             card.Attributes["title"] = place.Path;
+            card.Attributes["aria-label"] = place.Label;
             quickGrid.Children.Add(card);
         }
         var quickContent = new Div { Class = (ClassValue)"home-quick-wrap", Children = [quickGrid] };
         if (quick.Count > 8)
-            quickContent.Children.Add(new Text($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 Ctrl+K 命令面板中访问") { Class = (ClassValue)"home-quick-more" });
+            quickContent.Children.Add(new Text($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 {store.EffectiveShortcutCompact("palette")} 命令面板中访问") { Class = (ClassValue)"home-quick-more" });
         left.Children.Add(Card("快速访问", "Quick access", null, quickContent));
 
         // Recent locations + recent files

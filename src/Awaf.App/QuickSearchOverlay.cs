@@ -50,31 +50,34 @@ public sealed class QuickSearchOverlay : Component
             : "white-space:nowrap;";
         modeButton.Attributes["aria-pressed"] = contentMode ? "true" : "false";
 
+        var quickSearchInput = new Input
+        {
+            Id = "quick-search-input",
+            Ref = store.QuickSearchInputRef,
+            Class = (ClassValue)"cmdk-input quick-search-input",
+            Value = query,
+            Placeholder = contentMode
+                ? "搜索文件内容：多词 AND，可附加 type: / ext: / size: / modified:…"
+                : "全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…",
+            OnInput = e => store.SetQuickSearchQuery(e.Value),
+            OnKeyDown = e =>
+            {
+                if (store.HandleQuickSearchKeyDown(e))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                }
+            },
+        };
+        quickSearchInput.Attributes["role"] = "searchbox";
+        quickSearchInput.Attributes["aria-label"] = contentMode ? "搜索文件内容" : "全局快速搜索";
         var head = new Div
         {
             Class = (ClassValue)"cmdk-head quick-search-head",
             Children =
             [
                 Ui.Glyph(UiIcons.Search, "18px", "cmdk-search-icon"),
-                new Input
-                {
-                    Id = "quick-search-input",
-                    Ref = store.QuickSearchInputRef,
-                    Class = (ClassValue)"cmdk-input quick-search-input",
-                    Value = query,
-                    Placeholder = contentMode
-                        ? "搜索文件内容：多词 AND，可附加 type: / ext: / size: / modified:…"
-                        : "全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…",
-                    OnInput = e => store.SetQuickSearchQuery(e.Value),
-                    OnKeyDown = e =>
-                    {
-                        if (store.HandleQuickSearchKeyDown(e))
-                        {
-                            e.PreventDefault();
-                            e.StopPropagation();
-                        }
-                    },
-                },
+                quickSearchInput,
                 modeButton,
                 new Div { Class = (ClassValue)"search-kbd", Children = [new Text("ESC")] },
                 Ui.IconButton("quick-search-close", UiIcons.Close, "关闭快速搜索 (Esc)", e =>
@@ -99,6 +102,8 @@ public sealed class QuickSearchOverlay : Component
             Style = "height:auto;min-height:36px;padding:7px 16px;white-space:normal;",
             Children = statusChildren,
         };
+        statusBar.Attributes["role"] = "status";
+        statusBar.Attributes["aria-live"] = "polite";
 
         var list = new Div
         {
@@ -106,6 +111,11 @@ public sealed class QuickSearchOverlay : Component
             Class = (ClassValue)"cmdk-list quick-search-results",
             Style = "max-height:440px;min-height:120px;",
         };
+        list.Attributes["role"] = "listbox";
+        list.Attributes["aria-label"] = "快速搜索结果";
+        list.Attributes["aria-activedescendant"] = resultCount > 0
+            ? "quick-search-row-" + selected.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "";
 
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -202,7 +212,9 @@ public sealed class QuickSearchOverlay : Component
                     ],
                 };
                 row.Attributes["title"] = hit.Path;
+                row.Attributes["role"] = "option";
                 row.Attributes["aria-selected"] = active ? "true" : "false";
+                row.Attributes["aria-label"] = hit.Name;
                 list.Children.Add(row);
             }
         }
@@ -247,7 +259,9 @@ public sealed class QuickSearchOverlay : Component
                     ],
                 };
                 row.Attributes["title"] = hit.Path;
+                row.Attributes["role"] = "option";
                 row.Attributes["aria-selected"] = active ? "true" : "false";
+                row.Attributes["aria-label"] = hit.Name;
                 list.Children.Add(row);
             }
         }
@@ -357,6 +371,18 @@ public sealed class QuickSearchOverlay : Component
         panelChildren.Add(list);
         panelChildren.Add(footer);
 
+        var quickPanel = new Div
+        {
+            Id = "quick-search-panel",
+            Class = (ClassValue)"cmdk-panel quick-search-panel",
+            Style = "width:780px;max-width:92vw;max-height:78vh;",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            Children = panelChildren,
+        };
+        quickPanel.Attributes["role"] = "dialog";
+        quickPanel.Attributes["aria-modal"] = "true";
+        quickPanel.Attributes["aria-label"] = "快速搜索";
         return new Div
         {
             Id = "quick-search-overlay",
@@ -365,18 +391,7 @@ public sealed class QuickSearchOverlay : Component
             {
                 if (ReferenceEquals(e.Target, e.CurrentTarget)) store.CloseQuickSearch();
             },
-            Children =
-            [
-                new Div
-                {
-                    Id = "quick-search-panel",
-                    Class = (ClassValue)"cmdk-panel quick-search-panel",
-                    Style = "width:780px;max-width:92vw;max-height:78vh;",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    Children = panelChildren,
-                },
-            ],
+            Children = [quickPanel],
         };
     }
 

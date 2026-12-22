@@ -23,6 +23,7 @@ public sealed class StatusBarView : Component
         _ = store.HistoryVersion.Value;
         _ = store.ShowHidden.Value;
         _ = store.Watching.Value;
+        _ = store.KeymapVersion.Value;
 
         var left = new Div { Class = (ClassValue)"status-left" };
         if (store.IsHome)
@@ -115,10 +116,10 @@ public sealed class StatusBarView : Component
                 [
                     Ui.Glyph(UiIcons.Undo, "12px"),
                     new Text("撤销：" + store.UndoLabel) { Class = (ClassValue)"clip-text" },
-                    new Text("Ctrl+Z") { Class = (ClassValue)"clip-kbd" },
+                    new Text(store.EffectiveShortcut("undo")) { Class = (ClassValue)"clip-kbd" },
                 ],
             };
-            undo.Attributes["title"] = "撤销：" + store.UndoLabel + " (Ctrl+Z)";
+            undo.Attributes["title"] = "撤销：" + store.UndoLabel + " (" + store.EffectiveShortcutDisplay("undo") + ")";
             middle.Children.Add(undo);
         }
         if (store.CanRedo)
@@ -136,10 +137,10 @@ public sealed class StatusBarView : Component
                 [
                     Ui.Glyph(UiIcons.Redo, "12px"),
                     new Text("重做：" + store.RedoLabel) { Class = (ClassValue)"clip-text" },
-                    new Text("Ctrl+Y") { Class = (ClassValue)"clip-kbd" },
+                    new Text(store.EffectiveShortcut("redo")) { Class = (ClassValue)"clip-kbd" },
                 ],
             };
-            redo.Attributes["title"] = "重做：" + store.RedoLabel + " (Ctrl+Y)";
+            redo.Attributes["title"] = "重做：" + store.RedoLabel + " (" + store.EffectiveShortcutDisplay("redo") + ")";
             middle.Children.Add(redo);
         }
 
@@ -166,11 +167,17 @@ public sealed class StatusBarView : Component
             if (!task.Indeterminate && !queuedOnly)
             {
                 int percent = (int)Math.Round(Math.Clamp(task.Fraction, 0, 1) * 100);
-                taskChildren.Add(new Div
+                var taskTrack = new Div
                 {
                     Class = (ClassValue)("task-track" + (paused ? " is-paused" : "")),
                     Children = [new Div { Class = (ClassValue)"task-fill", Style = $"width:{percent}%;" }],
-                });
+                };
+                taskTrack.Attributes["role"] = "progressbar";
+                taskTrack.Attributes["aria-valuemin"] = "0";
+                taskTrack.Attributes["aria-valuemax"] = "100";
+                taskTrack.Attributes["aria-valuenow"] = percent.ToString(CultureInfo.InvariantCulture);
+                taskTrack.Attributes["aria-label"] = TaskDisplay.ChipLabel(task);
+                taskChildren.Add(taskTrack);
             }
             if (task.Status == OperationTaskStatus.Running)
             {
@@ -216,7 +223,7 @@ public sealed class StatusBarView : Component
                 },
                 Children = taskChildren,
             };
-            chip.Attributes["title"] = "打开任务中心 (Ctrl+Shift+J)";
+            chip.Attributes["title"] = "打开任务中心 (" + store.EffectiveShortcutDisplay("task-center") + ")";
             right.Children.Add(chip);
         }
         else
@@ -234,9 +241,9 @@ public sealed class StatusBarView : Component
                     ],
                 });
             }
-            right.Children.Add(new Text("Space 快速预览") { Class = (ClassValue)"status-hint" });
+            right.Children.Add(new Text(store.EffectiveShortcutCompact("quick-look") + " 快速预览") { Class = (ClassValue)"status-hint" });
             right.Children.Add(new Div { Class = (ClassValue)"status-dot" });
-            right.Children.Add(new Text("Ctrl K 命令") { Class = (ClassValue)"status-hint" });
+            right.Children.Add(new Text(store.EffectiveShortcutCompact("palette") + " 命令") { Class = (ClassValue)"status-hint" });
         }
         var historyCount = store.HistoryEntries.Count;
         right.Children.Add(Ui.IconTextButton("quick-search-btn", UiIcons.Search, "快速搜索",
@@ -246,7 +253,7 @@ public sealed class StatusBarView : Component
                 store.ToggleQuickSearch();
             },
             "btn sm quick-search-btn" + (store.QuickSearchOpen.Value ? " has-active" : ""),
-            tooltip: "全局快速搜索 (Ctrl+Shift+S)", iconSize: "12px"));
+            tooltip: "全局快速搜索 (" + store.EffectiveShortcutDisplay("quick-search") + ")", iconSize: "12px"));
         right.Children.Add(Ui.IconTextButton("history-btn", UiIcons.History,
             historyCount > 0 ? $"历史 {historyCount}" : "历史",
             e =>
@@ -255,7 +262,7 @@ public sealed class StatusBarView : Component
                 store.ToggleHistory();
             },
             "btn sm history-btn" + (store.HistoryOpen.Value ? " has-active" : ""),
-            tooltip: "操作历史 (Ctrl+Shift+O)", iconSize: "12px"));
+            tooltip: "操作历史 (" + store.EffectiveShortcutDisplay("history") + ")", iconSize: "12px"));
         right.Children.Add(Ui.IconTextButton("task-center-btn", UiIcons.Clock,
             tasks.Count > 0 ? $"任务 {tasks.Count}" : "任务",
             e =>
@@ -264,8 +271,12 @@ public sealed class StatusBarView : Component
                 store.ToggleTaskCenter();
             },
             "btn sm task-center-btn" + (tasks.Count > 0 ? " has-active" : ""),
-            tooltip: "任务中心 (Ctrl+Shift+J)", iconSize: "12px"));
+            tooltip: "任务中心 (" + store.EffectiveShortcutDisplay("task-center") + ")", iconSize: "12px"));
 
-        return new Div { Class = (ClassValue)"statusbar", Children = [left, new Div { Class = (ClassValue)"flex-spacer" }, middle, right] };
+        var statusbar = new Div { Class = (ClassValue)"statusbar", Children = [left, new Div { Class = (ClassValue)"flex-spacer" }, middle, right] };
+        statusbar.Attributes["role"] = "status";
+        statusbar.Attributes["aria-live"] = "polite";
+        statusbar.Attributes["aria-label"] = "状态栏";
+        return statusbar;
     }
 }

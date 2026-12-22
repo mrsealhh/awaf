@@ -1744,6 +1744,30 @@ public static class AppStyles
         }
         .theme-backdrop-input:focus, .theme-backdrop-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
         .theme-backdrop-block .btn.sm { height: 24px; padding: 0 7px; font-size: 9.5px; border-radius: 8px; }
+
+        /* ---------- Remappable shortcuts (Settings → 快捷键) ---------- */
+        .keymap-section { gap: 8px; padding-bottom: 12px; }
+        .keymap-head { align-items: center; padding-bottom: 0; flex-wrap: wrap; gap: 7px; }
+        .keymap-desc { padding: 0 2px; }
+        .keymap-status { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); font-size: 10.5px; line-height: 16px; color: var(--text-2); white-space: normal; }
+        .keymap-status.is-error { border-color: rgba(255, 117, 117, 0.42); background-color: rgba(255, 117, 117, 0.10); color: var(--danger); }
+        .keymap-group { display: flex; flex-direction: column; gap: 4px; }
+        .keymap-group-head { display: flex; align-items: baseline; gap: 6px; padding: 3px 2px 0 2px; }
+        .keymap-group-title { font-size: 10.5px; font-weight: 800; color: var(--text-2); }
+        .keymap-group-tag { font-size: 8px; font-weight: 800; letter-spacing: 0.8px; color: var(--faint); }
+        .keymap-group-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+        .keymap-row { min-height: 34px; display: flex; align-items: center; gap: 5px; padding: 3px 5px 3px 8px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .keymap-row.is-custom { border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .keymap-row.is-capturing { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+        .keymap-label-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        .keymap-label { font-size: 10.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .keymap-default-hint { font-size: 8.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .keymap-pill { flex-shrink: 0; height: 24px; min-width: 92px; padding: 0 8px; border-radius: 8px; font-family: "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+        .keymap-pill.is-capturing { color: var(--accent); border-color: var(--accent-border); }
+        .keymap-reset { width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; color: var(--muted); }
+        .keymap-reset:hover { color: var(--accent); background-color: var(--hover); }
+        .density-compact .keymap-row { min-height: 30px; }
+        .density-compact .keymap-pill { height: 22px; }
         .theme-backdrop-status { flex: 0 1 auto; min-width: 0; max-width: 130px; font-size: 9px; line-height: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .theme-backdrop-status.is-error { color: var(--danger); }
         .theme-backdrop-opacity { flex-shrink: 0; }
@@ -1896,10 +1920,21 @@ public static class AppStyles
             outline: none; border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background-color: var(--glass-2);
         }
         .btn:focus-visible, .icon-btn:focus-visible, .seg-btn:focus-visible, .seg-opt:focus-visible,
-        .fav-tile:focus-visible, .tab-row:focus-visible, .crumb:focus-visible, .quick-card:focus-visible,
-        .accent-swatch:focus-visible, .switch:focus-visible, .caption-btn:focus-visible, .ctx-quick-btn:focus-visible {
+        .fav-tile:focus-visible, .side-home:focus-visible, .tab-row:focus-visible, .crumb:focus-visible, .quick-card:focus-visible,
+        .accent-swatch:focus-visible, .switch:focus-visible, .caption-btn:focus-visible, .ctx-quick-btn:focus-visible,
+        .th:focus-visible, .cmdk-trigger:focus-visible, .cmdk-item:focus-visible, .ctx-item:focus-visible,
+        .file-row:focus-visible, .icon-card:focus-visible, .list-item:focus-visible, .photo-card:focus-visible,
+        .column-row:focus-visible, .drive-row:focus-visible, .pinned-row:focus-visible, .library-nav-row:focus-visible,
+        .theme-preset-card:focus-visible, .keymap-pill:focus-visible, .keymap-reset:focus-visible,
+        .home-pin-chip:focus-visible, .quick-search-row:focus-visible {
             outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft);
         }
+        .search-input:focus-visible, .cmdk-input:focus-visible, .address-input:focus-visible,
+        .ql-find-input:focus-visible, .lib-input:focus-visible, .theme-backdrop-input:focus-visible,
+        .theme-hex-input:focus-visible, .quick-search-input:focus-visible, .modal-input:focus-visible {
+            outline: none; caret-color: var(--accent);
+        }
+        .search-box:focus-within, .quick-search-head:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 2px var(--accent-soft); }
 
         /* ---------- Quick Look content search ---------- */
         .ql-find-toggle.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
