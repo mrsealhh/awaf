@@ -89,6 +89,7 @@ public sealed partial class AwafStore
 
     void DisposeWatcher()
     {
+        DisposeLibraryWatchers();
         Interlocked.Increment(ref _watchPending);
         CancelWatchDebounce();
         var watcher = _watcher;

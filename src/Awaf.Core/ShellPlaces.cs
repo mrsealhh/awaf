@@ -118,6 +118,7 @@ public static partial class ShellPlaces
 
     public static string IconKeyForPath(string path)
     {
+        if (Locations.TryGetLibraryId(path, out string libraryId)) return LibraryCatalog.IconKey(libraryId);
         if (Locations.IsHome(path)) return "home";
         var quick = FindQuickPlace(path);
         if (quick is not null) return quick.IconKey;

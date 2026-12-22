@@ -89,7 +89,30 @@ public sealed class PathBarView : Component
         _ = store.AddressEditing.Value;
 
         var bar = new Div { Class = (ClassValue)"toolbar" };
-        if (store.AddressEditing.Value)
+        string? activeLibrary = store.ActiveLibraryId;
+        if (activeLibrary is not null)
+        {
+            var library = store.GetLibrary(activeLibrary);
+            string libraryLabel = library?.Name ?? LibraryCatalog.LabelFor(activeLibrary);
+            var libraryCrumbs = new Div
+            {
+                Id = "library-crumbs",
+                Class = (ClassValue)"breadcrumbs library-crumbs",
+                Children =
+                [
+                    Ui.Glyph(UiIcons.Layers, "15px", "crumb-home-icon"),
+                    new Text("聚合") { Class = (ClassValue)"crumb-static" },
+                    Ui.Glyph(UiIcons.ChevronRight, "12px", "crumb-sep"),
+                    new Text(libraryLabel) { Class = (ClassValue)"crumb-static is-current" },
+                    new Div { Class = (ClassValue)"library-readonly-tag", Children = [new Text("虚拟视图 · 只读")] },
+                    new Div { Class = (ClassValue)"flex-spacer" },
+                    Ui.IconTextButton("library-crumb-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm library-manage-top", tooltip: "设置 → 聚合目录", iconSize: "13px"),
+                ],
+            };
+            libraryCrumbs.Attributes["title"] = "聚合视图的位置是虚拟路径，可通过“管理来源”调整来源文件夹";
+            bar.Children.Add(libraryCrumbs);
+        }
+        else if (store.AddressEditing.Value)
         {
             bar.Children.Add(new Div
             {
@@ -158,13 +181,14 @@ public sealed class PathBarView : Component
         int selectedCount = store.SelectionCount;
         bool hasSelection = selectedCount > 0;
         bool hasClipboard = store.Clipboard is not null;
+        bool isLibrary = activeLibrary is not null;
 
         var actions = new Div { Class = (ClassValue)"toolbar-actions" };
-        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", tooltip: "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
+        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", disabled: isLibrary, tooltip: isLibrary ? "聚合视图只读，无法新建文件夹；请打开来源文件夹" : "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
         actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
         actions.Children.Add(Ui.IconButton("tb-cut", UiIcons.Scissors, "剪切 (Ctrl+X)", _ => store.CopySelection(true), "icon-btn tb-icon", !hasSelection));
         actions.Children.Add(Ui.IconButton("tb-copy", UiIcons.Copy, "复制 (Ctrl+C)", _ => store.CopySelection(false), "icon-btn tb-icon", !hasSelection));
-        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard));
+        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, isLibrary ? "聚合视图只读，无法粘贴；请打开目标来源文件夹" : "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard || isLibrary));
         actions.Children.Add(Ui.IconButton("tb-rename", UiIcons.Pencil, "重命名 (F2)", _ => store.PromptRename(), "icon-btn tb-icon", selectedCount != 1));
         actions.Children.Add(Ui.IconButton("tb-delete", UiIcons.Trash, "移到回收站 (Delete)", _ => store.DeleteSelection(false), "icon-btn tb-icon danger-hover", !hasSelection));
         actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
@@ -182,8 +206,8 @@ public sealed class PathBarView : Component
             store.ViewMode.Value == ViewMode.List ? "seg-btn is-active" : "seg-btn", size: "15px"));
         viewSeg.Children.Add(Ui.IconButton("view-photos", UiIcons.Image, "照片视图 (Ctrl+4)", _ => store.SetViewMode(ViewMode.Photos),
             store.ViewMode.Value == ViewMode.Photos ? "seg-btn is-active" : "seg-btn", size: "15px"));
-        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
-            store.ViewMode.Value == ViewMode.Columns ? "seg-btn is-active" : "seg-btn", size: "15px"));
+        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, isLibrary ? "聚合视图不支持分栏视图；请切换到详细信息/列表视图" : "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
+            store.ViewMode.Value == ViewMode.Columns ? "seg-btn is-active" : "seg-btn", disabled: isLibrary, size: "15px"));
         actions.Children.Add(viewSeg);
         actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
             store.ShowPreview.Value ? "icon-btn tb-icon is-active" : "icon-btn tb-icon", size: "16px"));
@@ -212,8 +236,10 @@ public sealed class FileAreaView : Component
 
         var card = new Div { Class = (ClassValue)"file-card" };
         bool isSearch = search is not null;
+        bool isLibrary = store.ActiveLibraryId is not null;
 
-        if (isSearch) card.Children.Add(BuildSearchBanner(store, search!));
+        if (isLibrary) card.Children.Add(LibraryUi.BuildBanner(store));
+        else if (isSearch) card.Children.Add(BuildSearchBanner(store, search!));
 
         if (isSearch)
         {
@@ -240,11 +266,23 @@ public sealed class FileAreaView : Component
 
         if (listing.Loading)
         {
-            card.Children.Add(BuildState(UiIcons.Refresh, "正在读取文件夹…", listing.Path, loading: true));
+            if (isLibrary)
+                card.Children.Add(BuildState(UiIcons.Layers, "正在聚合来源文件夹…", $"正在扫描 {store.LibraryListing.Value?.SourceCount ?? 0} 个来源", loading: true));
+            else
+                card.Children.Add(BuildState(UiIcons.Refresh, "正在读取文件夹…", listing.Path, loading: true));
             return card;
         }
         if (!listing.Success)
         {
+            if (isLibrary)
+            {
+                card.Children.Add(BuildState(UiIcons.Alert, "无法聚合此目录", (listing.Error ?? "") + "  " + string.Join("；", store.LibraryListing.Value?.Sources ?? []), actions:
+                [
+                    Ui.Button("listing-retry", "重试", __ => _ = store.RefreshAsync(), "btn primary sm"),
+                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm", iconSize: "13px"),
+                ], isError: true));
+                return card;
+            }
             card.Children.Add(BuildState(UiIcons.Alert, "无法访问此文件夹", listing.Error + "  " + listing.Path, actions:
             [
                 Ui.Button("listing-retry", "重试", __ => _ = store.RefreshAsync(), "btn primary sm"),
@@ -254,6 +292,15 @@ public sealed class FileAreaView : Component
         }
         if (listing.AllEntries.Count == 0)
         {
+            if (isLibrary)
+            {
+                card.Children.Add(BuildState(UiIcons.Layers, "暂无可聚合的文件", "来源文件夹中没有符合当前分类的文件，或来源暂时不可用。可打开“管理来源”添加其他来源文件夹。", actions:
+                [
+                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn primary sm", iconSize: "14px"),
+                    Ui.IconTextButton("library-empty-refresh", UiIcons.Refresh, "刷新", __ => _ = store.RefreshAsync(), "btn sm", iconSize: "14px"),
+                ]));
+                return card;
+            }
             card.Children.Add(BuildState(UiIcons.FolderOpen, "此文件夹为空", "拖入文件，或在这里新建一个文件夹开始整理。", actions:
             [
                 Ui.IconTextButton("empty-new-folder", UiIcons.FolderPlus, "新建文件夹", _ => store.PromptNewFolder(), "btn primary sm", iconSize: "14px"),
@@ -263,6 +310,15 @@ public sealed class FileAreaView : Component
         }
         if (listing.Entries.Count == 0)
         {
+            if (isLibrary)
+            {
+                card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"聚合结果中没有名称包含 “{store.Filter.Value}” 的文件。可清除筛选，或打开“管理来源”添加其他来源文件夹。", actions:
+                [
+                    Ui.Button("filter-clear", "清除筛选", _ => store.ClearFilter(), "btn primary sm"),
+                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm", iconSize: "13px"),
+                ]));
+                return card;
+            }
             card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"当前文件夹中没有名称包含 “{store.Filter.Value}” 的项目。按 Enter 可递归搜索子文件夹。", actions:
             [
                 Ui.Button("filter-clear", "清除筛选", _ => store.ClearFilter(), "btn primary sm"),
@@ -346,6 +402,8 @@ public sealed class FileAreaView : Component
     void AppendFileBody(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
     {
         var mode = store.ViewMode.Value;
+        bool isLibrary = store.ActiveLibraryId is not null;
+        if (isLibrary && mode == ViewMode.Columns) mode = ViewMode.Details;
         card.Children.Add(BuildHeader(store, search, mode));
         int limit = store.VisibleLimit.Value;
         int count = Math.Min(rows.Count, limit);
@@ -401,13 +459,23 @@ public sealed class FileAreaView : Component
             };
         }
 
-        var head = new Div { Class = (ClassValue)("file-head" + (search ? " is-search" : "")) };
+        bool library = !search && store.ActiveLibraryId is not null;
+        var head = new Div { Class = (ClassValue)("file-head" + (search ? " is-search" : library ? " is-library" : "")) };
         if (search)
         {
             head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("名称")] });
             head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("所在位置")] });
             head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("修改时间")] });
             head.Children.Add(new Div { Class = (ClassValue)"th static align-right", Children = [new Text("大小")] });
+            return head;
+        }
+        if (library)
+        {
+            head.Children.Add(SortHeader(store, SortColumn.Name, "名称", ""));
+            head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("来源位置")] });
+            head.Children.Add(SortHeader(store, SortColumn.Modified, "修改时间", ""));
+            head.Children.Add(SortHeader(store, SortColumn.Type, "类型", ""));
+            head.Children.Add(SortHeader(store, SortColumn.Size, "大小", "align-right"));
             return head;
         }
         head.Children.Add(SortHeader(store, SortColumn.Name, "名称", ""));
@@ -516,7 +584,8 @@ public sealed class FileAreaView : Component
         var now = DateTime.Now;
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
-        string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-selected", selected), ("is-cut", cut));
+        bool library = !search && store.ActiveLibraryId is not null;
+        string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-library", library), ("is-selected", selected), ("is-cut", cut));
 
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var nameCell = new Div
@@ -541,6 +610,17 @@ public sealed class FileAreaView : Component
             string hint = store.SearchFolderHint(entry.Path);
             children.Add(new Div { Class = (ClassValue)"cell cell-muted cell-location", Children = [new Text(hint.Length > 0 ? hint : "当前文件夹")] });
         }
+        else if (library)
+        {
+            string origin = store.LibraryOriginHint(entry.Path);
+            var location = new Div
+            {
+                Class = (ClassValue)"cell cell-muted cell-location",
+                Children = [new Text(origin.Length > 0 ? origin : "来源文件夹")],
+            };
+            location.Attributes["title"] = entry.Path;
+            children.Add(location);
+        }
         var modified = new Div
         {
             Class = (ClassValue)"cell cell-muted cell-date",
@@ -559,7 +639,7 @@ public sealed class FileAreaView : Component
         var row = new Div
         {
             Id = "row-" + index,
-            Key = (search ? "s:" : "f:") + entry.Path,
+            Key = (search ? "s:" : library ? "lib:" : "f:") + entry.Path,
             Class = (ClassValue)cls,
             Children = children,
         };
@@ -574,6 +654,7 @@ public sealed class FileAreaView : Component
     {
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
+        bool library = !search && store.ActiveLibraryId is not null;
         string cls = Ui.Cx(("icon-card", true), ("is-selected", selected), ("is-cut", cut));
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var thumb = new Div { Class = (ClassValue)("icon-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
@@ -597,13 +678,13 @@ public sealed class FileAreaView : Component
         {
             thumb,
             new Text(display) { Class = (ClassValue)"icon-name" },
-            new Text(search ? store.SearchFolderHint(entry.Path) : entry.TypeName) { Class = (ClassValue)"icon-meta" },
+            new Text(search ? store.SearchFolderHint(entry.Path) : library ? OriginMeta(store, entry) : entry.TypeName) { Class = (ClassValue)"icon-meta" },
         };
         if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill icon-cut" });
         var card = new Div
         {
             Id = "icon-" + index,
-            Key = (search ? "si:" : "fi:") + entry.Path,
+            Key = (search ? "si:" : library ? "sli:" : "fi:") + entry.Path,
             Class = (ClassValue)cls,
             Children = children,
         };
@@ -618,9 +699,10 @@ public sealed class FileAreaView : Component
     {
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
+        bool library = !search && store.ActiveLibraryId is not null;
         string cls = Ui.Cx(("list-item", true), ("is-selected", selected), ("is-cut", cut));
         string display = entry.DisplayName(store.ShowExtensions.Value);
-        string meta = search ? store.SearchFolderHint(entry.Path) : entry.IsDirectory ? "文件夹" : entry.TypeName;
+        string meta = search ? store.SearchFolderHint(entry.Path) : library ? OriginMeta(store, entry) : entry.IsDirectory ? "文件夹" : entry.TypeName;
         var children = new NodeList
         {
             new Div
@@ -647,10 +729,17 @@ public sealed class FileAreaView : Component
         return item;
     }
 
+    static string OriginMeta(AwafStore store, FileEntry entry)
+    {
+        string origin = store.LibraryOriginHint(entry.Path);
+        return origin.Length > 0 ? origin : entry.TypeName;
+    }
+
     static Div BuildPhotoCard(AwafStore store, FileEntry entry, int index, bool search)
     {
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
+        bool library = !search && store.ActiveLibraryId is not null;
         string cls = Ui.Cx(("photo-card", true), ("is-selected", selected), ("is-cut", cut));
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var thumb = new Div { Class = (ClassValue)("photo-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
@@ -670,7 +759,7 @@ public sealed class FileAreaView : Component
                 thumb.Children.Add(new Text(label) { Class = (ClassValue)"photo-ext" });
             }
         }
-        string meta = search ? store.SearchFolderHint(entry.Path) : entry.IsDirectory ? "文件夹" : $"{entry.TypeName} · {Formatting.Size(entry.Size)}";
+        string meta = search ? store.SearchFolderHint(entry.Path) : library ? $"{OriginMeta(store, entry)} · {Formatting.Size(entry.Size)}" : entry.IsDirectory ? "文件夹" : $"{entry.TypeName} · {Formatting.Size(entry.Size)}";
         var children = new NodeList
         {
             thumb,
