@@ -1,0 +1,824 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace Awaf.Core;
+
+public sealed record LocalDirectoryEntry(
+    string Name,
+    string Path,
+    bool IsDirectory,
+    long Size,
+    string Modified,
+    string? Extension,
+    string Kind,
+    bool IsHidden,
+    bool IsSystem,
+    bool IsReparsePoint);
+
+public sealed record LocalListDirectoryResult(
+    string Path,
+    IReadOnlyList<LocalDirectoryEntry> Entries,
+    int Total,
+    int Shown,
+    int HiddenCount,
+    bool Truncated,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
+public sealed record LocalSearchHit(
+    string Name,
+    string Path,
+    string RelativeFolder,
+    bool IsDirectory,
+    long Size,
+    string Modified,
+    string Kind);
+
+public sealed record LocalSearchResult(
+    string Root,
+    string Query,
+    IReadOnlyList<LocalSearchHit> Hits,
+    int DirectoriesScanned,
+    double ElapsedMs,
+    bool Truncated,
+    string FilterSummary,
+    IReadOnlyList<string> Warnings,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
+public sealed record LocalFileInfoResult(
+    string Path,
+    bool Exists,
+    bool IsDirectory,
+    long Size,
+    string? Created,
+    string? Modified,
+    bool IsHidden,
+    bool IsSystem,
+    bool IsReparsePoint,
+    IReadOnlyList<string> Attributes,
+    string? Kind,
+    string? Extension,
+    string? LinkTarget,
+    string? Hash,
+    string? HashAlgorithm,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
+public sealed record LocalReadTextResult(
+    string Path,
+    string Text,
+    bool Truncated,
+    long ByteCount,
+    int BytesRead,
+    string Encoding,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
+public sealed record LocalArchiveEntry(
+    string Name,
+    bool IsDirectory,
+    long Size,
+    long CompressedSize,
+    bool Unsafe,
+    bool Special);
+
+public sealed record LocalArchiveResult(
+    string Path,
+    string? Format,
+    IReadOnlyList<LocalArchiveEntry> Entries,
+    int TotalEntries,
+    int FileCount,
+    int DirectoryCount,
+    long TotalUncompressedBytes,
+    long TotalCompressedBytes,
+    double CompressionRatio,
+    bool Truncated,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
+/// <summary>
+/// Shared read-only local tools used by the stdio MCP server and the command-line interface.
+/// Every operation only reads file system metadata or content; nothing is written, moved or persisted.
+/// </summary>
+public static class LocalTools
+{
+    public const int DefaultListLimit = 200;
+    public const int MaxListLimit = 1000;
+    public const int DefaultSearchMaxResults = 100;
+    public const int MaxSearchMaxResults = 500;
+    public const int DefaultArchiveLimit = 100;
+    public const int MaxArchiveLimit = 500;
+    public const int DefaultReadTextChars = 4000;
+    public const int MaxReadTextChars = 16000;
+    public const int MaxReadTextBytes = 64 * 1024;
+    public const long MaxHashBytes = 64L * 1024 * 1024;
+
+    static readonly UTF8Encoding s_utf8Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    static readonly FileAttributes[] s_attributeOrder =
+    [
+        FileAttributes.ReadOnly, FileAttributes.Hidden, FileAttributes.System, FileAttributes.Directory,
+        FileAttributes.Archive, FileAttributes.ReparsePoint, FileAttributes.Compressed, FileAttributes.Encrypted,
+        FileAttributes.Offline, FileAttributes.Temporary, FileAttributes.SparseFile, FileAttributes.NotContentIndexed,
+    ];
+
+    public static LocalListDirectoryResult ListDirectory(
+        string? path,
+        int limit = DefaultListLimit,
+        bool showHidden = false,
+        CancellationToken ct = default)
+    {
+        limit = Math.Clamp(limit, 1, MaxListLimit);
+        string raw = path ?? "";
+        if (string.IsNullOrWhiteSpace(raw))
+            return ListDirectoryError(raw, "缺少路径参数。");
+        if (!PathUtil.TryNormalize(raw, null, out string full, out string normalizeError))
+            return ListDirectoryError(raw, "路径格式无效：" + normalizeError);
+
+        if (File.Exists(full))
+            return ListDirectoryError(full, $"路径“{full}”是文件，不是文件夹。");
+
+        DirectoryListing listing = DirectoryLister.List(full, new FileListOptions(ShowHidden: showHidden), ct);
+        if (!listing.Success)
+            return ListDirectoryError(listing.Path, listing.Error ?? "列出文件夹失败。");
+
+        var entries = listing.Entries;
+        int total = entries.Count;
+        int shown = Math.Min(total, limit);
+        var result = new List<LocalDirectoryEntry>(shown);
+        for (int i = 0; i < shown; i++)
+        {
+            FileEntry entry = entries[i];
+            result.Add(new LocalDirectoryEntry(
+                entry.Name,
+                entry.Path,
+                entry.IsDirectory,
+                entry.IsDirectory ? 0 : entry.Size,
+                Iso(entry.Modified),
+                entry.Extension,
+                entry.Kind.ToString(),
+                entry.IsHidden,
+                entry.IsSystem,
+                entry.IsReparsePoint));
+        }
+        return new LocalListDirectoryResult(listing.Path, result, total, shown, listing.HiddenCount, total > limit, null);
+    }
+
+    static LocalListDirectoryResult ListDirectoryError(string path, string error) =>
+        new(path, [], 0, 0, 0, false, error);
+
+    public static LocalSearchResult SearchFiles(
+        string? root,
+        string? query,
+        int maxResults = DefaultSearchMaxResults,
+        bool includeHidden = false,
+        CancellationToken ct = default)
+    {
+        maxResults = Math.Clamp(maxResults, 1, MaxSearchMaxResults);
+        string rawRoot = root ?? "";
+        string rawQuery = query ?? "";
+        if (string.IsNullOrWhiteSpace(rawRoot))
+            return SearchError(rawRoot, rawQuery, "缺少搜索根目录参数。");
+        if (string.IsNullOrWhiteSpace(rawQuery))
+            return SearchError(rawRoot, rawQuery, "缺少搜索关键字或筛选条件。");
+
+        SearchOutcome outcome = FileSearchService.Search(rawRoot, rawQuery, includeHidden, maxResults, ct: ct);
+        if (outcome.Error is not null)
+            return SearchError(outcome.Root, rawQuery, outcome.Error);
+
+        var hits = new List<LocalSearchHit>(outcome.Hits.Count);
+        foreach (SearchHit hit in outcome.Hits)
+        {
+            FileEntry entry = hit.Entry;
+            hits.Add(new LocalSearchHit(
+                entry.Name,
+                entry.Path,
+                hit.RelativeFolder,
+                entry.IsDirectory,
+                entry.IsDirectory ? 0 : entry.Size,
+                Iso(entry.Modified),
+                entry.Kind.ToString()));
+        }
+        return new LocalSearchResult(
+            outcome.Root,
+            rawQuery,
+            hits,
+            outcome.DirectoriesScanned,
+            Math.Round(outcome.Elapsed.TotalMilliseconds, 3),
+            outcome.Truncated,
+            outcome.FilterSummary ?? "",
+            outcome.Warnings ?? [],
+            null);
+    }
+
+    static LocalSearchResult SearchError(string root, string query, string error) =>
+        new(root, query, [], 0, 0, false, "", [], error);
+
+    public static LocalFileInfoResult FileInfo(
+        string? path,
+        bool hash = false,
+        CancellationToken ct = default)
+    {
+        string raw = path ?? "";
+        if (string.IsNullOrWhiteSpace(raw))
+            return FileInfoError(raw, "缺少路径参数。");
+        if (!PathUtil.TryNormalize(raw, null, out string full, out string normalizeError))
+            return FileInfoError(raw, "路径格式无效：" + normalizeError);
+
+        bool isDirectory = Directory.Exists(full);
+        bool isFile = File.Exists(full);
+        if (!isDirectory && !isFile)
+            return FileInfoError(full, $"路径不存在：{full}");
+
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(full);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return FileInfoError(full, "无法访问路径：" + FriendlyIoError(ex));
+        }
+
+        FileSystemInfo info = isDirectory ? new DirectoryInfo(full) : new FileInfo(full);
+        FileEntry entry = DirectoryLister.FromInfo(info, attributes);
+
+        var attributeNames = new List<string>();
+        foreach (FileAttributes flag in s_attributeOrder)
+        {
+            if ((attributes & flag) == flag) attributeNames.Add(flag.ToString());
+        }
+
+        string? hashValue = null;
+        string? hashAlgorithm = null;
+        string? error = null;
+        if (hash)
+        {
+            if (entry.IsDirectory)
+            {
+                error = "文件夹不支持计算哈希，请指定文件路径。";
+            }
+            else if (entry.IsReparsePoint)
+            {
+                error = "不支持对符号链接或重解析点计算哈希。";
+            }
+            else if (entry.Size > MaxHashBytes)
+            {
+                error = $"文件大小（{entry.Size} 字节）超过哈希计算上限（{MaxHashBytes} 字节），无法计算 SHA-256。";
+            }
+            else
+            {
+                try
+                {
+                    hashValue = ComputeSha256(full, ct);
+                    hashAlgorithm = "SHA-256";
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    error = "计算文件哈希失败：" + FriendlyIoError(ex);
+                }
+            }
+        }
+
+        return new LocalFileInfoResult(
+            entry.Path,
+            true,
+            entry.IsDirectory,
+            entry.IsDirectory ? 0 : entry.Size,
+            Iso(entry.Created),
+            Iso(entry.Modified),
+            entry.IsHidden,
+            entry.IsSystem,
+            entry.IsReparsePoint,
+            attributeNames,
+            entry.Kind.ToString(),
+            entry.Extension,
+            entry.LinkTarget,
+            hashValue,
+            hashAlgorithm,
+            error);
+    }
+
+    static LocalFileInfoResult FileInfoError(string path, string error) =>
+        new(path, false, false, 0, null, null, false, false, false, [], null, null, null, null, null, error);
+
+    static string ComputeSha256(string path, CancellationToken ct)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 80 * 1024, FileOptions.SequentialScan);
+        byte[] buffer = new byte[80 * 1024];
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            int read = stream.Read(buffer, 0, buffer.Length);
+            if (read <= 0) break;
+            hasher.AppendData(buffer, 0, read);
+        }
+        byte[] digest = hasher.GetHashAndReset();
+        return Convert.ToHexStringLower(digest);
+    }
+
+    public static LocalReadTextResult ReadText(
+        string? path,
+        int maxChars = DefaultReadTextChars,
+        CancellationToken ct = default)
+    {
+        maxChars = Math.Clamp(maxChars, 1, MaxReadTextChars);
+        string raw = path ?? "";
+        if (string.IsNullOrWhiteSpace(raw))
+            return ReadTextError(raw, "缺少路径参数。");
+        if (!PathUtil.TryNormalize(raw, null, out string full, out string normalizeError))
+            return ReadTextError(raw, "路径格式无效：" + normalizeError);
+
+        if (Directory.Exists(full))
+            return ReadTextError(full, $"路径“{full}”是文件夹，无法作为文本读取。");
+        if (!File.Exists(full))
+            return ReadTextError(full, $"文件不存在：{full}");
+
+        FileAttributes attributes;
+        try
+        {
+            attributes = File.GetAttributes(full);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ReadTextError(full, "无法访问文件：" + FriendlyIoError(ex));
+        }
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            return ReadTextError(full, "不支持读取符号链接或重解析点，请指定实际文件路径。");
+        if ((attributes & FileAttributes.Directory) != 0)
+            return ReadTextError(full, "路径是文件夹，无法作为文本读取。");
+
+        string name = Path.GetFileName(full);
+        if (FileClassifier.Classify(name, isDirectory: false) == FileKind.Archive || ArchiveService.IsSupportedArchive(full))
+            return ReadTextError(full, "不支持直接读取压缩包内容，请使用 awaf_list_archive 查看条目。");
+
+        long totalBytes;
+        try
+        {
+            totalBytes = new FileInfo(full).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ReadTextError(full, "无法读取文件信息：" + FriendlyIoError(ex));
+        }
+
+        byte[] buffer = new byte[MaxReadTextBytes];
+        int bytesRead = 0;
+        try
+        {
+            using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 80 * 1024, FileOptions.SequentialScan);
+            while (bytesRead < buffer.Length)
+            {
+                ct.ThrowIfCancellationRequested();
+                int read = stream.Read(buffer, bytesRead, buffer.Length - bytesRead);
+                if (read <= 0) break;
+                bytesRead += read;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ReadTextError(full, "读取文件失败：" + FriendlyIoError(ex));
+        }
+
+        bool bytesTruncated = totalBytes > bytesRead;
+        bool textLike = FileClassifier.IsTextLike(name);
+        if (!TryDecodeText(buffer, bytesRead, bytesTruncated, textLike, out string text, out string encodingName, out string? decodeError))
+            return ReadTextError(full, decodeError ?? "文件不是可读取的文本文件。");
+
+        bool charsTruncated = text.Length > maxChars;
+        if (charsTruncated)
+        {
+            int cut = maxChars;
+            if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
+            text = text[..cut];
+        }
+
+        return new LocalReadTextResult(
+            full,
+            text,
+            bytesTruncated || charsTruncated,
+            totalBytes,
+            bytesRead,
+            encodingName,
+            null);
+    }
+
+    static LocalReadTextResult ReadTextError(string path, string error) =>
+        new(path, "", false, 0, 0, "", error);
+
+    static bool TryDecodeText(byte[] buffer, int length, bool truncatedBytes, bool textLike, out string text, out string encodingName, out string? error)
+    {
+        text = "";
+        encodingName = "utf-8";
+        error = null;
+        if (length == 0) return true;
+
+        int offset = 0;
+        int unitSize = 1;
+        Encoding? encoding = null;
+        ReadOnlySpan<byte> bytes = buffer.AsSpan(0, length);
+
+        if (length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
+        {
+            encoding = new UTF32Encoding(bigEndian: false, byteOrderMark: false, throwOnInvalidCharacters: true);
+            encodingName = "utf-32-le";
+            offset = 4;
+            unitSize = 4;
+        }
+        else if (length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
+        {
+            encoding = new UTF32Encoding(bigEndian: true, byteOrderMark: false, throwOnInvalidCharacters: true);
+            encodingName = "utf-32-be";
+            offset = 4;
+            unitSize = 4;
+        }
+        else if (length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        {
+            encoding = s_utf8Strict;
+            encodingName = "utf-8-bom";
+            offset = 3;
+        }
+        else if (length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            encoding = new UnicodeEncoding(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true);
+            encodingName = "utf-16-le";
+            offset = 2;
+            unitSize = 2;
+        }
+        else if (length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            encoding = new UnicodeEncoding(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+            encodingName = "utf-16-be";
+            offset = 2;
+            unitSize = 2;
+        }
+
+        if (encoding is not null)
+        {
+            ReadOnlySpan<byte> body = bytes[offset..];
+            if (truncatedBytes)
+            {
+                if (unitSize > 1)
+                {
+                    int remainder = body.Length % unitSize;
+                    if (remainder != 0) body = body[..^remainder];
+                }
+                else if (encodingName == "utf-8-bom")
+                {
+                    int trimmed = TrimIncompleteUtf8(body);
+                    if (trimmed > 0 && trimmed < body.Length) body = body[..trimmed];
+                }
+            }
+            try
+            {
+                text = encoding.GetString(body);
+            }
+            catch (DecoderFallbackException)
+            {
+                error = "文件文本编码无效或已损坏，无法解码。";
+                return false;
+            }
+            return ValidateDecodedText(text, out error);
+        }
+
+        // No BOM: reject NUL and binary control bytes before trying to decode.
+        for (int i = 0; i < length; i++)
+        {
+            byte b = bytes[i];
+            if (b == 0 || (b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0C && b != 0x0D))
+            {
+                error = "文件包含二进制数据或控制字符，无法作为文本读取。";
+                return false;
+            }
+        }
+
+        ReadOnlySpan<byte> payload = bytes;
+        if (truncatedBytes)
+        {
+            int trimmed = TrimIncompleteUtf8(payload);
+            if (trimmed > 0 && trimmed < payload.Length) payload = payload[..trimmed];
+        }
+
+        try
+        {
+            text = s_utf8Strict.GetString(payload);
+            encodingName = "utf-8";
+        }
+        catch (DecoderFallbackException)
+        {
+            if (!textLike)
+            {
+                error = "文件不是有效的 UTF-8 文本或可能是二进制文件。";
+                return false;
+            }
+            text = DecodeFallback(payload);
+            encodingName = "ansi";
+        }
+        return ValidateDecodedText(text, out error);
+    }
+
+    static bool ValidateDecodedText(string value, out string? error)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c == '\0' || c == '\u007F' || (c < 0x20 && c != '\t' && c != '\n' && c != '\r' && c != '\f'))
+            {
+                error = "文件包含二进制数据或控制字符，无法作为文本读取。";
+                return false;
+            }
+        }
+        error = null;
+        return true;
+    }
+
+    static string DecodeFallback(ReadOnlySpan<byte> payload)
+    {
+        try
+        {
+            int codePage = CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+            if (codePage > 0)
+            {
+                Encoding encoding = Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+                return encoding.GetString(payload);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            // Code page provider is unavailable on this platform; fall back to a replacement decode.
+        }
+        return Encoding.UTF8.GetString(payload);
+    }
+
+    static int TrimIncompleteUtf8(ReadOnlySpan<byte> bytes)
+    {
+        int len = bytes.Length;
+        if (len == 0) return 0;
+        int i = len - 1;
+        int continuation = 0;
+        while (i >= 0 && (bytes[i] & 0xC0) == 0x80)
+        {
+            continuation++;
+            i--;
+            if (continuation > 3) return len;
+        }
+        if (i < 0) return len;
+        byte lead = bytes[i];
+        int needed = lead < 0x80 ? 1
+            : (lead & 0xE0) == 0xC0 ? 2
+            : (lead & 0xF0) == 0xE0 ? 3
+            : (lead & 0xF8) == 0xF0 ? 4
+            : 1;
+        int available = 1 + continuation;
+        return available < needed ? i : len;
+    }
+
+    public static LocalArchiveResult ListArchive(
+        string? path,
+        int limit = DefaultArchiveLimit,
+        CancellationToken ct = default)
+    {
+        limit = Math.Clamp(limit, 1, MaxArchiveLimit);
+        string raw = path ?? "";
+        if (string.IsNullOrWhiteSpace(raw))
+            return ArchiveError(raw, null, "缺少压缩包路径参数。");
+
+        ArchiveListResult listing = ArchiveService.List(raw, limit, 20000, ct);
+        string? format = FormatName(listing.Format);
+        if (!listing.Succeeded)
+            return ArchiveError(listing.Path, format, listing.Error ?? listing.Message);
+
+        var entries = new List<LocalArchiveEntry>(Math.Min(listing.Entries.Count, limit));
+        foreach (ArchiveEntryInfo entry in listing.Entries)
+        {
+            entries.Add(new LocalArchiveEntry(
+                entry.Name,
+                entry.IsDirectory,
+                entry.Size,
+                entry.CompressedSize,
+                entry.Unsafe,
+                entry.Special));
+        }
+        double ratio = listing.TotalCompressedBytes > 0
+            ? Math.Round((double)listing.TotalUncompressedBytes / listing.TotalCompressedBytes, 3)
+            : 0;
+        return new LocalArchiveResult(
+            listing.Path,
+            format,
+            entries,
+            listing.TotalEntries,
+            listing.FileCount,
+            listing.DirectoryCount,
+            listing.TotalUncompressedBytes,
+            listing.TotalCompressedBytes,
+            ratio,
+            listing.Truncated,
+            null);
+    }
+
+    static LocalArchiveResult ArchiveError(string path, string? format, string error) =>
+        new(path, format, [], 0, 0, 0, 0, 0, 0, false, error);
+
+    static string? FormatName(ArchiveFormat? format) => format switch
+    {
+        ArchiveFormat.Zip => "zip",
+        ArchiveFormat.Tar => "tar",
+        ArchiveFormat.TarGz => "tar.gz",
+        ArchiveFormat.GZip => "gzip",
+        _ => null,
+    };
+
+    static string Iso(DateTime value) => value.ToString("O", CultureInfo.InvariantCulture);
+
+    static string FriendlyIoError(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => "没有权限访问该位置。",
+        DirectoryNotFoundException => "文件夹不存在或已被移动。",
+        FileNotFoundException => "文件不存在或已被移动。",
+        PathTooLongException => "路径过长。",
+        IOException => ex.Message,
+        NotSupportedException => ex.Message,
+        _ => ex.Message,
+    };
+}
+
+/// <summary>NativeAOT-safe manual JSON serialization for local tool results (no reflection).</summary>
+public static class LocalJson
+{
+    static readonly JsonWriterOptions s_options = new()
+    {
+        Indented = false,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public static string Error(string message) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("error", message);
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalListDirectoryResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("path", result.Path);
+            w.WriteNumber("total", result.Total);
+            w.WriteNumber("shown", result.Shown);
+            w.WriteNumber("hiddenCount", result.HiddenCount);
+            w.WriteBoolean("truncated", result.Truncated);
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteStartArray("entries");
+            foreach (LocalDirectoryEntry entry in result.Entries)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", entry.Name);
+                w.WriteString("path", entry.Path);
+                w.WriteBoolean("isDirectory", entry.IsDirectory);
+                w.WriteNumber("size", entry.Size);
+                w.WriteString("modified", entry.Modified);
+                WriteStringOrNull(w, "extension", entry.Extension);
+                w.WriteString("kind", entry.Kind);
+                w.WriteBoolean("isHidden", entry.IsHidden);
+                w.WriteBoolean("isSystem", entry.IsSystem);
+                w.WriteBoolean("isReparsePoint", entry.IsReparsePoint);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalSearchResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("root", result.Root);
+            w.WriteString("query", result.Query);
+            w.WriteNumber("directoriesScanned", result.DirectoriesScanned);
+            w.WriteNumber("elapsedMs", result.ElapsedMs);
+            w.WriteBoolean("truncated", result.Truncated);
+            w.WriteString("filterSummary", result.FilterSummary);
+            w.WriteStartArray("warnings");
+            foreach (string warning in result.Warnings) w.WriteStringValue(warning);
+            w.WriteEndArray();
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteStartArray("hits");
+            foreach (LocalSearchHit hit in result.Hits)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", hit.Name);
+                w.WriteString("path", hit.Path);
+                w.WriteString("relativeFolder", hit.RelativeFolder);
+                w.WriteBoolean("isDirectory", hit.IsDirectory);
+                w.WriteNumber("size", hit.Size);
+                w.WriteString("modified", hit.Modified);
+                w.WriteString("kind", hit.Kind);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalFileInfoResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("path", result.Path);
+            w.WriteBoolean("exists", result.Exists);
+            w.WriteBoolean("isDirectory", result.IsDirectory);
+            w.WriteNumber("size", result.Size);
+            WriteStringOrNull(w, "created", result.Created);
+            WriteStringOrNull(w, "modified", result.Modified);
+            w.WriteBoolean("isHidden", result.IsHidden);
+            w.WriteBoolean("isSystem", result.IsSystem);
+            w.WriteBoolean("isReparsePoint", result.IsReparsePoint);
+            w.WriteStartArray("attributes");
+            foreach (string attribute in result.Attributes) w.WriteStringValue(attribute);
+            w.WriteEndArray();
+            WriteStringOrNull(w, "kind", result.Kind);
+            WriteStringOrNull(w, "extension", result.Extension);
+            WriteStringOrNull(w, "linkTarget", result.LinkTarget);
+            WriteStringOrNull(w, "hash", result.Hash);
+            WriteStringOrNull(w, "hashAlgorithm", result.HashAlgorithm);
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalReadTextResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("path", result.Path);
+            w.WriteString("text", result.Text);
+            w.WriteBoolean("truncated", result.Truncated);
+            w.WriteNumber("byteCount", result.ByteCount);
+            w.WriteNumber("bytesRead", result.BytesRead);
+            w.WriteString("encoding", result.Encoding);
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalArchiveResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("path", result.Path);
+            WriteStringOrNull(w, "format", result.Format);
+            w.WriteNumber("totalEntries", result.TotalEntries);
+            w.WriteNumber("fileCount", result.FileCount);
+            w.WriteNumber("directoryCount", result.DirectoryCount);
+            w.WriteNumber("totalUncompressedBytes", result.TotalUncompressedBytes);
+            w.WriteNumber("totalCompressedBytes", result.TotalCompressedBytes);
+            w.WriteNumber("compressionRatio", result.CompressionRatio);
+            w.WriteBoolean("truncated", result.Truncated);
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteStartArray("entries");
+            foreach (LocalArchiveEntry entry in result.Entries)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", entry.Name);
+                w.WriteBoolean("isDirectory", entry.IsDirectory);
+                w.WriteNumber("size", entry.Size);
+                w.WriteNumber("compressedSize", entry.CompressedSize);
+                w.WriteBoolean("unsafe", entry.Unsafe);
+                w.WriteBoolean("special", entry.Special);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        });
+
+    static void WriteStringOrNull(Utf8JsonWriter writer, string name, string? value)
+    {
+        if (value is null) writer.WriteNull(name);
+        else writer.WriteString(name, value);
+    }
+
+    static string Write(Action<Utf8JsonWriter> write)
+    {
+        using var stream = new MemoryStream(256);
+        using (var writer = new Utf8JsonWriter(stream, s_options))
+        {
+            write(writer);
+        }
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+}
