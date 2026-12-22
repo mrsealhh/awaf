@@ -10,6 +10,11 @@ public sealed partial class AwafStore
     /// <summary>Context-menu / palette entry: extract the single selected archive to a sibling folder or its own folder.</summary>
     public void ExtractSelectedArchive(bool toSubfolder)
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。", NoticeKind.Info);
+            return;
+        }
         if (IsLibraryView)
         {
             Notify("聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。", NoticeKind.Info);
@@ -45,6 +50,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveExtractResult> ExtractArchiveToSubfolderAsync(FileEntry entry)
     {
         if (_disposed) return FailureResult("", "操作已结束。");
+        if (Locations.IsArchive(entry.Path))
+        {
+            const string blocked = "归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return FailureResult("", blocked);
+        }
         if (IsLibraryView)
         {
             const string blocked = "聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。";
@@ -114,6 +125,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveExtractResult> ExtractArchiveHereAsync(FileEntry entry)
     {
         if (_disposed) return FailureResult("", "操作已结束。");
+        if (Locations.IsArchive(entry.Path))
+        {
+            const string blocked = "归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return FailureResult("", blocked);
+        }
         if (IsLibraryView)
         {
             const string blocked = "聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。";
@@ -187,6 +204,12 @@ public sealed partial class AwafStore
     {
         string requestedDestination = destinationDirectory ?? "";
         if (_disposed) return FailureResult(requestedDestination, "操作已结束。");
+        if (Locations.IsArchive(entry.Path))
+        {
+            const string blocked = "归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return FailureResult(requestedDestination, blocked);
+        }
         if (!CanExtractArchive(entry))
         {
             string message = "只能解压有效的 ZIP、TAR、TAR.GZ 或 GZ 压缩包。";
@@ -299,7 +322,7 @@ public sealed partial class AwafStore
     /// <summary>True for a non-empty selection inside a real folder (Home and vault-style views are excluded).</summary>
     public bool CanCompressSelection(IReadOnlyList<FileEntry>? entries)
     {
-        if (IsLibraryView || IsHome || string.IsNullOrWhiteSpace(CurrentFolder)) return false;
+        if (IsLibraryView || IsArchiveView || IsHome || string.IsNullOrWhiteSpace(CurrentFolder)) return false;
         if (entries is null || entries.Count == 0) return false;
         foreach (var entry in entries)
         {
@@ -318,6 +341,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveCreateResult> CompressSelectedAsAsync(ArchiveFormat format)
     {
         if (_disposed) return CompressFailureResult("", "操作已结束。");
+        if (IsArchiveView)
+        {
+            const string blocked = "归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return CompressFailureResult("", blocked);
+        }
         if (IsLibraryView)
         {
             const string blocked = "聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。";
@@ -368,6 +397,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveCreateResult> CompressSelectionToAsync(IReadOnlyList<FileEntry> entries, ArchiveFormat format)
     {
         if (_disposed) return CompressFailureResult("", "操作已结束。");
+        if (IsArchiveView)
+        {
+            const string blocked = "归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return CompressFailureResult("", blocked);
+        }
         if (IsLibraryView)
         {
             const string blocked = "聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。";
@@ -618,7 +653,7 @@ public sealed partial class AwafStore
         if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
             await RefreshSelectingAsync(selectPath).ConfigureAwait(true);
         else
-            await NavigateAsync(parent, addToHistory: false, forceReload: true, selectPath: selectPath, notifyOnError: false).ConfigureAwait(true);
+            await NavigateAsync(parent, addToHistory: IsArchiveView, forceReload: true, selectPath: selectPath, notifyOnError: false).ConfigureAwait(true);
     }
 
     static bool IsExtractCanceled(ArchiveExtractResult result) =>

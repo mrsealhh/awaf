@@ -107,6 +107,11 @@ public sealed partial class AwafStore
 
     public void PromptNewFolder()
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，无法新建文件夹；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
+            return;
+        }
         if (IsLibraryView)
         {
             Notify("聚合视图是只读虚拟列表，无法新建文件夹；请打开来源文件夹后再操作，或使用“管理来源”调整聚合目录。", NoticeKind.Info);
@@ -140,6 +145,11 @@ public sealed partial class AwafStore
 
     public void PromptNewFile()
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，无法新建文件；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
+            return;
+        }
         if (IsLibraryView)
         {
             Notify("聚合视图是只读虚拟列表，无法新建文件；请打开来源文件夹后再操作。", NoticeKind.Info);
@@ -173,6 +183,11 @@ public sealed partial class AwafStore
 
     public void PromptRename()
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，无法重命名条目；请退出归档后再操作。", NoticeKind.Info);
+            return;
+        }
         var selected = SelectedEntries();
         if (selected.Count == 0)
         {
@@ -250,6 +265,11 @@ public sealed partial class AwafStore
 
     public void CopySelection(bool cut)
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，无法复制或剪切条目；可解压整个压缩包或退出归档后操作。", NoticeKind.Info);
+            return;
+        }
         var selected = SelectedEntries();
         if (selected.Count == 0)
         {
@@ -284,6 +304,11 @@ public sealed partial class AwafStore
 
     public Task PasteAsync()
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，无法粘贴；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
+            return Task.CompletedTask;
+        }
         if (IsLibraryView)
         {
             Notify("聚合视图是只读虚拟列表，无法粘贴；请打开目标来源文件夹后再操作。", NoticeKind.Info);
@@ -378,6 +403,11 @@ public sealed partial class AwafStore
 
     public void DeleteSelection(bool permanent)
     {
+        if (IsArchiveView)
+        {
+            Notify("归档视图是只读虚拟位置，无法删除归档内的条目；请退出归档后再操作。", NoticeKind.Info);
+            return;
+        }
         var targets = SelectedEntries();
         if (targets.Count == 0)
         {
@@ -470,6 +500,13 @@ public sealed partial class AwafStore
 
     public void ShowProperties(FileEntry entry)
     {
+        if (Locations.TryParseArchiveLocation(entry.Path, out string archivePath, out string inner) && inner.Length > 0)
+        {
+            Dialog.Value = new DialogState(DialogKind.Properties, "属性", PropertyPath: entry.Path, IsFolder: entry.IsDirectory,
+                PropertyName: entry.Name, PropertyEntry: entry, PropertyArchivePath: archivePath);
+            HashState.Value = null;
+            return;
+        }
         Dialog.Value = new DialogState(DialogKind.Properties, "属性", PropertyPath: entry.Path, IsFolder: entry.IsDirectory, PropertyName: entry.Name);
         if (entry.IsDirectory)
         {

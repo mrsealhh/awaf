@@ -34,7 +34,9 @@ public sealed record DialogState(
     Func<string, Task>? OnConfirm = null,
     string? PropertyPath = null,
     bool IsFolder = false,
-    string? PropertyName = null);
+    string? PropertyName = null,
+    FileEntry? PropertyEntry = null,
+    string? PropertyArchivePath = null);
 
 public sealed record ContextMenuState(double X, double Y, FileEntry? Entry, IReadOnlyList<FileEntry> Targets, bool OnEmpty);
 

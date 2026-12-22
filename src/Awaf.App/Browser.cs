@@ -90,6 +90,7 @@ public sealed class PathBarView : Component
 
         var bar = new Div { Class = (ClassValue)"toolbar" };
         string? activeLibrary = store.ActiveLibraryId;
+        bool archiveView = store.IsArchiveView;
         if (activeLibrary is not null)
         {
             var library = store.GetLibrary(activeLibrary);
@@ -111,6 +112,48 @@ public sealed class PathBarView : Component
             };
             libraryCrumbs.Attributes["title"] = "聚合视图的位置是虚拟路径，可通过“管理来源”调整来源文件夹";
             bar.Children.Add(libraryCrumbs);
+        }
+        // ---- v0.8 archive browsing: virtual archive breadcrumbs (read-only) ----
+        else if (archiveView)
+        {
+            var archiveCrumbChildren = new NodeList
+            {
+                Ui.Glyph(UiIcons.Package, "15px", "crumb-home-icon"),
+            };
+            var archiveSegments = PathUtil.SplitSegments(store.ActiveTabModel.Location);
+            for (int i = 0; i < archiveSegments.Count; i++)
+            {
+                var archiveSeg = archiveSegments[i];
+                if (i > 0) archiveCrumbChildren.Add(Ui.Glyph(UiIcons.ChevronRight, "12px", "crumb-sep"));
+                string archiveTarget = archiveSeg.Path;
+                var archiveCrumb = new AwAUI.UI.Button
+                {
+                    Class = (ClassValue)("crumb" + (i == archiveSegments.Count - 1 ? " is-current" : "")),
+                    OnClick = e =>
+                    {
+                        e.StopPropagation();
+                        _ = store.NavigateAsync(archiveTarget);
+                    },
+                    Children = [new Text(archiveSeg.Label)],
+                };
+                archiveCrumb.Attributes["title"] = archiveSeg.Path;
+                archiveCrumbChildren.Add(archiveCrumb);
+            }
+            archiveCrumbChildren.Add(new Div { Class = (ClassValue)"library-readonly-tag archive-readonly-tag", Children = [new Text("归档 · 只读")] });
+            archiveCrumbChildren.Add(new Div { Class = (ClassValue)"flex-spacer" });
+            archiveCrumbChildren.Add(Ui.IconButton("address-edit", UiIcons.Lock, "归档视图的位置是虚拟路径，不可直接编辑", e =>
+            {
+                e.StopPropagation();
+                store.BeginEditAddress();
+            }, "icon-btn crumb-edit", size: "13px"));
+            var archiveCrumbs = new Div
+            {
+                Id = "archive-crumbs",
+                Class = (ClassValue)"breadcrumbs library-crumbs archive-crumbs",
+                Children = archiveCrumbChildren,
+            };
+            archiveCrumbs.Attributes["title"] = "归档视图的位置是虚拟路径；点击面包屑可在归档目录与真实文件夹之间跳转";
+            bar.Children.Add(archiveCrumbs);
         }
         else if (store.AddressEditing.Value)
         {
@@ -182,15 +225,18 @@ public sealed class PathBarView : Component
         bool hasSelection = selectedCount > 0;
         bool hasClipboard = store.Clipboard is not null;
         bool isLibrary = activeLibrary is not null;
+        // ---- v0.8 archive browsing: archive virtual view is strictly read-only ----
+        bool isArchive = archiveView;
+        bool readOnlyVirtual = isLibrary || isArchive;
 
         var actions = new Div { Class = (ClassValue)"toolbar-actions" };
-        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", disabled: isLibrary, tooltip: isLibrary ? "聚合视图只读，无法新建文件夹；请打开来源文件夹" : "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
+        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", disabled: readOnlyVirtual, tooltip: isArchive ? "归档视图只读，无法新建文件夹；请退出归档" : isLibrary ? "聚合视图只读，无法新建文件夹；请打开来源文件夹" : "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
         actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
-        actions.Children.Add(Ui.IconButton("tb-cut", UiIcons.Scissors, "剪切 (Ctrl+X)", _ => store.CopySelection(true), "icon-btn tb-icon", !hasSelection));
-        actions.Children.Add(Ui.IconButton("tb-copy", UiIcons.Copy, "复制 (Ctrl+C)", _ => store.CopySelection(false), "icon-btn tb-icon", !hasSelection));
-        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, isLibrary ? "聚合视图只读，无法粘贴；请打开目标来源文件夹" : "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard || isLibrary));
-        actions.Children.Add(Ui.IconButton("tb-rename", UiIcons.Pencil, "重命名 (F2)", _ => store.PromptRename(), "icon-btn tb-icon", selectedCount != 1));
-        actions.Children.Add(Ui.IconButton("tb-delete", UiIcons.Trash, "移到回收站 (Delete)", _ => store.DeleteSelection(false), "icon-btn tb-icon danger-hover", !hasSelection));
+        actions.Children.Add(Ui.IconButton("tb-cut", UiIcons.Scissors, isArchive ? "归档视图只读，无法剪切" : "剪切 (Ctrl+X)", _ => store.CopySelection(true), "icon-btn tb-icon", !hasSelection || isArchive));
+        actions.Children.Add(Ui.IconButton("tb-copy", UiIcons.Copy, isArchive ? "归档视图只读，无法复制" : "复制 (Ctrl+C)", _ => store.CopySelection(false), "icon-btn tb-icon", !hasSelection || isArchive));
+        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, isArchive ? "归档视图只读，无法粘贴；请退出归档" : isLibrary ? "聚合视图只读，无法粘贴；请打开目标来源文件夹" : "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard || readOnlyVirtual));
+        actions.Children.Add(Ui.IconButton("tb-rename", UiIcons.Pencil, isArchive ? "归档视图只读，无法重命名" : "重命名 (F2)", _ => store.PromptRename(), "icon-btn tb-icon", selectedCount != 1 || isArchive));
+        actions.Children.Add(Ui.IconButton("tb-delete", UiIcons.Trash, isArchive ? "归档视图只读，无法删除" : "移到回收站 (Delete)", _ => store.DeleteSelection(false), "icon-btn tb-icon danger-hover", !hasSelection || isArchive));
         actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
 
         string sortName = FileVisuals.SortLabel(store.SortColumn.Value);
@@ -206,8 +252,8 @@ public sealed class PathBarView : Component
             store.ViewMode.Value == ViewMode.List ? "seg-btn is-active" : "seg-btn", size: "15px"));
         viewSeg.Children.Add(Ui.IconButton("view-photos", UiIcons.Image, "照片视图 (Ctrl+4)", _ => store.SetViewMode(ViewMode.Photos),
             store.ViewMode.Value == ViewMode.Photos ? "seg-btn is-active" : "seg-btn", size: "15px"));
-        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, isLibrary ? "聚合视图不支持分栏视图；请切换到详细信息/列表视图" : "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
-            store.ViewMode.Value == ViewMode.Columns ? "seg-btn is-active" : "seg-btn", disabled: isLibrary, size: "15px"));
+        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, isArchive ? "归档视图不支持分栏视图；请切换到详细信息/列表视图" : isLibrary ? "聚合视图不支持分栏视图；请切换到详细信息/列表视图" : "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
+            store.ViewMode.Value == ViewMode.Columns ? "seg-btn is-active" : "seg-btn", disabled: readOnlyVirtual, size: "15px"));
         actions.Children.Add(viewSeg);
         actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
             store.ShowPreview.Value ? "icon-btn tb-icon is-active" : "icon-btn tb-icon", size: "16px"));
@@ -240,8 +286,11 @@ public sealed class FileAreaView : Component
         var card = new Div { Class = (ClassValue)"file-card" };
         bool isSearch = search is not null;
         bool isLibrary = store.ActiveLibraryId is not null;
+        // ---- v0.8 archive browsing ----
+        bool isArchive = store.IsArchiveView;
 
         if (isLibrary) card.Children.Add(LibraryUi.BuildBanner(store));
+        else if (isArchive) card.Children.Add(ArchiveUi.BuildBanner(store));
         else if (isSearch) card.Children.Add(BuildSearchBanner(store, search!));
 
         if (isSearch)
@@ -269,7 +318,9 @@ public sealed class FileAreaView : Component
 
         if (listing.Loading)
         {
-            if (isLibrary)
+            if (isArchive)
+                card.Children.Add(BuildState(UiIcons.Package, "正在读取归档…", listing.Path, loading: true));
+            else if (isLibrary)
                 card.Children.Add(BuildState(UiIcons.Layers, "正在聚合来源文件夹…", $"正在扫描 {store.LibraryListing.Value?.SourceCount ?? 0} 个来源", loading: true));
             else
                 card.Children.Add(BuildState(UiIcons.Refresh, "正在读取文件夹…", listing.Path, loading: true));
@@ -277,6 +328,16 @@ public sealed class FileAreaView : Component
         }
         if (!listing.Success)
         {
+            // ---- v0.8 archive browsing: friendly archive error state ----
+            if (isArchive)
+            {
+                card.Children.Add(BuildState(UiIcons.Alert, "无法读取归档", (listing.Error ?? "") + "  " + (store.ActiveArchivePath ?? listing.Path), actions:
+                [
+                    Ui.Button("listing-retry", "重试", __ => _ = store.RefreshAsync(), "btn primary sm"),
+                    Ui.Button("archive-state-exit", "退出归档", __ => { _ = store.ExitArchiveAsync(); }, "btn sm"),
+                ], isError: true));
+                return card;
+            }
             if (isLibrary)
             {
                 card.Children.Add(BuildState(UiIcons.Alert, "无法聚合此目录", (listing.Error ?? "") + "  " + string.Join("；", store.LibraryListing.Value?.Sources ?? []), actions:
@@ -295,6 +356,16 @@ public sealed class FileAreaView : Component
         }
         if (listing.AllEntries.Count == 0)
         {
+            // ---- v0.8 archive browsing: empty archive directory ----
+            if (isArchive)
+            {
+                card.Children.Add(BuildState(UiIcons.Package, "此归档目录为空", "归档内没有可显示的文件或文件夹。可解压整个归档，或退出归档查看压缩包。", actions:
+                [
+                    Ui.IconTextButton("archive-state-extract", UiIcons.FolderPlus, "解压到子文件夹", __ => { _ = store.ExtractBrowsedArchiveToSubfolderAsync(); }, "btn primary sm", iconSize: "14px"),
+                    Ui.Button("archive-state-exit", "退出归档", __ => { _ = store.ExitArchiveAsync(); }, "btn sm"),
+                ]));
+                return card;
+            }
             if (isLibrary)
             {
                 card.Children.Add(BuildState(UiIcons.Layers, "暂无可聚合的文件", "来源文件夹中没有符合当前分类的文件，或来源暂时不可用。可打开“管理来源”添加其他来源文件夹。", actions:
@@ -313,6 +384,16 @@ public sealed class FileAreaView : Component
         }
         if (listing.Entries.Count == 0)
         {
+            // ---- v0.8 archive browsing: filtered-out archive rows ----
+            if (isArchive)
+            {
+                card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"归档目录中没有名称包含 “{store.Filter.Value}” 的项目。可清除筛选或退出归档。", actions:
+                [
+                    Ui.Button("filter-clear", "清除筛选", _ => store.ClearFilter(), "btn primary sm"),
+                    Ui.Button("archive-state-exit", "退出归档", __ => { _ = store.ExitArchiveAsync(); }, "btn sm"),
+                ]));
+                return card;
+            }
             if (isLibrary)
             {
                 card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"聚合结果中没有名称包含 “{store.Filter.Value}” 的文件。可清除筛选，或打开“管理来源”添加其他来源文件夹。", actions:
@@ -406,7 +487,9 @@ public sealed class FileAreaView : Component
     {
         var mode = store.ViewMode.Value;
         bool isLibrary = store.ActiveLibraryId is not null;
-        if (isLibrary && mode == ViewMode.Columns) mode = ViewMode.Details;
+        // ---- v0.8 archive browsing: Columns is unsupported in virtual archive views too ----
+        bool isArchiveView = store.IsArchiveView;
+        if ((isLibrary || isArchiveView) && mode == ViewMode.Columns) mode = ViewMode.Details;
         card.Children.Add(BuildHeader(store, search, mode));
         if (mode == ViewMode.Details)
         {
@@ -681,9 +764,9 @@ public sealed class FileAreaView : Component
         var modified = new Div
         {
             Class = (ClassValue)"cell cell-muted cell-date",
-            Children = [new Text(Formatting.RelativeDate(entry.Modified, now))],
+            Children = [new Text(entry.Modified == DateTime.MinValue ? "—" : Formatting.RelativeDate(entry.Modified, now))],
         };
-        modified.Attributes["title"] = Formatting.FullDate(entry.Modified);
+        modified.Attributes["title"] = entry.Modified == DateTime.MinValue ? "修改时间未知" : Formatting.FullDate(entry.Modified);
         children.Add(modified);
         if (!search)
             children.Add(new Div { Class = (ClassValue)"cell cell-muted cell-type", Children = [new Text(entry.TypeName)] });

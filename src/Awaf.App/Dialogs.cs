@@ -179,6 +179,8 @@ public sealed class DialogOverlay : Component
 
     static Node BuildProperties(AwafStore store, DialogState dialog)
     {
+        if (dialog.PropertyEntry is { } virtualEntry && !string.IsNullOrEmpty(dialog.PropertyArchivePath))
+            return BuildArchiveProperties(store, virtualEntry, dialog.PropertyArchivePath!);
         var children = new NodeList();
         string path = dialog.PropertyPath ?? "";
         FileEntry? entry = null;
@@ -265,6 +267,54 @@ public sealed class DialogOverlay : Component
             Children =
             [
                 Ui.Button("prop-reveal", "在文件资源管理器中显示", _ => { store.RevealInExplorer(entry.Path); store.CloseDialog(); }, "btn"),
+                Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
+            ],
+        });
+        return new Div { Class = (ClassValue)"modal-inner", Children = children };
+    }
+
+    static Node BuildArchiveProperties(AwafStore store, FileEntry entry, string archivePath)
+    {
+        var children = new NodeList();
+        string displayName = entry.DisplayName(true);
+        var meta = new Div { Class = (ClassValue)"prop-grid" };
+        meta.Children.Add(PropRow("类型", entry.TypeName));
+        meta.Children.Add(PropRow("大小", entry.IsDirectory ? "—（文件夹）" : $"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）"));
+        meta.Children.Add(PropRow("属性", "只读（归档内条目）"));
+        meta.Children.Add(PropRow("位置", entry.Path, "wrap mono"));
+        meta.Children.Add(PropRow("所属压缩包", archivePath, "wrap mono"));
+
+        children.Add(new Div
+        {
+            Class = (ClassValue)"modal-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)("modal-icon big tone-" + FileVisuals.Tone(entry.Kind)), Children = [Ui.Glyph(UiIcons.ForKind(entry.Kind), "24px")] },
+                new Div
+                {
+                    Class = (ClassValue)"modal-head-text",
+                    Children =
+                    [
+                        new Text(displayName) { Class = (ClassValue)"modal-title prop-name" },
+                        new Text("归档内条目 · 只读") { Class = (ClassValue)"modal-message" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                Ui.IconButton("prop-copy-path", UiIcons.Copy, "复制完整路径", _ => store.CopyPathToClipboard(entry.Path), "icon-btn", size: "15px"),
+            ],
+        });
+        children.Add(meta);
+
+        var hashCard = new Div { Class = (ClassValue)"prop-hash" };
+        hashCard.Children.Add(new Text("SHA-256") { Class = (ClassValue)"prop-hash-label" });
+        hashCard.Children.Add(new Text("归档内条目不计算文件哈希；解压或退出归档后可查看真实文件属性。") { Class = (ClassValue)"prop-hash-value muted" });
+        children.Add(hashCard);
+
+        children.Add(new Div
+        {
+            Class = (ClassValue)"modal-actions",
+            Children =
+            [
                 Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
             ],
         });
