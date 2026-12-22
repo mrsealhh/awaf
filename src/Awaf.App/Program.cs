@@ -59,28 +59,77 @@ public static class Program
         bool preferGpu = Array.IndexOf(args, "--gpu") >= 0 && Array.IndexOf(args, "--software") < 0;
         bool noRestore = Array.IndexOf(args, "--no-restore") >= 0;
         bool noUpdateCheck = Array.IndexOf(args, "--no-update-check") >= 0;
-        string? initialLocation = null;
-        for (int i = 0; i < args.Length; i++)
+        string? initialLocation = SingleInstanceProtocol.ExtractFirstPath(args);
+        bool forceNewInstance = SingleInstanceProtocol.HasFlag(args, "--new-instance");
+
+        AwafStore? storeRef = null;
+        object activationGate = new();
+        string? pendingActivation = null;
+        bool hasPendingActivation = false;
+        SingleInstance? singleInstance = null;
+        if (!forceNewInstance)
         {
-            string arg = args[i];
-            if (arg.StartsWith("--", StringComparison.Ordinal)) continue;
-            initialLocation = arg;
-            break;
+            singleInstance = SingleInstance.TryAcquire(path =>
+            {
+                lock (activationGate)
+                {
+                    if (storeRef is null)
+                    {
+                        pendingActivation = path;
+                        hasPendingActivation = true;
+                        return;
+                    }
+                }
+                storeRef.PostToUi(() => storeRef.HandleSecondInstanceActivation(path));
+            });
+            if (singleInstance is null)
+            {
+                bool signaled = SingleInstance.TrySend(initialLocation, timeoutMs: 4000);
+                if (!signaled)
+                {
+                    AppPaths.Log("single-instance", "已有实例在运行，但激活管道在超时前未响应。");
+                    SingleInstance.ShowAlreadyRunningNotice();
+                }
+                return 0;
+            }
         }
 
-        var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
-            checkUpdatesOnStart: !noUpdateCheck);
-        if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
-        if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;
-
-        var builder = AwAppBuilder.Create().UsePlatformDetect();
-        if (preferGpu) builder.UseGpuRenderer(true); else builder.UseSoftwareRenderer();
-        builder.UseDefaultTextEngine().ConfigureHost((host, ctx) =>
+        try
         {
-            host.UseFluentTheme();
-            store.RegisterHost(host.Root);
-        });
-        return builder.RunApplication(new AwafDesktopApplication(store), args);
+            var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
+                checkUpdatesOnStart: !noUpdateCheck);
+            if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
+            if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;
+
+            string? queuedActivation = null;
+            bool hadQueuedActivation = false;
+            lock (activationGate)
+            {
+                storeRef = store;
+                if (hasPendingActivation)
+                {
+                    queuedActivation = pendingActivation;
+                    hadQueuedActivation = true;
+                    hasPendingActivation = false;
+                    pendingActivation = null;
+                }
+            }
+            if (hadQueuedActivation)
+                store.PostToUi(() => store.HandleSecondInstanceActivation(queuedActivation));
+
+            var builder = AwAppBuilder.Create().UsePlatformDetect();
+            if (preferGpu) builder.UseGpuRenderer(true); else builder.UseSoftwareRenderer();
+            builder.UseDefaultTextEngine().ConfigureHost((host, ctx) =>
+            {
+                host.UseFluentTheme();
+                store.RegisterHost(host.Root);
+            });
+            return builder.RunApplication(new AwafDesktopApplication(store), args);
+        }
+        finally
+        {
+            singleInstance?.Dispose();
+        }
     }
 
     static void RegisterErrorHandlers()
@@ -101,6 +150,7 @@ public static class Program
 public sealed class AwafDesktopApplication : Application
 {
     readonly AwafStore _store;
+    TrayIconService? _tray;
 
     public AwafDesktopApplication(AwafStore store) => _store = store;
 
@@ -110,10 +160,13 @@ public sealed class AwafDesktopApplication : Application
         {
             case DesktopApplicationLifetime desktop:
                 desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                var savedPlacement = _store.ResolveStartupWindowPlacement();
                 var window = new Window(new WindowOptions
                 {
                     Title = "Awaf — Orbit through your files",
-                    Size = new Size(1440, 900),
+                    Size = savedPlacement is null ? new Size(1440, 900) : new Size(savedPlacement.Width, savedPlacement.Height),
+                    Position = savedPlacement is null ? null : new Point(savedPlacement.X, savedPlacement.Y),
+                    State = savedPlacement?.Maximized == true ? WindowState.Maximized : WindowState.Normal,
                     MinWidth = 1120,
                     MinHeight = 700,
                     Icon = AppIcon.WindowBitmap,
@@ -122,13 +175,26 @@ public sealed class AwafDesktopApplication : Application
                     TextAntialiasing = TextAntialiasingMode.Auto,
                 });
                 _store.AttachWindow(window);
-                window.ClosingRequested += _ => _store.Persist();
+                window.ClosingRequested += _ =>
+                {
+                    _store.CaptureWindowPlacement();
+                    _store.Persist();
+                };
                 window.Closed += _ =>
                 {
+                    _tray?.Dispose();
+                    _tray = null;
                     if (Lifetime is DesktopApplicationLifetime desktopLifetime) desktopLifetime.Shutdown(0);
+                };
+                _store.ExitRequestedByTray += () =>
+                {
+                    if (!window.IsClosed) window.Close();
+                    if (!window.IsClosed && Lifetime is DesktopApplicationLifetime exitLifetime) exitLifetime.Shutdown(0);
                 };
                 window.Content = new AwafApp(_store);
                 desktop.MainWindow = window;
+                _tray = new TrayIconService(_store);
+                _tray.Start();
                 break;
             case SingleViewApplicationLifetime singleView:
                 singleView.MainView = new AwafApp(_store);
@@ -138,6 +204,8 @@ public sealed class AwafDesktopApplication : Application
 
     public override void OnExit(int exitCode)
     {
+        _tray?.Dispose();
+        _tray = null;
         _store.Dispose();
         base.OnExit(exitCode);
     }

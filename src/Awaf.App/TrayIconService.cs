@@ -1,0 +1,612 @@
+using System.Runtime.InteropServices;
+using Awaf.Core;
+
+namespace Awaf.App;
+
+/// <summary>Commands exposed by the notification-area icon menu and left-click action.</summary>
+public enum TrayCommand
+{
+    ShowWindow,
+    QuickSearch,
+    TaskCenter,
+    History,
+    CheckUpdates,
+    Exit,
+}
+
+public enum TrayNotifyAction
+{
+    None,
+    ShowWindow,
+    ContextMenu,
+}
+
+public sealed record TrayMenuItem(uint Id, string Label, TrayCommand Command, bool SeparatorBefore = false);
+
+/// <summary>Pure description of the tray popup menu (shared by Win32 menu building and headless tests).</summary>
+public static class TrayMenu
+{
+    public const uint IdShow = 1;
+    public const uint IdQuickSearch = 2;
+    public const uint IdTaskCenter = 3;
+    public const uint IdHistory = 4;
+    public const uint IdCheckUpdates = 5;
+    public const uint IdExit = 6;
+
+    public static readonly IReadOnlyList<TrayMenuItem> Items =
+    [
+        new(IdShow, "显示 Awaf", TrayCommand.ShowWindow),
+        new(IdQuickSearch, "快速搜索 (Ctrl+Shift+S)", TrayCommand.QuickSearch),
+        new(IdTaskCenter, "任务中心 (Ctrl+Shift+J)", TrayCommand.TaskCenter),
+        new(IdHistory, "操作历史 (Ctrl+Shift+O)", TrayCommand.History),
+        new(IdCheckUpdates, "检查更新", TrayCommand.CheckUpdates),
+        new(IdExit, "退出", TrayCommand.Exit, SeparatorBefore: true),
+    ];
+
+    public static TrayCommand? CommandForId(uint id)
+    {
+        foreach (var item in Items)
+            if (item.Id == id) return item.Command;
+        return null;
+    }
+}
+
+/// <summary>Pure notification-event classification for NOTIFYICON_VERSION_4 (plus legacy fallbacks).</summary>
+public static class TrayNotify
+{
+    public const int WM_LBUTTONUP = 0x0202;
+    public const int WM_LBUTTONDBLCLK = 0x0203;
+    public const int WM_RBUTTONUP = 0x0205;
+    public const int WM_CONTEXTMENU = 0x007B;
+    public const int NIN_SELECT = 0x0400;
+    public const int NIN_KEYSELECT = 0x0401;
+
+    public static TrayNotifyAction Classify(int mouseMessage)
+    {
+        if (mouseMessage is NIN_SELECT or NIN_KEYSELECT or WM_LBUTTONUP or WM_LBUTTONDBLCLK)
+            return TrayNotifyAction.ShowWindow;
+        if (mouseMessage is WM_CONTEXTMENU or WM_RBUTTONUP)
+            return TrayNotifyAction.ContextMenu;
+        return TrayNotifyAction.None;
+    }
+}
+
+/// <summary>
+/// System tray icon backed by a dedicated hidden top-level message window on a background STA thread
+/// (its own GetMessage/DispatchMessage loop). It does not depend on AwAUI's message loop; callbacks are
+/// marshalled onto the AwAUI UI thread through <see cref="AwafStore.PostToUi"/>.
+/// The non-native mode is a headless test seam: it keeps the same state transitions and command dispatch
+/// without touching Win32.
+/// </summary>
+public sealed class TrayIconService : IDisposable
+{
+    public const string Tooltip = "Awaf — Orbit through your files";
+    const string WindowClassName = "AwafTrayHiddenWindow";
+    const uint TrayIconId = 1;
+    const uint WM_TRAYICON = 0x8000 + 41;
+    const uint WM_TRAY_SYNC = 0x8000 + 42;
+    const uint WM_CLOSE = 0x0010;
+    const uint WM_NULL = 0x0000;
+
+    const uint NIM_ADD = 0x00000000;
+    const uint NIM_MODIFY = 0x00000001;
+    const uint NIM_DELETE = 0x00000002;
+    const uint NIM_SETVERSION = 0x00000004;
+
+    const uint NIF_MESSAGE = 0x00000001;
+    const uint NIF_ICON = 0x00000002;
+    const uint NIF_TIP = 0x00000004;
+    const uint NIF_SHOWTIP = 0x00000080;
+    const uint NOTIFYICON_VERSION_4 = 4;
+
+    const uint MF_STRING = 0x00000000;
+    const uint MF_SEPARATOR = 0x00000800;
+    const uint TPM_RETURNCMD = 0x0100;
+    const uint TPM_RIGHTBUTTON = 0x0002;
+    const uint TPM_NONOTIFY = 0x0080;
+
+    readonly AwafStore _store;
+    readonly bool _native;
+    readonly Action<Action> _uiDispatch;
+    readonly object _lifeLock = new();
+    readonly ManualResetEventSlim _ready = new(false);
+
+    Thread? _thread;
+    bool _started;
+    bool _disposed;
+    volatile bool _desiredEnabled;
+    volatile bool _iconVisible;
+    int _taskbarRebuildCount;
+    IntPtr _trayHwnd;
+    uint _taskbarCreatedMessage;
+    IntPtr _hicon;
+    bool _ownsIcon;
+    bool _iconAdded;
+    WndProcDelegate? _wndProc;
+
+    public TrayIconService(AwafStore store, bool native = true, Action<Action>? uiDispatch = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _native = native;
+        _uiDispatch = uiDispatch ?? (action => _store.PostToUi(action));
+        _desiredEnabled = store.EnableTrayIcon.Peek();
+    }
+
+    public bool IsNativeMode => _native;
+    public bool IsIconVisible => _iconVisible;
+    public int TaskbarRebuildCount => Volatile.Read(ref _taskbarRebuildCount);
+    public IntPtr MessageWindowHandle => _trayHwnd;
+
+    public void Start()
+    {
+        lock (_lifeLock)
+        {
+            if (_disposed || _started) return;
+            _started = true;
+            _desiredEnabled = _store.EnableTrayIcon.Peek();
+            _store.TrayEnabledChanged += OnStoreTrayEnabledChanged;
+        }
+
+        if (!_native || !OperatingSystem.IsWindows())
+        {
+            _iconVisible = _desiredEnabled;
+            return;
+        }
+
+        _thread = new Thread(TrayThreadMain) { IsBackground = true, Name = "Awaf.Tray" };
+        try { _thread.SetApartmentState(ApartmentState.STA); } catch { }
+        _thread.Start();
+        _ready.Wait(TimeSpan.FromSeconds(2));
+    }
+
+    void SignalReady()
+    {
+        try { _ready.Set(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    void OnStoreTrayEnabledChanged() => SyncEnabled();
+
+    /// <summary>Applies <see cref="AwafStore.EnableTrayIcon"/> to the tray icon (add/remove).</summary>
+    public void SyncEnabled()
+    {
+        if (_disposed) return;
+        bool enabled = _store.EnableTrayIcon.Peek();
+        _desiredEnabled = enabled;
+        if (!_native || !OperatingSystem.IsWindows())
+        {
+            _iconVisible = enabled;
+            return;
+        }
+        IntPtr hwnd = _trayHwnd;
+        if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_TRAY_SYNC, enabled ? (IntPtr)1 : IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>Handles an Explorer restart (TaskbarCreated broadcast): re-adds the icon if enabled.</summary>
+    public void HandleTaskbarCreated()
+    {
+        if (_disposed) return;
+        Interlocked.Increment(ref _taskbarRebuildCount);
+        if (!_native || !OperatingSystem.IsWindows())
+        {
+            if (_desiredEnabled) _iconVisible = true;
+            return;
+        }
+        _iconAdded = false;
+        if (_desiredEnabled && _trayHwnd != IntPtr.Zero) AddIconCore();
+        else _iconVisible = false;
+    }
+
+    /// <summary>
+    /// Runs one tray command on the UI thread. Menu clicks, tray left clicks and tests all funnel through here.
+    /// Hidden-window overlays are preceded by a restore so quick search/task center/history are visible.
+    /// </summary>
+    public void Dispatch(TrayCommand command)
+    {
+        if (_disposed) return;
+        _uiDispatch(() =>
+        {
+            if (_disposed) return;
+            switch (command)
+            {
+                case TrayCommand.ShowWindow:
+                    _store.ShowWindowFromTray();
+                    break;
+                case TrayCommand.QuickSearch:
+                    _store.ShowWindowFromTray();
+                    _store.OpenQuickSearch();
+                    break;
+                case TrayCommand.TaskCenter:
+                    _store.ShowWindowFromTray();
+                    _store.OpenTaskCenter();
+                    break;
+                case TrayCommand.History:
+                    _store.ShowWindowFromTray();
+                    _store.OpenHistory();
+                    break;
+                case TrayCommand.CheckUpdates:
+                    _store.ShowWindowFromTray();
+                    _store.OpenUpdateDialog();
+                    break;
+                case TrayCommand.Exit:
+                    _store.RequestExitFromTray();
+                    break;
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        lock (_lifeLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _store.TrayEnabledChanged -= OnStoreTrayEnabledChanged;
+        }
+
+        if (_native && OperatingSystem.IsWindows())
+        {
+            IntPtr hwnd = _trayHwnd;
+            if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            Thread? thread = _thread;
+            if (thread is not null && thread.IsAlive && !thread.Join(2000))
+            {
+                // Last-resort cleanup if the tray thread failed to exit cleanly.
+                hwnd = _trayHwnd;
+                if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                thread.Join(500);
+            }
+        }
+        _iconVisible = false;
+        _ready.Dispose();
+    }
+
+    // ---- Native tray thread ----------------------------------------------------------------------------
+
+    void TrayThreadMain()
+    {
+        IntPtr hInstance = IntPtr.Zero;
+        try
+        {
+            _wndProc = WindowProc;
+            hInstance = GetModuleHandleW(null);
+            var wc = new WNDCLASSEXW
+            {
+                cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+                hInstance = hInstance,
+                lpszClassName = WindowClassName,
+            };
+            if (RegisterClassExW(ref wc) == 0)
+            {
+                AppPaths.Log("tray-class", "RegisterClassExW failed: " + Marshal.GetLastWin32Error().ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return;
+            }
+
+            _trayHwnd = CreateWindowExW(0, WindowClassName, "Awaf.Tray", 0, 0, 0, 0, 0,
+                IntPtr.Zero, IntPtr.Zero, hInstance, IntPtr.Zero);
+            if (_trayHwnd == IntPtr.Zero)
+            {
+                AppPaths.Log("tray-window", "CreateWindowExW failed: " + Marshal.GetLastWin32Error().ToString(System.Globalization.CultureInfo.InvariantCulture));
+                UnregisterClassW(WindowClassName, hInstance);
+                return;
+            }
+
+            _taskbarCreatedMessage = RegisterWindowMessageW("Taskbar Created");
+            _hicon = LoadTrayIcon(out _ownsIcon);
+            if (_desiredEnabled) AddIconCore();
+            SignalReady();
+
+            while (GetMessageW(out MSG msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                TranslateMessage(ref msg);
+                DispatchMessageW(ref msg);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("tray-thread", ex);
+        }
+        finally
+        {
+            DeleteIconCore();
+            if (_hicon != IntPtr.Zero)
+            {
+                if (_ownsIcon) DestroyIcon(_hicon);
+                _hicon = IntPtr.Zero;
+            }
+            if (_trayHwnd != IntPtr.Zero)
+            {
+                DestroyWindow(_trayHwnd);
+                _trayHwnd = IntPtr.Zero;
+            }
+            if (hInstance != IntPtr.Zero) UnregisterClassW(WindowClassName, hInstance);
+            SignalReady();
+        }
+    }
+
+    IntPtr WindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        try
+        {
+            if (_taskbarCreatedMessage != 0 && msg == _taskbarCreatedMessage)
+            {
+                HandleTaskbarCreated();
+                return IntPtr.Zero;
+            }
+            switch (msg)
+            {
+                case WM_CLOSE:
+                    PostQuitMessage(0);
+                    return IntPtr.Zero;
+                case WM_TRAY_SYNC:
+                    if (wParam != IntPtr.Zero)
+                    {
+                        if (!_iconAdded) AddIconCore();
+                    }
+                    else
+                    {
+                        DeleteIconCore();
+                    }
+                    return IntPtr.Zero;
+                case WM_TRAYICON:
+                {
+                    int mouseMessage = (int)((long)lParam & 0xFFFF);
+                    TrayNotifyAction action = TrayNotify.Classify(mouseMessage);
+                    if (action == TrayNotifyAction.ShowWindow) Dispatch(TrayCommand.ShowWindow);
+                    else if (action == TrayNotifyAction.ContextMenu) ShowContextMenu();
+                    return IntPtr.Zero;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("tray-wndproc", ex);
+        }
+        return DefWindowProcW(hWnd, msg, wParam, lParam);
+    }
+
+    void ShowContextMenu()
+    {
+        IntPtr menu = CreatePopupMenu();
+        if (menu == IntPtr.Zero) return;
+        try
+        {
+            foreach (var item in TrayMenu.Items)
+            {
+                if (item.SeparatorBefore) AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, null);
+                AppendMenuW(menu, MF_STRING, (UIntPtr)item.Id, item.Label);
+            }
+            SetMenuDefaultItem(menu, TrayMenu.IdShow, 0);
+            GetCursorPos(out POINT pt);
+            SetForegroundWindow(_trayHwnd);
+            int cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.X, pt.Y, _trayHwnd, IntPtr.Zero);
+            PostMessageW(_trayHwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero);
+            if (cmd > 0 && TrayMenu.CommandForId((uint)cmd) is { } command) Dispatch(command);
+        }
+        finally
+        {
+            DestroyMenu(menu);
+        }
+    }
+
+    void AddIconCore()
+    {
+        if (_trayHwnd == IntPtr.Zero || _iconAdded) return;
+        var data = NewNotifyData(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
+        if (!Shell_NotifyIconW(NIM_ADD, ref data))
+        {
+            AppPaths.Log("tray-icon-add", "Shell_NotifyIconW(NIM_ADD) failed; will retry on TaskbarCreated.");
+            _iconVisible = false;
+            return;
+        }
+        _iconAdded = true;
+        // Switch to NOTIFYICON_VERSION_4 so callback lParam carries NIN_SELECT/WM_CONTEXTMENU events.
+        var version = NewNotifyData(0);
+        version.uTimeoutOrVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, ref version);
+        _iconVisible = true;
+    }
+
+    void DeleteIconCore()
+    {
+        if (_iconAdded && _trayHwnd != IntPtr.Zero)
+        {
+            var data = NewNotifyData(0);
+            Shell_NotifyIconW(NIM_DELETE, ref data);
+        }
+        _iconAdded = false;
+        _iconVisible = false;
+    }
+
+    NOTIFYICONDATAW NewNotifyData(uint flags) => new()
+    {
+        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+        hWnd = _trayHwnd,
+        uID = TrayIconId,
+        uFlags = flags,
+        uCallbackMessage = WM_TRAYICON,
+        hIcon = _hicon,
+        szTip = Tooltip,
+        szInfo = "",
+        szInfoTitle = "",
+    };
+
+    static IntPtr LoadTrayIcon(out bool ownsIcon)
+    {
+        ownsIcon = false;
+        foreach (string? candidate in EnumerateIconSources())
+        {
+            if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate)) continue;
+            try
+            {
+                if (ExtractIconExW(candidate, 0, out IntPtr large, out IntPtr small, 1) > 0)
+                {
+                    IntPtr chosen = large != IntPtr.Zero ? large : small;
+                    if (large != IntPtr.Zero && small != IntPtr.Zero) DestroyIcon(small);
+                    if (chosen != IntPtr.Zero)
+                    {
+                        ownsIcon = true;
+                        return chosen;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log("tray-icon", ex);
+            }
+        }
+        // Shared system application icon; must not be destroyed.
+        return LoadIconW(IntPtr.Zero, (IntPtr)32512);
+    }
+
+    static IEnumerable<string?> EnumerateIconSources()
+    {
+        string? process = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(process)) yield return process;
+        string baseDir = AppContext.BaseDirectory;
+        if (!string.IsNullOrWhiteSpace(baseDir))
+        {
+            yield return Path.Combine(baseDir, "Awaf.exe");
+            yield return Path.Combine(baseDir, "Awaf.dll");
+        }
+        if (!string.IsNullOrWhiteSpace(process))
+        {
+            string? dir = Path.GetDirectoryName(process);
+            if (dir is not null)
+            {
+                yield return Path.Combine(dir, "Awaf.exe");
+                yield return Path.Combine(dir, "Awaf.dll");
+            }
+        }
+    }
+
+    // ---- Win32 interop ---------------------------------------------------------------------------------
+
+    delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASSEXW
+    {
+        public uint cbSize;
+        public uint style;
+        public IntPtr lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszMenuName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct NOTIFYICONDATAW
+    {
+        public uint cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string szInfo;
+        public uint uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public POINT pt;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool UnregisterClassW(string lpClassName, IntPtr hInstance);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr CreateWindowExW(uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle,
+        int x, int y, int nWidth, int nHeight, IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern uint RegisterWindowMessageW(string lpString);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool DestroyWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool TranslateMessage(ref MSG lpMsg);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr DispatchMessageW(ref MSG lpMsg);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern void PostQuitMessage(int nExitCode);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr GetModuleHandleW(string? lpModuleName);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern bool Shell_NotifyIconW(uint dwMessage, ref NOTIFYICONDATAW lpData);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern uint ExtractIconExW(string lpszFile, int nIconIndex, out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIcons);
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr lpIconName);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr CreatePopupMenu();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool AppendMenuW(IntPtr hMenu, uint uFlags, UIntPtr uIDNewItem, string? lpNewItem);
+
+    [DllImport("user32.dll")]
+    static extern bool SetMenuDefaultItem(IntPtr hMenu, uint uItem, uint fByPos);
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyMenu(IntPtr hMenu);
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern int TrackPopupMenuEx(IntPtr hMenu, uint uFlags, int x, int y, IntPtr hwnd, IntPtr lptpm);
+
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out POINT lpPoint);
+}
