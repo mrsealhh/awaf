@@ -24,7 +24,7 @@ public sealed class BackdropImageService : IDisposable
 {
     public const long MaxFileBytes = 16L * 1024 * 1024;
     public const int MaxPixelDimension = 16384;
-    public const long MaxPixelCount = 48_000_000;
+    public const int MaxPixelCount = 16_000_000;
 
     public static readonly string[] SupportedExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
 

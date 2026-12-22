@@ -142,7 +142,7 @@ public sealed class ShellIconTests
     public void Cache_EvictsByEstimatedByteBudgetAndReusesExistingKeys()
     {
         ShellIconService.ClearCache();
-        long entryBytes = 3L * 1024 * 1024;
+        long entryBytes = ShellIconService.MaxEstimatedBytes * 2 / 5; // two fit, the third evicts the oldest.
         ShellIconService.ResolverOverride = request => MakePixels(1, 1, estimatedBytes: entryBytes);
         try
         {

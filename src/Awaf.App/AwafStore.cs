@@ -317,6 +317,7 @@ public sealed partial class AwafStore : IDisposable
         DisposeQueue();
         DisposeThumbnailMemory();
         DisposeBackdrop();
+        RuntimeMemory.DetachStore(this);
         GC.SuppressFinalize(this);
     }
 
@@ -326,6 +327,8 @@ public sealed partial class AwafStore : IDisposable
     {
         HookRootLayout(root);
         _uiRoot = root;
+        RuntimeMemory.TryApplyHostCacheBudgets(root);
+        RuntimeMemory.AttachStore(this);
         if (root.Host?.Dispatcher is { } dispatcher)
         {
             // State<T> fields created before host attachment fall back to Reactive.DefaultDispatcher on every write.
@@ -343,7 +346,11 @@ public sealed partial class AwafStore : IDisposable
         window.StateChanged += w =>
         {
             IsMaximized.Value = w.WindowState == WindowState.Maximized;
-            if (w.WindowState == WindowState.Minimized) TrimMemory(trimSearchIndex: true);
+            if (w.WindowState == WindowState.Minimized)
+            {
+                TrimMemory(trimSearchIndex: true);
+                RuntimeMemory.RequestTrim(trimSearchIndex: false, delayMs: 150, coalesce: false);
+            }
         };
         HookWindowPlacement(window);
     }
