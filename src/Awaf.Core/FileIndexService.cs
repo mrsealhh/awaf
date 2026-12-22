@@ -139,8 +139,10 @@ public static class FileIndexService
         public byte[] Trailer = [];
     }
 
-    public const int DefaultMaxCachedIndexes = 8;
-    public const long DefaultMaxCachedIndexBytes = 64L * 1024 * 1024;
+    // Process-wide hot cache: bounded entries/bytes so opening many large indexes cannot retain 64 MB+ off the
+    // home screen. Cache misses simply reload the persisted index from disk.
+    public const int DefaultMaxCachedIndexes = 4;
+    public const long DefaultMaxCachedIndexBytes = 32L * 1024 * 1024;
     const int PrefixSampleBytes = 32;
     const int TrailerSampleBytes = 8;
     static readonly object s_cacheGate = new();

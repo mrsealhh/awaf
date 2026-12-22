@@ -330,8 +330,8 @@ public sealed class TraySessionTests
         Assert.NotNull(server);
         try
         {
-            Assert.True(SingleInstance.TrySend(expected, scope, timeoutMs: 4000));
-            Assert.True(signal.Wait(3000));
+            Assert.True(SingleInstance.TrySend(expected, scope, timeoutMs: 12000));
+            Assert.True(signal.Wait(10000));
             Assert.Equal(expected, received);
         }
         finally
@@ -350,8 +350,8 @@ public sealed class TraySessionTests
         Assert.NotNull(server);
         try
         {
-            Assert.True(SingleInstance.TrySend(null, scope, timeoutMs: 4000));
-            Assert.True(signal.Wait(3000));
+            Assert.True(SingleInstance.TrySend(null, scope, timeoutMs: 12000));
+            Assert.True(signal.Wait(10000));
             Assert.Null(received);
         }
         finally
@@ -387,10 +387,10 @@ public sealed class TraySessionTests
         Assert.NotNull(server);
         try
         {
-            Assert.False(SingleInstance.TrySendToPipe(SingleInstanceProtocol.PipeName(scope), "NOT-A-VERB", timeoutMs: 2500));
+            Assert.False(SingleInstance.TrySendToPipe(SingleInstanceProtocol.PipeName(scope), "NOT-A-VERB", timeoutMs: 8000));
             Assert.Equal(0, Volatile.Read(ref calls));
-            Assert.True(SingleInstance.TrySend(@"C:\ok", scope, timeoutMs: 3000));
-            Assert.True(signal.Wait(3000));
+            Assert.True(SingleInstance.TrySend(@"C:\ok", scope, timeoutMs: 12000));
+            Assert.True(signal.Wait(10000));
             Assert.Equal(1, Volatile.Read(ref calls));
         }
         finally

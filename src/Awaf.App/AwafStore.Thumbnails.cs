@@ -9,13 +9,13 @@ public sealed partial class AwafStore
 
     // Lowered budgets keep the worst-case decoded-image footprint bounded while still covering multiple
     // screens of thumbnails and recent previews; caches are LRU and lazily refill on demand.
-    public const int MaxThumbnailCacheEntries = 96;
-    public const long MaxThumbnailCacheBytes = 32L * 1024 * 1024;
-    public const int MaxPendingThumbnailEntries = 48;
-    public const long MaxPendingThumbnailBytes = 16L * 1024 * 1024;
+    public const int MaxThumbnailCacheEntries = 64;
+    public const long MaxThumbnailCacheBytes = 24L * 1024 * 1024;
+    public const int MaxPendingThumbnailEntries = 32;
+    public const long MaxPendingThumbnailBytes = 8L * 1024 * 1024;
     public const int MaxThumbnailFailures = 512;
-    public const int MaxPreviewImageEntries = 12;
-    public const long MaxPreviewImageBytes = 32L * 1024 * 1024;
+    public const int MaxPreviewImageEntries = 8;
+    public const long MaxPreviewImageBytes = 16L * 1024 * 1024;
     public const int MaxConcurrentThumbnailLoads = 4;
     public const long MaxThumbnailFileBytes = 16L * 1024 * 1024;
 

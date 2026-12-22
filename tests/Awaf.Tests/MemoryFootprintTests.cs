@@ -303,12 +303,12 @@ public sealed class MemoryFootprintTests
     [Fact]
     public void Store_ThumbnailBudgets_AreIntentionallyLowered()
     {
-        Assert.Equal(32L * 1024 * 1024, AwafStore.MaxThumbnailCacheBytes);
-        Assert.Equal(96, AwafStore.MaxThumbnailCacheEntries);
-        Assert.Equal(16L * 1024 * 1024, AwafStore.MaxPendingThumbnailBytes);
-        Assert.Equal(48, AwafStore.MaxPendingThumbnailEntries);
-        Assert.Equal(32L * 1024 * 1024, AwafStore.MaxPreviewImageBytes);
-        Assert.Equal(12, AwafStore.MaxPreviewImageEntries);
+        Assert.Equal(24L * 1024 * 1024, AwafStore.MaxThumbnailCacheBytes);
+        Assert.Equal(64, AwafStore.MaxThumbnailCacheEntries);
+        Assert.Equal(8L * 1024 * 1024, AwafStore.MaxPendingThumbnailBytes);
+        Assert.Equal(32, AwafStore.MaxPendingThumbnailEntries);
+        Assert.Equal(16L * 1024 * 1024, AwafStore.MaxPreviewImageBytes);
+        Assert.Equal(8, AwafStore.MaxPreviewImageEntries);
     }
 
     [Fact]

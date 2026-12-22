@@ -38,8 +38,8 @@ public readonly record struct ShellIconCacheStats(
 /// </summary>
 public static class ShellIconService
 {
-    public const int MaxEntries = 512;
-    public const long MaxEstimatedBytes = 8L * 1024 * 1024;
+    public const int MaxEntries = MemoryBudget.ShellIconMaxEntries;
+    public const long MaxEstimatedBytes = MemoryBudget.ShellIconMaxBytes;
     public const int SmallSize = 16;
     public const int LargeSize = 32;
     public const long DefaultEntryOverhead = 256;
@@ -159,6 +159,32 @@ public static class ShellIconService
         if (store.IsRecycleView && store.RecycleEntryForPath(entry.Path) is { } recycle)
             return recycle.IsDirectory ? BuildDirectoryRequest(large) : BuildExtensionRequest(Path.GetExtension(recycle.Name), large);
         return BuildEntryRequest(entry, large);
+    }
+
+    /// <summary>
+    /// Evicts least-recently-used entries until the cache fits the requested bounds and resets the failure cache.
+    /// Evicted entries are detached from the cache without disposing their bitmaps: visible UI nodes may still hold
+    /// the ImageSource, so ownership passes to the GC/finalizer instead of invalidating an on-screen icon.
+    /// </summary>
+    public static void TrimCache(int maxEntries = MaxEntries, long maxBytes = MaxEstimatedBytes)
+    {
+        if (maxEntries < 0) maxEntries = 0;
+        if (maxBytes < 0) maxBytes = 0;
+        lock (s_gate)
+        {
+            while ((s_cache.Count > maxEntries || s_bytes > maxBytes) && s_lru.Last is { } tail)
+            {
+                var entry = tail.Value;
+                s_lru.RemoveLast();
+                if (s_cache.TryGetValue(entry.Key, out var node) && ReferenceEquals(node, tail))
+                    s_cache.Remove(entry.Key);
+                s_bytes -= entry.Info.EstimatedBytes;
+                s_evictions++;
+            }
+            if (s_bytes < 0) s_bytes = 0;
+            s_failed.Clear();
+            s_failedOrder.Clear();
+        }
     }
 
     internal static ShellIconRequest BuildEntryRequest(FileEntry entry, bool large)

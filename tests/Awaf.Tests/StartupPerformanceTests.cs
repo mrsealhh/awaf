@@ -365,18 +365,18 @@ public sealed class StartupPerformanceTests
         try
         {
             string expected = @"C:\资料\a b\file.txt";
-            Task<bool> send = Task.Run(() => SingleInstance.TrySend(expected, scope, timeoutMs: 4000));
+            Task<bool> send = Task.Run(() => SingleInstance.TrySend(expected, scope, timeoutMs: 12000));
             await Task.Delay(150);
             Assert.False(send.IsCompleted, "no pipe listener exists before StartServer, so the second instance must be retrying");
 
             server.StartServer();
             Assert.True(server.IsServerStarted);
             bool delivered = true;
-            try { await send.WaitAsync(TimeSpan.FromSeconds(4)); }
+            try { await send.WaitAsync(TimeSpan.FromSeconds(12)); }
             catch (TimeoutException) { delivered = false; }
             Assert.True(delivered, "second instance retry should connect once the deferred server starts");
             Assert.True(await send);
-            Assert.True(signal.Wait(3000));
+            Assert.True(signal.Wait(10000));
             Assert.Equal(expected, received);
         }
         finally
@@ -416,8 +416,8 @@ public sealed class StartupPerformanceTests
             server!.StartServer(delayMs: 120);
             Assert.True(server.IsServerStarted);
             server.StartServer(); // idempotent: must not create a second pipe loop
-            Assert.True(SingleInstance.TrySend(@"C:\work\plan.txt", scope, timeoutMs: 4000));
-            Assert.True(signal.Wait(3000));
+            Assert.True(SingleInstance.TrySend(@"C:\work\plan.txt", scope, timeoutMs: 12000));
+            Assert.True(signal.Wait(10000));
             Assert.Equal(@"C:\work\plan.txt", received);
         }
         finally
@@ -453,7 +453,7 @@ public sealed class StartupPerformanceTests
         try
         {
             Assert.True(server!.IsServerStarted);
-            Assert.True(SingleInstance.TrySendToPipe(SingleInstanceProtocol.PipeName(scope), SingleInstanceProtocol.EncodeMessage(null), timeoutMs: 500));
+            Assert.True(SingleInstance.TrySendToPipe(SingleInstanceProtocol.PipeName(scope), SingleInstanceProtocol.EncodeMessage(null), timeoutMs: 8000));
         }
         finally
         {

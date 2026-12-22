@@ -2,7 +2,9 @@ using System.Runtime.InteropServices;
 using Awaf.Core;
 using AwAUI;
 using AwAUI.Desktop;
+using AwAUI.Graphics;
 using AwAUI.Platform;
+using AwAUI.Render;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
 
@@ -123,11 +125,28 @@ public static class Program
                 store.PostToUi(() => store.HandleSecondInstanceActivation(queuedActivation));
 
             var builder = AwAppBuilder.Create().UsePlatformDetect();
-            if (preferGpu) builder.UseGpuRenderer(true); else builder.UseSoftwareRenderer();
+            RenderBackend? renderer = null;
+            if (preferGpu)
+            {
+                builder.UseGpuRenderer(true);
+            }
+            else
+            {
+                var software = new SoftwareRenderBackend();
+                renderer = software;
+                builder.UseRenderer(software);
+            }
+            builder.UseRenderCacheOptions(options =>
+            {
+                options.MaxRasterImageCacheBytes = MemoryBudget.RenderImageCacheBytes;
+                options.MaxGlyphCacheBytes = MemoryBudget.RenderGlyphCacheBytes;
+            });
             builder.UseDefaultTextEngine().ConfigureHost((host, ctx) =>
             {
                 host.UseFluentTheme();
                 store.RegisterHost(host.Root);
+                RuntimeMemory.AttachStore(store);
+                RuntimeMemory.AttachHost(host, renderer);
             });
             StartupTrace.Mark("run-application");
             return builder.RunApplication(new AwafDesktopApplication(store, singleInstance), args);
@@ -299,6 +318,8 @@ public sealed class AwafDesktopApplication : Application
     {
         DisposeStartupServices();
         _store.Dispose();
+        RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true);
+        RuntimeMemory.DetachHost();
         base.OnExit(exitCode);
     }
 }

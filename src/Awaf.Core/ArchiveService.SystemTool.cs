@@ -16,7 +16,7 @@ namespace Awaf.Core;
 public static partial class ArchiveService
 {
     public const string SystemArchiveUnsupportedMessage = "系统不支持读取 7z/RAR 或归档损坏";
-    public const int SystemToolTimeoutMs = 10000;
+    public const int SystemToolTimeoutMs = 20000;
     public const int SystemToolMaxStdoutBytes = 32 * 1024 * 1024;
     public const int SystemToolMaxStderrBytes = 256 * 1024;
 
