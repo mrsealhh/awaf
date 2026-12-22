@@ -70,7 +70,7 @@ public static class Program
         using var session = lifetime.Attach(application, args);
         Pump(platform, clock, 2);
 
-        if (scene != "home")
+        if (scene is not ("home" or "home-solid"))
         {
             if (!Directory.Exists(folder))
             {
@@ -99,7 +99,9 @@ public static class Program
         switch (scene)
         {
             case "home":
-            case "files":
+                break;
+            case "home-solid":
+                store.SetSolidMode(true);
                 break;
             case "icons":
                 store.SetViewMode(ViewMode.Icons);

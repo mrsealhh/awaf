@@ -3,6 +3,7 @@ using System.Numerics;
 using Awaf.Core;
 using AwAUI;
 using AwAUI.Graphics;
+using AwAUI.Platform;
 using AwAUI.UI;
 
 namespace Awaf.App;
@@ -22,6 +23,7 @@ public sealed class HomeView : Component
         _ = store.RecycleListing.Value;
         _ = store.KeymapVersion.Value;
         _ = store.ShellIconVersion.Value;
+        _ = store.DragVersion.Value;
 
         var quick = ShellPlaces.GetQuickPlaces();
         var drives = ShellPlaces.GetDrives();
@@ -48,7 +50,7 @@ public sealed class HomeView : Component
                         Children =
                         [
                             new Div { Class = (ClassValue)"hero-dot" },
-                            new Text("AWAF ORBIT · v0.9.0") { Class = (ClassValue)"hero-eyebrow-text" },
+                            new Text("AWAF ORBIT · v0.10.0") { Class = (ClassValue)"hero-eyebrow-text" },
                         ],
                     },
                     new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },
@@ -88,8 +90,19 @@ public sealed class HomeView : Component
             var card = new AwAUI.UI.Button
             {
                 Id = "home-place-" + place.Id,
-                Class = (ClassValue)"quick-card",
-                OnClick = __ => _ = store.NavigateAsync(place.Path),
+                Class = (ClassValue)("quick-card" + store.DropZoneClass(place.Path)),
+                OnClick = __ =>
+                {
+                    if (store.ConsumeDragClickSuppression()) return;
+                    _ = store.NavigateAsync(place.Path);
+                },
+                OnPointerDown = e =>
+                {
+                    if (e.Button != PointerButtons.Right) return;
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    store.OpenPlaceContextMenu(place.Path, e.Position.X, e.Position.Y);
+                },
                 Children =
                 [
                     new Div
@@ -109,8 +122,9 @@ public sealed class HomeView : Component
                     Ui.Glyph(UiIcons.ChevronRight, "14px", "quick-card-arrow"),
                 ],
             };
-            card.Attributes["title"] = place.Path;
+            card.Attributes["title"] = place.Path + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
             card.Attributes["aria-label"] = place.Label;
+            card.Attributes["data-drop-path"] = place.Path;
             quickGrid.Children.Add(card);
         }
         var recycleCard = new AwAUI.UI.Button
@@ -173,8 +187,19 @@ public sealed class HomeView : Component
                 string parent = Path.GetDirectoryName(captured) ?? captured;
                 var row = new Div
                 {
-                    Class = (ClassValue)"recent-row",
-                    OnClick = __ => _ = store.NavigateAsync(captured),
+                    Class = (ClassValue)("recent-row" + store.DropZoneClass(captured)),
+                    OnClick = __ =>
+                    {
+                        if (store.ConsumeDragClickSuppression()) return;
+                        _ = store.NavigateAsync(captured);
+                    },
+                    OnPointerDown = e =>
+                    {
+                        if (e.Button != PointerButtons.Right) return;
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        store.OpenPlaceContextMenu(captured, e.Position.X, e.Position.Y);
+                    },
                     Children =
                     [
                         new Div { Class = (ClassValue)"recent-icon tone-teal", Children = [ShellIconUi.ForPath(store, captured, 16, UiIcons.ForKey(ShellPlaces.IconKeyForPath(captured)), alt: label)] },
@@ -191,6 +216,7 @@ public sealed class HomeView : Component
                     ],
                 };
                 row.Attributes["title"] = captured;
+                row.Attributes["data-drop-path"] = captured;
                 list.Children.Add(row);
             }
             foreach (string file in recentFiles)
@@ -236,8 +262,19 @@ public sealed class HomeView : Component
             int pct = (int)Math.Round(drive.UsedFraction * 100);
             var driveCard = new Div
             {
-                Class = (ClassValue)"home-drive",
-                OnClick = __ => _ = store.NavigateAsync(drive.RootPath),
+                Class = (ClassValue)("home-drive" + store.DropZoneClass(drive.RootPath)),
+                OnClick = __ =>
+                {
+                    if (store.ConsumeDragClickSuppression()) return;
+                    _ = store.NavigateAsync(drive.RootPath);
+                },
+                OnPointerDown = e =>
+                {
+                    if (e.Button != PointerButtons.Right) return;
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    store.OpenPlaceContextMenu(drive.RootPath, e.Position.X, e.Position.Y);
+                },
                 Children =
                 [
                     new Div
@@ -265,7 +302,8 @@ public sealed class HomeView : Component
                     },
                 ],
             };
-            driveCard.Attributes["title"] = drive.RootPath;
+            driveCard.Attributes["title"] = drive.RootPath + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
+            driveCard.Attributes["data-drop-path"] = drive.RootPath;
             driveChildren.Add(driveCard);
         }
         columns.Children.Add(Card("驱动器", "Storage at a glance", Ui.IconButton("home-refresh", UiIcons.Refresh, "刷新主页", _ => { store.SidebarVersion.Value++; store.TabsVersion.Value++; }, "icon-btn card-action"), new Div { Children = driveChildren }));
@@ -325,8 +363,19 @@ public sealed class HomeView : Component
                 string captured = path;
                 var chip = new AwAUI.UI.Button
                 {
-                    Class = (ClassValue)"home-pin-chip",
-                    OnClick = __ => _ = store.NavigateAsync(captured),
+                    Class = (ClassValue)("home-pin-chip" + store.DropZoneClass(captured)),
+                    OnClick = __ =>
+                    {
+                        if (store.ConsumeDragClickSuppression()) return;
+                        _ = store.NavigateAsync(captured);
+                    },
+                    OnPointerDown = e =>
+                    {
+                        if (e.Button != PointerButtons.Right) return;
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        store.OpenPlaceContextMenu(captured, e.Position.X, e.Position.Y);
+                    },
                     Children =
                     [
                         Ui.Glyph(UiIcons.StarFilled, "13px", "home-pin-icon"),
@@ -334,6 +383,7 @@ public sealed class HomeView : Component
                     ],
                 };
                 chip.Attributes["title"] = captured;
+                chip.Attributes["data-drop-path"] = captured;
                 pinnedRow.Children.Add(chip);
             }
             root.Children.Add(Card("已固定的文件夹", "Pinned favorites", null, pinnedRow));

@@ -811,8 +811,11 @@ public sealed class OperationQueueTests
         Assert.Null(app.FindById("task-center-retry-1"));
         Assert.NotNull(app.FindById("task-center-history-1"));
 
-        // Retry the cancelled-in-queue paste too: copy style disambiguates the existing name as "Alpha - Copy.txt".
+        // Retry the cancelled-in-queue paste too: the existing destination now prompts for overwrite/rename.
         app.Click(app.RequireById("task-center-retry-2"));
+        Assert.True(app.WaitUntil(() => store.Dialog.Peek()?.Kind == DialogKind.Conflict && app.FindById("conflict-rename") is not null));
+        app.Pump(2);
+        app.Click(app.RequireById("conflict-rename"));
         string copiedAgain = Path.Combine(dest, "Alpha - Copy.txt");
         Assert.True(app.WaitUntil(() => store.TaskHistory.Any(t => t.Id == 2 && t.Status == OperationTaskStatus.Completed) && File.Exists(copiedAgain)));
         app.Pump(3);

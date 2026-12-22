@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.9.0%20Flux-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.10.0%20Nova-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.9.0 Flux** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.3 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.9.0 Flux** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 19.7 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.10.0 Nova** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.3 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.10.0 Nova** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 19.7 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -58,11 +58,20 @@
 | v0.6.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.6.0) | `Awaf.exe`、`Awaf-Setup.exe`、22 张截图（含主题工作室与操作历史）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)） |
 | v0.7.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.7.0) | `Awaf.exe`、`Awaf-Setup.exe`、25 张截图（含极简主题、全局快速搜索、聚合目录）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md)） |
 | v0.8.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.8.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（含内容搜索、归档浏览、背景图）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md)） |
-| v0.9.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.9.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（Shell 图标 / 当前界面）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md)） |
+| v0.9.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.9.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（Shell 图标 / 当前界面）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md)） |
+| v0.10.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.10.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.9.0 · Flux：拖放 / 嵌套归档与文档预览 / Shell 图标与回收站 / 托盘与单实例 / 快捷键重映射（当前最新）
+## v0.10.0 · Nova：原生右键菜单 / 跨分区拖放与覆盖提示 / 纯色模式 / 崩溃恢复 / 启动与内存压榨（当前最新）
+
+- **原生右键功能**：文件/文件夹新增打开方式、粘贴到文件夹、发送到（桌面/文档/下载）、复制为路径（带引号）；背景新增查看/排序/属性；侧边栏收藏、已固定文件夹、驱动器与首页卡片/驱动器支持右键位置菜单。
+- **跨分区 / 多视图拖放**：拖放目标覆盖侧边栏收藏/已固定/驱动器、首页快速访问/驱动器/最近文件夹、Columns 分栏行与面板；支持面包屑、侧边栏标签、空白背景、边缘自动滚动与资源管理器 WM_DROPFILES 拖入。
+- **覆盖提示**：复制/移动/粘贴/拖拽/外部拖入遇到同名冲突弹出替换/跳过/保留两者（可应用到本次操作后续冲突）；文件原子覆盖、目录合并覆盖，覆盖项不提供撤销。
+- **纯色模式与更克制的选中样式**、**崩溃安全会话恢复 + 设置备份/还原**、**延后托盘/单实例管道与异步 Shell 图标**、**RuntimeMemory 内存回收策略**。
+- **质量**：936 / 936 测试通过；性能/内存回归测试 65 / 65；28 张截图与 NativeAOT / 安装器重建。
+
+## v0.9.0 · Flux：拖放 / 嵌套归档与文档预览 / Shell 图标与回收站 / 托盘与单实例 / 快捷键重映射
 
 - **拖放 + 标签页拖拽排序**：从 Details（含虚拟滚动）/ List / Icons / Photos 拖动单个或多选项目到文件夹行，默认移动、`Ctrl` 复制；
   走现有可暂停队列 / Task Center / Toast 撤销 / 撤销重做；拒绝拖入自身或子目录、同目录移动为空操作、归档 / 回收站视图保护；

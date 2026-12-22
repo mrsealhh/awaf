@@ -343,14 +343,20 @@ public sealed partial class AwafStore
             Notify("聚合视图是只读虚拟列表，无法粘贴；请打开目标来源文件夹后再操作。", NoticeKind.Info);
             return Task.CompletedTask;
         }
+        return PasteIntoFolderAsync(CurrentFolder);
+    }
+
+    /// <summary>Pastes the internal clipboard into any real destination folder (used by folder/drive context menus and drag-drop).</summary>
+    public Task PasteIntoFolderAsync(string destinationFolder)
+    {
         var clip = _clipboard;
         if (clip is null) { Notify("剪贴板为空，请先复制或剪切文件。", NoticeKind.Info); return Task.CompletedTask; }
-        string dest = CurrentFolder;
-        if (string.IsNullOrEmpty(dest) || !Directory.Exists(dest))
+        if (string.IsNullOrWhiteSpace(destinationFolder) || IsVirtualLocation(destinationFolder) || !Directory.Exists(destinationFolder))
         {
-            Notify("请先打开目标文件夹，再粘贴。", NoticeKind.Info);
+            Notify("目标文件夹不存在或不可用，无法粘贴。", NoticeKind.Info);
             return Task.CompletedTask;
         }
+        string dest = destinationFolder;
         return EnqueueOperationAsync(
             clip.Cut ? "正在移动" : "正在复制",
             clip.Label,
@@ -363,11 +369,13 @@ public sealed partial class AwafStore
         ClipboardState clip, string dest, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
     {
         FileOperationResult result;
+        var session = new ConflictSession();
+        var resolver = CreateConflictResolver(session);
         try
         {
             result = clip.Cut
-                ? await AwaitOnUiAsync(_ops.MoveAsync(clip.Paths, dest, progress, ct, task.Gate))
-                : await AwaitOnUiAsync(_ops.CopyAsync(clip.Paths, dest, progress, ct, task.Gate));
+                ? await AwaitOnUiAsync(_ops.MoveAsync(clip.Paths, dest, progress, ct, task.Gate, resolver))
+                : await AwaitOnUiAsync(_ops.CopyAsync(clip.Paths, dest, progress, ct, task.Gate, resolver));
         }
         catch (OperationCanceledException)
         {
@@ -386,32 +394,43 @@ public sealed partial class AwafStore
             ClipboardVersion.Value++;
         }
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
-        if (!IsHome) await RefreshSelectingAsync(select);
+        await AfterDropRefreshAsync(select, dest, TabIndexForFolder(dest), copy: !clip.Cut, clip.Paths.ToArray()).ConfigureAwait(true);
 
         string verb = clip.Cut ? "移动" : "复制";
+        string extra = result.Skipped > 0 ? $"，已跳过 {result.Skipped} 项" : "";
         if (result.Items.Count > 0)
         {
             var items = result.Items.ToArray();
+            bool overwritten = items.Any(i => i.Overwritten);
             string destinationDir = Path.GetDirectoryName(items[0].Destination) ?? "";
             string detail = items.Length == 1 ? items[0].Destination : $"{items.Length} 项 → {destinationDir}";
-            UndoEntry undo = clip.Cut
-                ? new UndoEntry(verb + " " + items.Length + " 项", () => UndoMoveItemsAsync(items))
-                {
-                    Kind = OperationKind.Move,
-                    Detail = detail,
-                    Redo = () => RedoMoveItemsAsync(items),
-                }
-                : new UndoEntry(verb + " " + items.Length + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
-                {
-                    Kind = OperationKind.Copy,
-                    Detail = detail,
-                    Redo = () => RedoCopyItemsAsync(items),
-                };
-            PushUndo(undo);
+            if (!overwritten)
+            {
+                UndoEntry undo = clip.Cut
+                    ? new UndoEntry(verb + " " + items.Length + " 项", () => UndoMoveItemsAsync(items))
+                    {
+                        Kind = OperationKind.Move,
+                        Detail = detail,
+                        Redo = () => RedoMoveItemsAsync(items),
+                    }
+                    : new UndoEntry(verb + " " + items.Length + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
+                    {
+                        Kind = OperationKind.Copy,
+                        Detail = detail,
+                        Redo = () => RedoCopyItemsAsync(items),
+                    };
+                PushUndo(undo);
+            }
             if (result.Errors.Count > 0)
-                Notify($"已{verb} {items.Length} 项，{result.Errors.Count} 项未完成：{result.Errors[0]}", NoticeKind.Warning, "撤销", () => _ = UndoAsync());
+                Notify($"已{verb} {items.Length} 项{extra}，{result.Errors.Count} 项未完成：{result.Errors[0]}", NoticeKind.Warning, overwritten ? null : "撤销", overwritten ? null : () => _ = UndoAsync());
+            else if (overwritten)
+                Notify($"已{verb} {items.Length} 项{extra}（含覆盖，覆盖项无法撤销）", NoticeKind.Success);
             else
-                Notify($"已{verb} {items.Length} 项", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+                Notify($"已{verb} {items.Length} 项{extra}", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+        }
+        else if (result.Skipped > 0)
+        {
+            Notify($"已跳过 {result.Skipped} 项同名项目", NoticeKind.Info);
         }
         else if (result.Errors.Count > 0)
         {
@@ -421,12 +440,14 @@ public sealed partial class AwafStore
         if (result.Errors.Count > 0)
         {
             string summary = result.Items.Count > 0
-                ? $"已{verb} {result.Items.Count} 项，{result.Errors.Count} 项未完成"
+                ? $"已{verb} {result.Items.Count} 项{extra}，{result.Errors.Count} 项未完成"
                 : "操作未完成：" + result.Errors[0];
             return OperationOutcome.Failure(summary, result.Errors, result.Items.Count, clip.Paths.Count);
         }
         if (result.Items.Count > 0)
-            return OperationOutcome.Success($"已{verb} {result.Items.Count} 项", result.Items.Count, clip.Paths.Count);
+            return OperationOutcome.Success($"已{verb} {result.Items.Count} 项{extra}", result.Items.Count, clip.Paths.Count);
+        if (result.Skipped > 0)
+            return OperationOutcome.Success($"已跳过 {result.Skipped} 项", 0, clip.Paths.Count);
         return OperationOutcome.Success(clip.Cut ? "没有可移动的项目" : "没有可复制的项目", 0, clip.Paths.Count);
     }
 

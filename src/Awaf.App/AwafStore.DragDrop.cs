@@ -28,6 +28,7 @@ public enum DragTargetKind
     Breadcrumb,
     SidebarTab,
     Background,
+    DropPath,
 }
 
 /// <summary>
@@ -48,7 +49,7 @@ public sealed partial class AwafStore
     /// <summary>Maximum scroll step (px) applied per pointer-move auto-scroll tick.</summary>
     public const double DragAutoScrollMaxStepPx = 72.0;
 
-    enum EntryDragHover { None, Row, Crumb, Tab, Background }
+    enum EntryDragHover { None, Row, Crumb, Tab, Background, Path }
 
     sealed class PendingEntryDrag(FileEntry entry, Point start, long pointerId)
     {
@@ -67,6 +68,7 @@ public sealed partial class AwafStore
         public bool Copy { get; set; }
         public string? HoverPath { get; set; }
         public bool HoverIsFolder { get; set; }
+        public string? HoverDropPath { get; set; }
         public EntryDragHover HoverKind { get; set; } = EntryDragHover.None;
         public int HoverCrumbIndex { get; set; } = -1;
         public int HoverTabIndex { get; set; } = -1;
@@ -130,6 +132,8 @@ public sealed partial class AwafStore
     public string? DragTargetPath => _entryDrag?.TargetPath;
     /// <summary>Row under the pointer while dragging (valid folder row, invalid folder row or file row), or null.</summary>
     public string? DragHoverPath => _entryDrag?.HoverKind == EntryDragHover.Row ? _entryDrag.HoverPath : null;
+    /// <summary>Generic drop zone (sidebar drive/favorite, home card, column pane) under the pointer, or null.</summary>
+    public string? DragHoverDropPath => _entryDrag?.HoverKind == EntryDragHover.Path ? _entryDrag.HoverDropPath : null;
     /// <summary>Kind of the valid drop target under the pointer, or None.</summary>
     public DragTargetKind DragTargetKind => _entryDrag?.TargetKind ?? DragTargetKind.None;
     /// <summary>Target sidebar tab index when <see cref="DragTargetKind"/> is SidebarTab; otherwise -1.</summary>
@@ -188,6 +192,16 @@ public sealed partial class AwafStore
         return "";
     }
 
+    /// <summary>Extra class names for a generic drop zone (drive/place/home card/column pane) during an entry drag.</summary>
+    public string DropZoneClass(string path)
+    {
+        var drag = _entryDrag;
+        if (drag is null || string.IsNullOrEmpty(path)) return "";
+        if (drag.TargetKind == DragTargetKind.DropPath && SameNormalizedPath(drag.TargetPath ?? "", path)) return " is-drop-target";
+        if (drag.HoverKind == EntryDragHover.Path && SameNormalizedPath(drag.HoverDropPath ?? "", path)) return " is-drop-invalid";
+        return "";
+    }
+
     /// <summary>Extra class names for the file-area background while an entry drag hovers blank space.</summary>
     public string BackgroundDropClass
     {
@@ -233,6 +247,25 @@ public sealed partial class AwafStore
     }
 
     // ---- Pointer entry points (root view wires these) --------------------------------------------------
+
+    /// <summary>Selects a row for a drag without changing the Columns view panes (used before <see cref="ArmEntryDrag"/>).</summary>
+    public void SelectForDrag(FileEntry entry)
+    {
+        if (_disposed || string.IsNullOrEmpty(entry.Path)) return;
+        if (_selected.Count == 1 && _selected.Contains(entry.Path)) return;
+        _selected.Clear();
+        _selected.Add(entry.Path);
+        _selectionAnchor = entry.Path;
+        _selectionAnchorIndex = IndexOfRow(CurrentRows, entry.Path);
+        SelectionVersion.Value++;
+        RefreshPreviewForSelection();
+        if (QuickLookOpen.Peek())
+        {
+            var selected = SelectedEntries();
+            if (selected.Count == 1) _ = LoadQuickAsync(selected[0].Path);
+            else CloseQuickLook();
+        }
+    }
 
     /// <summary>Arms an entry drag on pointer-down of an already-selected row; movement beyond the threshold starts it.</summary>
     public void ArmEntryDrag(FileEntry entry, Point start, long pointerId = 0)
@@ -297,7 +330,7 @@ public sealed partial class AwafStore
             DragPointer.Value = position;
             AutoScrollForDrag(position);
             var hit = HitTestDropTarget(position);
-            return ApplyEntryDragTarget(hit.Hover, hit.RowPath, hit.IsFolder, hit.Index, hit.Index, modifiers);
+            return ApplyEntryDragTarget(hit.Hover, hit.RowPath, hit.IsFolder, hit.Index, hit.Index, modifiers, hit.DropPath);
         }
         if (_tabDrag is not null)
         {
@@ -337,7 +370,16 @@ public sealed partial class AwafStore
         return ApplyEntryDragTarget(EntryDragHover.Background, null, false, -1, -1, modifiers);
     }
 
-    bool ApplyEntryDragTarget(EntryDragHover hoverKind, string? rowPath, bool rowIsFolder, int crumbIndex, int tabIndex, KeyModifiers modifiers)
+    /// <summary>DOM-independent target resolution for an active entry drag hovering a real folder drop zone (sidebar place/drive, home card, column pane).</summary>
+    public bool UpdateEntryDragPath(string? targetPath, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        if (_disposed) return false;
+        if (string.IsNullOrEmpty(targetPath))
+            return ApplyEntryDragTarget(EntryDragHover.None, null, false, -1, -1, modifiers);
+        return ApplyEntryDragTarget(EntryDragHover.Path, null, false, -1, -1, modifiers, targetPath);
+    }
+
+    bool ApplyEntryDragTarget(EntryDragHover hoverKind, string? rowPath, bool rowIsFolder, int crumbIndex, int tabIndex, KeyModifiers modifiers, string? dropPath = null)
     {
         var drag = _entryDrag;
         if (drag is null) return false;
@@ -357,9 +399,11 @@ public sealed partial class AwafStore
         bool hoverFolder = hover is not null && rowIsFolder;
         int hoverCrumb = hoverKind == EntryDragHover.Crumb ? crumbIndex : -1;
         int hoverTab = hoverKind == EntryDragHover.Tab ? tabIndex : -1;
+        string? hoverDrop = hoverKind == EntryDragHover.Path && !string.IsNullOrWhiteSpace(dropPath) ? dropPath : null;
         if (drag.HoverKind == hoverKind && drag.Copy == copy &&
             string.Equals(drag.HoverPath, hover, StringComparison.OrdinalIgnoreCase) &&
-            drag.HoverIsFolder == hoverFolder && drag.HoverCrumbIndex == hoverCrumb && drag.HoverTabIndex == hoverTab)
+            drag.HoverIsFolder == hoverFolder && drag.HoverCrumbIndex == hoverCrumb && drag.HoverTabIndex == hoverTab &&
+            string.Equals(drag.HoverDropPath, hoverDrop, StringComparison.OrdinalIgnoreCase))
             return drag.TargetPath is not null;
 
         DropCheck check;
@@ -433,6 +477,15 @@ public sealed partial class AwafStore
                 check = ValidateDropTarget(drag.Entries, CurrentFolder, copy);
                 if (check.Allowed) { kind = DragTargetKind.Background; targetPath = check.TargetPath; }
                 break;
+            case EntryDragHover.Path:
+                if (hoverDrop is null)
+                {
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    break;
+                }
+                check = ValidateDropTarget(drag.Entries, hoverDrop, copy);
+                if (check.Allowed) { kind = DragTargetKind.DropPath; targetPath = check.TargetPath; }
+                break;
             default:
                 check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
                 break;
@@ -449,6 +502,7 @@ public sealed partial class AwafStore
                        drag.HoverIsFolder != hoverFolder ||
                        drag.HoverCrumbIndex != hoverCrumb ||
                        drag.HoverTabIndex != hoverTab ||
+                       !string.Equals(drag.HoverDropPath, hoverDrop, StringComparison.OrdinalIgnoreCase) ||
                        !string.Equals(drag.Hint, check.Message, StringComparison.Ordinal);
         drag.Copy = copy;
         drag.HoverKind = hoverKind;
@@ -456,6 +510,7 @@ public sealed partial class AwafStore
         drag.HoverIsFolder = hoverFolder;
         drag.HoverCrumbIndex = hoverCrumb;
         drag.HoverTabIndex = hoverTab;
+        drag.HoverDropPath = hoverDrop;
         drag.TargetKind = kind;
         drag.TargetPath = targetPath;
         drag.TargetTabIndex = targetTab;
@@ -634,11 +689,13 @@ public sealed partial class AwafStore
         string[] sources, string dest, bool copy, int targetTabIndex, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
     {
         FileOperationResult result;
+        var session = new ConflictSession();
+        var resolver = CreateConflictResolver(session);
         try
         {
             result = copy
-                ? await AwaitOnUiAsync(_ops.CopyAsync(sources, dest, progress, ct, task.Gate))
-                : await AwaitOnUiAsync(_ops.MoveAsync(sources, dest, progress, ct, task.Gate));
+                ? await AwaitOnUiAsync(_ops.CopyAsync(sources, dest, progress, ct, task.Gate, resolver))
+                : await AwaitOnUiAsync(_ops.MoveAsync(sources, dest, progress, ct, task.Gate, resolver));
         }
         catch (OperationCanceledException)
         {
@@ -652,32 +709,43 @@ public sealed partial class AwafStore
         }
 
         string verb = copy ? "复制" : "移动";
+        string extra = result.Skipped > 0 ? $"，已跳过 {result.Skipped} 项" : "";
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
         await AfterDropRefreshAsync(select, dest, targetTabIndex, copy, sources).ConfigureAwait(true);
 
         if (result.Items.Count > 0)
         {
             var items = result.Items.ToArray();
+            bool overwritten = items.Any(i => i.Overwritten);
             string destDir = Path.GetDirectoryName(items[0].Destination) ?? "";
             string detail = items.Length == 1 ? items[0].Destination : $"{items.Length.ToString(CultureInfo.InvariantCulture)} 项 → {destDir}";
-            UndoEntry undo = copy
-                ? new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
-                {
-                    Kind = OperationKind.Copy,
-                    Detail = detail,
-                    Redo = () => RedoCopyItemsAsync(items),
-                }
-                : new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + " 项", () => UndoMoveItemsAsync(items))
-                {
-                    Kind = OperationKind.Move,
-                    Detail = detail,
-                    Redo = () => RedoMoveItemsAsync(items),
-                };
-            PushUndo(undo);
+            if (!overwritten)
+            {
+                UndoEntry undo = copy
+                    ? new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
+                    {
+                        Kind = OperationKind.Copy,
+                        Detail = detail,
+                        Redo = () => RedoCopyItemsAsync(items),
+                    }
+                    : new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + " 项", () => UndoMoveItemsAsync(items))
+                    {
+                        Kind = OperationKind.Move,
+                        Detail = detail,
+                        Redo = () => RedoMoveItemsAsync(items),
+                    };
+                PushUndo(undo);
+            }
             if (result.Errors.Count > 0)
-                Notify($"已{verb} {items.Length} 项，{result.Errors.Count} 项未完成：{result.Errors[0]}", NoticeKind.Warning, "撤销", () => _ = UndoAsync());
+                Notify($"已{verb} {items.Length} 项{extra}，{result.Errors.Count} 项未完成：{result.Errors[0]}", NoticeKind.Warning, overwritten ? null : "撤销", overwritten ? null : () => _ = UndoAsync());
+            else if (overwritten)
+                Notify($"已{verb} {items.Length} 项{extra}（含覆盖，覆盖项无法撤销）", NoticeKind.Success);
             else
-                Notify($"已{verb} {items.Length} 项", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+                Notify($"已{verb} {items.Length} 项{extra}", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+        }
+        else if (result.Skipped > 0)
+        {
+            Notify($"已跳过 {result.Skipped} 项同名项目", NoticeKind.Info);
         }
         else if (result.Errors.Count > 0)
         {
@@ -687,12 +755,14 @@ public sealed partial class AwafStore
         if (result.Errors.Count > 0)
         {
             string summary = result.Items.Count > 0
-                ? $"已{verb} {result.Items.Count} 项，{result.Errors.Count} 项未完成"
+                ? $"已{verb} {result.Items.Count} 项{extra}，{result.Errors.Count} 项未完成"
                 : "操作未完成：" + result.Errors[0];
             return OperationOutcome.Failure(summary, result.Errors, result.Items.Count, sources.Length);
         }
         if (result.Items.Count > 0)
-            return OperationOutcome.Success($"已{verb} {result.Items.Count} 项", result.Items.Count, sources.Length);
+            return OperationOutcome.Success($"已{verb} {result.Items.Count} 项{extra}", result.Items.Count, sources.Length);
+        if (result.Skipped > 0)
+            return OperationOutcome.Success($"已跳过 {result.Skipped} 项", 0, sources.Length);
         return OperationOutcome.Success(copy ? "没有可复制的项目" : "没有可移动的项目", 0, sources.Length);
     }
 
@@ -1100,7 +1170,7 @@ public sealed partial class AwafStore
         return false;
     }
 
-    readonly record struct DropHit(EntryDragHover Hover, string? RowPath = null, bool IsFolder = false, int Index = -1);
+    readonly record struct DropHit(EntryDragHover Hover, string? RowPath = null, bool IsFolder = false, int Index = -1, string? DropPath = null);
 
     DropHit HitTestDropTarget(Point position)
     {
@@ -1122,6 +1192,9 @@ public sealed partial class AwafStore
             string? tab = cur.GetAttribute("data-drop-tab-index");
             if (!string.IsNullOrEmpty(tab) && int.TryParse(tab, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tabIndex))
                 return new DropHit(EntryDragHover.Tab, Index: tabIndex);
+            string? dropPath = cur.GetAttribute("data-drop-path");
+            if (!string.IsNullOrEmpty(dropPath))
+                return new DropHit(EntryDragHover.Path, DropPath: dropPath);
             if (cur.GetAttribute("data-drop-background") is not null)
                 return new DropHit(EntryDragHover.Background);
             if (cur.Id == "app-root") break;

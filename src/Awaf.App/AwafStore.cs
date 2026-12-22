@@ -111,6 +111,7 @@ public sealed partial class AwafStore : IDisposable
     public State<string> AddressDraft { get; } = new("");
     public State<HashState?> HashState { get; } = new((HashState?)null);
     public State<string> DialogInput { get; } = new("");
+    public State<bool> ConflictApplyAll { get; } = new(false);
     public State<bool> IsMaximized { get; } = new(false);
 
     public Ref<Element> AppRootRef { get; } = new();

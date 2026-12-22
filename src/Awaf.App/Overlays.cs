@@ -439,15 +439,20 @@ public sealed class ContextMenuOverlay : Component
 
         var items = new NodeList();
         int estimatedHeight;
-        if (menu.OnEmpty)
+        if (menu.IsPlace)
+        {
+            BuildPlaceMenu(store, menu, items);
+            estimatedHeight = 520;
+        }
+        else if (menu.OnEmpty)
         {
             BuildBackgroundMenu(store, items);
-            estimatedHeight = 380;
+            estimatedHeight = 620;
         }
         else
         {
             BuildEntryMenu(store, menu, items);
-            estimatedHeight = 510;
+            estimatedHeight = 640;
         }
 
         double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 292));
@@ -470,6 +475,58 @@ public sealed class ContextMenuOverlay : Component
             OnClick = _ => store.CloseContextMenu(),
             Children = [menuPanel],
         };
+    }
+
+    static void BuildPlaceMenu(AwafStore store, ContextMenuState menu, NodeList items)
+    {
+        string path = menu.PlacePath!;
+        string name = PathUtil.GetDisplayName(path);
+        bool isDrive = PathUtil.IsDriveRoot(path);
+        bool exists = Directory.Exists(path);
+        bool pinned = store.IsPinnedFavorite(path);
+        string subtitle = isDrive ? "驱动器 · " + path : "文件夹 · " + path;
+        if (isDrive)
+        {
+            var drive = ShellPlaces.GetDrives().FirstOrDefault(d => string.Equals(Path.TrimEndingDirectorySeparator(d.RootPath), Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase));
+            if (drive is not null) subtitle = $"{drive.DriveTypeLabel} · {drive.CapacityText}";
+        }
+        items.Add(new Div
+        {
+            Class = (ClassValue)"ctx-head",
+            Children =
+            [
+                new Div { Class = (ClassValue)("ctx-head-icon tone-" + (isDrive ? "azure" : "teal")), Children = [Ui.Glyph(isDrive ? UiIcons.HardDrive : UiIcons.Folder, "20px")] },
+                new Div
+                {
+                    Class = (ClassValue)"ctx-head-text",
+                    Children =
+                    [
+                        new Text(name) { Class = (ClassValue)"ctx-title" },
+                        new Text(subtitle) { Class = (ClassValue)"ctx-sub" },
+                    ],
+                },
+            ],
+        });
+        var quick = new Div { Class = (ClassValue)"ctx-quick" };
+        quick.Children.Add(QuickButton(store, "place-q-open", UiIcons.FolderOpen, "打开", () => _ = store.NavigateAsync(path), disabled: !exists));
+        quick.Children.Add(QuickButton(store, "place-q-tab", UiIcons.FolderPlus, "新标签页", () => store.OpenLocationInNewTab(path), disabled: !exists));
+        quick.Children.Add(QuickButton(store, "place-q-paste", UiIcons.Clipboard, "粘贴到此", () => _ = store.PasteIntoFolderAsync(path), disabled: store.Clipboard is null || !exists));
+        quick.Children.Add(QuickButton(store, "place-q-properties", UiIcons.Info, "属性", () => store.ShowPathProperties(path), disabled: !exists));
+        items.Add(quick);
+
+        items.Add(Item(store, "place-open", "打开", UiIcons.FolderOpen, () => _ = store.NavigateAsync(path), disabled: !exists));
+        items.Add(Item(store, "place-open-tab", "在新标签页中打开", UiIcons.FolderPlus, () => store.OpenLocationInNewTab(path), disabled: !exists));
+        items.Add(Item(store, "place-paste", "粘贴到此处", UiIcons.Clipboard, () => _ = store.PasteIntoFolderAsync(path), disabled: store.Clipboard is null || !exists, hint: "Ctrl+V"));
+        items.Add(Item(store, "place-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal(path), disabled: !exists));
+        items.Add(Separator());
+        items.Add(Item(store, "place-pin", pinned ? "从收藏取消固定" : "固定到收藏", pinned ? UiIcons.StarFilled : UiIcons.Star, () =>
+        {
+            if (pinned) store.UnpinFavorite(path); else store.PinFavorite(path);
+        }));
+        items.Add(Item(store, "place-copy-path", "复制完整路径", UiIcons.Link, () => store.CopyPathToClipboard(path)));
+        items.Add(Item(store, "place-copy-path-quoted", "复制为路径", UiIcons.Copy, () => store.CopyQuotedPathToClipboard(path)));
+        items.Add(Item(store, "place-explorer", "在文件资源管理器中显示", UiIcons.ExternalLink, () => store.RevealInExplorer(path), disabled: !exists));
+        items.Add(Item(store, "place-properties", "属性", UiIcons.Info, () => store.ShowPathProperties(path), disabled: !exists, hint: "Alt+Enter"));
     }
 
     static void BuildBackgroundMenu(AwafStore store, NodeList items)
@@ -550,6 +607,21 @@ public sealed class ContextMenuOverlay : Component
         bool pinned = store.IsHome || store.IsPinnedFavorite(folder);
         items.Add(Item(store, "bg-pin", store.IsHome ? "固定到收藏" : pinned ? "从收藏取消固定" : "固定当前文件夹到收藏", UiIcons.Star, store.TogglePinCurrentFolder, disabled: store.IsHome, hint: "Ctrl+D"));
         items.Add(Item(store, "bg-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal(), disabled: store.IsHome));
+        items.Add(Separator());
+        items.Add(new Text("查看") { Class = (ClassValue)"ctx-section" });
+        items.Add(Item(store, "bg-view-details", "详细信息", UiIcons.List, () => store.SetViewMode(ViewMode.Details), hint: store.ViewMode.Value == ViewMode.Details ? "当前" : null));
+        items.Add(Item(store, "bg-view-icons", "图标", UiIcons.Grid, () => store.SetViewMode(ViewMode.Icons), hint: store.ViewMode.Value == ViewMode.Icons ? "当前" : null));
+        items.Add(Item(store, "bg-view-list", "列表", UiIcons.PanelLeft, () => store.SetViewMode(ViewMode.List), hint: store.ViewMode.Value == ViewMode.List ? "当前" : null));
+        items.Add(Item(store, "bg-view-photos", "照片", UiIcons.Image, () => store.SetViewMode(ViewMode.Photos), hint: store.ViewMode.Value == ViewMode.Photos ? "当前" : null));
+        items.Add(Item(store, "bg-view-columns", "分栏", UiIcons.Columns, () => store.SetViewMode(ViewMode.Columns), hint: store.ViewMode.Value == ViewMode.Columns ? "当前" : null));
+        items.Add(new Text("排序方式") { Class = (ClassValue)"ctx-section" });
+        items.Add(Item(store, "bg-sort-name", "名称", UiIcons.SortAsc, () => store.SetSort(Awaf.Core.SortColumn.Name, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Name ? "当前" : null));
+        items.Add(Item(store, "bg-sort-modified", "修改时间", UiIcons.Clock, () => store.SetSort(Awaf.Core.SortColumn.Modified, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Modified ? "当前" : null));
+        items.Add(Item(store, "bg-sort-type", "类型", UiIcons.Layers, () => store.SetSort(Awaf.Core.SortColumn.Type, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Type ? "当前" : null));
+        items.Add(Item(store, "bg-sort-size", "大小", UiIcons.HardDrive, () => store.SetSort(Awaf.Core.SortColumn.Size, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Size ? "当前" : null));
+        items.Add(Item(store, "bg-sort-toggle", store.SortDescending.Value ? "切换为升序" : "切换为降序", store.SortDescending.Value ? UiIcons.SortAsc : UiIcons.SortDesc, () => store.SetSort(store.SortColumn.Value, !store.SortDescending.Value)));
+        items.Add(Separator());
+        items.Add(Item(store, "bg-properties", "属性", UiIcons.Info, store.ShowCurrentFolderProperties, disabled: store.IsHome, hint: "Alt+Enter"));
         items.Add(Separator());
         items.Add(Item(store, "bg-shortcuts", "键盘快捷键", UiIcons.Keyboard, store.OpenShortcutsDialog, hint: "F1"));
     }
@@ -718,6 +790,10 @@ public sealed class ContextMenuOverlay : Component
             items.Add(Item(store, "ctx-open", entry.IsDirectory ? "打开" : "打开", UiIcons.FolderOpen, () => _ = store.OpenEntryAsync(entry), hint: "Enter"));
             if (entry.IsDirectory)
                 items.Add(Item(store, "ctx-open-tab", "在新标签页中打开", UiIcons.FolderPlus, () => _ = store.OpenEntryInNewTabAsync(entry)));
+            if (!entry.IsDirectory && !library)
+                items.Add(Item(store, "ctx-open-with", "打开方式...", UiIcons.ExternalLink, () => store.OpenWithDialog(entry.Path)));
+            if (entry.IsDirectory)
+                items.Add(Item(store, "ctx-paste-into", "粘贴到文件夹", UiIcons.Clipboard, () => _ = store.PasteIntoFolderAsync(entry.Path), disabled: store.Clipboard is null, hint: "Ctrl+V"));
             items.Add(Item(store, "ctx-quicklook", "快速查看", UiIcons.Eye, store.OpenQuickLook, hint: "Space"));
             if (library)
                 items.Add(Item(store, "ctx-open-location", "打开所在文件夹", UiIcons.FolderOpen, () =>
@@ -751,9 +827,17 @@ public sealed class ContextMenuOverlay : Component
             items.Add(Item(store, "ctx-compress-tar-gz", library ? "压缩为 TAR.GZ（聚合视图只读）" : targets.Count == 1 ? "压缩为 TAR.GZ" : $"压缩 {targets.Count} 项为 TAR.GZ", UiIcons.Package, () => _ = store.CompressSelectionToAsync(targets, ArchiveFormat.TarGz), disabled: library, hint: compressHint));
         }
         items.Add(Separator());
+        if (!library && !store.IsRecycleView && !store.IsArchiveView)
+        {
+            items.Add(new Text("发送到") { Class = (ClassValue)"ctx-section" });
+            items.Add(Item(store, "ctx-send-desktop", "桌面", UiIcons.Desktop, () => _ = store.SendSelectedToDesktopAsync()));
+            items.Add(Item(store, "ctx-send-documents", "文档", UiIcons.FileText, () => _ = store.SendSelectedToDocumentsAsync()));
+            items.Add(Item(store, "ctx-send-downloads", "下载", UiIcons.Download, () => _ = store.SendSelectedToDownloadsAsync()));
+        }
         if (single)
         {
             items.Add(Item(store, "ctx-copy-path", "复制完整路径", UiIcons.Link, () => store.CopyPathToClipboard(entry.Path)));
+            items.Add(Item(store, "ctx-copy-path-quoted", "复制为路径", UiIcons.Copy, () => store.CopyQuotedPathToClipboard(entry.Path)));
             items.Add(Item(store, "ctx-explorer", "在文件资源管理器中显示", UiIcons.ExternalLink, () => store.RevealInExplorer(entry.Path)));
             if (entry.IsDirectory)
             {
@@ -764,6 +848,11 @@ public sealed class ContextMenuOverlay : Component
                 }));
             }
             items.Add(Item(store, "ctx-properties", "属性", UiIcons.Info, () => store.ShowProperties(entry), hint: "Alt+Enter"));
+        }
+        else
+        {
+            items.Add(Item(store, "ctx-copy-path", "复制完整路径", UiIcons.Link, () => store.CopySelectedPathsToClipboard()));
+            items.Add(Item(store, "ctx-copy-path-quoted", "复制为路径", UiIcons.Copy, () => store.CopySelectedPathsToClipboard(quoted: true)));
         }
         items.Add(Separator());
         items.Add(Item(store, "ctx-recycle", "移到回收站", UiIcons.Trash, () => store.DeleteSelection(false), hint: "Delete"));

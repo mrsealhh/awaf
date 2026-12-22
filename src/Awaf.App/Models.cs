@@ -5,7 +5,7 @@ namespace Awaf.App;
 
 public enum ViewMode { Details, Icons, List, Photos, Columns }
 public enum NoticeKind { Info, Success, Warning, Error }
-public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About, Update }
+public enum DialogKind { Prompt, Confirm, Properties, Shortcuts, About, Update, Conflict }
 
 public enum UpdatePhase { Idle, Checking, UpToDate, Available, Downloading, Ready, Failed }
 
@@ -37,9 +37,22 @@ public sealed record DialogState(
     string? PropertyName = null,
     FileEntry? PropertyEntry = null,
     string? PropertyArchivePath = null,
-    RecycleEntry? PropertyRecycleEntry = null);
+    RecycleEntry? PropertyRecycleEntry = null,
+    FileConflictInfo? Conflict = null);
 
-public sealed record ContextMenuState(double X, double Y, FileEntry? Entry, IReadOnlyList<FileEntry> Targets, bool OnEmpty);
+public enum ContextMenuScope { Entry, Background, Place }
+
+public sealed record ContextMenuState(
+    double X,
+    double Y,
+    FileEntry? Entry,
+    IReadOnlyList<FileEntry> Targets,
+    bool OnEmpty,
+    string? PlacePath = null,
+    ContextMenuScope Scope = ContextMenuScope.Entry)
+{
+    public bool IsPlace => Scope == ContextMenuScope.Place && !string.IsNullOrEmpty(PlacePath);
+}
 
 public sealed record TabMenuState(int TabIndex, double X, double Y);
 

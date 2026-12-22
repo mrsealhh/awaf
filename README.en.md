@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.9.0 Flux)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.3 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~19.7 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md).
+- **Latest (v0.10.0 Nova)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.3 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~19.7 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md).
+- **v0.9.0 Flux**: drag & drop + tab reorder, nested archives + 7z/RAR + PDF/Office previews, Shell icons/recycle bin, tray/single-instance/window session, remappable shortcuts & accessibility. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md).
 - **v0.8.0 Surge**: virtual scrolling, content search + saved filters, archive browsing, workspace backdrop, memory squeeze. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md).
 - **v0.7.0 Focus**: Minimal theme, Everything-style search cache, global Quick Search + MCP/CLI search, aggregated libraries, Quick Look find. Release notes: [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md).
 - **v0.6.0 Prism**: Theme Studio, operation history/redo, TAR/TAR.GZ creation, Ogg/Opus/MKV/WebM metadata and local read-only MCP/CLI. Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
@@ -33,7 +34,17 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.9.0 · Flux)
+## Highlights (v0.10.0 · Nova)
+
+**New in v0.10.0 — Explorer-style context menus, cross-partition/multi-view drag-drop with overwrite prompts, solid color mode, crash-safe recovery, startup latency and memory trim policy**
+
+- **Native context menus**: Open with, Send to (Desktop/Documents/Downloads), quoted Copy as path, Paste into folder; background View/Sort/Properties; right-click place menus for sidebar favorites/pinned folders/drives and Home cards/drives.
+- **Cross-partition drag-drop + conflict prompt**: drag selected rows to sidebar favorites/pinned folders/drives, Home cards/drives/recent folders and Columns rows/panes; replace/skip/keep-both dialog with apply-to-all, atomic file replace and directory merge; breadcrumbs/tabs/background/auto-scroll + external `WM_DROPFILES` import.
+- **Solid mode & recovery**: flat opaque classic File Explorer appearance with calmer selection; crash-safe session snapshots and settings backup/restore.
+- **Startup & memory**: tray/single-instance pipe deferred after first frame, async Shell icons, opt-in startup trace; `RuntimeMemory` host/store budgets, post-first-frame trim and tighter bounded caches.
+- **Quality**: **936/936 tests pass**; performance/memory suites 65/65; 28 screenshots; NativeAOT + installer rebuilt for 0.10.0.0.
+
+## Earlier highlights (v0.9.0 · Flux)
 
 **New in v0.9.0 — drag & drop, nested archives + PDF/Office previews, Shell icons/recycle bin, tray/single-instance/window session, remappable shortcuts & accessibility**
 

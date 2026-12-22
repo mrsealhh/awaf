@@ -237,8 +237,19 @@ public sealed class SidebarView : Component
             var tile = new AwAUI.UI.Button
             {
                 Id = "fav-" + place.Id,
-                Class = (ClassValue)("fav-tile" + (active ? " is-active" : "")),
-                OnClick = __ => _ = store.NavigateAsync(place.Path),
+                Class = (ClassValue)("fav-tile" + (active ? " is-active" : "") + store.DropZoneClass(place.Path)),
+                OnClick = __ =>
+                {
+                    if (store.ConsumeDragClickSuppression()) return;
+                    _ = store.NavigateAsync(place.Path);
+                },
+                OnPointerDown = e =>
+                {
+                    if (e.Button != PointerButtons.Right) return;
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    store.OpenPlaceContextMenu(place.Path, e.Position.X, e.Position.Y);
+                },
                 Children =
                 [
                     new Div
@@ -252,6 +263,7 @@ public sealed class SidebarView : Component
             tile.Attributes["title"] = place.Label + "\n" + place.Path;
             tile.Attributes["aria-label"] = place.Label;
             tile.Attributes["aria-pressed"] = active ? "true" : "false";
+            tile.Attributes["data-drop-path"] = place.Path;
             favGrid.Children.Add(tile);
         }
         scroll.Children.Add(new Div
@@ -326,8 +338,19 @@ public sealed class SidebarView : Component
                 }, "icon-btn unpin-btn", size: "12px");
                 var row = new Div
                 {
-                    Class = (ClassValue)("pinned-row" + (active ? " is-active" : "")),
-                    OnClick = __ => _ = store.NavigateAsync(path),
+                    Class = (ClassValue)("pinned-row" + (active ? " is-active" : "") + store.DropZoneClass(path)),
+                    OnClick = __ =>
+                    {
+                        if (store.ConsumeDragClickSuppression()) return;
+                        _ = store.NavigateAsync(path);
+                    },
+                    OnPointerDown = e =>
+                    {
+                        if (e.Button != PointerButtons.Right) return;
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        store.OpenPlaceContextMenu(path, e.Position.X, e.Position.Y);
+                    },
                     Children =
                     [
                         Ui.Glyph(UiIcons.StarFilled, "13px", "pinned-icon"),
@@ -336,6 +359,7 @@ public sealed class SidebarView : Component
                     ],
                 };
                 row.Attributes["title"] = path;
+                row.Attributes["data-drop-path"] = path;
                 pinned.Children.Add(row);
             }
             scroll.Children.Add(pinned);
@@ -363,8 +387,19 @@ public sealed class SidebarView : Component
             int pct = (int)Math.Round(drive.UsedFraction * 100);
             var row = new Div
             {
-                Class = (ClassValue)("drive-row" + (active ? " is-active" : "")),
-                OnClick = __ => _ = store.NavigateAsync(drive.RootPath),
+                Class = (ClassValue)("drive-row" + (active ? " is-active" : "") + store.DropZoneClass(drive.RootPath)),
+                OnClick = __ =>
+                {
+                    if (store.ConsumeDragClickSuppression()) return;
+                    _ = store.NavigateAsync(drive.RootPath);
+                },
+                OnPointerDown = e =>
+                {
+                    if (e.Button != PointerButtons.Right) return;
+                    e.PreventDefault();
+                    e.StopPropagation();
+                    store.OpenPlaceContextMenu(drive.RootPath, e.Position.X, e.Position.Y);
+                },
                 Children =
                 [
                     new Div { Class = (ClassValue)"drive-icon", Children = [ShellIconUi.ForPath(store, drive.RootPath, 16, UiIcons.HardDrive, alt: drive.DisplayName)] },
@@ -392,9 +427,10 @@ public sealed class SidebarView : Component
                     },
                 ],
             };
-            row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText;
+            row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
             row.Attributes["role"] = "button";
             row.Attributes["aria-label"] = drive.DisplayName + "，" + drive.CapacityText;
+            row.Attributes["data-drop-path"] = drive.RootPath;
             if (active) row.Attributes["aria-current"] = "page";
             drives.Children.Add(row);
         }
@@ -488,7 +524,7 @@ public sealed class SidebarView : Component
             [
                 Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", tooltip: $"设置 ({store.EffectiveShortcutDisplay("settings")})", iconSize: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("v0.9.0") { Class = (ClassValue)"side-version" },
+                new Text("v0.10.0") { Class = (ClassValue)"side-version" },
             ],
         };
 

@@ -5,7 +5,28 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- v0.9.x / v1.0 follow-ups: split tabs/dual-pane, external drag-drop/OLE, Shell context-menu extensions/default file manager, bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, startup/memory recovery, crash journal and signing.
+- v0.11 / v1.0 follow-ups: split tabs/dual-pane, external drag-drop/OLE, Shell context-menu extensions/default file manager, bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal and signing.
+
+## [0.10.0] - 2026-12-23
+
+**Nova milestone: Explorer-style context menus + overwrite prompts + cross-partition/multi-view drag-drop, solid color mode, crash-safe recovery, and the startup/memory squeeze.**
+
+### Added
+
+- **Explorer-style context menus**: entry menu adds Open with, Send to (Desktop / Documents / Downloads), quoted Copy as path and Paste into folder; background menu adds View, Sort (column + direction) and folder Properties; sidebar/home places and drives now support right-click place menus and drag-drop targets (`AwafStore.NativeActions.cs`).
+- **Cross-partition / multi-view drag & drop**: generic `data-drop-path` targets cover sidebar favorites/pinned folders/drives, home quick cards/drives/recent folders/pins, and Columns view rows/panes; pointer hit-testing, highlights and drop execution reuse the existing queue/undo pipeline. Drag-drop expansion also adds breadcrumb ancestors, sidebar tabs, blank background targets, edge auto-scroll and external `WM_DROPFILES` Explorer import (`AwafStore.DragDrop.cs`, `AwafStore.ExternalDrop.cs`, `WindowDropTarget.cs`).
+- **Overwrite prompt instead of silent rename**: copy, move, paste, drag-drop and external import now show a Replace / Skip / Keep both conflict dialog (with apply-to-all for the current operation); file replace is atomic via temp+rename, directory replace merges and overwrites conflicting files; overwritten items skip undo to avoid deleting replaced originals (`AwafStore.Conflict.cs`, `FileOperationService`).
+- **Solid color mode + calm selection**: flat opaque classic File Explorer appearance with reduced selection emphasis, Settings toggle and `home-solid` preview scene.
+- **Crash-safe session recovery + settings backup/restore**: periodic session snapshot, recovery on next launch, atomic settings write + backup/restore and corrupt-settings fallback (`SessionRecoveryStore`, `AwafStore.Recovery.cs`).
+- **Startup latency**: tray and single-instance pipe server deferred until after the first frame, Shell icons resolved asynchronously through a bounded loader queue, opt-in `AWAF_STARTUP_TRACE` milestones.
+- **Memory trim policy**: `RuntimeMemory` attaches host/store budgets, coalesces minimize/overlay trims, runs one post-first-frame trim and compacts/trims working set; Shell icon cache capped at 192 entries / 4 MiB, renderer caches 8 MiB raster / 4 MiB glyph, retained images 16 MiB, tighter thumbnail/preview/index budgets.
+
+### Quality
+
+- **936 / 936** tests pass (924 existing + 12 new `NativeMenuAndConflictTests`); `StartupPerformanceTests` / `RuntimeMemoryTests` / `MemoryFootprintTests` 65/65 pass.
+- Headless `context` and `files` scenes zero diagnostics; **28 screenshots** regenerated for the release.
+- NativeAOT `Awaf.exe` and Inno Setup `Awaf-Setup.exe` rebuilt for `0.10.0.0`; published CLI/MCP smoke and silent installer install/uninstall verified.
+- Honest note: startup/memory improvement is implemented with deterministic budget/trim regression tests; measured release numbers should be recorded on the release page after a fresh benchmark run.
 
 ## [0.9.0] - 2026-12-22
 
@@ -481,7 +502,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.10.0
 [0.9.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.7.0

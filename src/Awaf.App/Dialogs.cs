@@ -35,6 +35,11 @@ public sealed class DialogOverlay : Component
     void Dismiss(AwafStore store)
     {
         if (_busy.Peek()) return;
+        if (store.Dialog.Peek()?.Kind == DialogKind.Conflict)
+        {
+            store.CancelConflictDialog();
+            return;
+        }
         store.CloseDialog();
         store.FocusListSoon();
     }
@@ -136,6 +141,9 @@ public sealed class DialogOverlay : Component
             case DialogKind.Update:
                 panelChildren.Add(BuildUpdate(store, dialog));
                 break;
+            case DialogKind.Conflict:
+                panelChildren.Add(BuildConflict(store, dialog));
+                break;
         }
 
         if (dialog.Kind is DialogKind.Prompt or DialogKind.Confirm)
@@ -178,6 +186,83 @@ public sealed class DialogOverlay : Component
             },
             Children = [panel],
         };
+    }
+
+    static Node BuildConflict(AwafStore store, DialogState dialog)
+    {
+        var conflict = dialog.Conflict;
+        bool applyAll = store.ConflictApplyAll.Value;
+        var children = new NodeList
+        {
+            new Div
+            {
+                Class = (ClassValue)"modal-head",
+                Children =
+                [
+                    new Div { Class = (ClassValue)"modal-icon tone-amber", Children = [Ui.Glyph(UiIcons.Alert, "20px")] },
+                    new Div
+                    {
+                        Class = (ClassValue)"modal-head-text",
+                        Children =
+                        [
+                            new Text(dialog.Title) { Class = (ClassValue)"modal-title" },
+                            new Text(conflict is null ? dialog.Message : ConflictDetail(conflict)) { Class = (ClassValue)"modal-message" },
+                        ],
+                    },
+                ],
+            },
+        };
+        if (conflict is not null)
+        {
+            children.Add(new Div
+            {
+                Class = (ClassValue)"prop-grid",
+                Children =
+                [
+                    PropRow("来源", conflict.SourcePath, "wrap mono"),
+                    PropRow("目标", conflict.DestinationPath, "wrap mono"),
+                ],
+            });
+        }
+        children.Add(new Text(conflict is { IsDirectory: true }
+            ? "替换：用来源文件夹合并目标并覆盖同名文件；跳过：保留目标不改动；保留两者：自动使用新名称。"
+            : "替换：覆盖目标文件；跳过：保留目标不改动；保留两者：自动使用新名称。") { Class = (ClassValue)"modal-message" });
+        var applyRow = new Div
+        {
+            Id = "conflict-apply-all",
+            Class = (ClassValue)"modal-check-row",
+            OnClick = _ => store.ToggleConflictApplyAll(),
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)("switch" + (applyAll ? " is-on" : "")),
+                    Children = [new Div { Class = (ClassValue)"switch-knob" }],
+                },
+                new Text("为本次操作的后续冲突应用相同选择") { Class = (ClassValue)"modal-check-label" },
+            ],
+        };
+        applyRow.Attributes["role"] = "checkbox";
+        applyRow.Attributes["aria-checked"] = applyAll ? "true" : "false";
+        applyRow.Attributes["aria-label"] = "为本次操作的后续冲突应用相同选择";
+        children.Add(applyRow);
+        children.Add(new Div
+        {
+            Class = (ClassValue)"modal-actions modal-actions-three",
+            Children =
+            [
+                Ui.Button("conflict-skip", "跳过", _ => store.ResolveConflictDialog(FileConflictDecision.Skip), "btn"),
+                Ui.Button("conflict-rename", "保留两者", _ => store.ResolveConflictDialog(FileConflictDecision.Rename), "btn"),
+                Ui.Button("conflict-replace", conflict is { IsDirectory: true } ? "替换文件夹" : "替换文件", _ => store.ResolveConflictDialog(FileConflictDecision.Replace), "btn danger-solid"),
+            ],
+        });
+        return new Div { Class = (ClassValue)"modal-inner", Children = children };
+    }
+
+    static string ConflictDetail(FileConflictInfo info)
+    {
+        string kind = info.IsDirectory ? "文件夹" : "文件";
+        return $"目标位置已存在名为“{info.Name}”的{kind}，请选择处理方式。";
     }
 
     static Node BuildProperties(AwafStore store, DialogState dialog)
@@ -725,7 +810,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.9.0 · Flux") { Class = (ClassValue)"about-version" },
+                                        new Text("v0.10.0 · Nova") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -1202,7 +1287,7 @@ public sealed partial class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.9.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text("版本 0.10.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

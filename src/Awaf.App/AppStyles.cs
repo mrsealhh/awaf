@@ -1414,6 +1414,9 @@ public static class AppStyles
         .modal-message { font-size: 12px; line-height: 19px; color: var(--text-2); white-space: normal; word-break: break-word; }
         .modal-input { width: 100%; height: 40px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--accent-border); background-color: var(--glass-1); color: var(--text); font-size: 13px; }
         .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+        .modal-actions-three { justify-content: space-between; }
+        .modal-check-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 11px; border: 1px solid var(--border-soft); background-color: var(--glass-1); cursor: pointer; }
+        .modal-check-label { flex: 1; min-width: 0; font-size: 12px; color: var(--text-2); }
         .prop-name { word-break: break-all; }
         .prop-grid { display: flex; flex-direction: column; gap: 1px; overflow: hidden; border-radius: 14px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .prop-row { display: flex; align-items: flex-start; gap: 14px; padding: 9px 12px; border-bottom: 1px solid var(--border-soft); }
@@ -2060,6 +2063,14 @@ public static class AppStyles
         .tab-row.is-drop-invalid { outline: 2px solid var(--danger); outline-offset: -2px; background-color: rgba(255, 117, 117, 0.10); }
         .file-card.is-drop-target { outline: 2px dashed var(--accent-border); outline-offset: -3px; }
         .file-card.is-drop-invalid { outline: 2px dashed rgba(255, 117, 117, 0.45); outline-offset: -3px; }
+        /* v0.11 cross-partition drop zones: sidebar places/drives, home cards, Columns panes/rows */
+        .drive-row.is-drop-target, .fav-tile.is-drop-target, .pinned-row.is-drop-target, .quick-card.is-drop-target,
+        .home-drive.is-drop-target, .recent-row.is-drop-target, .home-pin-chip.is-drop-target,
+        .column-pane.is-drop-target, .column-row.is-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); }
+        .drive-row.is-drop-invalid, .fav-tile.is-drop-invalid, .pinned-row.is-drop-invalid, .quick-card.is-drop-invalid,
+        .home-drive.is-drop-invalid, .recent-row.is-drop-invalid, .home-pin-chip.is-drop-invalid,
+        .column-pane.is-drop-invalid, .column-row.is-drop-invalid { outline: 2px solid var(--danger); outline-offset: -2px; background-color: rgba(255, 117, 117, 0.10); }
+        .column-row.is-drag-source { opacity: 0.55; }
         /* v0.9 Recycle Bin virtual view & Shell icons */
         .file-head.is-recycle, .file-row.is-recycle { grid-template-columns: minmax(0, 1fr) 190px 132px 82px; }
         .file-row.is-recycle .cell-location { font-size: 10.5px; }

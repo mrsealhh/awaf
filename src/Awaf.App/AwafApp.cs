@@ -138,7 +138,7 @@ public sealed class AwafApp : Component
         if (store.SettingsOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 20, Children = [new SettingsOverlay()] });
         if (store.Dialog.Value is not null)
-            rootChildren.Add(new Portal { ZOrder = 30, Children = [new DialogOverlay()] });
+            rootChildren.Add(new Portal { ZOrder = store.Dialog.Value.Kind == DialogKind.Conflict ? 65 : 30, Children = [new DialogOverlay()] });
         if (store.QuickLookOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 40, Children = [new QuickLookOverlay()] });
         if (store.TaskCenterOpen.Value)

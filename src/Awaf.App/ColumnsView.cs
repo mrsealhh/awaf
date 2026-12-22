@@ -26,6 +26,7 @@ public sealed class ColumnsView : Component
         _ = store.SortDescending.Value;
         _ = store.ShowHidden.Value;
         _ = store.FoldersFirst.Value;
+        _ = store.DragVersion.Value;
 
         var rows = store.CurrentRows;
         int count = Math.Min(rows.Count, store.VisibleLimit.Value);
@@ -35,10 +36,11 @@ public sealed class ColumnsView : Component
 
         var strip = new Div { Class = (ClassValue)"columns-strip" };
 
-        var root = new Div { Id = "column-0", Class = (ClassValue)"column-pane is-root" };
+        var root = new Div { Id = "column-0", Class = (ClassValue)("column-pane is-root" + store.DropZoneClass(store.CurrentFolder)) };
         root.Attributes["role"] = "listbox";
         root.Attributes["aria-label"] = "文件列表";
         root.Attributes["aria-multiselectable"] = "true";
+        if (!string.IsNullOrEmpty(store.CurrentFolder)) root.Attributes["data-drop-path"] = store.CurrentFolder;
         var rootScroll = new Div { Class = (ClassValue)"column-scroll" };
         rootScroll.Attributes["role"] = "presentation";
         for (int i = 0; i < count; i++)
@@ -58,7 +60,7 @@ public sealed class ColumnsView : Component
             if (columns.AtCap) strip.Children.Add(BuildCapNote());
         }
 
-        return new Div
+        var outer = new Div
         {
             Class = (ClassValue)"columns-scroll",
             Children = [strip],
@@ -76,6 +78,8 @@ public sealed class ColumnsView : Component
                 store.OpenBackgroundContextMenu(e.Position.X, e.Position.Y);
             },
         };
+        outer.Attributes["data-drop-background"] = "columns";
+        return outer;
     }
 
     static Div BuildChildPane(AwafStore store, ColumnPane pane, int columnIndex, string? nextTrail)
@@ -101,7 +105,7 @@ public sealed class ColumnsView : Component
         };
         head.Attributes["title"] = pane.Path;
 
-        string cls = Ui.Cx(("column-pane", true), ("is-child", true), ("is-loading", pane.Loading), ("is-error", pane.Error is not null));
+        string cls = Ui.Cx(("column-pane", true), ("is-child", true), ("is-loading", pane.Loading), ("is-error", pane.Error is not null)) + store.DropZoneClass(pane.Path);
         var div = new Div
         {
             Id = "column-" + columnIndex,
@@ -109,6 +113,7 @@ public sealed class ColumnsView : Component
             Class = (ClassValue)cls,
             Children = [head],
         };
+        div.Attributes["data-drop-path"] = pane.Path;
 
         if (pane.Loading)
         {
@@ -151,7 +156,7 @@ public sealed class ColumnsView : Component
         bool cut = store.IsCut(entry.Path);
         bool trail = !selected && entry.IsDirectory && !string.IsNullOrEmpty(trailPath) &&
             string.Equals(entry.Path, trailPath, StringComparison.OrdinalIgnoreCase);
-        string cls = Ui.Cx(("column-row", true), ("is-selected", selected), ("is-cut", cut), ("is-trail", trail));
+        string cls = Ui.Cx(("column-row", true), ("is-selected", selected), ("is-cut", cut), ("is-trail", trail)) + store.RowDragClass(entry.Path);
         string display = entry.DisplayName(store.ShowExtensions.Value);
 
         var children = new NodeList
@@ -178,21 +183,33 @@ public sealed class ColumnsView : Component
         row.Attributes["aria-selected"] = selected ? "true" : "false";
         row.Attributes["aria-label"] = display;
         row.Attributes["data-path"] = entry.Path;
+        row.Attributes["data-row-path"] = entry.Path;
+        row.Attributes["data-row-kind"] = entry.IsDirectory ? "folder" : "file";
         row.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
 
         row.OnClick = e =>
         {
             e.StopPropagation();
+            if (store.ConsumeDragClickSuppression()) return;
             bool open = store.HandleColumnRowClick(entry, columnIndex, rowIndex, e.Modifiers);
             if (open) _ = store.OpenEntryAsync(entry);
             else store.FocusListSoon();
         };
         row.OnPointerDown = e =>
         {
-            if (e.Button != PointerButtons.Right) return;
-            e.PreventDefault();
-            e.StopPropagation();
-            store.OpenRowContextMenu(entry, e.Position.X, e.Position.Y);
+            if (e.Button == PointerButtons.Right)
+            {
+                e.PreventDefault();
+                e.StopPropagation();
+                store.OpenRowContextMenu(entry, e.Position.X, e.Position.Y);
+                return;
+            }
+            if (e.Button == PointerButtons.Left && !AwafStore.IsInteractivePointerTarget(e.Target))
+            {
+                if ((e.Modifiers & (KeyModifiers.Control | KeyModifiers.Shift)) == 0)
+                    store.SelectForDrag(entry);
+                store.ArmEntryDrag(entry, e.Position, e.PointerId);
+            }
         };
         return row;
     }

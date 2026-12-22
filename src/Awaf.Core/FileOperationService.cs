@@ -10,16 +10,34 @@ public sealed record FileOperationProgress(
     long BytesDone,
     long BytesTotal);
 
-public sealed record FileOperationItem(string Source, string Destination, bool IsDirectory);
+public sealed record FileOperationItem(string Source, string Destination, bool IsDirectory, bool Overwritten = false);
 
 public sealed record FileOperationResult(
     IReadOnlyList<FileOperationItem> Items,
-    IReadOnlyList<string> Errors)
+    IReadOnlyList<string> Errors,
+    int Skipped = 0)
 {
     public bool Succeeded => Errors.Count == 0;
     public static FileOperationResult Success(params FileOperationItem[] items) => new(items, []);
     public static FileOperationResult Failure(string error) => new([], [error]);
 }
+
+/// <summary>User decision for a destination name collision.</summary>
+public enum FileConflictDecision
+{
+    /// <summary>Replace the existing destination (merge directories, overwrite conflicting files).</summary>
+    Replace,
+    /// <summary>Leave the destination untouched and skip this source item.</summary>
+    Skip,
+    /// <summary>Keep both by picking the next free " - Copy" / " (2)" style name.</summary>
+    Rename,
+}
+
+/// <summary>Describes a top-level destination collision offered to a <see cref="FileConflictResolver"/>.</summary>
+public sealed record FileConflictInfo(string SourcePath, string DestinationPath, string Name, bool IsDirectory, bool IsMove);
+
+/// <summary>Asynchronous collision resolver (the UI prompts the user; null keeps the legacy auto-rename behaviour).</summary>
+public delegate Task<FileConflictDecision> FileConflictResolver(FileConflictInfo conflict, CancellationToken ct);
 
 /// <summary>
 /// File-system mutations with progress, cancellation and deterministic conflict handling.
@@ -36,7 +54,7 @@ public sealed class FileOperationService
     };
 
     sealed record WorkItem(string Source, string Destination, bool IsDirectory, long Size);
-    sealed record WorkGroup(string Source, string Destination, bool IsDirectory, List<WorkItem> Plan);
+    sealed record WorkGroup(string Source, string Destination, bool IsDirectory, List<WorkItem> Plan, bool Overwrite);
 
     public Task<FileOperationResult> CreateFolderAsync(string parentDirectory, string name, CancellationToken ct = default)
     {
@@ -311,15 +329,19 @@ public sealed class FileOperationService
     /// Streams a single file with cooperative pause checkpoints and cancellation. The destination is created
     /// exclusively and removed again if the copy is cancelled or fails, so no partial target is left behind.
     /// </summary>
-    static void CopyFilePausable(string source, string destination, OperationPauseGate? gate, Action<long>? onProgress, CancellationToken ct)
+    static void CopyFilePausable(string source, string destination, OperationPauseGate? gate, Action<long>? onProgress, CancellationToken ct, bool overwrite = false)
     {
         Checkpoint(gate, ct);
         bool created = false;
         long copied = 0;
+        string? directory = Path.GetDirectoryName(destination);
+        string tempPath = overwrite && !string.IsNullOrEmpty(directory)
+            ? Path.Combine(directory, ".awaf-copy-" + Guid.NewGuid().ToString("N") + ".part")
+            : destination;
         try
         {
             using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize, FileOptions.SequentialScan))
-            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize, FileOptions.SequentialScan))
+            using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize, FileOptions.SequentialScan))
             {
                 created = true;
                 byte[] buffer = new byte[CopyBufferSize];
@@ -334,11 +356,17 @@ public sealed class FileOperationService
                     onProgress?.Invoke(copied += read);
                 }
             }
+            if (overwrite && !string.Equals(tempPath, destination, StringComparison.OrdinalIgnoreCase))
+            {
+                // Atomic replace only after the complete stream was written: cancel/failure leaves the old file intact.
+                File.Move(tempPath, destination, overwrite: true);
+                created = false;
+            }
         }
         catch
         {
             // The using blocks above have already closed the streams.
-            if (created) TryDeleteFile(destination);
+            if (created) TryDeleteFile(tempPath);
             throw;
         }
         Checkpoint(gate, ct);
@@ -350,9 +378,10 @@ public sealed class FileOperationService
         string destinationDirectory,
         IProgress<FileOperationProgress>? progress = null,
         CancellationToken ct = default,
-        OperationPauseGate? gate = null)
+        OperationPauseGate? gate = null,
+        FileConflictResolver? conflictResolver = null)
     {
-        return Task.Run(() => CopyCore(sources, destinationDirectory, progress, gate, ct), ct);
+        return Task.Run(() => CopyCoreAsync(sources, destinationDirectory, progress, gate, conflictResolver, ct), ct);
     }
 
     public Task<FileOperationResult> MoveAsync(
@@ -360,9 +389,10 @@ public sealed class FileOperationService
         string destinationDirectory,
         IProgress<FileOperationProgress>? progress = null,
         CancellationToken ct = default,
-        OperationPauseGate? gate = null)
+        OperationPauseGate? gate = null,
+        FileConflictResolver? conflictResolver = null)
     {
-        return Task.Run(() => MoveCore(sources, destinationDirectory, progress, gate, ct), ct);
+        return Task.Run(() => MoveCoreAsync(sources, destinationDirectory, progress, gate, conflictResolver, ct), ct);
     }
 
     public Task<FileOperationResult> DeletePermanentAsync(
@@ -441,10 +471,11 @@ public sealed class FileOperationService
 
     // ---- Core copy ---------------------------------------------------------------------------------------
 
-    FileOperationResult CopyCore(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, CancellationToken ct)
+    async Task<FileOperationResult> CopyCoreAsync(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, FileConflictResolver? conflictResolver, CancellationToken ct)
     {
         var errors = new List<string>();
         var groups = new List<WorkGroup>();
+        int skipped = 0;
         string destDir;
         try
         {
@@ -467,10 +498,34 @@ public sealed class FileOperationService
                     continue;
                 }
                 string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(src));
-                string dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: true);
+                string dest = Path.Combine(destDir, name);
+                bool overwrite = false;
+                bool samePath = string.Equals(Path.TrimEndingDirectorySeparator(src), Path.TrimEndingDirectorySeparator(dest), StringComparison.OrdinalIgnoreCase);
+                if (PathUtil.Exists(dest) && !samePath)
+                {
+                    FileConflictDecision decision = conflictResolver is null
+                        ? FileConflictDecision.Rename
+                        : await conflictResolver(new FileConflictInfo(src, dest, name, isDir, IsMove: false), ct).ConfigureAwait(false);
+                    if (decision == FileConflictDecision.Skip) { skipped++; continue; }
+                    if (decision == FileConflictDecision.Replace)
+                    {
+                        overwrite = true;
+                        if (!isDir && Directory.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                        else if (isDir && File.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                    }
+                    else
+                    {
+                        dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: true);
+                    }
+                }
+                else if (samePath || PathUtil.Exists(dest))
+                {
+                    // Same-folder copy (copy-paste onto itself) duplicates without prompting, matching Explorer.
+                    dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: true);
+                }
                 var plan = new List<WorkItem>();
                 BuildCopyPlan(src, dest, plan, errors, gate, ct);
-                groups.Add(new WorkGroup(src, dest, isDir, plan));
+                groups.Add(new WorkGroup(src, dest, isDir, plan, overwrite));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { errors.Add(DirectoryLister.FriendlyError(ex)); }
@@ -499,11 +554,11 @@ public sealed class FileOperationService
                     {
                         string? parent = Path.GetDirectoryName(work.Destination);
                         if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                        if (!File.Exists(work.Destination))
+                        if (group.Overwrite || !File.Exists(work.Destination))
                         {
                             long baseBytes = bytesDone;
                             CopyFilePausable(work.Source, work.Destination, gate,
-                                copied => tracker.Report(Path.GetFileName(work.Source), completed, baseBytes + Math.Min(copied, work.Size)), ct);
+                                copied => tracker.Report(Path.GetFileName(work.Source), completed, baseBytes + Math.Min(copied, work.Size)), ct, overwrite: group.Overwrite);
                             try { File.SetLastWriteTime(work.Destination, File.GetLastWriteTime(work.Source)); } catch { }
                             try
                             {
@@ -524,10 +579,10 @@ public sealed class FileOperationService
                 tracker.Report(Path.GetFileName(work.Source), completed, bytesDone);
             }
             if (PathUtil.Exists(group.Destination))
-                items.Add(new FileOperationItem(group.Source, group.Destination, group.IsDirectory));
+                items.Add(new FileOperationItem(group.Source, group.Destination, group.IsDirectory, group.Overwrite));
         }
         tracker.Complete();
-        return new FileOperationResult(items, errors);
+        return new FileOperationResult(items, errors, skipped);
     }
 
     void BuildCopyPlan(string source, string destination, List<WorkItem> plan, List<string> errors, OperationPauseGate? gate, CancellationToken ct)
@@ -559,10 +614,11 @@ public sealed class FileOperationService
 
     // ---- Core move ---------------------------------------------------------------------------------------
 
-    FileOperationResult MoveCore(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, CancellationToken ct)
+    async Task<FileOperationResult> MoveCoreAsync(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, FileConflictResolver? conflictResolver, CancellationToken ct)
     {
         var items = new List<FileOperationItem>();
         var errors = new List<string>();
+        int skipped = 0;
         string destDir;
         try
         {
@@ -571,7 +627,7 @@ public sealed class FileOperationService
         }
         catch (Exception ex) { return FileOperationResult.Failure(ex.Message); }
 
-        var pending = new List<(string Source, string Dest, bool IsDir)>();
+        var pending = new List<(string Source, string Dest, bool IsDir, bool Overwrite)>();
         foreach (string raw in sources)
         {
             Checkpoint(gate, ct);
@@ -589,27 +645,57 @@ public sealed class FileOperationService
                     continue;
                 }
                 string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(src));
-                string dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: false);
-                pending.Add((src, dest, isDir));
+                string dest = Path.Combine(destDir, name);
+                bool overwrite = false;
+                if (PathUtil.Exists(dest))
+                {
+                    FileConflictDecision decision = conflictResolver is null
+                        ? FileConflictDecision.Rename
+                        : await conflictResolver(new FileConflictInfo(src, dest, name, isDir, IsMove: true), ct).ConfigureAwait(false);
+                    if (decision == FileConflictDecision.Skip) { skipped++; continue; }
+                    if (decision == FileConflictDecision.Replace) overwrite = true;
+                    else dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: false);
+                }
+                pending.Add((src, dest, isDir, overwrite));
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex) { errors.Add(DirectoryLister.FriendlyError(ex)); }
         }
 
         int total = pending.Count;
         int completed = 0;
-        foreach (var (src, dest, isDir) in pending)
+        foreach (var (src, dest, isDir, overwrite) in pending)
         {
             Checkpoint(gate, ct);
             bool moved = false;
-            try
+            bool fallback = false;
+            bool mergeDirectory = overwrite && isDir && Directory.Exists(dest);
+            if (mergeDirectory)
             {
-                MoveRaw(src, dest, isDir);
-                moved = true;
+                fallback = true;
             }
-            catch (OperationCanceledException) { throw; }
-            catch (IOException)
+            else
             {
-                // Cross-volume move: copy the tree, then remove the original only when everything copied.
+                try
+                {
+                    if (overwrite)
+                    {
+                        if (!isDir && Directory.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                        else if (isDir && File.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                    }
+                    MoveRaw(src, dest, isDir, overwrite);
+                    moved = true;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (IOException)
+                {
+                    // Cross-volume move (or an overwrite directory merge): copy the tree, then remove the source only when everything copied.
+                    fallback = true;
+                }
+                catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
+            }
+            if (!moved && fallback)
+            {
                 try
                 {
                     var errorsBefore = errors.Count;
@@ -625,9 +711,12 @@ public sealed class FileOperationService
                         {
                             string? parent = Path.GetDirectoryName(work.Destination);
                             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                            long itemBase = bytes;
-                            CopyFilePausable(work.Source, work.Destination, gate,
-                                copied => progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytes)), ct);
+                            if (overwrite || !File.Exists(work.Destination))
+                            {
+                                long itemBase = bytes;
+                                CopyFilePausable(work.Source, work.Destination, gate,
+                                    copied => progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytes)), ct, overwrite: overwrite);
+                            }
                         }
                         bytes += work.Size;
                         progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, bytes, totalBytes));
@@ -639,19 +728,18 @@ public sealed class FileOperationService
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
             }
-            catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
 
-            if (moved) items.Add(new FileOperationItem(src, dest, isDir));
+            if (moved) items.Add(new FileOperationItem(src, dest, isDir, overwrite));
             completed++;
             progress?.Report(new FileOperationProgress("移动", Path.GetFileName(src), completed, total, completed, total));
         }
-        return new FileOperationResult(items, errors);
+        return new FileOperationResult(items, errors, skipped);
     }
 
-    static void MoveRaw(string source, string destination, bool isDirectory)
+    static void MoveRaw(string source, string destination, bool isDirectory, bool overwrite = false)
     {
         if (isDirectory) Directory.Move(source, destination);
-        else File.Move(source, destination);
+        else File.Move(source, destination, overwrite);
     }
 
     static void DeletePathPermanently(string path, OperationPauseGate? gate = null, CancellationToken ct = default)
