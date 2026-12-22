@@ -179,6 +179,12 @@ public sealed class QuickLookOverlay : Component
         if (!store.QuickLookOpen.Value) return new Div();
         _ = store.SelectionVersion.Value;
         _ = store.TabsVersion.Value;
+        _ = store.QuickLookFindOpen.Value;
+        _ = store.QuickLookFindQuery.Value;
+        _ = store.QuickLookFindMatchCount.Value;
+        _ = store.QuickLookFindActiveIndex.Value;
+        _ = store.QuickLookFindSupported.Value;
+        _ = store.QuickLookFindMessage.Value;
         int zoom = store.QuickLookZoomPercent.Value;
         var target = store.QuickLook.Value;
         var rows = store.CurrentRows;
@@ -238,6 +244,10 @@ public sealed class QuickLookOverlay : Component
         }
         if (textTarget)
             actions.Children.Add(Ui.IconTextButton("ql-copy-text", UiIcons.Copy, "复制文本", _ => store.CopyPreviewText(data), "btn sm ql-action ql-copy-text", disabled: !canCopyText, tooltip: PreviewUi.CopyTextTooltip(data!), iconSize: "13px"));
+        var findToggle = Ui.IconTextButton("ql-find-toggle", UiIcons.Search, "查找", _ => store.ToggleQuickLookFind(), "btn sm ql-action ql-find-toggle" + (store.QuickLookFindOpen.Value ? " is-active" : ""), tooltip: "在预览中查找 (Ctrl+F)", iconSize: "13px");
+        findToggle.Ref = store.QuickLookFindToggleRef;
+        if (store.QuickLookFindOpen.Value) findToggle.Attributes["aria-pressed"] = "true";
+        actions.Children.Add(findToggle);
         actions.Children.Add(Ui.IconButton("ql-copy-path", UiIcons.Copy, "复制完整路径", _ => store.CopyPathToClipboard(target.Path), "icon-btn ql-action ql-copy-path", disabled: string.IsNullOrEmpty(target.Path), size: "14px"));
         actions.Children.Add(Ui.IconTextButton("ql-open", UiIcons.ExternalLink, "打开", _ => open(), "btn primary sm ql-open", disabled: !loaded, iconSize: "13px"));
         actions.Children.Add(Ui.IconButton("ql-close", UiIcons.Close, "关闭 Quick Look (Esc)", _ => store.CloseQuickLook(), "icon-btn ql-close", size: "15px"));
@@ -252,6 +262,53 @@ public sealed class QuickLookOverlay : Component
                 actions,
             ],
         };
+
+        Div? findBar = null;
+        if (store.QuickLookFindOpen.Value)
+        {
+            bool findSupported = store.QuickLookFindSupported.Value;
+            int findCount = store.QuickLookFindMatchCount.Value;
+            string findMessage = store.QuickLookFindMessage.Value;
+            var countChildren = new NodeList
+            {
+                new Text(store.QuickLookFindStatusText),
+            };
+            var findInput = new Input
+            {
+                Id = "ql-find-input",
+                Ref = store.QuickLookFindInputRef,
+                Class = (ClassValue)"ql-find-input",
+                Value = store.QuickLookFindQuery.Value,
+                Placeholder = "在预览中查找…",
+                OnInput = e => store.SetQuickLookFindQuery(e.Value),
+                OnKeyDown = e =>
+                {
+                    if (store.HandleQuickLookFindInputKey(e))
+                    {
+                        e.PreventDefault();
+                        e.StopPropagation();
+                    }
+                },
+            };
+            var barChildren = new NodeList
+            {
+                Ui.Glyph(UiIcons.Search, "14px", "ql-find-icon"),
+                findInput,
+                new Div { Id = "ql-find-count", Class = (ClassValue)"ql-find-count", Children = countChildren },
+            };
+            if (findMessage.Length > 0)
+                barChildren.Add(new Text(findMessage) { Id = "ql-find-message", Class = (ClassValue)"ql-find-message" });
+            barChildren.Add(new Div { Class = (ClassValue)"flex-spacer" });
+            barChildren.Add(Ui.IconButton("ql-find-prev", UiIcons.ChevronUp, "上一个匹配 (Shift+Enter / Shift+F3)", _ => store.QuickLookFindPrevious(), "icon-btn ql-find-btn", disabled: !findSupported || findCount == 0, size: "13px"));
+            barChildren.Add(Ui.IconButton("ql-find-next", UiIcons.ChevronDown, "下一个匹配 (Enter / F3)", _ => store.QuickLookFindNext(), "icon-btn ql-find-btn", disabled: !findSupported || findCount == 0, size: "13px"));
+            barChildren.Add(Ui.IconButton("ql-find-close", UiIcons.Close, "关闭查找 (Esc)", _ => store.CloseQuickLookFind(), "icon-btn ql-find-btn", size: "13px"));
+            findBar = new Div
+            {
+                Id = "ql-find-bar",
+                Class = (ClassValue)"ql-find-bar",
+                Children = barChildren,
+            };
+        }
 
         Node body;
         if (!loaded)
@@ -284,10 +341,10 @@ public sealed class QuickLookOverlay : Component
 
         var hints = new Div { Class = (ClassValue)"ql-hints" };
         string[] hintParts = imageTarget
-            ? ["← → 切换", "·", "+ / - 缩放", "·", "0 重置", "·", "Space / Esc 关闭"]
+            ? ["← → 切换", "·", "+ / - 缩放", "·", "0 重置", "·", "Ctrl+F 查找", "·", "Space / Esc 关闭"]
             : textTarget
-                ? ["← → 切换", "·", "Ctrl+C 复制", "·", "PgUp / PgDn 滚动", "·", "Space / Esc 关闭"]
-                : ["← → 切换", "·", "Enter 打开", "·", "Space / Esc 关闭"];
+                ? ["← → 切换", "·", "Ctrl+F 查找", "·", "Ctrl+C 复制", "·", "PgUp / PgDn 滚动", "·", "Space / Esc 关闭"]
+                : ["← → 切换", "·", "Enter 打开", "·", "Ctrl+F 查找", "·", "Space / Esc 关闭"];
         foreach (string part in hintParts) hints.Children.Add(new Text(part));
 
         var footer = new Div
@@ -326,7 +383,7 @@ public sealed class QuickLookOverlay : Component
                             e.StopPropagation();
                         }
                     },
-                    Children = [header, body, footer],
+                    Children = findBar is null ? [header, body, footer] : [header, findBar, body, footer],
                 },
             ],
         };

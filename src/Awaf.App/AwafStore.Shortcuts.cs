@@ -22,6 +22,8 @@ public sealed partial class AwafStore
         new("Ctrl + A", "全选当前列表"),
         new("Enter / 双击", "打开文件夹或文件"),
         new("Space", "Quick Look 快速预览；← → 切换；图片 + / - 缩放，0 重置；文本 Ctrl+C 复制"),
+        new("Ctrl + F（Quick Look）", "在预览内容中查找；Enter / F3 下一个，Shift + Enter / Shift + F3 上一个"),
+        new("Esc（Quick Look 查找栏）", "先关闭查找栏，再按一次关闭 Quick Look"),
         new("PageUp / PageDown / Home / End（Quick Look）", "滚动 Quick Look 内容"),
         new("F2", "重命名所选项目；多选时按模板批量重命名"),
         new("Ctrl + C / X / V", "复制 / 剪切 / 粘贴"),
@@ -221,7 +223,28 @@ public sealed partial class AwafStore
     {
         string key = e.Key;
         bool ctrl = (e.Modifiers & KeyModifiers.Control) != 0;
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
         bool buttonTarget = IsButtonTarget(e);
+        bool editing = IsEditingTarget(e);
+        bool findOpen = QuickLookFindOpen.Peek();
+
+        if (ctrl && key.Equals("F", StringComparison.OrdinalIgnoreCase)) { OpenQuickLookFind(); return true; }
+
+        // While the find input is focused, printable keys, arrows and editing chords belong to the input.
+        if (editing)
+        {
+            if (HandleQuickLookFindInputKey(e)) return true;
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase) && findOpen) { CloseQuickLookFind(); return true; }
+            return false;
+        }
+
+        if (findOpen && key.Equals("F3", StringComparison.OrdinalIgnoreCase))
+        {
+            if (shift) QuickLookFindPrevious();
+            else QuickLookFindNext();
+            return true;
+        }
+        if (findOpen && key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) { CloseQuickLookFind(); return true; }
 
         // Let focused Quick Look buttons activate with Enter/Space instead of hijacking them for open/close.
         if (buttonTarget && (key == " " || key.Equals("Enter", StringComparison.OrdinalIgnoreCase))) return false;

@@ -7,25 +7,51 @@ namespace Awaf.App;
 public static partial class PreviewUi
 {
     const int MarkdownPaneBlocks = 24;
-    const int MarkdownQuickBlocks = 360;
+    internal const int MarkdownQuickBlocks = 360;
     const int CodePaneLines = 26;
     const int CodeQuickLines = 600;
     const int CodeFencePaneLines = 32;
     const int CodeFenceQuickLines = 160;
 
-    static Node BuildTextHero(PreviewData data, bool large)
+    internal static bool IsMarkdownPreview(PreviewData data)
     {
         string ext = Path.GetExtension(data.Path).ToLowerInvariant();
-        bool markdown = data.FileKind == FileKind.Markdown || ext is ".md" or ".markdown" or ".mdx";
-        if (markdown) return BuildMarkdownCard(data, large);
-
-        var language = SyntaxHighlighter.DetectLanguage(data.Path);
-        if (language != CodeLanguage.Plain) return BuildCodeCard(data, large, language);
-
-        return BuildPlainTextCard(data, large);
+        return data.FileKind == FileKind.Markdown || ext is ".md" or ".markdown" or ".mdx";
     }
 
-    static Node BuildPlainTextCard(PreviewData data, bool large)
+    /// <summary>Rendered plain text of a Markdown block, used by Quick Look content search.</summary>
+    internal static string MarkdownBlockPlainText(MarkdownBlock block)
+    {
+        return block.Kind switch
+        {
+            MarkdownBlockKind.Heading or MarkdownBlockKind.Paragraph or MarkdownBlockKind.Quote or MarkdownBlockKind.ListItem
+                => MarkdownInlineText(block.Inlines),
+            MarkdownBlockKind.Code => block.Code ?? "",
+            MarkdownBlockKind.TableHeader or MarkdownBlockKind.TableRow
+                => block.Cells is null ? "" : string.Join("\n", block.Cells.Select(MarkdownInlineText)),
+            _ => "",
+        };
+    }
+
+    static string MarkdownInlineText(IReadOnlyList<MarkdownInline> spans)
+    {
+        if (spans.Count == 0) return "";
+        var sb = new System.Text.StringBuilder();
+        foreach (var span in spans) sb.Append(span.Text);
+        return sb.ToString();
+    }
+
+    static Node BuildTextHero(PreviewData data, bool large, AwafStore? store = null)
+    {
+        if (IsMarkdownPreview(data)) return BuildMarkdownCard(data, large, store);
+
+        var language = SyntaxHighlighter.DetectLanguage(data.Path);
+        if (language != CodeLanguage.Plain) return BuildCodeCard(data, large, language, store);
+
+        return BuildPlainTextCard(data, large, store);
+    }
+
+    static Node BuildPlainTextCard(PreviewData data, bool large, AwafStore? store = null)
     {
         string kindLabel = data.FileKind switch
         {
@@ -34,14 +60,40 @@ public static partial class PreviewUi
             _ => "文本",
         };
         var card = TextCardShell(kindLabel, data.LineCount, large, "preview-text-card");
-        string text = (data.Text ?? "").Replace("\t", "  ");
+        string rawText = data.Text ?? "";
         bool clipped = false;
-        if (!large) text = TakeLines(text, 26, out clipped);
-        card.Children.Add(new Div
+        var wrap = new Div { Class = (ClassValue)"preview-code-wrap" };
+        if (!large)
         {
-            Class = (ClassValue)"preview-code-wrap",
-            Children = [new Text(text) { Class = (ClassValue)"preview-code" }],
-        });
+            string text = rawText.Replace("\t", "  ");
+            text = TakeLines(text, 26, out clipped);
+            wrap.Children.Add(new Div
+            {
+                Class = (ClassValue)"preview-code",
+                Children = [new Text(text)],
+            });
+        }
+        else
+        {
+            int activeLine = store?.QuickLookFindActiveIndex.Value >= 0 ? store!.QuickLookFindActiveLine.Value : -1;
+            var lines = new Div { Class = (ClassValue)"preview-code ql-text-lines" };
+            string[] rawLines = rawText.Split('\n');
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                int lineNumber = i + 1;
+                string lineText = rawLines[i].TrimEnd('\r').Replace("\t", "  ");
+                bool active = lineNumber == activeLine;
+                bool matched = store is not null && store.IsQuickLookFindMatchLine(lineNumber);
+                lines.Children.Add(new Div
+                {
+                    Id = active ? "ql-find-current-line" : $"ql-find-line-{lineNumber}",
+                    Class = (ClassValue)("preview-text-line" + (matched ? " has-find-match" : "") + (active ? " ql-find-current-line" : "")),
+                    Children = [new Text(lineText.Length == 0 ? " " : lineText)],
+                });
+            }
+            wrap.Children.Add(lines);
+        }
+        card.Children.Add(wrap);
         if (clipped) card.Children.Add(ClipNote("内容较长 · 按空格打开 Quick Look"));
         return card;
     }
@@ -74,7 +126,7 @@ public static partial class PreviewUi
 
     // ---- Syntax highlighted code ---------------------------------------------------------------------
 
-    static Node BuildCodeCard(PreviewData data, bool large, CodeLanguage language)
+    static Node BuildCodeCard(PreviewData data, bool large, CodeLanguage language, AwafStore? store = null)
     {
         var card = TextCardShell($"{SyntaxHighlighter.Label(language)} · 语法高亮", data.LineCount, large, "preview-text-card", "hl-card");
         var lines = SyntaxHighlighter.HighlightLanguage(data.Text ?? "", language);
@@ -82,7 +134,8 @@ public static partial class PreviewUi
         int shown = Math.Min(lines.Count, limit);
         var wrap = new Div { Class = (ClassValue)"preview-code-wrap hl-wrap" };
         var view = new Div { Class = (ClassValue)"code-view" };
-        AppendCodeLines(view, lines, shown);
+        int activeLine = large && store is not null && store.QuickLookFindActiveIndex.Value >= 0 ? store.QuickLookFindActiveLine.Value : -1;
+        AppendCodeLines(view, lines, shown, large ? activeLine : -1, large && store is not null ? store.IsQuickLookFindMatchLine : null, large);
         wrap.Children.Add(view);
         card.Children.Add(wrap);
         if (lines.Count > shown)
@@ -94,13 +147,15 @@ public static partial class PreviewUi
         return card;
     }
 
-    static void AppendCodeLines(Div view, IReadOnlyList<HighlightedLine> lines, int count)
+    static void AppendCodeLines(Div view, IReadOnlyList<HighlightedLine> lines, int count, int activeLine = -1, Func<int, bool>? hasFindMatch = null, bool quickFind = false)
     {
         if (count <= 0)
         {
+            bool activeEmpty = quickFind && activeLine == 1;
             view.Children.Add(new Div
             {
-                Class = (ClassValue)"code-line",
+                Id = quickFind ? (activeEmpty ? "ql-find-current-line" : "ql-find-line-1") : null,
+                Class = (ClassValue)("code-line" + (activeEmpty ? " ql-find-current-line" : "")),
                 Children =
                 [
                     new Text("1") { Class = (ClassValue)"code-ln" },
@@ -118,9 +173,12 @@ public static partial class PreviewUi
             else
                 foreach (var token in line.Tokens)
                     src.Children.Add(new Span(token.Text == "" ? " " : token.Text) { Class = (ClassValue)("tok " + TokenClass(token.Kind)) });
+            bool active = quickFind && line.Number == activeLine;
+            bool matched = quickFind && hasFindMatch is not null && hasFindMatch(line.Number);
             view.Children.Add(new Div
             {
-                Class = (ClassValue)"code-line",
+                Id = quickFind ? (active ? "ql-find-current-line" : $"ql-find-line-{line.Number}") : null,
+                Class = (ClassValue)("code-line" + (matched ? " has-find-match" : "") + (active ? " ql-find-current-line" : "")),
                 Children =
                 [
                     new Text(line.Number.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"code-ln" },
@@ -145,13 +203,12 @@ public static partial class PreviewUi
 
     // ---- Rich Markdown --------------------------------------------------------------------------------
 
-    static Node BuildMarkdownCard(PreviewData data, bool large)
+    static Node BuildMarkdownCard(PreviewData data, bool large, AwafStore? store = null)
     {
         var doc = MarkdownDocument.Parse(data.Text ?? "");
         var card = TextCardShell("Markdown 预览", data.LineCount, large, "preview-text-card", "md-card");
         var body = new Div { Class = (ClassValue)"preview-md" };
         int limit = large ? MarkdownQuickBlocks : MarkdownPaneBlocks;
-        int shown = 0;
         if (doc.IsEmpty)
         {
             body.Children.Add(new Div
@@ -162,10 +219,18 @@ public static partial class PreviewUi
         }
         else
         {
-            foreach (var block in doc.Blocks)
+            int activeBlock = large && store is not null && store.QuickLookFindActiveIndex.Value >= 0 ? store.QuickLookFindActiveBlock.Value : -1;
+            for (int blockIndex = 0; blockIndex < doc.Blocks.Count && blockIndex < limit; blockIndex++)
             {
-                if (shown++ >= limit) break;
-                body.Children.Add(RenderMarkdownBlock(block, large));
+                bool active = large && blockIndex == activeBlock;
+                bool matched = large && store is not null && store.IsQuickLookFindMatchBlock(blockIndex);
+                string blockClass = "preview-md-block" + (matched ? " has-find-match" : "") + (active ? " ql-find-current-block" : "");
+                body.Children.Add(new Div
+                {
+                    Id = large ? (active ? "ql-find-current-block" : $"ql-find-block-{blockIndex}") : null,
+                    Class = (ClassValue)blockClass,
+                    Children = [RenderMarkdownBlock(doc.Blocks[blockIndex], large)],
+                });
             }
         }
         card.Children.Add(body);
