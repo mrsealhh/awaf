@@ -244,6 +244,7 @@ public sealed partial class AwafStore
             _libraryOrigins.Clear();
             AddressEditing.Value = false;
             Listing.Value = ListingState.Empty(Locations.Home);
+            ResetFileScrollWindow();
             TabsVersion.Value++;
             SidebarVersion.Value++;
             Persist();
@@ -269,6 +270,7 @@ public sealed partial class AwafStore
         _loadCts = cts;
         var ct = cts.Token;
         Listing.Value = new ListingState(location, [], [], 0, true, null, TimeSpan.Zero, DateTime.MinValue);
+        ResetFileScrollWindow();
         LibraryListing.Value = Awaf.Core.LibraryListing.LoadingState(normalized, location, snapshot.Name, snapshot.Directories.ToArray());
         LibraryVersion.Value++;
         TabsVersion.Value++;
@@ -288,6 +290,7 @@ public sealed partial class AwafStore
             if (generation != _navGeneration || _disposed) return false;
             string message = DirectoryLister.FriendlyError(ex);
             Listing.Value = new ListingState(location, [], [], 0, false, message, TimeSpan.Zero, DateTime.Now);
+            ResetFileScrollWindow();
             LibraryListing.Value = Awaf.Core.LibraryListing.ErrorState(normalized, location, snapshot.Name, snapshot.Directories.ToArray(), message);
             LibraryVersion.Value++;
             TabsVersion.Value++;
@@ -345,6 +348,7 @@ public sealed partial class AwafStore
             string message = DirectoryLister.FriendlyError(ex);
             string location = Locations.LibraryLocation(id);
             Listing.Value = new ListingState(location, [], [], 0, false, message, TimeSpan.Zero, DateTime.Now);
+            ResetFileScrollWindow();
             LibraryListing.Value = Awaf.Core.LibraryListing.ErrorState(id, location, snapshot.Name, snapshot.Directories.ToArray(), message);
             LibraryVersion.Value++;
             TabsVersion.Value++;
@@ -421,6 +425,15 @@ public sealed partial class AwafStore
 
         DateTime loadedAt = DateTime.Now;
         Listing.Value = new ListingState(location, result.Entries, filtered, result.HiddenSkipped, false, null, result.Elapsed, loadedAt);
+        if (firstLoad)
+        {
+            ResetFileScrollWindow();
+            if (_selectionAnchorIndex >= 0) EnsureFileRowVisible(_selectionAnchorIndex, filtered.Count);
+        }
+        else
+        {
+            RefreshFileScrollWindow(_fileScrollController.OffsetY);
+        }
         LibraryListing.Value = new Awaf.Core.LibraryListing(
             normalized,
             location,

@@ -328,5 +328,6 @@ public sealed partial class AwafStore
         int from = Math.Min(anchor, index), to = Math.Max(anchor, index);
         for (int i = from; i <= to; i++) _selected.Add(rows[i].Path);
         OnSelectionChanged();
+        EnsureFileRowVisible(index, rows.Count);
     }
 }

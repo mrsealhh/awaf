@@ -178,6 +178,7 @@ public sealed partial class AwafStore
         bool searching = Search.Peek() is not null;
         var entries = searching ? result.AllEntries : FileSorter.Apply(result.AllEntries, BuildListOptions(Filter.Peek()));
         Listing.Value = new ListingState(result.Path, result.AllEntries, entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
+        if (!searching) RefreshFileScrollWindow(_fileScrollController.OffsetY);
 
         if (!searching)
         {

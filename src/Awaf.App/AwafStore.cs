@@ -278,6 +278,7 @@ public sealed partial class AwafStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        UnhookRootLayout();
         DisposeWatcher();
         DisposeUpdates();
         Persist();
@@ -298,6 +299,7 @@ public sealed partial class AwafStore : IDisposable
 
     public void RegisterHost(UIRoot root)
     {
+        HookRootLayout(root);
         _uiRoot = root;
         if (root.Host?.Dispatcher is { } dispatcher)
         {
@@ -477,6 +479,7 @@ public sealed partial class AwafStore : IDisposable
         CancelSearchInternal(clearState: true);
         Filter.Value = "";
         VisibleLimit.Value = 400;
+        ResetFileScrollWindow();
         AddressEditing.Value = false;
         CloseContextMenu();
         CloseQuickLook();
@@ -508,6 +511,7 @@ public sealed partial class AwafStore : IDisposable
             if (homeTab.IsHome)
             {
                 Listing.Value = ListingState.Empty(Locations.Home);
+                ResetFileScrollWindow();
                 Preview.Value = new PreviewTargetState(null, false);
                 TabsVersion.Value++;
                 return true;
@@ -524,6 +528,7 @@ public sealed partial class AwafStore : IDisposable
         var ct = cts.Token;
         string path = location;
         Listing.Value = new ListingState(path, [], [], 0, true, null, TimeSpan.Zero, DateTime.MinValue);
+        ResetFileScrollWindow();
         Preview.Value = new PreviewTargetState(null, false);
         TabsVersion.Value++;
 
@@ -538,6 +543,7 @@ public sealed partial class AwafStore : IDisposable
         {
             if (generation != _navGeneration || _disposed) return false;
             Listing.Value = new ListingState(path, [], [], 0, false, DirectoryLister.FriendlyError(ex), TimeSpan.Zero, DateTime.Now);
+            ResetFileScrollWindow();
             TabsVersion.Value++;
             return false;
         }
@@ -546,11 +552,13 @@ public sealed partial class AwafStore : IDisposable
         if (!result.Success)
         {
             Listing.Value = new ListingState(result.Path, [], [], result.HiddenCount, false, result.Error, result.Elapsed, DateTime.Now);
+            ResetFileScrollWindow();
             TabsVersion.Value++;
             return false;
         }
 
         Listing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
+        ResetFileScrollWindow();
         UpdateWatcher(result.Path);
         AddRecentLocation(result.Path);
         string? selected = null;
@@ -574,6 +582,7 @@ public sealed partial class AwafStore : IDisposable
         }
         TabsVersion.Value++;
         SelectionVersion.Value++;
+        if (_selectionAnchorIndex >= 0) EnsureFileRowVisible(_selectionAnchorIndex, result.Entries.Count);
         RefreshPreviewForSelection();
         Persist();
         FocusListSoon();
@@ -670,6 +679,7 @@ public sealed partial class AwafStore : IDisposable
             CancelLoad();
             CancelPreview();
             Listing.Value = ListingState.Empty(Locations.Home);
+            ResetFileScrollWindow();
             Preview.Value = new PreviewTargetState(null, false);
         }
         else await LoadLocationAsync(ActiveTabModel.Location).ConfigureAwait(true);
@@ -1035,6 +1045,7 @@ public sealed partial class AwafStore : IDisposable
         _selectionAnchor = path;
         _selectionAnchorIndex = index >= 0 ? index : IndexOfRow(CurrentRows, path);
         OnSelectionChanged();
+        if (_selectionAnchorIndex >= 0) EnsureFileRowVisible(_selectionAnchorIndex);
     }
 
     public bool SelectPath(string path)
@@ -1363,6 +1374,7 @@ public sealed partial class AwafStore : IDisposable
         if (ViewMode.Peek() == mode) return;
         bool wasThumbnailView = ViewMode.Peek() is Awaf.App.ViewMode.Icons or Awaf.App.ViewMode.Photos;
         ViewMode.Value = mode;
+        ResetFileScrollWindow();
         if (wasThumbnailView && mode is Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Columns)
             ClearThumbnails();
         if (mode == Awaf.App.ViewMode.Columns) SyncColumnsForSelection();
@@ -1394,6 +1406,7 @@ public sealed partial class AwafStore : IDisposable
         if (listing.Loading || listing.Error is not null || Locations.IsHome(listing.Path)) return;
         var entries = FileSorter.Apply(listing.AllEntries, BuildListOptions(Filter.Peek()));
         Listing.Value = listing with { Entries = entries };
+        ResetFileScrollWindow();
         // Drop hidden selections that no longer match the filter.
         var visible = new HashSet<string>(entries.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
         if (_selected.RemoveWhere(p => !visible.Contains(p)) > 0)
@@ -1518,6 +1531,7 @@ public sealed partial class AwafStore : IDisposable
         density = ThemeRuntime.NormalizeDensity(density);
         if (string.Equals(Density.Peek(), density, StringComparison.Ordinal)) return;
         Density.Value = density;
+        ResetFileScrollWindow();
         Persist();
     }
 
@@ -1532,6 +1546,7 @@ public sealed partial class AwafStore : IDisposable
         if (!string.Equals(Density.Peek(), "comfortable", StringComparison.Ordinal)) { Density.Value = "comfortable"; changed = true; }
         if (ResetBackdropForAppearance()) changed = true;
         ThemeRuntime.ApplyDynamicTheme(this);
+        ResetFileScrollWindow();
         if (changed) Persist();
     }
 
@@ -1563,6 +1578,7 @@ public sealed partial class AwafStore : IDisposable
         int generation = ++_searchGeneration;
         var state = new SearchState { Root = root, Query = query, Running = true, Cts = cts };
         Search.Value = state;
+        ResetFileScrollWindow();
         _selected.Clear();
         SelectionVersion.Value++;
         CancelPreview();
@@ -1594,6 +1610,7 @@ public sealed partial class AwafStore : IDisposable
         state.Outcome = outcome;
         Search.Value = null; // force State change notification
         Search.Value = state;
+        ResetFileScrollWindow();
         if (outcome.Error is not null) Notify("搜索未完成：" + outcome.Error, NoticeKind.Error);
     }
 
@@ -1625,6 +1642,7 @@ public sealed partial class AwafStore : IDisposable
         CancelSearchInternal(clearState: true);
         if (Filter.Peek().Length > 0) Filter.Value = "";
         RecomputeListingEntries();
+        ResetFileScrollWindow();
         SelectionVersion.Value++;
         RefreshPreviewForSelection();
         SyncColumnsForSelection();
