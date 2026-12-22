@@ -250,6 +250,11 @@ public sealed class ShellIconTests
             Assert.Equal(0, app.WarningCount);
             Assert.True(store.UseShellIcons.Peek());
 
+            // v0.10: Shell icons resolve on a background worker, so the row first renders a glyph and swaps to the
+            // cached image after the completion bumps ShellIconVersion. Wait for that reactive update instead of
+            // assuming the icon is ready on the very first pump.
+            Assert.True(app.WaitUntil(() => app.FindById("row-0") is { } firstRow && Subtree(firstRow).Any(e => e.Classes.Contains("shell-icon"))),
+                "shell icon should resolve asynchronously and replace the glyph");
             var row = app.RequireById("row-0");
             Assert.Contains(Subtree(row), e => e.Classes.Contains("shell-icon"));
 
@@ -275,6 +280,7 @@ public sealed class ShellIconTests
             Assert.Equal(0, app.WarningCount);
 
             store.SetShellIcons(true);
+            Assert.True(app.WaitUntil(() => app.FindById("icon-0") is { } firstCard && Subtree(firstCard).Any(e => e.Classes.Contains("shell-icon"))));
             app.Pump(4);
             card = app.RequireById("icon-0");
             Assert.Contains(Subtree(card), e => e.Classes.Contains("shell-icon"));

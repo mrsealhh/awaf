@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -67,8 +66,19 @@ public static class SingleInstanceProtocol
         return false;
     }
 
-    public static string DefaultScope() =>
-        Sanitize(Environment.UserName) + "." + Process.GetCurrentProcess().SessionId.ToString(CultureInfo.InvariantCulture);
+    public static string DefaultScope()
+    {
+        // Avoid Process.GetCurrentProcess().SessionId on the startup critical path; the raw Win32 pair is a few µs.
+        uint session = 0;
+        try { _ = ProcessIdToSessionId(GetCurrentProcessId(), out session); } catch { session = 0; }
+        return Sanitize(Environment.UserName) + "." + session.ToString(CultureInfo.InvariantCulture);
+    }
+
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentProcessId();
+
+    [DllImport("kernel32.dll")]
+    static extern bool ProcessIdToSessionId(uint dwProcessId, out uint pSessionId);
 
     public static string MutexName(string scope) => @"Local\Awaf.SingleInstance." + SanitizeScope(scope);
 
@@ -88,29 +98,67 @@ public static class SingleInstanceProtocol
 
 /// <summary>
 /// Per-user/session single-instance guard: a named mutex elects the first instance and a current-user-only
-/// named pipe forwards activation paths to it. All server work runs asynchronously; failures are logged and
-/// never crash the host.
+/// named pipe forwards activation paths to it. All server work runs on a dedicated background thread (never the
+/// UI thread and never the thread pool) and can be deferred until the first window is shown; failures are logged
+/// and never crash the host. A second instance retries TrySend for its timeout, so a deferred listener loses nothing.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
     readonly Mutex _mutex;
     readonly string _pipeName;
     readonly Action<string?> _onActivate;
-    readonly CancellationTokenSource _cts = new();
-    readonly Task _serverTask;
+    readonly object _serverGate = new();
+    Thread? _serverThread;
     NamedPipeServerStream? _activeServer;
-    bool _disposed;
+    bool _serverStarted;
+    volatile bool _disposed;
 
-    SingleInstance(Mutex mutex, string pipeName, Action<string?> onActivate)
+    SingleInstance(Mutex mutex, string pipeName, Action<string?> onActivate, bool deferServerStart)
     {
         _mutex = mutex;
         _pipeName = pipeName;
         _onActivate = onActivate;
-        _serverTask = Task.Run(() => ServerLoopAsync(_cts.Token));
+        if (!deferServerStart) StartServer();
     }
 
-    /// <summary>Acquires the per-scope mutex and starts the activation pipe server. Returns null when another instance owns it.</summary>
-    public static SingleInstance? TryAcquire(Action<string?> onActivate, string? scope = null)
+    /// <summary>True once the activation pipe server thread has been started (or deferred and not yet started).</summary>
+    public bool IsServerStarted
+    {
+        get { lock (_serverGate) return _serverStarted; }
+    }
+
+    /// <summary>
+    /// Starts the activation pipe listener on a dedicated background thread (optionally after <paramref name="delayMs"/>).
+    /// Safe to call repeatedly and after a deferred acquire; never blocks the calling (UI) thread. A second instance
+    /// launched before the listener is ready keeps retrying for its timeout, so deferring loses no activation requests.
+    /// </summary>
+    public void StartServer(int delayMs = 0)
+    {
+        Thread thread;
+        lock (_serverGate)
+        {
+            if (_disposed || _serverStarted) return;
+            _serverStarted = true;
+            thread = new Thread(() => ServerThreadMain(Math.Max(0, delayMs)))
+            {
+                IsBackground = true,
+                Name = "Awaf.SingleInstance",
+            };
+            _serverThread = thread;
+        }
+        try
+        {
+            thread.Start();
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("single-instance-start", ex);
+            lock (_serverGate) { _serverStarted = false; _serverThread = null; }
+        }
+    }
+
+    /// <summary>Acquires the per-scope mutex and (unless deferred) starts the activation pipe listener. Returns null when another instance owns it.</summary>
+    public static SingleInstance? TryAcquire(Action<string?> onActivate, string? scope = null, bool deferServerStart = false)
     {
         string resolved = string.IsNullOrWhiteSpace(scope) ? SingleInstanceProtocol.DefaultScope() : scope.Trim();
         Mutex? mutex = null;
@@ -132,7 +180,7 @@ public sealed class SingleInstance : IDisposable
                 mutex.Dispose();
                 return null;
             }
-            return new SingleInstance(mutex, SingleInstanceProtocol.PipeName(resolved), onActivate ?? (_ => { }));
+            return new SingleInstance(mutex, SingleInstanceProtocol.PipeName(resolved), onActivate ?? (_ => { }), deferServerStart);
         }
         catch (Exception ex)
         {
@@ -179,55 +227,70 @@ public sealed class SingleInstance : IDisposable
         }
     }
 
-    async Task ServerLoopAsync(CancellationToken ct)
+    // ---- Dedicated listener thread ---------------------------------------------------------------------
+
+    void ServerThreadMain(int delayMs)
     {
-        while (!ct.IsCancellationRequested)
+        if (delayMs > 0)
+        {
+            long deadline = Environment.TickCount64 + delayMs;
+            while (!_disposed)
+            {
+                long remaining = deadline - Environment.TickCount64;
+                if (remaining <= 0) break;
+                Thread.Sleep((int)Math.Min(20, remaining));
+            }
+        }
+
+        while (!_disposed)
         {
             NamedPipeServerStream? pipe = null;
             try
             {
-                pipe = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                _activeServer = pipe;
-                await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                await HandleConnectionAsync(pipe, ct).ConfigureAwait(false);
-                pipe.Dispose();
-                pipe = null;
-                _activeServer = null;
-            }
-            catch (OperationCanceledException)
-            {
-                try { pipe?.Dispose(); } catch { }
-                break;
+                pipe = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
+                lock (_serverGate)
+                {
+                    if (_disposed)
+                    {
+                        try { pipe.Dispose(); } catch { }
+                        break;
+                    }
+                    _activeServer = pipe;
+                }
+                pipe.WaitForConnection();
+                HandleConnection(pipe);
             }
             catch (ObjectDisposedException)
             {
+                // Dispose closed the listening/connected pipe to wake this thread.
                 break;
             }
             catch (Exception ex)
             {
-                if (ct.IsCancellationRequested) break;
+                if (_disposed) break;
                 AppPaths.Log("single-instance-server", ex);
+                Thread.Sleep(50);
+            }
+            finally
+            {
+                if (ReferenceEquals(_activeServer, pipe)) _activeServer = null;
                 try { pipe?.Dispose(); } catch { }
-                _activeServer = null;
-                try { await Task.Delay(50, ct).ConfigureAwait(false); }
-                catch (OperationCanceledException) { break; }
             }
         }
         _activeServer = null;
     }
 
-    async Task HandleConnectionAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    void HandleConnection(NamedPipeServerStream pipe)
     {
-        string? line = await ReadBoundedLineAsync(pipe, SingleInstanceProtocol.MaxMessageBytes, ct).ConfigureAwait(false);
+        string? line = ReadBoundedLine(pipe, SingleInstanceProtocol.MaxMessageBytes);
         string? path = null;
         bool valid = line is not null && SingleInstanceProtocol.TryDecodeMessage(line, out path);
         string ack = valid ? SingleInstanceProtocol.Ack : SingleInstanceProtocol.ErrorAck;
         byte[] ackBytes = Encoding.UTF8.GetBytes(ack + "\n");
         try
         {
-            await pipe.WriteAsync(ackBytes, ct).ConfigureAwait(false);
-            await pipe.FlushAsync(ct).ConfigureAwait(false);
+            pipe.Write(ackBytes, 0, ackBytes.Length);
+            pipe.Flush();
         }
         catch (Exception)
         {
@@ -238,13 +301,13 @@ public sealed class SingleInstance : IDisposable
         catch (Exception ex) { AppPaths.Log("single-instance-activate", ex); }
     }
 
-    static async Task<string?> ReadBoundedLineAsync(Stream stream, int maxBytes, CancellationToken ct)
+    static string? ReadBoundedLine(Stream stream, int maxBytes)
     {
         using var buffer = new MemoryStream();
         byte[] chunk = new byte[256];
         while (buffer.Length <= maxBytes)
         {
-            int read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), ct).ConfigureAwait(false);
+            int read = stream.Read(chunk, 0, chunk.Length);
             if (read <= 0) break;
             int newline = Array.IndexOf(chunk, (byte)'\n', 0, read);
             if (newline >= 0)
@@ -272,16 +335,23 @@ public sealed class SingleInstance : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        try { _cts.Cancel(); } catch { }
-        NamedPipeServerStream? server = _activeServer;
-        _activeServer = null;
+        Thread? thread;
+        NamedPipeServerStream? server;
+        lock (_serverGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            thread = _serverThread;
+            server = _activeServer;
+            _activeServer = null;
+        }
         try { server?.Dispose(); } catch { }
-        try { _serverTask.Wait(1000); } catch { }
+        if (thread is not null && thread != Thread.CurrentThread)
+        {
+            try { thread.Join(1000); } catch { }
+        }
         try { _mutex.ReleaseMutex(); } catch { }
         try { _mutex.Dispose(); } catch { }
-        try { _cts.Dispose(); } catch { }
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

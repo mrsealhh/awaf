@@ -137,7 +137,7 @@ public sealed class TrayIconService : IDisposable
     public int TaskbarRebuildCount => Volatile.Read(ref _taskbarRebuildCount);
     public IntPtr MessageWindowHandle => _trayHwnd;
 
-    public void Start()
+    public void Start(bool waitForReady = true)
     {
         lock (_lifeLock)
         {
@@ -150,13 +150,21 @@ public sealed class TrayIconService : IDisposable
         if (!_native || !OperatingSystem.IsWindows())
         {
             _iconVisible = _desiredEnabled;
+            SignalReady();
             return;
         }
 
-        _thread = new Thread(TrayThreadMain) { IsBackground = true, Name = "Awaf.Tray" };
+        _thread = new Thread(TrayThreadMain) { IsBackground = true, Name = "Awaf.Tray", Priority = ThreadPriority.BelowNormal };
         try { _thread.SetApartmentState(ApartmentState.STA); } catch { }
         _thread.Start();
-        _ready.Wait(TimeSpan.FromSeconds(2));
+        // Deferred desktop startup uses waitForReady:false so no caller ever blocks on icon extraction / Shell_NotifyIcon.
+        if (waitForReady) _ready.Wait(TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>True once the native tray thread signaled readiness (or the non-native seam was started).</summary>
+    internal bool IsReady
+    {
+        get { try { return _ready.IsSet; } catch (ObjectDisposedException) { return false; } }
     }
 
     void SignalReady()
@@ -246,15 +254,18 @@ public sealed class TrayIconService : IDisposable
 
         if (_native && OperatingSystem.IsWindows())
         {
-            IntPtr hwnd = _trayHwnd;
-            if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
             Thread? thread = _thread;
-            if (thread is not null && thread.IsAlive && !thread.Join(2000))
+            if (thread is not null && thread.IsAlive)
             {
-                // Last-resort cleanup if the tray thread failed to exit cleanly.
-                hwnd = _trayHwnd;
-                if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-                thread.Join(500);
+                // The window handle may not exist yet if Dispose races the tray thread's startup; keep posting WM_CLOSE
+                // while the thread finishes creating its hidden window instead of blocking for the full join timeout.
+                long deadline = Environment.TickCount64 + 2000;
+                while (thread.IsAlive && Environment.TickCount64 < deadline)
+                {
+                    IntPtr hwnd = _trayHwnd;
+                    if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                    thread.Join(15);
+                }
             }
         }
         _iconVisible = false;
@@ -293,6 +304,12 @@ public sealed class TrayIconService : IDisposable
             }
 
             _taskbarCreatedMessage = RegisterWindowMessageW("Taskbar Created");
+            // Dispose may have raced window creation (deferred start); quit immediately instead of entering the loop.
+            if (_disposed)
+            {
+                PostQuitMessage(0);
+                return;
+            }
             _hicon = LoadTrayIcon(out _ownsIcon);
             if (_desiredEnabled) AddIconCore();
             SignalReady();

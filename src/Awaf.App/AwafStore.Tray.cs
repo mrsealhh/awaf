@@ -17,6 +17,25 @@ public sealed partial class AwafStore
     public State<bool> MinimizeToTray { get; } = new(false);
     public State<int> RecentVersion { get; } = new(0);
 
+    /// <summary>
+    /// Set by the desktop host when tray startup is deferred past the first frame. In that window the tray icon does
+    /// not exist yet, so minimize-to-tray must keep minimizing normally instead of hiding the window unreachably.
+    /// Headless/preview stores leave this false and keep the historical immediate behaviour.
+    /// </summary>
+    public bool TrayHostDeferred { get; set; }
+
+    /// <summary>True once the deferred tray service has actually started; toggled by <see cref="DeferredTrayController"/>.</summary>
+    public bool TrayAvailable { get; private set; }
+
+    /// <summary>Whether minimizing to the notification area is currently safe (tray exists when startup defers it).</summary>
+    public bool CanHideToTray => !TrayHostDeferred || TrayAvailable;
+
+    public void SetTrayAvailable(bool available)
+    {
+        if (_disposed) return;
+        TrayAvailable = available;
+    }
+
     /// <summary>True while the main window is hidden to the notification area.</summary>
     public bool IsHiddenToTray { get; private set; }
 
@@ -71,6 +90,8 @@ public sealed partial class AwafStore
     public void HideWindowToTray()
     {
         if (_disposed) return;
+        // Deferred tray startup: never hide the window before an icon exists to restore it.
+        if (!CanHideToTray) return;
         if (_window is not null)
         {
             if (_window.IsClosed) return;
@@ -181,7 +202,7 @@ public sealed partial class AwafStore
         window.PositionChanged += _ => CaptureWindowPlacement();
         window.StateChanged += w =>
         {
-            if (!_handlingTrayHide && w.WindowState == WindowState.Minimized && MinimizeToTray.Peek() && EnableTrayIcon.Peek())
+            if (!_handlingTrayHide && w.WindowState == WindowState.Minimized && MinimizeToTray.Peek() && EnableTrayIcon.Peek() && CanHideToTray)
                 HideWindowToTray();
             if (w.WindowState != WindowState.Minimized) CaptureWindowPlacement();
         };
@@ -242,6 +263,7 @@ public sealed partial class AwafStore
     public void HandleSecondInstanceActivation(string? path)
     {
         if (_disposed) return;
+        StartupTrace.Mark("second-instance-activated");
         if (string.IsNullOrWhiteSpace(path)) ShowWindowFromTray();
         else _ = OpenExternalLocationAsync(path);
     }

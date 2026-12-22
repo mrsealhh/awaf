@@ -314,6 +314,7 @@ public sealed class FileAreaView : Component
         _ = store.ClipboardVersion.Value;
         _ = store.RecycleListing.Value;
         _ = store.UseShellIcons.Value;
+        _ = store.ShellIconVersion.Value;
 
         var card = new Div { Class = (ClassValue)"file-card" };
         card.Attributes["role"] = "region";

@@ -140,8 +140,11 @@ public sealed partial class AwafStore : IDisposable
         _searchIndexDirectory = string.IsNullOrWhiteSpace(indexDirectory) ? FilenameIndex.DefaultDirectory : indexDirectory!;
         _settingsPath = settingsPath ?? AppPaths.SettingsFile;
         _recycleRootOverride = recycleBinRootOverride;
+        StartupTrace.Mark("store-ctor-enter");
         AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
+        StartupTrace.Mark("store-settings-loaded");
         ApplySettings(settings);
+        StartupTrace.Mark("store-settings-applied");
 
         if (restoreSession && settings.Tabs.Count > 0)
         {
@@ -189,6 +192,7 @@ public sealed partial class AwafStore : IDisposable
             }
         }
         ActiveTab.Value = active;
+        StartupTrace.Mark("store-ctor-done");
     }
 
     /// <summary>Directory holding persistent search index files (tests inject a temp directory).</summary>
@@ -202,6 +206,7 @@ public sealed partial class AwafStore : IDisposable
     {
         if (_started || !_autoLoadRequested || _disposed) return;
         _started = true;
+        StartupTrace.Mark("store-start");
         _ = LoadActiveTabAsync(_startupSelectPath);
         if (_checkUpdatesOnStart && AutoCheckUpdates.Peek()) ScheduleStartupUpdateCheck();
     }
@@ -300,6 +305,7 @@ public sealed partial class AwafStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        DisposeShellIconLoader();
         CancelDragInternal(suppressClick: false);
         _suppressClickAfterDrag = false;
         UnhookRootLayout();
@@ -359,7 +365,7 @@ public sealed partial class AwafStore : IDisposable
     public void BeginDragMove() { if (_window is not null) _window.BeginDragMove(); }
     public void MinimizeWindow()
     {
-        if (MinimizeToTray.Peek() && EnableTrayIcon.Peek()) { HideWindowToTray(); return; }
+        if (MinimizeToTray.Peek() && EnableTrayIcon.Peek() && CanHideToTray) { HideWindowToTray(); return; }
         _window?.Minimize();
     }
     public void ToggleMaximizeWindow() { _window?.ToggleMaximize(); }
@@ -614,6 +620,7 @@ public sealed partial class AwafStore : IDisposable
         }
 
         Listing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
+        StartupTrace.MarkOnce("listing-loaded");
         ResetFileScrollWindow();
         UpdateWatcher(result.Path);
         AddRecentLocation(result.Path);

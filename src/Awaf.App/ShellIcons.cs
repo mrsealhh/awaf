@@ -12,6 +12,14 @@ internal sealed record ShellIconRequest(string Key, string Path, uint Attributes
 
 internal sealed record ShellIconPixels(int Width, int Height, byte[] Rgba, long? EstimatedBytes = null);
 
+/// <summary>Three-state cache lookup used by the non-blocking UI path (Missing means "enqueue a background resolve").</summary>
+internal enum ShellIconLookup
+{
+    Missing,
+    Cached,
+    Failed,
+}
+
 public readonly record struct ShellIconInfo(ImageSource Source, int Width, int Height, string Key, long EstimatedBytes, Bitmap? Bitmap = null);
 
 public readonly record struct ShellIconCacheStats(
@@ -50,6 +58,10 @@ public static class ShellIconService
     static int s_evictions;
     static int s_failures;
     static int s_resolved;
+    static long s_version;
+
+    /// <summary>Monotonic cache version; bumped whenever an entry is added or the cache is cleared (diagnostics/tests).</summary>
+    public static long Version => Interlocked.Read(ref s_version);
 
     sealed class CacheEntry(ShellIconInfo info)
     {
@@ -112,18 +124,72 @@ public static class ShellIconService
             s_resolved = 0;
         }
         foreach (var entry in entries) Release(entry.Info);
+        Interlocked.Increment(ref s_version);
+    }
+
+    /// <summary>
+    /// Cache-only lookup: never touches Win32 or blocks. Cached hits refresh the LRU; Failed means the key already
+    /// failed and should not be retried; Missing tells the UI to request background resolution.
+    /// </summary>
+    internal static ShellIconLookup Lookup(ShellIconRequest request, out ShellIconInfo info)
+    {
+        info = default;
+        lock (s_gate)
+        {
+            if (s_cache.TryGetValue(request.Key, out var cached))
+            {
+                s_hits++;
+                s_lru.Remove(cached);
+                s_lru.AddFirst(cached);
+                info = cached.Value.Info;
+                return ShellIconLookup.Cached;
+            }
+            if (s_failed.Contains(request.Key))
+                return ShellIconLookup.Failed;
+            return ShellIconLookup.Missing;
+        }
+    }
+
+    /// <summary>Background/blocking resolve entry point for the async loader (same cache, LRU and failure semantics).</summary>
+    internal static bool ResolveRequest(ShellIconRequest request, out ShellIconInfo info) => Resolve(request, out info);
+
+    /// <summary>Builds the request the UI uses for an entry, including the Recycle Bin's original-name extension mapping.</summary>
+    internal static ShellIconRequest BuildStoreEntryRequest(AwafStore store, FileEntry entry, bool large)
+    {
+        if (store.IsRecycleView && store.RecycleEntryForPath(entry.Path) is { } recycle)
+            return recycle.IsDirectory ? BuildDirectoryRequest(large) : BuildExtensionRequest(Path.GetExtension(recycle.Name), large);
+        return BuildEntryRequest(entry, large);
     }
 
     internal static ShellIconRequest BuildEntryRequest(FileEntry entry, bool large)
     {
         string path = entry.Path ?? "";
+        int size = large ? LargeSize : SmallSize;
         if (entry.IsDirectory)
         {
-            if (!IsVirtualPath(path) && Directory.Exists(path) && BuildPathRequest(path, large) is { } dirRequest && dirRequest.Key.StartsWith("drive:", StringComparison.Ordinal))
-                return dirRequest;
+            // Directory entries already carry IsDirectory, so avoid Directory.Exists on the UI thread for every row.
+            // Drive roots are the only directories with a distinct Shell icon; cheap shape check avoids Path.GetFullPath per row.
+            if (!IsVirtualPath(path) && (path.Length is 2 or 3) && path[1] == ':' && PathUtil.IsDriveRoot(path))
+            {
+                try
+                {
+                    string full = Path.GetFullPath(path);
+                    string root = Path.GetPathRoot(full) ?? "";
+                    string trimmedFull = Path.TrimEndingDirectorySeparator(full);
+                    string trimmedRoot = Path.TrimEndingDirectorySeparator(root);
+                    if (root.Length > 0 && string.Equals(trimmedFull, trimmedRoot, StringComparison.OrdinalIgnoreCase))
+                        return new ShellIconRequest($"drive:{trimmedFull.ToLowerInvariant()}@{size}", full, FILE_ATTRIBUTE_DIRECTORY, false, size);
+                }
+                catch
+                {
+                    // Fall through to the shared folder icon request.
+                }
+            }
             return BuildDirectoryRequest(large);
         }
-        if (!IsVirtualPath(path) && File.Exists(path) && IsRealPathExtension(Path.GetExtension(path)))
+        // Only shell-special real files need per-path resolution; only stat those (the 99% extension path never touches disk).
+        string ext = Path.GetExtension(path);
+        if (!IsVirtualPath(path) && IsRealPathExtension(ext) && File.Exists(path))
         {
             if (BuildPathRequest(path, large) is { } fileRequest) return fileRequest;
         }
@@ -271,6 +337,7 @@ public static class ShellIconService
             var node = s_lru.AddFirst(entry);
             s_cache[request.Key] = node;
             s_bytes += estimated;
+            s_version++;
             EvictLocked();
             info = created;
             return true;
@@ -566,18 +633,37 @@ internal static class ShellIconNative
 /// <summary>UI helper that renders a Shell icon image when enabled/available and otherwise falls back to a glyph.</summary>
 public static class ShellIconUi
 {
+    /// <summary>
+    /// Non-blocking lookup for rows/sidebar/Home: returns a cached Shell icon immediately, schedules a background
+    /// resolve on a cache miss and returns null so the caller renders its built-in glyph until the icon is ready.
+    /// Never calls SHGetFileInfoW on the UI thread.
+    /// </summary>
     public static ImageSource? TryForEntry(AwafStore store, FileEntry entry, bool large = false)
     {
         if (!store.UseShellIcons.Value || entry is null) return null;
-        if (store.IsRecycleView && store.RecycleEntryForPath(entry.Path) is { } recycle)
-            return ShellIconService.GetIconForExtension(recycle.IsDirectory ? null : Path.GetExtension(recycle.Name), recycle.IsDirectory, large);
-        return ShellIconService.GetIconForEntry(entry, large);
+        var request = ShellIconService.BuildStoreEntryRequest(store, entry, large);
+        return TryRequest(store, request);
     }
 
     public static ImageSource? TryForPath(AwafStore store, string? path, bool large = false)
     {
         if (!store.UseShellIcons.Value || string.IsNullOrWhiteSpace(path)) return null;
-        return ShellIconService.GetIconForPath(path, large);
+        var request = ShellIconService.BuildPathRequest(path, large);
+        return request is { } resolved ? TryRequest(store, resolved) : null;
+    }
+
+    static ImageSource? TryRequest(AwafStore store, ShellIconRequest request)
+    {
+        switch (ShellIconService.Lookup(request, out var info))
+        {
+            case ShellIconLookup.Cached:
+                return info.Source;
+            case ShellIconLookup.Failed:
+                return null;
+            default:
+                store.RequestShellIcon(request);
+                return null;
+        }
     }
 
     public static Node ForEntry(AwafStore store, FileEntry entry, double size, SvgDocument fallback, string glyphClass = "", bool large = false, string? alt = null)
