@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -138,6 +139,7 @@ public sealed partial class AwafSettings
     public int ActiveTab { get; set; }
     public string? LastFolder { get; set; }
 
+    public const int CurrentSchemaVersion = 1;
     public const int CurrentShortcutConfigVersion = ShortcutCatalog.ConfigVersion;
     public const int MaxShortcutOverrides = 64;
     public const int MaxFolderViews = 128;
@@ -194,6 +196,7 @@ public sealed partial class AwafSettings
 
     public void Normalize()
     {
+        if (SchemaVersion <= 0 || SchemaVersion > CurrentSchemaVersion) SchemaVersion = CurrentSchemaVersion;
         ShortcutConfigVersion = CurrentShortcutConfigVersion;
         ShortcutOverrides = ShortcutCatalog.NormalizeOverrides(ShortcutOverrides);
         if (string.IsNullOrWhiteSpace(Accent)) Accent = "aurora";
@@ -305,27 +308,74 @@ public static class AppPaths
 
 public static class SettingsStore
 {
+    public static string BackupPath(string? path = null) => (path ?? AppPaths.SettingsFile) + ".bak";
+
     public static AwafSettings Load(string? path = null)
     {
         string file = path ?? AppPaths.SettingsFile;
+        if (TryLoadFile(file, out AwafSettings primary)) return primary;
+        string backup = BackupPath(file);
+        if (TryLoadFile(backup, out AwafSettings fromBackup))
+        {
+            // Primary is missing or corrupt: restore it from the last known-good backup.
+            TryCopyAtomic(backup, file);
+            return fromBackup;
+        }
+        return new AwafSettings();
+    }
+
+    /// <summary>Explicitly restores the primary settings file from <c>settings.json.bak</c>.</summary>
+    public static bool RestoreFromBackup(string? path = null)
+    {
+        string file = path ?? AppPaths.SettingsFile;
+        string backup = BackupPath(file);
         try
         {
-            if (File.Exists(file))
-            {
-                string json = File.ReadAllText(file);
-                var loaded = JsonSerializer.Deserialize(json, AwafJsonContext.Default.AwafSettings);
-                if (loaded is not null)
-                {
-                    loaded.Normalize();
-                    return loaded;
-                }
-            }
+            if (!File.Exists(backup)) return false;
+            if (!TryParseSettings(File.ReadAllText(backup, Encoding.UTF8), out _)) return false;
+            return TryCopyAtomic(backup, file);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("settings-restore", ex);
+            return false;
+        }
+    }
+
+    static bool TryLoadFile(string file, out AwafSettings settings)
+    {
+        settings = new AwafSettings();
+        try
+        {
+            if (!File.Exists(file)) return false;
+            string json = File.ReadAllText(file, Encoding.UTF8);
+            if (!TryParseSettings(json, out AwafSettings parsed)) return false;
+            parsed.Normalize();
+            settings = parsed;
+            return true;
         }
         catch (Exception ex)
         {
             AppPaths.Log("settings-load", ex);
+            return false;
         }
-        return new AwafSettings();
+    }
+
+    static bool TryParseSettings(string json, out AwafSettings settings)
+    {
+        settings = new AwafSettings();
+        try
+        {
+            var loaded = JsonSerializer.Deserialize(json, AwafJsonContext.Default.AwafSettings);
+            if (loaded is null) return false;
+            if (loaded.SchemaVersion < 0 || loaded.SchemaVersion > AwafSettings.CurrentSchemaVersion) return false;
+            settings = loaded;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static bool Save(AwafSettings settings, string? path = null)
@@ -336,16 +386,79 @@ public static class SettingsStore
             settings.Normalize();
             string? dir = Path.GetDirectoryName(file);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            TryBackupExisting(file);
             string json = JsonSerializer.Serialize(settings, AwafJsonContext.Default.AwafSettings);
             string temp = file + ".tmp";
-            File.WriteAllText(temp, json);
-            File.Move(temp, file, overwrite: true);
-            return true;
+            try
+            {
+                File.WriteAllText(temp, json, new UTF8Encoding(false));
+                File.Move(temp, file, overwrite: true);
+                return true;
+            }
+            catch
+            {
+                TryDelete(temp);
+                throw;
+            }
         }
         catch (Exception ex)
         {
             AppPaths.Log("settings-save", ex);
             return false;
+        }
+    }
+
+    /// <summary>Copies the previous primary to .bak only when it is valid; a corrupt primary never clobbers a good backup.</summary>
+    static void TryBackupExisting(string file)
+    {
+        string backup = BackupPath(file);
+        string temp = backup + ".tmp";
+        try
+        {
+            if (!File.Exists(file)) return;
+            string existing = File.ReadAllText(file, Encoding.UTF8);
+            if (!TryParseSettings(existing, out _)) return;
+            string? dir = Path.GetDirectoryName(backup);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(temp, existing, new UTF8Encoding(false));
+            File.Move(temp, backup, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            TryDelete(temp);
+            AppPaths.Log("settings-backup", ex);
+        }
+    }
+
+    static bool TryCopyAtomic(string source, string destination)
+    {
+        string temp = destination + ".tmp";
+        try
+        {
+            string? dir = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string json = File.ReadAllText(source, Encoding.UTF8);
+            File.WriteAllText(temp, json, new UTF8Encoding(false));
+            File.Move(temp, destination, overwrite: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            TryDelete(temp);
+            AppPaths.Log("settings-restore", ex);
+            return false;
+        }
+    }
+
+    static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
+            // Best-effort temp cleanup; never mask the primary save/load result.
         }
     }
 }
