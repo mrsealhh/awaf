@@ -57,6 +57,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> IsLight { get; } = new(false);
     public State<string> Accent { get; } = new("aurora");
     public State<string> ThemePreset { get; } = new("classic");
+    public State<bool> SolidMode { get; } = new(false);
     public State<string> AccentCustom { get; } = new("");
     public State<double> GlassOpacity { get; } = new(ThemeRuntime.DefaultGlassOpacity);
     public State<string> Density { get; } = new("comfortable");
@@ -211,6 +212,7 @@ public sealed partial class AwafStore : IDisposable
         IsLight.Value = s.IsLight;
         Accent.Value = ThemeRuntime.NormalizeAccent(s.Accent);
         ThemePreset.Value = ThemeRuntime.NormalizePreset(s.ThemePreset);
+        SolidMode.Value = ThemeSettingValues.NormalizeSolidMode(s.SolidMode);
         AccentCustom.Value = ThemeRuntime.NormalizeAccentCustom(s.AccentCustom);
         ThemeAccentDraft.Value = AccentCustom.Value;
         GlassOpacity.Value = ThemeRuntime.NormalizeGlassOpacity(s.GlassOpacity);
@@ -260,6 +262,7 @@ public sealed partial class AwafStore : IDisposable
             IsLight = IsLight.Peek(),
             Accent = Accent.Peek(),
             ThemePreset = ThemePreset.Peek(),
+            SolidMode = SolidMode.Peek(),
             AccentCustom = AccentCustom.Peek(),
             GlassOpacity = GlassOpacity.Peek(),
             Density = Density.Peek(),
@@ -1640,6 +1643,17 @@ public sealed partial class AwafStore : IDisposable
         Persist();
     }
 
+    /// <summary>Toggles the flat, classic-Explorer Solid color mode. Works with any preset/accent/density and persists immediately.</summary>
+    public void SetSolidMode(bool solid)
+    {
+        solid = ThemeSettingValues.NormalizeSolidMode(solid);
+        if (SolidMode.Peek() == solid) return;
+        SolidMode.Value = solid;
+        Persist();
+    }
+
+    public void ToggleSolidMode() => SetSolidMode(!SolidMode.Peek());
+
     public bool SetAccentCustom(string? hex)
     {
         if (!ThemeRuntime.TryNormalizeAccentCustom(hex, out string normalized)) return false;
@@ -1678,11 +1692,12 @@ public sealed partial class AwafStore : IDisposable
         Persist();
     }
 
-    /// <summary>Resets Theme Studio appearance (preset, custom accent, glass, density, backdrop image and opacity) while preserving theme mode, accent choice and unrelated settings.</summary>
+    /// <summary>Resets Theme Studio appearance (preset, solid mode, custom accent, glass, density, backdrop image and opacity) while preserving theme mode, accent choice and unrelated settings.</summary>
     public void ResetAppearance()
     {
         bool changed = false;
         if (!string.Equals(ThemePreset.Peek(), "classic", StringComparison.Ordinal)) { ThemePreset.Value = "classic"; changed = true; }
+        if (SolidMode.Peek()) { SolidMode.Value = false; changed = true; }
         if (AccentCustom.Peek().Length > 0) { AccentCustom.Value = ""; changed = true; }
         if (ThemeAccentDraft.Peek().Length > 0) ThemeAccentDraft.Value = "";
         if (Math.Abs(GlassOpacity.Peek() - ThemeRuntime.DefaultGlassOpacity) > 0.0001) { GlassOpacity.Value = ThemeRuntime.DefaultGlassOpacity; changed = true; }

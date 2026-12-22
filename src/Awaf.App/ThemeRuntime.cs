@@ -96,7 +96,8 @@ public static class ThemeRuntime
         string motion = store.ReduceMotion.Value ? "reduce-motion" : "motion";
         string custom = NormalizeAccentCustom(store.AccentCustom.Value).Length == 7 ? " accent-custom" : "";
         string backdrop = BackdropClasses(store);
-        return $"app {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density} {motion}{backdrop}";
+        string solid = store.SolidMode.Value ? " solid-mode" : "";
+        return $"app {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density} {motion}{backdrop}{solid}";
     }
 
     public static string ScopeClass(AwafStore store)
@@ -108,7 +109,8 @@ public static class ThemeRuntime
         string density = NormalizeDensity(store.Density.Value);
         string custom = NormalizeAccentCustom(store.AccentCustom.Value).Length == 7 ? " accent-custom" : "";
         string backdrop = BackdropClasses(store);
-        return $"app-scope {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density}{backdrop}";
+        string solid = store.SolidMode.Value ? " solid-mode" : "";
+        return $"app-scope {(light ? "theme-light" : "theme-dark")} accent-{accent}{custom} preset-{preset} {glass} density-{density}{backdrop}{solid}";
     }
 
     public static string BackdropOpacityClass(double opacity)
