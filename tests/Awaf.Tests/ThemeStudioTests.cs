@@ -461,8 +461,8 @@ public sealed class ThemeStudioTests
                 backgrounds.Add(bg);
                 panels.Add(panel);
             }
-            Assert.Equal(5, backgrounds.Count);
-            Assert.Equal(5, panels.Count);
+            Assert.Equal(6, backgrounds.Count);
+            Assert.Equal(6, panels.Count);
         }
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
@@ -705,6 +705,179 @@ public sealed class ThemeStudioTests
         CheckOverlay("modal-backdrop", store.OpenAboutDialog, store.CloseDialog);
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void MinimalPreset_IsRegistered_AndNormalizesPersists()
+    {
+        var info = ThemeRuntime.Presets.First(p => p.Id == "minimal");
+        Assert.Equal("极简", info.Label);
+        Assert.Equal("MINIMAL", info.Subtitle);
+        Assert.Equal(6, ThemeRuntime.Presets.Length);
+        Assert.Equal(6, ThemeSettingValues.PresetIds.Length);
+        Assert.Equal("minimal", ThemeRuntime.NormalizePreset("  MINIMAL "));
+        Assert.Equal("minimal", ThemeRuntime.PresetInfo("minimal").Id);
+        Assert.Equal("classic", ThemeRuntime.NormalizePreset("minimal-extra"));
+        Assert.Equal("classic", ThemeRuntime.NormalizePreset("unknown"));
+
+        var settings = new AwafSettings { ThemePreset = " MINIMAL " };
+        settings.Normalize();
+        Assert.Equal("minimal", settings.ThemePreset);
+
+        using var ws = new TempWorkspace("theme-minimal-persist");
+        string path = SettingsPath(ws);
+        Assert.True(SettingsStore.Save(new AwafSettings { ThemePreset = "minimal", IsLight = true }, path));
+        var loaded = SettingsStore.Load(path);
+        Assert.Equal("minimal", loaded.ThemePreset);
+        Assert.True(loaded.IsLight);
+
+        // Legacy settings without theme fields remain safe and fall back to classic.
+        string legacy = ws.Write("legacy.json", """{ "IsLight": false, "ShowHidden": true }""");
+        Assert.Equal("classic", SettingsStore.Load(legacy).ThemePreset);
+    }
+
+    [Fact]
+    public void MinimalPreset_RootAndScopeClasses_IncludePresetMinimal()
+    {
+        using var store = NewStore();
+        store.SetThemePreset(" MINIMAL ");
+        Assert.Equal("minimal", store.ThemePreset.Peek());
+
+        string[] root = ThemeRuntime.RootClass(store).Split(' ');
+        string[] scope = ThemeRuntime.ScopeClass(store).Split(' ');
+        Assert.Contains("preset-minimal", root);
+        Assert.Contains("preset-minimal", scope);
+        Assert.DoesNotContain("preset-classic", root);
+
+        store.SetAccentCustom("#FF3366");
+        Assert.Contains("preset-minimal", ThemeRuntime.RootClass(store).Split(' '));
+        Assert.Contains("preset-minimal", ThemeRuntime.ScopeClass(store).Split(' '));
+        Assert.Contains("accent-custom", ThemeRuntime.ScopeClass(store).Split(' '));
+
+        string dynamicCss = ThemeRuntime.BuildDynamicCss(store);
+        Assert.Contains(".app.theme-dark.preset-minimal.glass-85", dynamicCss);
+        Assert.Contains(".app.theme-light.preset-minimal.glass-85", dynamicCss);
+        Assert.Contains("--panel: rgba(24, 25, 28,", dynamicCss);
+        Assert.Contains("--panel: rgba(252, 251, 248,", dynamicCss);
+    }
+
+    [Fact]
+    public void MinimalPreset_Css_DefinesNeutralTokensQuietBackdropAndCalmControls()
+    {
+        string css = AppStyles.Css;
+        Assert.Contains(".app.preset-minimal, .app-scope.preset-minimal", css);
+        Assert.Contains(".app.theme-light.preset-minimal, .app-scope.theme-light.preset-minimal", css);
+        Assert.Contains(".app.preset-minimal:not(.accent-custom)", css);
+        Assert.Contains(".app.theme-light.preset-minimal:not(.accent-custom)", css);
+
+        // Neutral accents, quiet borders and selection tokens for both modes.
+        Assert.Contains("--accent: #c7c8cc;", css);
+        Assert.Contains("--accent: #4c4b48;", css);
+        Assert.Contains("--row-selected: rgba(200, 202, 207, 0.10);", css);
+        Assert.Contains("--row-selected: rgba(60, 58, 54, 0.085);", css);
+        Assert.Contains("--grid-line: rgba(255, 255, 255, 0);", css);
+        Assert.Contains("--grid-line: rgba(40, 36, 30, 0);", css);
+
+        // Decorative backdrop removed; primary buttons, selection and focus stay deliberate.
+        Assert.Contains(".app.preset-minimal .bg-glow, .app-scope.preset-minimal .bg-glow", css);
+        Assert.Contains(".app.preset-minimal .bg-grid, .app-scope.preset-minimal .bg-grid", css);
+        Assert.Contains(".app.preset-minimal .btn.primary, .app-scope.preset-minimal .btn.primary", css);
+        Assert.Contains(".app.preset-minimal .file-row.is-selected", css);
+        Assert.Contains(".app.preset-minimal .btn:focus-visible", css);
+        Assert.Contains(".theme-preset-swatch.preset-swatch-minimal", css);
+        Assert.Contains("grid-template-columns: repeat(6, minmax(0, 1fr))", css);
+    }
+
+    [Fact]
+    public void Headless_MinimalPreset_UsesNeutralTokensDarkAndLight_ZeroDiagnostics()
+    {
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        var root = app.RequireById("app-root");
+
+        foreach (bool light in new[] { false, true })
+        {
+            store.SetLight(light);
+            store.SetAccent("violet");
+            store.SetThemePreset("minimal");
+            app.Pump(4);
+
+            Assert.Contains("preset-minimal", root.ClassName);
+            Assert.Equal(light ? "#f4f2ee" : "#121315", GetVar(root, "--bg").ToLowerInvariant());
+            Assert.Equal(light ? "#4c4b48" : "#c7c8cc", GetVar(root, "--accent").ToLowerInvariant());
+            Assert.DoesNotContain("#b69cff", GetVar(root, "--accent").ToLowerInvariant());
+            Assert.Equal(light ? "rgba(60, 58, 54, 0.085)" : "rgba(200, 202, 207, 0.1)", GetVar(root, "--row-selected"));
+            Assert.Contains(", 0)", GetVar(root, "--grid-line"));
+            Assert.Equal(0, app.ErrorCount);
+            Assert.Equal(0, app.WarningCount);
+        }
+    }
+
+    [Fact]
+    public void Headless_MinimalPreset_CustomAccent_AppliesLiveAndKeepsMinimalSurfaces()
+    {
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        var root = app.RequireById("app-root");
+        store.SetThemePreset("minimal");
+        Assert.True(store.SetAccentCustom("#FF3366"));
+        app.Pump(4);
+
+        Assert.Contains("preset-minimal", root.ClassName);
+        Assert.Contains("accent-custom", root.ClassName);
+        Assert.Contains("#ff3366", GetVar(root, "--accent").ToLowerInvariant());
+        Assert.Contains("rgba(255, 51, 102", GetVar(root, "--accent-soft"));
+        Assert.Equal("#121315", GetVar(root, "--bg").ToLowerInvariant());
+
+        store.SetLight(true);
+        app.Pump(4);
+        Assert.Contains("preset-minimal", root.ClassName);
+        Assert.Contains("#ff3366", GetVar(root, "--accent").ToLowerInvariant());
+        Assert.Equal("#f4f2ee", GetVar(root, "--bg").ToLowerInvariant());
+
+        store.OpenSettings();
+        app.Pump(4);
+        var overlay = FindByClass(app, "settings-backdrop");
+        Assert.Contains("preset-minimal", overlay.ClassNames());
+        Assert.Contains("accent-custom", overlay.ClassNames());
+        Assert.Contains("#ff3366", GetVar(overlay, "--accent").ToLowerInvariant());
+        store.CloseSettings();
+        app.Pump(2);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void Headless_SettingsUi_MinimalPresetCard_ShowsSwitchesAndPersists()
+    {
+        using var ws = new TempWorkspace("theme-ui-minimal");
+        string path = SettingsPath(ws);
+        using (var store = NewStore(persist: true, settingsPath: path, indexDirectory: ws.Dir("profile/index")))
+        using (var app = HeadlessApp.Start(store, 1440, 900))
+        {
+            store.OpenSettings();
+            app.Pump(4);
+            foreach (var preset in ThemeRuntime.Presets)
+                Assert.NotNull(app.FindById("theme-preset-" + preset.Id));
+
+            var card = app.RequireById("theme-preset-minimal");
+            var drawer = FindByClass(app, "settings-drawer");
+            Assert.True(card.BoundingRect.Width >= 80, $"minimal preset card too narrow: {card.BoundingRect.Width}");
+            Assert.True(card.BoundingRect.X >= drawer.BoundingRect.X);
+            Assert.True(card.BoundingRect.X + card.BoundingRect.Width <= drawer.BoundingRect.X + drawer.BoundingRect.Width + 1);
+
+            app.Click(card);
+            app.Pump(4);
+            Assert.Equal("minimal", store.ThemePreset.Peek());
+            Assert.Contains("preset-minimal", app.RequireById("app-root").ClassName);
+            Assert.Contains("is-active", app.RequireById("theme-preset-minimal").ClassName);
+            Assert.DoesNotContain("is-active", app.RequireById("theme-preset-classic").ClassName);
+            Assert.Equal(0, app.ErrorCount);
+            Assert.Equal(0, app.WarningCount);
+        }
+
+        using var restored = NewStore(persist: true, settingsPath: path, indexDirectory: ws.Dir("profile/index"));
+        Assert.Equal("minimal", restored.ThemePreset.Peek());
     }
 }
 

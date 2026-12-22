@@ -430,6 +430,123 @@ public static class AppStyles
             --glow-c: rgba(110, 120, 135, 0.10);
         }
 
+        /* Minimal preset: quiet charcoal/ink dark and warm paper light, no saturated surface tint. */
+        .app.preset-minimal, .app-scope.preset-minimal {
+            --bg: #121315;
+            --glass-1: rgba(255, 255, 255, 0.028);
+            --glass-2: rgba(255, 255, 255, 0.050);
+            --glass-highlight: rgba(255, 255, 255, 0.050);
+            --panel: rgba(24, 25, 28, 0.93);
+            --panel-solid: #1c1d20;
+            --sidebar-bg: rgba(18, 19, 22, 0.56);
+            --hover: rgba(255, 255, 255, 0.040);
+            --row-hover: rgba(255, 255, 255, 0.032);
+            --table-head: rgba(255, 255, 255, 0.018);
+            --border-soft: rgba(255, 255, 255, 0.065);
+            --border: rgba(255, 255, 255, 0.10);
+            --border-strong: rgba(255, 255, 255, 0.18);
+            --text: #e8e8ea;
+            --text-2: #b4b5b9;
+            --muted: #85878c;
+            --faint: #616369;
+            --danger: #e07a7a;
+            --success: #7cc4a4;
+            --warning: #d6b074;
+            --code-bg: #17181a;
+            --code-text: #c9cacd;
+            --tok-keyword: #d4a5b8;
+            --tok-type: #9ab8cf;
+            --tok-string: #9fc4ae;
+            --tok-comment: #6e7076;
+            --tok-number: #cfb48c;
+            --tok-property: #a9c3c2;
+            --tok-function: #a6b6d4;
+            --tok-operator: #aeb0b4;
+            --ql-bg: #17181b;
+            --toast-bg: #1f2023;
+            --hero-a: rgba(31, 32, 35, 0.96);
+            --hero-b: rgba(25, 26, 29, 0.96);
+            --hero-c: rgba(22, 23, 26, 0.97);
+            --grid-line: rgba(255, 255, 255, 0);
+            --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+            --scrollbar-track: rgba(255, 255, 255, 0.010);
+            --shadow: 0 20px 56px rgba(0, 0, 0, 0.34);
+            --glow-a: rgba(255, 255, 255, 0.030);
+            --glow-b: rgba(255, 255, 255, 0.024);
+            --glow-c: rgba(255, 255, 255, 0.016);
+        }
+
+        .app.theme-light.preset-minimal, .app-scope.theme-light.preset-minimal {
+            --bg: #f4f2ee;
+            --glass-1: rgba(255, 255, 255, 0.66);
+            --glass-2: rgba(255, 255, 255, 0.92);
+            --glass-highlight: rgba(255, 255, 255, 0.95);
+            --panel: rgba(252, 251, 248, 0.93);
+            --panel-solid: #faf9f6;
+            --sidebar-bg: rgba(243, 241, 236, 0.58);
+            --hover: rgba(30, 28, 24, 0.045);
+            --row-hover: rgba(30, 28, 24, 0.038);
+            --table-head: rgba(30, 28, 24, 0.022);
+            --border-soft: rgba(40, 36, 30, 0.075);
+            --border: rgba(40, 36, 30, 0.12);
+            --border-strong: rgba(40, 36, 30, 0.20);
+            --text: #22211f;
+            --text-2: #4e4c48;
+            --muted: #77746e;
+            --faint: #9c9992;
+            --danger: #c04a4a;
+            --success: #3f8a6b;
+            --warning: #a17424;
+            --code-bg: #f0ede8;
+            --code-text: #38352f;
+            --tok-keyword: #96516c;
+            --tok-type: #3f6f8f;
+            --tok-string: #3c7a60;
+            --tok-comment: #8b8880;
+            --tok-number: #946a2e;
+            --tok-property: #3a7779;
+            --tok-function: #48628f;
+            --tok-operator: #5d5a54;
+            --ql-bg: #f2f0eb;
+            --toast-bg: #ffffff;
+            --hero-a: rgba(255, 255, 255, 0.97);
+            --hero-b: rgba(249, 248, 244, 0.97);
+            --hero-c: rgba(246, 244, 239, 0.98);
+            --grid-line: rgba(40, 36, 30, 0);
+            --scrollbar-thumb: rgba(40, 36, 30, 0.18);
+            --scrollbar-track: rgba(40, 36, 30, 0.025);
+            --shadow: 0 20px 54px rgba(40, 36, 30, 0.10);
+            --glow-a: rgba(60, 58, 54, 0.030);
+            --glow-b: rgba(60, 58, 54, 0.024);
+            --glow-c: rgba(60, 58, 54, 0.016);
+        }
+
+        /* Minimal neutral accent beats .accent-* classes unless the user explicitly sets a custom accent.
+           With .accent-custom the dynamic sheet passes the user color through flat, restrained controls. */
+        .app.preset-minimal:not(.accent-custom), .app-scope.preset-minimal:not(.accent-custom) {
+            --accent: #c7c8cc;
+            --accent-2: #b0b2b8;
+            --accent-hover: #d9dade;
+            --accent-ink: #141518;
+            --accent-soft: rgba(200, 202, 207, 0.10);
+            --accent-border: rgba(200, 202, 207, 0.24);
+            --accent-faint: rgba(200, 202, 207, 0.025);
+            --accent-shadow: rgba(0, 0, 0, 0.24);
+            --row-selected: rgba(200, 202, 207, 0.10);
+        }
+
+        .app.theme-light.preset-minimal:not(.accent-custom), .app-scope.theme-light.preset-minimal:not(.accent-custom) {
+            --accent: #4c4b48;
+            --accent-2: #5e5d59;
+            --accent-hover: #3a3937;
+            --accent-ink: #ffffff;
+            --accent-soft: rgba(60, 58, 54, 0.08);
+            --accent-border: rgba(60, 58, 54, 0.20);
+            --accent-faint: rgba(60, 58, 54, 0.02);
+            --accent-shadow: rgba(40, 36, 30, 0.12);
+            --row-selected: rgba(60, 58, 54, 0.085);
+        }
+
         .app, .app-scope {
             color: var(--text);
             font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
@@ -1514,7 +1631,7 @@ public static class AppStyles
         .theme-preview-line { flex: 1; min-width: 0; height: 4px; border-radius: 999px; background-color: var(--border-strong); opacity: 0.55; }
         .theme-preview-row.is-selected .theme-preview-line { background-image: linear-gradient(90deg, var(--accent), var(--accent-2)); opacity: 0.85; }
         .theme-preview-meta { width: 42px; height: 4px; border-radius: 999px; background-color: var(--border); opacity: 0.7; flex-shrink: 0; }
-        .theme-preset-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+        .theme-preset-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
         .theme-preset-card {
             min-width: 0; height: 56px; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 3px;
             border-radius: 10px; border: 1px solid var(--border-soft); background-color: var(--glass-1);
@@ -1528,6 +1645,7 @@ public static class AppStyles
         .theme-preset-swatch.preset-swatch-forest { background-image: linear-gradient(135deg, #062018, #176a43 58%, #2f7f82); }
         .theme-preset-swatch.preset-swatch-sunset { background-image: linear-gradient(135deg, #2a0f1d, #a63f4f 55%, #d9853e); }
         .theme-preset-swatch.preset-swatch-mono { background-image: linear-gradient(135deg, #15171a, #5a5f68 58%, #9aa0aa); }
+        .theme-preset-swatch.preset-swatch-minimal { background-image: linear-gradient(135deg, #17181b, #4a4b4f 58%, #e6e2da); }
         .theme-preset-name { font-size: 10px; font-weight: 700; color: var(--text); white-space: nowrap; }
         .theme-preset-sub { font-size: 7px; font-weight: 800; letter-spacing: 0.6px; color: var(--faint); white-space: nowrap; }
         .theme-custom-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1671,6 +1789,69 @@ public static class AppStyles
         .density-compact .ctx-item { min-height: 28px; }
         .density-compact .ctx-quick-btn { padding: 5px 2px 4px 2px; }
         .density-compact .tc-row { padding: 8px 10px; gap: 8px; }
+
+        /* ---------- Minimal preset: remove decorative noise, keep controls calm and readable ---------- */
+        .app.preset-minimal .bg-glow, .app-scope.preset-minimal .bg-glow,
+        .app.preset-minimal .bg-grid, .app-scope.preset-minimal .bg-grid,
+        .app.preset-minimal .hero-glow, .app-scope.preset-minimal .hero-glow { opacity: 0; }
+        .app.preset-minimal .home-hero, .app-scope.preset-minimal .home-hero {
+            background-image: linear-gradient(180deg, var(--hero-a), var(--hero-c));
+            box-shadow: none;
+        }
+        .app.preset-minimal .btn.primary, .app-scope.preset-minimal .btn.primary,
+        .app.preset-minimal .btn.primary.disabled:hover, .app-scope.preset-minimal .btn.primary.disabled:hover {
+            background-image: none; background-color: var(--accent); border-color: var(--border-strong);
+            color: var(--accent-ink); box-shadow: none;
+        }
+        .app.preset-minimal .btn.primary:hover, .app-scope.preset-minimal .btn.primary:hover {
+            background-image: none; background-color: var(--accent-hover); border-color: var(--border-strong);
+            color: var(--accent-ink); box-shadow: none;
+        }
+        .app.preset-minimal .side-home.is-active, .app-scope.preset-minimal .side-home.is-active,
+        .app.preset-minimal .cmdk-item.is-active, .app-scope.preset-minimal .cmdk-item.is-active {
+            background-image: none; background-color: var(--hover); border-color: var(--border-soft); box-shadow: none;
+        }
+        .app.preset-minimal .tab-row.is-active, .app-scope.preset-minimal .tab-row.is-active {
+            background-image: none; background-color: var(--hover); border-color: var(--border-soft);
+            box-shadow: inset 2px 0 0 var(--accent);
+        }
+        .app.preset-minimal .file-row.is-selected, .app-scope.preset-minimal .file-row.is-selected,
+        .app.preset-minimal .column-row.is-selected, .app-scope.preset-minimal .column-row.is-selected {
+            background-image: none; background-color: var(--row-selected); border-color: var(--border-strong);
+            box-shadow: inset 2px 0 0 var(--accent);
+        }
+        .app.preset-minimal .icon-card.is-selected, .app-scope.preset-minimal .icon-card.is-selected,
+        .app.preset-minimal .list-item.is-selected, .app-scope.preset-minimal .list-item.is-selected,
+        .app.preset-minimal .photo-card.is-selected, .app-scope.preset-minimal .photo-card.is-selected {
+            background-color: var(--row-selected); border-color: var(--border-strong); box-shadow: none;
+        }
+        .app.preset-minimal .drive-fill, .app-scope.preset-minimal .drive-fill,
+        .app.preset-minimal .update-progress-fill, .app-scope.preset-minimal .update-progress-fill,
+        .app.preset-minimal .tc-fill, .app-scope.preset-minimal .tc-fill,
+        .app.preset-minimal .theme-preview-accent, .app-scope.preset-minimal .theme-preview-accent {
+            background-image: none; background-color: var(--accent); box-shadow: none;
+        }
+        .app.preset-minimal .search-banner, .app-scope.preset-minimal .search-banner,
+        .app.preset-minimal .preview-media-hero, .app-scope.preset-minimal .preview-media-hero,
+        .app.preset-minimal .preview-archive-head, .app-scope.preset-minimal .preview-archive-head,
+        .app.preset-minimal .update-status-box.is-ok, .app-scope.preset-minimal .update-status-box.is-ok {
+            background-image: none;
+        }
+        .app.preset-minimal .theme-preview, .app-scope.preset-minimal .theme-preview { box-shadow: none; }
+        .app.preset-minimal .theme-preview-row.is-selected, .app-scope.preset-minimal .theme-preview-row.is-selected {
+            background-image: none; background-color: var(--row-selected); border-color: var(--border-strong);
+        }
+        .app.preset-minimal .theme-preview-row.is-selected .theme-preview-line, .app-scope.preset-minimal .theme-preview-row.is-selected .theme-preview-line {
+            background-image: none; background-color: var(--accent);
+        }
+        .app.preset-minimal .btn:focus-visible, .app-scope.preset-minimal .btn:focus-visible,
+        .app.preset-minimal .icon-btn:focus-visible, .app-scope.preset-minimal .icon-btn:focus-visible,
+        .app.preset-minimal .seg-btn:focus-visible, .app-scope.preset-minimal .seg-btn:focus-visible,
+        .app.preset-minimal .seg-opt:focus-visible, .app-scope.preset-minimal .seg-opt:focus-visible,
+        .app.preset-minimal .accent-swatch:focus-visible, .app-scope.preset-minimal .accent-swatch:focus-visible,
+        .app.preset-minimal .theme-preset-card:focus-visible, .app-scope.preset-minimal .theme-preset-card:focus-visible {
+            border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border);
+        }
 
         /* ---------- Focus treatment (override Fluent defaults on borderless fields) ---------- */
         .search-input:focus, .search-input:focus-visible,
