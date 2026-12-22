@@ -77,6 +77,8 @@ public static partial class PreviewUi
             }
             case PreviewKind.Archive:
                 return ArchiveCard(data, large);
+            case PreviewKind.Document:
+                return DocumentCard(data, large);
             case PreviewKind.Media:
                 return MediaCard(data, large);
             case PreviewKind.Error:
@@ -290,10 +292,19 @@ public static partial class PreviewUi
             meta.Children.Add(Ui.KV("解压后", Formatting.Size(data.ArchiveTotalBytes)));
             meta.Children.Add(Ui.KV("压缩数据", Formatting.Size(data.ArchiveCompressedBytes)));
         }
+        if (data.Kind == PreviewKind.Document && data.Document is { Succeeded: true } document)
+        {
+            if (!string.IsNullOrWhiteSpace(document.PdfVersion)) meta.Children.Add(Ui.KV("PDF 版本", document.PdfVersion!));
+            if (document.PageCount > 0) meta.Children.Add(Ui.KV("页数", Formatting.Count(document.PageCount)));
+            if (document.WordCount > 0) meta.Children.Add(Ui.KV("字数", Formatting.Count(document.WordCount)));
+            if (document.SlideCount > 0) meta.Children.Add(Ui.KV("幻灯片", Formatting.Count(document.SlideCount)));
+            if (document.SheetNames.Count > 0) meta.Children.Add(Ui.KV("工作表", string.Join("、", document.SheetNames), "wrap"));
+            if (document.Encrypted) meta.Children.Add(Ui.KV("加密", "是"));
+        }
         if (data.Modified != DateTime.MinValue) meta.Children.Add(Ui.KV("修改时间", Formatting.RelativeDate(data.Modified, DateTime.Now)));
         if (data.Created != DateTime.MinValue) meta.Children.Add(Ui.KV("创建时间", Formatting.FullDate(data.Created)));
         if (data.PixelWidth > 0 && data.PixelHeight > 0) meta.Children.Add(Ui.KV("尺寸", $"{data.PixelWidth} × {data.PixelHeight} 像素"));
-        if (!string.IsNullOrEmpty(data.Message) && data.Kind is PreviewKind.Text or PreviewKind.Unsupported or PreviewKind.Folder or PreviewKind.Archive)
+        if (!string.IsNullOrEmpty(data.Message) && data.Kind is PreviewKind.Text or PreviewKind.Unsupported or PreviewKind.Folder or PreviewKind.Archive or PreviewKind.Document)
             meta.Children.Add(Ui.KV("说明", data.Message));
         meta.Children.Add(Ui.KV("位置", Path.GetDirectoryName(data.Path) ?? data.Path, "wrap mono small"));
         if (!string.IsNullOrEmpty(data.LinkTarget))

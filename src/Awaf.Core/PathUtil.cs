@@ -65,11 +65,21 @@ public static partial class PathUtil
 
     public static string GetParent(string? path)
     {
-        if (Locations.TryParseArchiveLocation(path, out string archivePath, out string innerDirectory))
+        if (Locations.TryParseArchiveChain(path, out ArchiveLocationChain chain))
         {
-            if (innerDirectory.Length == 0) return Path.GetDirectoryName(archivePath) ?? "";
-            int slash = innerDirectory.LastIndexOf('/');
-            return Locations.ArchiveLocation(archivePath, slash < 0 ? "" : innerDirectory[..slash]);
+            if (chain.InnerDirectory.Length > 0)
+            {
+                int slash = chain.InnerDirectory.LastIndexOf('/');
+                return Locations.ArchiveLocation(new ArchiveLocationChain(chain.OuterArchivePath, chain.NestedArchivePaths, slash < 0 ? "" : chain.InnerDirectory[..slash]));
+            }
+            if (chain.NestedArchivePaths.Count > 0)
+            {
+                string lastLink = chain.NestedArchivePaths[^1];
+                string[] parentLinks = chain.NestedArchivePaths.Take(chain.NestedArchivePaths.Count - 1).ToArray();
+                int slash = lastLink.LastIndexOf('/');
+                return Locations.ArchiveLocation(new ArchiveLocationChain(chain.OuterArchivePath, parentLinks, slash < 0 ? "" : lastLink[..slash]));
+            }
+            return Path.GetDirectoryName(chain.OuterArchivePath) ?? "";
         }
         if (Locations.TryGetLibraryId(path, out _)) return "";
         if (Locations.IsHome(path)) return "";
@@ -96,12 +106,16 @@ public static partial class PathUtil
     /// <summary>Friendly name for tabs and headers (drive names use the volume label when available).</summary>
     public static string GetDisplayName(string? location)
     {
-        if (Locations.TryParseArchiveLocation(location, out string archivePath, out string innerDirectory))
+        if (Locations.TryParseArchiveChain(location, out ArchiveLocationChain chain))
         {
-            string archiveName = Path.GetFileName(archivePath);
-            if (string.IsNullOrEmpty(archiveName)) archiveName = archivePath;
-            if (innerDirectory.Length == 0) return archiveName;
-            return archiveName + " › " + string.Join(" › ", innerDirectory.Split('/', StringSplitOptions.RemoveEmptyEntries));
+            string archiveName = Path.GetFileName(chain.OuterArchivePath);
+            if (string.IsNullOrEmpty(archiveName)) archiveName = chain.OuterArchivePath;
+            var parts = new List<string> { archiveName };
+            foreach (string link in chain.NestedArchivePaths)
+                parts.AddRange(link.Split('/', StringSplitOptions.RemoveEmptyEntries));
+            if (chain.InnerDirectory.Length > 0)
+                parts.AddRange(chain.InnerDirectory.Split('/', StringSplitOptions.RemoveEmptyEntries));
+            return string.Join(" › ", parts);
         }
         if (Locations.TryGetLibraryId(location, out string libraryId)) return LibraryCatalog.TabTitle(libraryId);
         if (Locations.IsHome(location)) return "主页";
@@ -131,26 +145,45 @@ public static partial class PathUtil
     public static IReadOnlyList<PathCrumb> SplitSegments(string path)
     {
         var result = new List<PathCrumb>();
-        if (Locations.TryParseArchiveLocation(path, out string archivePath, out string innerDirectory))
+        if (Locations.TryParseArchiveChain(path, out ArchiveLocationChain chain))
         {
             string realParent = "";
-            try { realParent = Path.GetDirectoryName(archivePath) ?? ""; } catch { }
-            string archiveName = Path.GetFileName(archivePath);
-            if (string.IsNullOrEmpty(archiveName)) archiveName = archivePath;
+            try { realParent = Path.GetDirectoryName(chain.OuterArchivePath) ?? ""; } catch { }
+            string archiveName = Path.GetFileName(chain.OuterArchivePath);
+            if (string.IsNullOrEmpty(archiveName)) archiveName = chain.OuterArchivePath;
             if (realParent.Length > 0 && !Locations.IsArchive(realParent))
             {
                 string parentLabel = Path.GetFileName(realParent);
                 if (string.IsNullOrEmpty(parentLabel)) parentLabel = realParent;
                 result.Add(new PathCrumb(parentLabel, realParent, IsDriveRoot(realParent)));
             }
-            result.Add(new PathCrumb(archiveName, Locations.ArchiveLocation(archivePath), false));
-            if (innerDirectory.Length > 0)
+            result.Add(new PathCrumb(archiveName, Locations.ArchiveLocation(new ArchiveLocationChain(chain.OuterArchivePath, [], "")), false));
+            var nestedPrefix = new List<string>();
+            foreach (string link in chain.NestedArchivePaths)
+            {
+                string[] linkParts = link.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                string currentDir = "";
+                for (int i = 0; i < linkParts.Length; i++)
+                {
+                    currentDir = currentDir.Length == 0 ? linkParts[i] : currentDir + "/" + linkParts[i];
+                    if (i < linkParts.Length - 1)
+                    {
+                        result.Add(new PathCrumb(linkParts[i], Locations.ArchiveLocation(new ArchiveLocationChain(chain.OuterArchivePath, nestedPrefix.ToArray(), currentDir)), false));
+                    }
+                    else
+                    {
+                        nestedPrefix.Add(link);
+                        result.Add(new PathCrumb(linkParts[i], Locations.ArchiveLocation(new ArchiveLocationChain(chain.OuterArchivePath, nestedPrefix.ToArray(), "")), false));
+                    }
+                }
+            }
+            if (chain.InnerDirectory.Length > 0)
             {
                 string archiveCurrent = "";
-                foreach (string part in innerDirectory.Split('/', StringSplitOptions.RemoveEmptyEntries))
+                foreach (string part in chain.InnerDirectory.Split('/', StringSplitOptions.RemoveEmptyEntries))
                 {
                     archiveCurrent = archiveCurrent.Length == 0 ? part : archiveCurrent + "/" + part;
-                    result.Add(new PathCrumb(part, Locations.ArchiveLocation(archivePath, archiveCurrent), false));
+                    result.Add(new PathCrumb(part, Locations.ArchiveLocation(new ArchiveLocationChain(chain.OuterArchivePath, nestedPrefix.ToArray(), archiveCurrent)), false));
                 }
             }
             return result;

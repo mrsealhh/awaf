@@ -18,6 +18,8 @@ public enum ArchiveFormat
     Tar,
     TarGz,
     GZip,
+    SevenZip,
+    Rar,
 }
 
 public sealed record ArchiveExtractOptions(

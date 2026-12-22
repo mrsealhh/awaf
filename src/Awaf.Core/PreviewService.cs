@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Awaf.Core;
 
-public enum PreviewKind { None, Folder, Image, Text, Archive, Unsupported, Error, Media }
+public enum PreviewKind { None, Folder, Image, Text, Archive, Unsupported, Error, Media, Document }
 
 public sealed record ArchivePreviewEntry(string Name, long UncompressedSize, long CompressedSize, bool IsDirectory);
 
@@ -31,7 +31,8 @@ public sealed record PreviewData(
     long ArchiveTotalBytes = 0,
     long ArchiveCompressedBytes = 0,
     bool ArchiveTruncated = false,
-    MediaMetadata? Media = null);
+    MediaMetadata? Media = null,
+    DocumentSummary? Document = null);
 
 /// <summary>Reads bounded, safe previews without blocking the UI thread.</summary>
 public static class PreviewService
@@ -95,6 +96,9 @@ public static class PreviewService
 
         if (kind is FileKind.Video or FileKind.Audio || IsMediaExtension(ext))
             return LoadMediaPreview(fi, full, kind, size, link, ct);
+
+        if (DocumentMetadata.IsSupportedDocument(fi.Name))
+            return LoadDocumentPreview(fi, full, kind, link, ct);
 
         if (kind is FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
             return FilePreview(fi, kind, PreviewKind.Unsupported, kind == FileKind.Archive
@@ -164,6 +168,19 @@ public static class PreviewService
             return FilePreview(fi, kind, PreviewKind.Unsupported, "无法解析此音频或视频的元数据，或容器格式暂不支持内嵌预览。双击用默认应用打开。");
         return new PreviewData(full, fi.Name, PreviewKind.Media, kind, size, SafeModified(fi), SafeCreated(fi),
             Message: "", LinkTarget: link, Media: media);
+    }
+
+    static PreviewData LoadDocumentPreview(FileInfo fi, string full, FileKind kind, string? link, CancellationToken ct)
+    {
+        DocumentSummary? summary = DocumentMetadata.TryRead(full, ct);
+        if (summary is null)
+            return FilePreview(fi, kind, PreviewKind.Unsupported, "此文档格式暂不支持内嵌预览。双击用默认应用打开。");
+        bool textSummary = summary.Format == DocumentFormat.Docx && summary.Succeeded && !string.IsNullOrEmpty(summary.Text);
+        return new PreviewData(full, fi.Name, PreviewKind.Document, kind, SafeLength(fi), SafeModified(fi), SafeCreated(fi),
+            Text: textSummary ? summary.Text : null,
+            Message: summary.Message,
+            LinkTarget: link,
+            Document: summary);
     }
 
     const int MaxArchiveEntriesListed = 24;
