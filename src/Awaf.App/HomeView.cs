@@ -18,9 +18,11 @@ public sealed class HomeView : Component
         _ = store.TabsVersion.Value;
         _ = store.IsLight.Value;
         _ = store.Accent.Value;
+        _ = store.RecycleListing.Value;
 
         var quick = ShellPlaces.GetQuickPlaces();
         var drives = ShellPlaces.GetDrives();
+        int recycleCount = store.RecycleListing.Peek()?.Entries.Count ?? 0;
         var recent = store.RecentLocations.Where(Directory.Exists).Take(5).ToArray();
         var recentFiles = store.RecentFiles.Where(File.Exists).Take(5).ToArray();
         string home = PathUtil.HomeDirectory;
@@ -87,7 +89,11 @@ public sealed class HomeView : Component
                 OnClick = __ => _ = store.NavigateAsync(place.Path),
                 Children =
                 [
-                    new Div { Class = (ClassValue)("quick-card-icon tone-" + place.AccentKey), Children = [Ui.Glyph(UiIcons.ForKey(place.IconKey), "19px")] },
+                    new Div
+                    {
+                        Class = (ClassValue)("quick-card-icon tone-" + place.AccentKey),
+                        Children = [ShellIconUi.ForPath(store, place.Path, 19, UiIcons.ForKey(place.IconKey), alt: place.Label)],
+                    },
                     new Div
                     {
                         Class = (ClassValue)"quick-card-text",
@@ -103,6 +109,29 @@ public sealed class HomeView : Component
             card.Attributes["title"] = place.Path;
             quickGrid.Children.Add(card);
         }
+        var recycleCard = new AwAUI.UI.Button
+        {
+            Id = "home-recycle-bin",
+            Class = (ClassValue)"quick-card recycle-quick-card",
+            OnClick = __ => _ = store.NavigateAsync(Locations.Recycle),
+            Children =
+            [
+                new Div { Class = (ClassValue)"quick-card-icon tone-amber", Children = [Ui.Glyph(UiIcons.Trash, "19px")] },
+                new Div
+                {
+                    Class = (ClassValue)"quick-card-text",
+                    Children =
+                    [
+                        new Text("回收站") { Class = (ClassValue)"quick-card-name" },
+                        new Text(recycleCount > 0 ? $"{recycleCount} 个项目可还原" : "还原已删除的项目") { Class = (ClassValue)"quick-card-path" },
+                    ],
+                },
+                Ui.Glyph(UiIcons.ChevronRight, "14px", "quick-card-arrow"),
+            ],
+        };
+        recycleCard.Attributes["title"] = "回收站：查看、还原或永久删除已删除的项目";
+        recycleCard.Attributes["aria-label"] = "回收站";
+        quickGrid.Children.Add(recycleCard);
         var quickContent = new Div { Class = (ClassValue)"home-quick-wrap", Children = [quickGrid] };
         if (quick.Count > 8)
             quickContent.Children.Add(new Text($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 Ctrl+K 命令面板中访问") { Class = (ClassValue)"home-quick-more" });
@@ -144,7 +173,7 @@ public sealed class HomeView : Component
                     OnClick = __ => _ = store.NavigateAsync(captured),
                     Children =
                     [
-                        new Div { Class = (ClassValue)"recent-icon tone-teal", Children = [Ui.Glyph(UiIcons.ForKey(ShellPlaces.IconKeyForPath(captured)), "16px")] },
+                        new Div { Class = (ClassValue)"recent-icon tone-teal", Children = [ShellIconUi.ForPath(store, captured, 16, UiIcons.ForKey(ShellPlaces.IconKeyForPath(captured)), alt: label)] },
                         new Div
                         {
                             Class = (ClassValue)"recent-text",
@@ -172,7 +201,7 @@ public sealed class HomeView : Component
                     OnClick = __ => _ = store.OpenFileWithShellAsync(captured),
                     Children =
                     [
-                        new Div { Class = (ClassValue)("recent-icon tone-" + FileVisuals.Tone(kind)), Children = [Ui.Glyph(UiIcons.ForKind(kind), "16px")] },
+                        new Div { Class = (ClassValue)("recent-icon tone-" + FileVisuals.Tone(kind)), Children = [ShellIconUi.ForPath(store, captured, 16, UiIcons.ForKind(kind), alt: name)] },
                         new Div
                         {
                             Class = (ClassValue)"recent-text",
@@ -212,7 +241,7 @@ public sealed class HomeView : Component
                         Class = (ClassValue)"home-drive-top",
                         Children =
                         [
-                            new Div { Class = (ClassValue)"home-drive-icon", Children = [Ui.Glyph(UiIcons.HardDrive, "17px")] },
+                            new Div { Class = (ClassValue)"home-drive-icon", Children = [ShellIconUi.ForPath(store, drive.RootPath, 17, UiIcons.HardDrive, alt: drive.DisplayName)] },
                             new Div
                             {
                                 Class = (ClassValue)"home-drive-text",

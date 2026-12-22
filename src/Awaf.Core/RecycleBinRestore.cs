@@ -18,7 +18,17 @@ public static class RecycleBinRestore
         return Task.Run(() => RestoreCore(originalPaths, deletedAfterUtc, ct), ct);
     }
 
+    /// <summary>Restores explicit Recycle Bin records rather than resolving them by original path.</summary>
+    public static Task<FileOperationResult> RestoreAsync(
+        IReadOnlyList<RecycleEntry> entries,
+        CancellationToken ct = default)
+    {
+        return RestoreEntriesAsync(entries, ct);
+    }
+
     sealed record Candidate(string InfoPath, string DataPath, long DeletedFileTime);
+
+    internal readonly record struct RecycleInfoRecord(long Version, long FileSize, long DeletedFileTime, string OriginalPath);
 
     static FileOperationResult RestoreCore(IReadOnlyList<string> originalPaths, DateTime? deletedAfterUtc, CancellationToken ct)
     {
@@ -127,14 +137,30 @@ public static class RecycleBinRestore
     /// <summary>Parses a Recycle Bin $I metadata file (version 1 fixed buffer or version 2 length-prefixed buffer).</summary>
     internal static bool TryReadInfo(string infoPath, out string originalPath, out long deletedFileTime)
     {
+        if (TryReadInfoRecord(infoPath, out RecycleInfoRecord record))
+        {
+            originalPath = record.OriginalPath;
+            deletedFileTime = record.DeletedFileTime;
+            return true;
+        }
         originalPath = "";
         deletedFileTime = 0;
+        return false;
+    }
+
+    /// <summary>Parses the full $I header: version, original size, deletion FILETIME and original path.</summary>
+    internal static bool TryReadInfoRecord(string infoPath, out RecycleInfoRecord record)
+    {
+        record = default;
         try
         {
             byte[] bytes = File.ReadAllBytes(infoPath);
             if (bytes.Length < 28) return false;
             long version = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(0, 8));
-            deletedFileTime = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(16, 8));
+            long fileSize = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(8, 8));
+            long deletedFileTime = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(16, 8));
+            string originalPath = "";
+            bool parsed = false;
 
             if (version >= 2)
             {
@@ -143,17 +169,80 @@ public static class RecycleBinRestore
                 {
                     int chars = Math.Min(length, (bytes.Length - 28) / 2);
                     string prefixed = Decode(bytes, 28, chars * 2);
-                    if (LooksLikePath(prefixed)) { originalPath = prefixed; return true; }
+                    if (LooksLikePath(prefixed)) { originalPath = prefixed; parsed = true; }
                 }
             }
-            string legacy = Decode(bytes, 24, bytes.Length - 24);
-            if (LooksLikePath(legacy)) { originalPath = legacy; return true; }
-            return false;
+            if (!parsed)
+            {
+                string legacy = Decode(bytes, 24, bytes.Length - 24);
+                if (LooksLikePath(legacy)) { originalPath = legacy; parsed = true; }
+            }
+            if (!parsed) return false;
+            record = new RecycleInfoRecord(version, fileSize, deletedFileTime, originalPath);
+            return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Restores explicit Recycle Bin entries by moving each $R payload back to its original location and
+    /// deleting the paired $I record. Conflicts are reported per entry; the remaining entries still restore.
+    /// </summary>
+    public static Task<FileOperationResult> RestoreEntriesAsync(
+        IReadOnlyList<RecycleEntry> entries,
+        CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            var items = new List<FileOperationItem>();
+            var errors = new List<string>();
+            if (entries is null || entries.Count == 0) return new FileOperationResult(items, errors);
+            if (!OperatingSystem.IsWindows())
+                return FileOperationResult.Failure("回收站仅受 Windows 支持。");
+
+            foreach (var entry in entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                string rawOriginal = entry.OriginalPath ?? "";
+                string name = string.IsNullOrWhiteSpace(entry.Name) ? Path.GetFileName(rawOriginal.TrimEnd('\\', '/')) : entry.Name;
+                if (string.IsNullOrEmpty(name)) name = rawOriginal;
+                if (!PathUtil.TryNormalize(rawOriginal, null, out string normalized, out string normalizeError))
+                {
+                    errors.Add($"无法还原“{name}”：{normalizeError}");
+                    continue;
+                }
+                string dataPath = entry.PayloadPath ?? "";
+                bool payloadExists = dataPath.Length > 0 && (File.Exists(dataPath) || Directory.Exists(dataPath));
+                if (entry.Status != RecycleEntryStatus.Ready || !payloadExists)
+                {
+                    errors.Add($"无法还原“{name}”：回收站中的文件已不存在。");
+                    continue;
+                }
+                if (PathUtil.Exists(normalized))
+                {
+                    errors.Add($"无法还原“{name}”：原位置已存在同名项目。");
+                    continue;
+                }
+                try
+                {
+                    string? parent = Path.GetDirectoryName(normalized);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    bool isDirectory = Directory.Exists(dataPath);
+                    if (isDirectory) Directory.Move(dataPath, normalized);
+                    else File.Move(dataPath, normalized);
+                    try { File.Delete(entry.InfoPath); } catch { }
+                    items.Add(new FileOperationItem(normalized, normalized, isDirectory));
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"无法还原“{name}”：{DirectoryLister.FriendlyError(ex)}");
+                }
+            }
+            return new FileOperationResult(items, errors);
+        }, ct);
     }
 
     static string Decode(byte[] bytes, int offset, int byteCount)

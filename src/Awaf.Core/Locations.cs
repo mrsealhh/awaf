@@ -7,9 +7,37 @@ public static class Locations
     public const string LibraryPrefix = "awaf://library/";
     public const string ArchivePrefix = "awaf://archive/";
     private const string ArchiveSeparator = "!/";
+    public const string Recycle = "awaf://recycle";
+    public const string RecycleItemPrefix = "awaf://recycle/";
 
     public static bool IsHome(string? location) =>
         string.IsNullOrEmpty(location) || string.Equals(location, Home, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for the Recycle Bin virtual folder itself (not its virtual item paths).</summary>
+    public static bool IsRecycle(string? location) =>
+        !string.IsNullOrWhiteSpace(location) &&
+        string.Equals(location.Trim().TrimEnd('/'), Recycle, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Stable virtual item path for a Recycle Bin entry, keyed by its $R payload path.</summary>
+    public static string RecycleItemLocation(string payloadPath) =>
+        RecycleItemPrefix + Uri.EscapeDataString(payloadPath ?? "");
+
+    /// <summary>Parses a virtual Recycle Bin item path back into the absolute $R payload path.</summary>
+    public static bool TryParseRecycleItemLocation(string? location, out string payloadPath)
+    {
+        payloadPath = "";
+        if (string.IsNullOrWhiteSpace(location)) return false;
+        string value = location.Trim();
+        if (!value.StartsWith(RecycleItemPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+        string encoded = value[RecycleItemPrefix.Length..];
+        if (encoded.Length == 0 || encoded.IndexOf('/') >= 0 || encoded.IndexOf('\\') >= 0 || encoded.IndexOf('?') >= 0) return false;
+        string decoded;
+        try { decoded = Uri.UnescapeDataString(encoded); }
+        catch { return false; }
+        if (decoded.Length == 0 || decoded.IndexOf('\0') >= 0 || !Path.IsPathFullyQualified(decoded)) return false;
+        payloadPath = decoded;
+        return true;
+    }
 
     /// <summary>Stable virtual location for an aggregated library category, e.g. awaf://library/downloads.</summary>
     public static string LibraryLocation(string id) => LibraryPrefix + LibraryCatalog.NormalizeId(id);
@@ -137,5 +165,6 @@ public static class Locations
         return string.Join('/', parts);
     }
 
-    public static string NormalizeLocation(string? location) => IsHome(location) ? Home : location!;
+    public static string NormalizeLocation(string? location) =>
+        IsHome(location) ? Home : IsRecycle(location) ? Recycle : location!;
 }

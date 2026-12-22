@@ -116,6 +116,7 @@ public sealed partial class AwafSettings
     public bool ShowHidden { get; set; }
     public bool ShowExtensions { get; set; } = true;
     public bool FoldersFirst { get; set; } = true;
+    public bool UseShellIcons { get; set; } = true;
     public bool ShowPreview { get; set; } = true;
     public bool ReduceMotion { get; set; }
     public bool RestoreSession { get; set; } = true;

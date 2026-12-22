@@ -91,6 +91,7 @@ public sealed class PathBarView : Component
         var bar = new Div { Class = (ClassValue)"toolbar" };
         string? activeLibrary = store.ActiveLibraryId;
         bool archiveView = store.IsArchiveView;
+        bool recycleView = store.IsRecycleView;
         if (activeLibrary is not null)
         {
             var library = store.GetLibrary(activeLibrary);
@@ -112,6 +113,29 @@ public sealed class PathBarView : Component
             };
             libraryCrumbs.Attributes["title"] = "聚合视图的位置是虚拟路径，可通过“管理来源”调整来源文件夹";
             bar.Children.Add(libraryCrumbs);
+        }
+        // ---- v0.9 Recycle Bin virtual location: read-only path crumbs with restore guidance ----
+        else if (recycleView)
+        {
+            var recycleCrumbs = new Div
+            {
+                Id = "recycle-crumbs",
+                Class = (ClassValue)"breadcrumbs library-crumbs recycle-crumbs",
+                Children =
+                [
+                    Ui.Glyph(UiIcons.Trash, "15px", "crumb-home-icon"),
+                    new Text("回收站") { Class = (ClassValue)"crumb-static is-current" },
+                    new Div { Class = (ClassValue)"library-readonly-tag recycle-readonly-tag", Children = [new Text("虚拟视图 · 可还原")] },
+                    new Div { Class = (ClassValue)"flex-spacer" },
+                    Ui.IconButton("address-edit", UiIcons.Lock, "回收站是虚拟位置，不可直接编辑", e =>
+                    {
+                        e.StopPropagation();
+                        store.BeginEditAddress();
+                    }, "icon-btn crumb-edit", size: "13px"),
+                ],
+            };
+            recycleCrumbs.Attributes["title"] = "回收站直接读取 Windows $Recycle.Bin 的 $I/$R 记录；可还原选中项目到原位置或永久删除";
+            bar.Children.Add(recycleCrumbs);
         }
         // ---- v0.8 archive browsing: virtual archive breadcrumbs (read-only) ----
         else if (archiveView)
@@ -227,16 +251,17 @@ public sealed class PathBarView : Component
         bool isLibrary = activeLibrary is not null;
         // ---- v0.8 archive browsing: archive virtual view is strictly read-only ----
         bool isArchive = archiveView;
-        bool readOnlyVirtual = isLibrary || isArchive;
+        bool isRecycle = recycleView;
+        bool readOnlyVirtual = isLibrary || isArchive || isRecycle;
 
         var actions = new Div { Class = (ClassValue)"toolbar-actions" };
-        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", disabled: readOnlyVirtual, tooltip: isArchive ? "归档视图只读，无法新建文件夹；请退出归档" : isLibrary ? "聚合视图只读，无法新建文件夹；请打开来源文件夹" : "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
+        actions.Children.Add(Ui.IconTextButton("tb-new-folder", UiIcons.FolderPlus, "新建", _ => store.PromptNewFolder(), "btn tb-new", disabled: readOnlyVirtual, tooltip: isRecycle ? "回收站视图无法新建文件夹；请先还原项目或返回文件夹" : isArchive ? "归档视图只读，无法新建文件夹；请退出归档" : isLibrary ? "聚合视图只读，无法新建文件夹；请打开来源文件夹" : "新建文件夹 (Ctrl+Shift+N)", iconSize: "15px"));
         actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
-        actions.Children.Add(Ui.IconButton("tb-cut", UiIcons.Scissors, isArchive ? "归档视图只读，无法剪切" : "剪切 (Ctrl+X)", _ => store.CopySelection(true), "icon-btn tb-icon", !hasSelection || isArchive));
-        actions.Children.Add(Ui.IconButton("tb-copy", UiIcons.Copy, isArchive ? "归档视图只读，无法复制" : "复制 (Ctrl+C)", _ => store.CopySelection(false), "icon-btn tb-icon", !hasSelection || isArchive));
-        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, isArchive ? "归档视图只读，无法粘贴；请退出归档" : isLibrary ? "聚合视图只读，无法粘贴；请打开目标来源文件夹" : "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard || readOnlyVirtual));
-        actions.Children.Add(Ui.IconButton("tb-rename", UiIcons.Pencil, isArchive ? "归档视图只读，无法重命名" : "重命名 (F2)", _ => store.PromptRename(), "icon-btn tb-icon", selectedCount != 1 || isArchive));
-        actions.Children.Add(Ui.IconButton("tb-delete", UiIcons.Trash, isArchive ? "归档视图只读，无法删除" : "移到回收站 (Delete)", _ => store.DeleteSelection(false), "icon-btn tb-icon danger-hover", !hasSelection || isArchive));
+        actions.Children.Add(Ui.IconButton("tb-cut", UiIcons.Scissors, isRecycle ? "回收站视图无法剪切" : isArchive ? "归档视图只读，无法剪切" : "剪切 (Ctrl+X)", _ => store.CopySelection(true), "icon-btn tb-icon", !hasSelection || isArchive || isRecycle));
+        actions.Children.Add(Ui.IconButton("tb-copy", UiIcons.Copy, isRecycle ? "回收站视图无法复制" : isArchive ? "归档视图只读，无法复制" : "复制 (Ctrl+C)", _ => store.CopySelection(false), "icon-btn tb-icon", !hasSelection || isArchive || isRecycle));
+        actions.Children.Add(Ui.IconButton("tb-paste", UiIcons.Clipboard, isRecycle ? "回收站视图无法粘贴；请先还原项目或返回文件夹" : isArchive ? "归档视图只读，无法粘贴；请退出归档" : isLibrary ? "聚合视图只读，无法粘贴；请打开目标来源文件夹" : "粘贴 (Ctrl+V)", __ => _ = store.PasteAsync(), "icon-btn tb-icon", !hasClipboard || readOnlyVirtual));
+        actions.Children.Add(Ui.IconButton("tb-rename", UiIcons.Pencil, isRecycle ? "回收站视图无法重命名；请先还原项目" : isArchive ? "归档视图只读，无法重命名" : "重命名 (F2)", _ => store.PromptRename(), "icon-btn tb-icon", selectedCount != 1 || isArchive || isRecycle));
+        actions.Children.Add(Ui.IconButton("tb-delete", isRecycle ? UiIcons.Alert : UiIcons.Trash, isRecycle ? "永久删除所选项目（不可撤销）" : isArchive ? "归档视图只读，无法删除" : "移到回收站 (Delete)", _ => store.DeleteSelection(false), "icon-btn tb-icon danger-hover", !hasSelection || isArchive));
         actions.Children.Add(new Div { Class = (ClassValue)"toolbar-sep" });
 
         string sortName = FileVisuals.SortLabel(store.SortColumn.Value);
@@ -252,7 +277,7 @@ public sealed class PathBarView : Component
             store.ViewMode.Value == ViewMode.List ? "seg-btn is-active" : "seg-btn", size: "15px"));
         viewSeg.Children.Add(Ui.IconButton("view-photos", UiIcons.Image, "照片视图 (Ctrl+4)", _ => store.SetViewMode(ViewMode.Photos),
             store.ViewMode.Value == ViewMode.Photos ? "seg-btn is-active" : "seg-btn", size: "15px"));
-        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, isArchive ? "归档视图不支持分栏视图；请切换到详细信息/列表视图" : isLibrary ? "聚合视图不支持分栏视图；请切换到详细信息/列表视图" : "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
+        viewSeg.Children.Add(Ui.IconButton("view-columns", UiIcons.Columns, isRecycle ? "回收站视图不支持分栏视图；请切换到详细信息/列表视图" : isArchive ? "归档视图不支持分栏视图；请切换到详细信息/列表视图" : isLibrary ? "聚合视图不支持分栏视图；请切换到详细信息/列表视图" : "分栏视图 (Ctrl+5)", _ => store.SetViewMode(ViewMode.Columns),
             store.ViewMode.Value == ViewMode.Columns ? "seg-btn is-active" : "seg-btn", disabled: readOnlyVirtual, size: "15px"));
         actions.Children.Add(viewSeg);
         actions.Children.Add(Ui.IconButton("tb-preview", UiIcons.PanelRight, store.ShowPreview.Value ? "隐藏预览窗格" : "显示预览窗格", _ => store.TogglePreview(),
@@ -283,14 +308,18 @@ public sealed class FileAreaView : Component
         _ = store.FileViewport.Value;
         _ = store.Density.Value;
         _ = store.ClipboardVersion.Value;
+        _ = store.RecycleListing.Value;
+        _ = store.UseShellIcons.Value;
 
         var card = new Div { Class = (ClassValue)"file-card" };
         bool isSearch = search is not null;
         bool isLibrary = store.ActiveLibraryId is not null;
         // ---- v0.8 archive browsing ----
         bool isArchive = store.IsArchiveView;
+        bool isRecycle = store.IsRecycleView;
 
         if (isLibrary) card.Children.Add(LibraryUi.BuildBanner(store));
+        else if (isRecycle) card.Children.Add(RecycleUi.BuildBanner(store));
         else if (isArchive) card.Children.Add(ArchiveUi.BuildBanner(store));
         else if (isSearch) card.Children.Add(BuildSearchBanner(store, search!));
 
@@ -319,7 +348,9 @@ public sealed class FileAreaView : Component
 
         if (listing.Loading)
         {
-            if (isArchive)
+            if (isRecycle)
+                card.Children.Add(BuildState(UiIcons.Trash, "正在读取回收站…", "正在扫描 $Recycle.Bin 的 $I/$R 记录…", loading: true));
+            else if (isArchive)
                 card.Children.Add(BuildState(UiIcons.Package, "正在读取归档…", listing.Path, loading: true));
             else if (isLibrary)
                 card.Children.Add(BuildState(UiIcons.Layers, "正在聚合来源文件夹…", $"正在扫描 {store.LibraryListing.Value?.SourceCount ?? 0} 个来源", loading: true));
@@ -329,6 +360,15 @@ public sealed class FileAreaView : Component
         }
         if (!listing.Success)
         {
+            if (isRecycle)
+            {
+                card.Children.Add(BuildState(UiIcons.Alert, "无法读取回收站", listing.Error ?? "", actions:
+                [
+                    Ui.Button("listing-retry", "重试", __ => _ = store.RefreshAsync(), "btn primary sm"),
+                    Ui.Button("listing-home", "返回主页", __ => _ = store.NavigateAsync(Locations.Home), "btn sm"),
+                ], isError: true));
+                return card;
+            }
             // ---- v0.8 archive browsing: friendly archive error state ----
             if (isArchive)
             {
@@ -357,6 +397,14 @@ public sealed class FileAreaView : Component
         }
         if (listing.AllEntries.Count == 0)
         {
+            if (isRecycle)
+            {
+                card.Children.Add(BuildState(UiIcons.Trash, "回收站为空", "删除到回收站的文件会出现在这里，可随时还原到原位置。", actions:
+                [
+                    Ui.IconTextButton("recycle-empty-refresh", UiIcons.Refresh, "刷新回收站", __ => _ = store.RefreshAsync(), "btn primary sm", iconSize: "14px"),
+                ]));
+                return card;
+            }
             // ---- v0.8 archive browsing: empty archive directory ----
             if (isArchive)
             {
@@ -385,6 +433,14 @@ public sealed class FileAreaView : Component
         }
         if (listing.Entries.Count == 0)
         {
+            if (isRecycle)
+            {
+                card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"回收站中没有名称或原位置包含 “{store.Filter.Value}” 的项目。", actions:
+                [
+                    Ui.Button("filter-clear", "清除筛选", _ => store.ClearFilter(), "btn primary sm"),
+                ]));
+                return card;
+            }
             // ---- v0.8 archive browsing: filtered-out archive rows ----
             if (isArchive)
             {
@@ -490,7 +546,8 @@ public sealed class FileAreaView : Component
         bool isLibrary = store.ActiveLibraryId is not null;
         // ---- v0.8 archive browsing: Columns is unsupported in virtual archive views too ----
         bool isArchiveView = store.IsArchiveView;
-        if ((isLibrary || isArchiveView) && mode == ViewMode.Columns) mode = ViewMode.Details;
+        bool isRecycleView = store.IsRecycleView;
+        if ((isLibrary || isArchiveView || isRecycleView) && mode == ViewMode.Columns) mode = ViewMode.Details;
         card.Children.Add(BuildHeader(store, search, mode));
         if (mode == ViewMode.Details)
         {
@@ -577,13 +634,22 @@ public sealed class FileAreaView : Component
         }
 
         bool library = !search && store.ActiveLibraryId is not null;
-        var head = new Div { Class = (ClassValue)("file-head" + (search ? " is-search" : library ? " is-library" : "")) };
+        bool recycle = !search && store.IsRecycleView;
+        var head = new Div { Class = (ClassValue)("file-head" + (search ? " is-search" : library ? " is-library" : recycle ? " is-recycle" : "")) };
         if (search)
         {
             head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("名称")] });
             head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("所在位置")] });
             head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("修改时间")] });
             head.Children.Add(new Div { Class = (ClassValue)"th static align-right", Children = [new Text("大小")] });
+            return head;
+        }
+        if (recycle)
+        {
+            head.Children.Add(SortHeader(store, SortColumn.Name, "名称", ""));
+            head.Children.Add(SortHeader(store, SortColumn.Type, "原位置", ""));
+            head.Children.Add(SortHeader(store, SortColumn.Modified, "删除时间", ""));
+            head.Children.Add(SortHeader(store, SortColumn.Size, "大小", "align-right"));
             return head;
         }
         if (library)
@@ -733,8 +799,9 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-library", library), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
-
+bool recycle = !search && store.IsRecycleView;
+RecycleEntry? recycleEntry = recycle ? store.RecycleEntryForPath(entry.Path) : null;
+string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-library", library), ("is-recycle", recycle), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var nameCell = new Div
         {
@@ -744,7 +811,7 @@ public sealed class FileAreaView : Component
                 new Div
                 {
                     Class = (ClassValue)("file-icon tone-" + FileVisuals.Tone(entry.Kind)),
-                    Children = [Ui.Glyph(UiIcons.ForKind(entry.Kind), "15px")],
+                    Children = [ShellIconUi.ForEntry(store, entry, 16, UiIcons.ForKind(entry.Kind), "icon-glyph", large: false, alt: display)],
                 },
                 new Text(display) { Class = (ClassValue)"file-name" },
             ],
@@ -769,31 +836,43 @@ public sealed class FileAreaView : Component
             location.Attributes["title"] = entry.Path;
             children.Add(location);
         }
+        else if (recycleEntry is not null)
+        {
+            var location = new Div
+            {
+                Class = (ClassValue)"cell cell-muted cell-location recycle-origin",
+                Children = [new Text(recycleEntry.OriginalPath)],
+            };
+            location.Attributes["title"] = recycleEntry.OriginalPath;
+            children.Add(location);
+        }
+        DateTime when = recycleEntry?.DeletedAt ?? entry.Modified;
         var modified = new Div
         {
             Class = (ClassValue)"cell cell-muted cell-date",
-            Children = [new Text(entry.Modified == DateTime.MinValue ? "—" : Formatting.RelativeDate(entry.Modified, now))],
+            Children = [new Text(when == DateTime.MinValue ? "—" : recycle ? Formatting.FullDate(when) : Formatting.RelativeDate(when, now))],
         };
-        modified.Attributes["title"] = entry.Modified == DateTime.MinValue ? "修改时间未知" : Formatting.FullDate(entry.Modified);
+        modified.Attributes["title"] = when == DateTime.MinValue ? (recycle ? "删除时间未知" : "修改时间未知") : Formatting.FullDate(when);
         children.Add(modified);
-        if (!search)
+        if (!search && !recycle)
             children.Add(new Div { Class = (ClassValue)"cell cell-muted cell-type", Children = [new Text(entry.TypeName)] });
+        long size = recycleEntry?.Size ?? entry.Size;
         children.Add(new Div
         {
             Class = (ClassValue)"cell cell-muted cell-size",
-            Children = [new Text(entry.IsDirectory ? "—" : Formatting.Size(entry.Size))],
+            Children = [new Text(entry.IsDirectory ? "—" : Formatting.Size(size))],
         });
 
         var row = new Div
         {
             Id = "row-" + index,
-            Key = (search ? "s:" : library ? "lib:" : "f:") + entry.Path,
+            Key = (search ? "s:" : library ? "lib:" : recycle ? "rec:" : "f:") + entry.Path,
             Class = (ClassValue)cls,
             Children = children,
         };
         row.Attributes["role"] = "option";
         row.Attributes["aria-selected"] = selected ? "true" : "false";
-        row.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
+        row.Attributes["title"] = (recycleEntry?.OriginalPath ?? entry.Path) + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
         AttachRowHandlers(store, row, entry, index);
         return row;
     }
@@ -803,10 +882,10 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("icon-card", true), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
-        string display = entry.DisplayName(store.ShowExtensions.Value);
+bool recycle = !search && store.IsRecycleView;
+string cls = Ui.Cx(("icon-card", true), ("is-selected", selected), ("is-cut", cut), ("is-recycle", recycle)) + store.RowDragClass(entry.Path);        string display = entry.DisplayName(store.ShowExtensions.Value);
         var thumb = new Div { Class = (ClassValue)("icon-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
-        var image = store.ThumbnailFor(entry);
+        var image = recycle || entry.IsDirectory ? null : store.ThumbnailFor(entry);
         if (image is not null && !entry.IsDirectory)
         {
             thumb.Class = (ClassValue)"icon-thumb has-image";
@@ -814,31 +893,43 @@ public sealed class FileAreaView : Component
         }
         else
         {
-            thumb.Children.Add(Ui.Glyph(UiIcons.ForKind(entry.Kind), "38px", "icon-glyph"));
-            if (!entry.IsDirectory && entry.Extension is { Length: > 1 })
+            var shellSource = ShellIconUi.TryForEntry(store, entry, large: true);
+            if (shellSource is not null)
             {
-                string label = entry.Extension.TrimStart('.').ToUpperInvariant();
-                if (label.Length > 4) label = label[..4];
-                thumb.Children.Add(new Text(label) { Class = (ClassValue)"icon-ext" });
+                thumb.Children.Add(new Image { Source = shellSource, Width = 32, Height = 32, Alt = display, Class = (ClassValue)"shell-icon" });
+            }
+            else
+            {
+                thumb.Children.Add(Ui.Glyph(UiIcons.ForKind(entry.Kind), "38px", "icon-glyph"));
+                if (!entry.IsDirectory && entry.Extension is { Length: > 1 })
+                {
+                    string label = entry.Extension.TrimStart('.').ToUpperInvariant();
+                    if (label.Length > 4) label = label[..4];
+                    thumb.Children.Add(new Text(label) { Class = (ClassValue)"icon-ext" });
+                }
             }
         }
+        string iconMeta = search ? store.SearchFolderHint(entry.Path)
+            : library ? OriginMeta(store, entry)
+            : recycle ? RecycleOrigin(store, entry)
+            : entry.TypeName;
         var children = new NodeList
         {
             thumb,
             new Text(display) { Class = (ClassValue)"icon-name" },
-            new Text(search ? store.SearchFolderHint(entry.Path) : library ? OriginMeta(store, entry) : entry.TypeName) { Class = (ClassValue)"icon-meta" },
+            new Text(iconMeta) { Class = (ClassValue)"icon-meta" },
         };
         if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill icon-cut" });
         var card = new Div
         {
             Id = "icon-" + index,
-            Key = (search ? "si:" : library ? "sli:" : "fi:") + entry.Path,
+            Key = (search ? "si:" : library ? "sli:" : recycle ? "sri:" : "fi:") + entry.Path,
             Class = (ClassValue)cls,
             Children = children,
         };
         card.Attributes["role"] = "option";
         card.Attributes["aria-selected"] = selected ? "true" : "false";
-        card.Attributes["title"] = entry.Path;
+        card.Attributes["title"] = (recycle ? RecycleOrigin(store, entry) : entry.Path);
         AttachRowHandlers(store, card, entry, index);
         return card;
     }
@@ -848,15 +939,18 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("list-item", true), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
-        string display = entry.DisplayName(store.ShowExtensions.Value);
-        string meta = search ? store.SearchFolderHint(entry.Path) : library ? OriginMeta(store, entry) : entry.IsDirectory ? "文件夹" : entry.TypeName;
+bool recycle = !search && store.IsRecycleView;
+string cls = Ui.Cx(("list-item", true), ("is-selected", selected), ("is-cut", cut), ("is-recycle", recycle)) + store.RowDragClass(entry.Path);        string display = entry.DisplayName(store.ShowExtensions.Value);
+        string meta = search ? store.SearchFolderHint(entry.Path)
+            : library ? OriginMeta(store, entry)
+            : recycle ? RecycleOrigin(store, entry)
+            : entry.IsDirectory ? "文件夹" : entry.TypeName;
         var children = new NodeList
         {
             new Div
             {
                 Class = (ClassValue)("list-icon tone-" + FileVisuals.Tone(entry.Kind)),
-                Children = [Ui.Glyph(UiIcons.ForKind(entry.Kind), "14px")],
+                Children = [ShellIconUi.ForEntry(store, entry, 15, UiIcons.ForKind(entry.Kind), large: false, alt: display)],
             },
             new Text(display) { Class = (ClassValue)"list-name" },
             new Text(meta) { Class = (ClassValue)"list-meta" },
@@ -866,16 +960,19 @@ public sealed class FileAreaView : Component
         var item = new Div
         {
             Id = "list-item-" + index,
-            Key = (search ? "sl:" : "fl:") + entry.Path,
+            Key = (search ? "sl:" : recycle ? "rl:" : "fl:") + entry.Path,
             Class = (ClassValue)cls,
             Children = children,
         };
         item.Attributes["role"] = "option";
         item.Attributes["aria-selected"] = selected ? "true" : "false";
-        item.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
+        item.Attributes["title"] = (recycle ? RecycleOrigin(store, entry) : entry.Path) + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
         AttachRowHandlers(store, item, entry, index);
         return item;
     }
+
+    static string RecycleOrigin(AwafStore store, FileEntry entry) =>
+        store.RecycleEntryForPath(entry.Path)?.OriginalPath ?? "";
 
     static string OriginMeta(AwafStore store, FileEntry entry)
     {
@@ -888,10 +985,10 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("photo-card", true), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
-        string display = entry.DisplayName(store.ShowExtensions.Value);
+bool recycle = !search && store.IsRecycleView;
+string cls = Ui.Cx(("photo-card", true), ("is-selected", selected), ("is-cut", cut), ("is-recycle", recycle)) + store.RowDragClass(entry.Path);        string display = entry.DisplayName(store.ShowExtensions.Value);
         var thumb = new Div { Class = (ClassValue)("photo-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
-        var image = entry.IsDirectory ? null : store.ThumbnailFor(entry);
+        var image = entry.IsDirectory || recycle ? null : store.ThumbnailFor(entry);
         if (image is not null)
         {
             thumb.Class = (ClassValue)"photo-thumb has-image";
@@ -899,15 +996,27 @@ public sealed class FileAreaView : Component
         }
         else
         {
-            thumb.Children.Add(Ui.Glyph(UiIcons.ForKind(entry.Kind), "44px", "photo-glyph"));
-            if (!entry.IsDirectory && entry.Extension is { Length: > 1 })
+            var shellSource = ShellIconUi.TryForEntry(store, entry, large: true);
+            if (shellSource is not null)
             {
-                string label = entry.Extension.TrimStart('.').ToUpperInvariant();
-                if (label.Length > 4) label = label[..4];
-                thumb.Children.Add(new Text(label) { Class = (ClassValue)"photo-ext" });
+                thumb.Children.Add(new Image { Source = shellSource, Width = 48, Height = 48, Alt = display, Class = (ClassValue)"shell-icon" });
+            }
+            else
+            {
+                thumb.Children.Add(Ui.Glyph(UiIcons.ForKind(entry.Kind), "44px", "photo-glyph"));
+                if (!entry.IsDirectory && entry.Extension is { Length: > 1 })
+                {
+                    string label = entry.Extension.TrimStart('.').ToUpperInvariant();
+                    if (label.Length > 4) label = label[..4];
+                    thumb.Children.Add(new Text(label) { Class = (ClassValue)"photo-ext" });
+                }
             }
         }
-        string meta = search ? store.SearchFolderHint(entry.Path) : library ? $"{OriginMeta(store, entry)} · {Formatting.Size(entry.Size)}" : entry.IsDirectory ? "文件夹" : $"{entry.TypeName} · {Formatting.Size(entry.Size)}";
+        RecycleEntry? recycleEntry = recycle ? store.RecycleEntryForPath(entry.Path) : null;
+        string meta = search ? store.SearchFolderHint(entry.Path)
+            : library ? $"{OriginMeta(store, entry)} · {Formatting.Size(entry.Size)}"
+            : recycleEntry is not null ? $"{recycleEntry.OriginalPath} · {Formatting.Size(recycleEntry.Size)}"
+            : entry.IsDirectory ? "文件夹" : $"{entry.TypeName} · {Formatting.Size(entry.Size)}";
         var children = new NodeList
         {
             thumb,
@@ -918,13 +1027,13 @@ public sealed class FileAreaView : Component
         var card = new Div
         {
             Id = "photo-" + index,
-            Key = (search ? "sp:" : "fp:") + entry.Path,
+            Key = (search ? "sp:" : recycle ? "rp:" : "fp:") + entry.Path,
             Class = (ClassValue)cls,
             Children = children,
         };
         card.Attributes["role"] = "option";
         card.Attributes["aria-selected"] = selected ? "true" : "false";
-        card.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
+        card.Attributes["title"] = (recycle ? RecycleOrigin(store, entry) : entry.Path) + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
         AttachRowHandlers(store, card, entry, index);
         return card;
     }

@@ -179,6 +179,8 @@ public sealed class DialogOverlay : Component
 
     static Node BuildProperties(AwafStore store, DialogState dialog)
     {
+        if (dialog.PropertyRecycleEntry is { } recycleEntry)
+            return RecycleUi.BuildProperties(store, recycleEntry);
         if (dialog.PropertyEntry is { } virtualEntry && !string.IsNullOrEmpty(dialog.PropertyArchivePath))
             return BuildArchiveProperties(store, virtualEntry, dialog.PropertyArchivePath!);
         var children = new NodeList();
@@ -1084,13 +1086,15 @@ public sealed partial class SettingsOverlay : Component
             Row("文件夹视图记忆", store.FolderViewCount == 0
                     ? "已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。"
                     : $"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。",
-                Ui.Button("settings-clear-folder-views", "清除记忆", _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0))));
+                Ui.Button("settings-clear-folder-views", "清除记忆", _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0)),
+            BuildShellIconRow(store)));
 
         // Window placement, tray and recent history cleanup
         body.Children.Add(BuildWindowSection(store));
 
         // Aggregated library directories (自定义聚合下载/文档/图片/音乐/视频来源)
         body.Children.Add(BuildLibrarySection(store));
+        body.Children.Add(BuildShellIntegrationSection(store));
 
         // Preview
         body.Children.Add(Section("预览窗格", "Preview",

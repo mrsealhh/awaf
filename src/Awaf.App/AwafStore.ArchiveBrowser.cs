@@ -199,6 +199,8 @@ public sealed partial class AwafStore
 
     async Task<PreviewData> ResolvePreviewDataAsync(string path, FileEntry? knownEntry, CancellationToken ct)
     {
+        if (Locations.TryParseRecycleItemLocation(path, out _) && RecycleEntryForPath(path) is { } recycleEntry)
+            return await ResolveRecyclePreviewAsync(path, recycleEntry, ct).ConfigureAwait(true);
         if (!Locations.TryParseArchiveLocation(path, out string archivePath, out string inner))
             return await RunOnUiAsync(() => PreviewService.Load(path, ct), ct).ConfigureAwait(true);
         PreviewData? folder = TryBuildArchiveFolderPreview(path);

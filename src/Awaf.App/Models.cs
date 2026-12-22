@@ -36,7 +36,8 @@ public sealed record DialogState(
     bool IsFolder = false,
     string? PropertyName = null,
     FileEntry? PropertyEntry = null,
-    string? PropertyArchivePath = null);
+    string? PropertyArchivePath = null,
+    RecycleEntry? PropertyRecycleEntry = null);
 
 public sealed record ContextMenuState(double X, double Y, FileEntry? Entry, IReadOnlyList<FileEntry> Targets, bool OnEmpty);
 
@@ -196,9 +197,10 @@ public sealed class WorkspaceTab
 
     public string Location => History.Current;
     public bool IsHome => Locations.IsHome(Location);
-    public string Title => !string.IsNullOrWhiteSpace(CustomTitle) ? CustomTitle! : PathUtil.GetDisplayName(Location);
-    public string PathHint => IsHome ? "快速访问、最近位置与驱动器" : Location;
-    public string IconKey => IsHome ? "home" : ShellPlaces.IconKeyForPath(Location);
+    public bool IsRecycle => Locations.IsRecycle(Location);
+    public string Title => !string.IsNullOrWhiteSpace(CustomTitle) ? CustomTitle! : IsRecycle ? "回收站" : PathUtil.GetDisplayName(Location);
+    public string PathHint => IsHome ? "快速访问、最近位置与驱动器" : IsRecycle ? "回收站 · 可还原到原位置" : Location;
+    public string IconKey => IsHome ? "home" : IsRecycle ? "trash" : ShellPlaces.IconKeyForPath(Location);
 }
 
 public sealed record PaletteItem(

@@ -147,6 +147,10 @@ public sealed partial class AwafStore
         Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", "Ctrl+V", "paste 粘贴", () => _ = PasteAsync());
         Add("cmd-rename", "重命名 / 批量重命名", "单个项目直接改名；多选时按 {name}_{n} 等模板批量重命名", "pencil", "文件", "F2", "rename batch 重命名 批量", PromptRename);
         Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", "Delete", "delete recycle 删除 回收站", () => DeleteSelection(false));
+        Add("cmd-open-recycle", "打开回收站", "查看已删除项目并还原到原位置", "trash", "位置", "", "recycle bin trash 回收站 已删除 还原", () => _ = NavigateAsync(Locations.Recycle));
+        Add("cmd-recycle-restore", "还原所选项目（回收站）", "把回收站中选中的项目还原到原位置", "undo", "回收站", "", "recycle restore 回收站 还原 恢复", () => _ = RestoreSelectedRecycleAsync());
+        Add("cmd-recycle-delete", "永久删除所选项目（回收站）", "仅回收站视图可用；删除 $I/$R 记录且不可撤销", "trash", "回收站", "", "recycle delete permanent 回收站 永久删除", () => { if (IsRecycleView) DeleteSelectedRecyclePermanently(); else Notify("请先打开回收站并选择要永久删除的项目。", NoticeKind.Info); });
+        Add("cmd-recycle-empty", "清空回收站", "永久删除回收站中的所有项目（不可撤销）", "trash", "回收站", "", "empty recycle bin 清空 回收站 永久删除", () => { if (IsRecycleView) EmptyRecycleBin(); else Notify("请先打开回收站，再执行清空回收站。", NoticeKind.Info); });
         Add("cmd-properties", "属性", "查看大小、时间、路径与 SHA-256", "info", "文件", "Alt+Enter", "properties info 属性 信息", ShowSelectedProperties);
         Add("cmd-compress-zip", "压缩为 ZIP", "把所选文件 / 文件夹压缩为当前目录下的 ZIP（进度、取消、可撤销）", "package", "文件", "", "compress archive zip create 压缩 打包 归档 zip", () => CompressSelected());
         Add("cmd-compress-tar", "压缩为 TAR", "把所选文件 / 文件夹打包为当前目录下的 TAR（进度、取消、可撤销）", "package", "文件", "", "compress archive tar create 压缩 打包 归档 tar", () => _ = CompressSelectedAsAsync(ArchiveFormat.Tar));

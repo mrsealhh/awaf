@@ -107,6 +107,11 @@ public sealed partial class AwafStore
 
     public void PromptNewFolder()
     {
+        if (IsRecycleView)
+        {
+            Notify("回收站是虚拟位置，无法新建文件夹；请先还原项目或返回文件夹。", NoticeKind.Info);
+            return;
+        }
         if (IsArchiveView)
         {
             Notify("归档视图是只读虚拟位置，无法新建文件夹；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
@@ -145,6 +150,11 @@ public sealed partial class AwafStore
 
     public void PromptNewFile()
     {
+        if (IsRecycleView)
+        {
+            Notify("回收站是虚拟位置，无法新建文件；请先还原项目或返回文件夹。", NoticeKind.Info);
+            return;
+        }
         if (IsArchiveView)
         {
             Notify("归档视图是只读虚拟位置，无法新建文件；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
@@ -183,6 +193,11 @@ public sealed partial class AwafStore
 
     public void PromptRename()
     {
+        if (IsRecycleView)
+        {
+            Notify("回收站是虚拟位置，无法重命名项目；请先还原到原位置后再重命名。", NoticeKind.Info);
+            return;
+        }
         if (IsArchiveView)
         {
             Notify("归档视图是只读虚拟位置，无法重命名条目；请退出归档后再操作。", NoticeKind.Info);
@@ -265,6 +280,11 @@ public sealed partial class AwafStore
 
     public void CopySelection(bool cut)
     {
+        if (IsRecycleView)
+        {
+            Notify("回收站是虚拟位置，无法复制或剪切项目；请先还原到原位置后再操作。", NoticeKind.Info);
+            return;
+        }
         if (IsArchiveView)
         {
             Notify("归档视图是只读虚拟位置，无法复制或剪切条目；可解压整个压缩包或退出归档后操作。", NoticeKind.Info);
@@ -304,6 +324,11 @@ public sealed partial class AwafStore
 
     public Task PasteAsync()
     {
+        if (IsRecycleView)
+        {
+            Notify("回收站是虚拟位置，无法粘贴；请先还原项目或返回文件夹。", NoticeKind.Info);
+            return Task.CompletedTask;
+        }
         if (IsArchiveView)
         {
             Notify("归档视图是只读虚拟位置，无法粘贴；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
@@ -403,6 +428,11 @@ public sealed partial class AwafStore
 
     public void DeleteSelection(bool permanent)
     {
+        if (IsRecycleView)
+        {
+            DeleteSelectedRecyclePermanently();
+            return;
+        }
         if (IsArchiveView)
         {
             Notify("归档视图是只读虚拟位置，无法删除归档内的条目；请退出归档后再操作。", NoticeKind.Info);
@@ -500,6 +530,13 @@ public sealed partial class AwafStore
 
     public void ShowProperties(FileEntry entry)
     {
+        if (Locations.TryParseRecycleItemLocation(entry.Path, out _) && RecycleEntryForPath(entry.Path) is { } recycle)
+        {
+            Dialog.Value = new DialogState(DialogKind.Properties, "属性", PropertyPath: entry.Path, IsFolder: recycle.IsDirectory,
+                PropertyName: recycle.Name, PropertyEntry: entry, PropertyRecycleEntry: recycle);
+            HashState.Value = null;
+            return;
+        }
         if (Locations.TryParseArchiveLocation(entry.Path, out string archivePath, out string inner) && inner.Length > 0)
         {
             Dialog.Value = new DialogState(DialogKind.Properties, "属性", PropertyPath: entry.Path, IsFolder: entry.IsDirectory,
