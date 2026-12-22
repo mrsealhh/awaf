@@ -445,6 +445,22 @@ public sealed class ContextMenuOverlay : Component
 
     static void BuildBackgroundMenu(AwafStore store, NodeList items)
     {
+        // ---- v0.9 Recycle Bin virtual view ----
+        if (store.IsRecycleView)
+        {
+            int recycleCount = store.RecycleCount;
+            int recycleSelected = store.SelectedRecycleEntries().Count;
+            items.Add(new Text("回收站（虚拟视图）") { Class = (ClassValue)"ctx-section" });
+            items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+            items.Add(Item(store, "bg-refresh", "刷新回收站", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
+            items.Add(Separator());
+            items.Add(Item(store, "recycle-bg-restore", "还原所选", UiIcons.RotateCcw, store.RestoreSelectedRecycle, disabled: recycleSelected == 0));
+            items.Add(Item(store, "recycle-bg-delete", "永久删除所选", UiIcons.Alert, store.DeleteSelectedRecyclePermanently, danger: true, disabled: recycleSelected == 0));
+            items.Add(Item(store, "recycle-bg-empty", "清空回收站", UiIcons.Trash, store.EmptyRecycleBin, danger: true, disabled: recycleCount == 0));
+            items.Add(Separator());
+            items.Add(Item(store, "bg-shortcuts", "键盘快捷键", UiIcons.Keyboard, store.OpenShortcutsDialog, hint: "F1"));
+            return;
+        }
         // ---- v0.8 archive browsing: read-only archive background menu ----
         if (store.IsArchiveView)
         {
@@ -562,10 +578,72 @@ public sealed class ContextMenuOverlay : Component
         items.Add(Item(store, "ctx-delete-perm", "永久删除（归档只读）", UiIcons.Alert, () => store.DeleteSelection(true), danger: true, disabled: true, hint: "只读"));
     }
 
+    static void BuildRecycleEntryMenu(AwafStore store, ContextMenuState menu, NodeList items)
+    {
+        var entry = menu.Entry!;
+        var targets = menu.Targets;
+        var recycleTargets = store.SelectedRecycleEntries();
+        bool single = targets.Count == 1;
+        RecycleEntry? recycleEntry = single ? store.RecycleEntryForPath(entry.Path) : null;
+        bool canRestore = recycleTargets.Count > 0;
+        string displayName = single ? entry.DisplayName(store.ShowExtensions.Value) : $"{targets.Count} 个项目";
+        string subtitle = single && recycleEntry is not null
+            ? $"{recycleEntry.StatusLabel} · 删除于 {(recycleEntry.DeletedAt == DateTime.MinValue ? "未知" : Formatting.RelativeDate(recycleEntry.DeletedAt, DateTime.Now))}"
+            : "已选择 " + targets.Count + " 项";
+        items.Add(new Div
+        {
+            Class = (ClassValue)"ctx-head",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)("ctx-head-icon tone-" + FileVisuals.Tone(entry.Kind)),
+                    Children = [Ui.Glyph(single ? UiIcons.ForKind(entry.Kind) : UiIcons.Layers, "20px")],
+                },
+                new Div
+                {
+                    Class = (ClassValue)"ctx-head-text",
+                    Children =
+                    [
+                        new Text(displayName) { Class = (ClassValue)"ctx-title" },
+                        new Text(subtitle) { Class = (ClassValue)"ctx-sub" },
+                    ],
+                },
+            ],
+        });
+
+        var quick = new Div { Class = (ClassValue)"ctx-quick" };
+        quick.Children.Add(QuickButton(store, "ctx-q-restore", UiIcons.RotateCcw, "还原", store.RestoreSelectedRecycle, disabled: !canRestore));
+        quick.Children.Add(QuickButton(store, "ctx-q-delete", UiIcons.Alert, "永久删除", store.DeleteSelectedRecyclePermanently, danger: true, disabled: !canRestore));
+        quick.Children.Add(QuickButton(store, "ctx-q-copy", UiIcons.Copy, "复制原位置", () =>
+        {
+            string path = recycleEntry?.OriginalPath ?? "";
+            if (path.Length > 0) store.CopyPathToClipboard(path);
+        }, disabled: recycleEntry is null || recycleEntry.OriginalPath.Length == 0));
+        quick.Children.Add(QuickButton(store, "ctx-q-properties", UiIcons.Info, "属性", () => store.ShowProperties(entry), disabled: !single));
+        items.Add(quick);
+
+        items.Add(Item(store, "ctx-recycle-restore", "还原", UiIcons.RotateCcw, store.RestoreSelectedRecycle, disabled: !canRestore));
+        items.Add(Item(store, "ctx-recycle-delete-perm", "永久删除", UiIcons.Alert, store.DeleteSelectedRecyclePermanently, danger: true, disabled: !canRestore, hint: "Delete"));
+        items.Add(Separator());
+        if (single && recycleEntry is not null)
+        {
+            items.Add(Item(store, "ctx-recycle-copy-path", "复制原位置路径", UiIcons.Link, () => store.CopyPathToClipboard(recycleEntry.OriginalPath), disabled: recycleEntry.OriginalPath.Length == 0));
+            items.Add(Item(store, "ctx-properties", "属性", UiIcons.Info, () => store.ShowProperties(entry), hint: "Alt+Enter"));
+            items.Add(Separator());
+        }
+        items.Add(Item(store, "ctx-recycle-empty", "清空回收站", UiIcons.Trash, store.EmptyRecycleBin, danger: true, disabled: store.RecycleCount == 0));
+    }
+
     static void BuildEntryMenu(AwafStore store, ContextMenuState menu, NodeList items)
     {
         var entry = menu.Entry!;
         var targets = menu.Targets;
+        if (store.IsRecycleView)
+        {
+            BuildRecycleEntryMenu(store, menu, items);
+            return;
+        }
         // ---- v0.8 archive browsing: tailored read-only archive entry menu ----
         if (store.IsArchiveView)
         {

@@ -153,8 +153,12 @@ public sealed class SidebarView : Component
         _ = store.ActiveTab.Value;
         _ = store.IsLight.Value;
         _ = store.LibraryVersion.Value;
+        _ = store.UseShellIcons.Value;
+        _ = store.RecycleListing.Value;
         string current = store.ActiveTabModel.Location;
         bool isHome = store.IsHome;
+        bool isRecycle = store.IsRecycleView;
+        int recycleCount = store.RecycleListing.Peek()?.Entries.Count ?? 0;
 
         var scroll = new Div { Class = (ClassValue)"sidebar-scroll" };
 
@@ -182,6 +186,41 @@ public sealed class SidebarView : Component
         home.Attributes["title"] = "主页";
         scroll.Children.Add(home);
 
+        // Recycle Bin virtual location
+        var recycleChildren = new NodeList
+        {
+            new Div { Class = (ClassValue)"home-orb recycle-orb", Children = [Ui.Glyph(UiIcons.Trash, "16px")] },
+            new Div
+            {
+                Class = (ClassValue)"side-home-text",
+                Children =
+                [
+                    new Text("回收站") { Class = (ClassValue)"side-home-title" },
+                    new Text(recycleCount > 0 ? $"{recycleCount} 个项目 · 可还原到原位置" : "还原已删除的项目") { Class = (ClassValue)"side-home-sub", Id = "recycle-nav-meta" },
+                ],
+            },
+        };
+        if (recycleCount > 0)
+        {
+            recycleChildren.Add(new Div
+            {
+                Id = "recycle-nav-badge",
+                Class = (ClassValue)"side-heading-count",
+                Children = [new Text(recycleCount.ToString(CultureInfo.InvariantCulture))],
+            });
+        }
+        recycleChildren.Add(Ui.Glyph(UiIcons.ChevronRight, "14px", "side-home-arrow"));
+        var recycle = new AwAUI.UI.Button
+        {
+            Id = "nav-recycle-bin",
+            Class = (ClassValue)("side-home side-recycle" + (isRecycle ? " is-active" : "")),
+            OnClick = __ => _ = store.NavigateAsync(Locations.Recycle),
+            Children = recycleChildren,
+        };
+        recycle.Attributes["title"] = "回收站 · 直接读取 Windows $Recycle.Bin，可还原到原位置或永久删除";
+        recycle.Attributes["aria-label"] = "回收站";
+        scroll.Children.Add(recycle);
+
         // Favorites
         var favGrid = new Div { Class = (ClassValue)"fav-grid" };
         foreach (var place in ShellPlaces.GetQuickPlaces())
@@ -197,7 +236,7 @@ public sealed class SidebarView : Component
                     new Div
                     {
                         Class = (ClassValue)("fav-icon tone-" + place.AccentKey),
-                        Children = [Ui.Glyph(UiIcons.ForKey(place.IconKey), "18px")],
+                        Children = [ShellIconUi.ForPath(store, place.Path, 18, UiIcons.ForKey(place.IconKey), alt: place.Label)],
                     },
                     new Text(place.Label) { Class = (ClassValue)"fav-label" },
                 ],
@@ -318,7 +357,7 @@ public sealed class SidebarView : Component
                 OnClick = __ => _ = store.NavigateAsync(drive.RootPath),
                 Children =
                 [
-                    new Div { Class = (ClassValue)"drive-icon", Children = [Ui.Glyph(UiIcons.HardDrive, "16px")] },
+                    new Div { Class = (ClassValue)"drive-icon", Children = [ShellIconUi.ForPath(store, drive.RootPath, 16, UiIcons.HardDrive, alt: drive.DisplayName)] },
                     new Div
                     {
                         Class = (ClassValue)"drive-body",

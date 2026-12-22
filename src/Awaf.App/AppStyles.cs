@@ -1973,5 +1973,14 @@ public static class AppStyles
         .density-compact .library-nav-icon { width: 24px; height: 24px; border-radius: 8px; }
         .density-compact .lib-card { padding: 7px 8px 8px 8px; gap: 5px; }
         .density-compact .lib-source-row { min-height: 25px; }
+        /* v0.9 Recycle Bin virtual view & Shell icons */
+        .file-head.is-recycle, .file-row.is-recycle { grid-template-columns: minmax(0, 1fr) 190px 132px 82px; }
+        .file-row.is-recycle .cell-location { font-size: 10.5px; }
+        .recycle-banner .search-banner-icon { color: #f5b45a; }
+        .side-recycle { margin-top: 4px; }
+        .side-recycle .recycle-orb { background-color: rgba(245, 180, 90, 0.14); color: #f5b45a; }
+        .recycle-quick-card .quick-card-icon { color: #f5b45a; }
+        .shell-icon { flex-shrink: 0; object-fit: contain; }
+        .recycle-restore-btn, .recycle-delete-btn, .recycle-empty-btn { white-space: nowrap; }
         """;
 }
