@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -44,6 +45,46 @@ public sealed record LocalSearchResult(
     string Query,
     IReadOnlyList<LocalSearchHit> Hits,
     int DirectoriesScanned,
+    double ElapsedMs,
+    bool Truncated,
+    string FilterSummary,
+    IReadOnlyList<string> Warnings,
+    string? Error,
+    bool Indexed = false)
+{
+    public bool Succeeded => Error is null;
+}
+
+public sealed record LocalGlobalSearchRoot(
+    string Root,
+    bool Indexed,
+    int Hits,
+    int DirectoriesScanned,
+    bool Truncated,
+    string? Error)
+{
+    public bool Succeeded => Error is null;
+}
+
+public sealed record LocalGlobalSearchHit(
+    string Name,
+    string Path,
+    string Root,
+    string RelativeFolder,
+    bool IsDirectory,
+    long Size,
+    string Modified,
+    string Kind,
+    int Score,
+    bool Indexed);
+
+public sealed record LocalGlobalSearchResult(
+    string Query,
+    int MaxResults,
+    IReadOnlyList<string> Roots,
+    IReadOnlyList<string> IndexedRoots,
+    IReadOnlyList<LocalGlobalSearchRoot> RootStatuses,
+    IReadOnlyList<LocalGlobalSearchHit> Hits,
     double ElapsedMs,
     bool Truncated,
     string FilterSummary,
@@ -120,6 +161,7 @@ public static class LocalTools
     public const int MaxListLimit = 1000;
     public const int DefaultSearchMaxResults = 100;
     public const int MaxSearchMaxResults = 500;
+    public const int MaxGlobalRoots = 16;
     public const int DefaultArchiveLimit = 100;
     public const int MaxArchiveLimit = 500;
     public const int DefaultReadTextChars = 4000;
@@ -186,6 +228,16 @@ public static class LocalTools
         string? query,
         int maxResults = DefaultSearchMaxResults,
         bool includeHidden = false,
+        CancellationToken ct = default) =>
+        SearchFiles(root, query, maxResults, includeHidden, useIndex: false, indexDirectory: null, ct: ct);
+
+    public static LocalSearchResult SearchFiles(
+        string? root,
+        string? query,
+        int maxResults,
+        bool includeHidden,
+        bool useIndex,
+        string? indexDirectory = null,
         CancellationToken ct = default)
     {
         maxResults = Math.Clamp(maxResults, 1, MaxSearchMaxResults);
@@ -196,7 +248,9 @@ public static class LocalTools
         if (string.IsNullOrWhiteSpace(rawQuery))
             return SearchError(rawRoot, rawQuery, "缺少搜索关键字或筛选条件。");
 
-        SearchOutcome outcome = FileSearchService.Search(rawRoot, rawQuery, includeHidden, maxResults, ct: ct);
+        SearchOutcome outcome = useIndex
+            ? SearchIndexReadOnly(rawRoot, rawQuery, includeHidden, maxResults, indexDirectory, ct: ct)
+            : FileSearchService.Search(rawRoot, rawQuery, includeHidden, maxResults, ct: ct);
         if (outcome.Error is not null)
             return SearchError(outcome.Root, rawQuery, outcome.Error);
 
@@ -222,11 +276,293 @@ public static class LocalTools
             outcome.Truncated,
             outcome.FilterSummary ?? "",
             outcome.Warnings ?? [],
-            null);
+            null,
+            outcome.FromIndex && outcome.Error is null);
     }
 
     static LocalSearchResult SearchError(string root, string query, string error) =>
         new(root, query, [], 0, 0, false, "", [], error);
+
+    /// <summary>
+    /// Searches one root reusing a fresh persistent index strictly read-only: <see cref="FilenameIndex.TryLoad"/>
+    /// is called but an index is never built, saved, refreshed or repaired. Missing, stale or corrupt indexes fall
+    /// back to a direct <see cref="FileSearchService.Search"/> scan. Direct scans and index queries never write files.
+    /// </summary>
+    public static SearchOutcome SearchIndexReadOnly(
+        string? root,
+        string? query,
+        bool includeHidden = false,
+        int maxResults = DefaultSearchMaxResults,
+        string? indexDirectory = null,
+        TimeSpan? indexTtl = null,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        maxResults = Math.Clamp(maxResults, 1, MaxSearchMaxResults);
+        string rawRoot = root ?? "";
+        string rawQuery = query ?? "";
+        if (string.IsNullOrWhiteSpace(rawQuery))
+            return new SearchOutcome(rawRoot, rawQuery, [], 0, false, TimeSpan.Zero, "缺少搜索关键字或筛选条件。");
+        var sw = Stopwatch.StartNew();
+        if (!SearchQuery.TryParse(rawQuery, out SearchQuery parsed, out _))
+            return FileSearchService.Search(rawRoot, rawQuery, includeHidden, maxResults, ct: ct);
+
+        string fullRoot;
+        try { fullRoot = PathUtil.NormalizeOrThrow(rawRoot); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new SearchOutcome(rawRoot, rawQuery, [], 0, false, sw.Elapsed, ex.Message);
+        }
+        if (!Directory.Exists(fullRoot))
+            return new SearchOutcome(fullRoot, rawQuery, [], 0, false, sw.Elapsed, "搜索位置不存在或已被移动。");
+
+        FilenameIndex? index = null;
+        try
+        {
+            index = FilenameIndex.TryLoad(fullRoot, indexDirectory, out _);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            index = null;
+        }
+        if (index is not null && index.IsFresh(DateTime.UtcNow, indexTtl))
+            return FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+        return FileSearchService.Search(fullRoot, rawQuery, includeHidden, maxResults, ct: ct);
+    }
+
+    /// <summary>
+    /// Read-only global search across several roots (or all ready fixed drives when <paramref name="roots"/> is
+    /// omitted/null). Each root reuses a fresh persistent index when available (load only, no index writes) and
+    /// falls back to a direct scan otherwise. Hits are deduplicated by full path, sorted by score/depth/name and
+    /// capped at <paramref name="maxResults"/>; per-root errors are reported without aborting the other roots.
+    /// </summary>
+    public static LocalGlobalSearchResult SearchGlobal(
+        string? query,
+        IReadOnlyList<string>? roots = null,
+        int maxResults = DefaultSearchMaxResults,
+        bool includeHidden = false,
+        bool useIndex = true,
+        string? indexDirectory = null,
+        TimeSpan? indexTtl = null,
+        CancellationToken ct = default)
+    {
+        maxResults = Math.Clamp(maxResults, 1, MaxSearchMaxResults);
+        string rawQuery = query ?? "";
+        if (string.IsNullOrWhiteSpace(rawQuery))
+            return GlobalSearchError(rawQuery, maxResults, [], [], "缺少搜索关键字或筛选条件。");
+
+        var warnings = new List<string>();
+        var rootDisplay = new List<string>();
+        var rootStatuses = new List<LocalGlobalSearchRoot>();
+        var pending = new List<string>();
+        if (roots is null || roots.Count == 0)
+        {
+            pending.AddRange(ResolveDefaultGlobalRoots());
+            if (pending.Count == 0)
+                return GlobalSearchError(rawQuery, maxResults, [], warnings, "没有可用的固定磁盘作为搜索范围。");
+            rootDisplay.AddRange(pending);
+        }
+        else
+        {
+            bool capped = false;
+            foreach (string? raw in roots)
+            {
+                string rawText = raw ?? "";
+                if (pending.Count >= MaxGlobalRoots)
+                {
+                    capped = true;
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(rawText))
+                {
+                    rootDisplay.Add(rawText);
+                    rootStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "搜索根目录路径为空。"));
+                    continue;
+                }
+                string normalized;
+                try { normalized = PathUtil.NormalizeOrThrow(rawText); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    rootDisplay.Add(rawText);
+                    rootStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "路径格式无效：" + ex.Message));
+                    continue;
+                }
+                if (pending.Contains(normalized, StringComparer.OrdinalIgnoreCase)) continue;
+                pending.Add(normalized);
+                rootDisplay.Add(normalized);
+            }
+            if (capped) warnings.Add($"根目录数量超过上限 {MaxGlobalRoots}，已忽略其余目录。");
+            if (pending.Count == 0)
+            {
+                string failure = rootStatuses.Count > 0 ? "所有搜索根目录均不可用。" : "缺少搜索根目录。";
+                return new LocalGlobalSearchResult(rawQuery, maxResults, rootDisplay, [], rootStatuses, [], 0, false, "", warnings, failure);
+            }
+        }
+
+        if (!SearchQuery.TryParse(rawQuery, out SearchQuery parsed, out _))
+            return GlobalSearchError(rawQuery, maxResults, rootDisplay, warnings, "搜索关键字无效。");
+
+        var sw = Stopwatch.StartNew();
+        var candidates = new List<(SearchHit Hit, string Root, bool Indexed)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool truncated = false;
+        string filterSummary = "";
+        try
+        {
+            foreach (string root in pending)
+            {
+                ct.ThrowIfCancellationRequested();
+                SearchOutcome outcome;
+                bool indexed = false;
+                try
+                {
+                    if (useIndex)
+                    {
+                        FilenameIndex? index = null;
+                        try { index = FilenameIndex.TryLoad(root, indexDirectory, out _); }
+                        catch (Exception ex) when (ex is not OutOfMemoryException) { index = null; }
+                        if (index is not null && index.IsFresh(DateTime.UtcNow, indexTtl))
+                        {
+                            outcome = FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+                            indexed = outcome.Error is null;
+                        }
+                        else
+                        {
+                            outcome = FileSearchService.Search(root, rawQuery, includeHidden, maxResults, ct: ct);
+                        }
+                    }
+                    else
+                    {
+                        outcome = FileSearchService.Search(root, rawQuery, includeHidden, maxResults, ct: ct);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    outcome = new SearchOutcome(root, rawQuery, [], 0, false, sw.Elapsed, ex.Message);
+                }
+
+                if (outcome.Error is not null)
+                {
+                    rootStatuses.Add(new LocalGlobalSearchRoot(root, false, 0, outcome.DirectoriesScanned, outcome.Truncated, outcome.Error));
+                    continue;
+                }
+                rootStatuses.Add(new LocalGlobalSearchRoot(root, indexed, outcome.Hits.Count, outcome.DirectoriesScanned, outcome.Truncated, null));
+                if (outcome.Truncated) truncated = true;
+                if (filterSummary.Length == 0 && !string.IsNullOrEmpty(outcome.FilterSummary)) filterSummary = outcome.FilterSummary!;
+                if (outcome.Warnings is not null)
+                {
+                    foreach (string warning in outcome.Warnings)
+                        if (!warnings.Contains(warning, StringComparer.Ordinal)) warnings.Add(warning);
+                }
+                foreach (SearchHit hit in outcome.Hits)
+                {
+                    if (!seen.Add(hit.Entry.Path)) continue;
+                    candidates.Add((hit, outcome.Root, indexed));
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+
+        candidates.Sort(static (a, b) =>
+        {
+            int c = a.Hit.Score.CompareTo(b.Hit.Score);
+            if (c != 0) return c;
+            c = RelativeDepth(a.Hit.RelativeFolder).CompareTo(RelativeDepth(b.Hit.RelativeFolder));
+            if (c != 0) return c;
+            c = NaturalStringComparer.Instance.Compare(a.Hit.Entry.Name, b.Hit.Entry.Name);
+            if (c != 0) return c;
+            c = string.Compare(a.Hit.RelativeFolder, b.Hit.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            c = string.Compare(a.Root, b.Root, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            return string.Compare(a.Hit.Entry.Path, b.Hit.Entry.Path, StringComparison.OrdinalIgnoreCase);
+        });
+        if (candidates.Count > maxResults)
+        {
+            truncated = true;
+            candidates.RemoveRange(maxResults, candidates.Count - maxResults);
+        }
+
+        var hits = new List<LocalGlobalSearchHit>(candidates.Count);
+        foreach (var candidate in candidates)
+        {
+            FileEntry entry = candidate.Hit.Entry;
+            hits.Add(new LocalGlobalSearchHit(
+                entry.Name,
+                entry.Path,
+                candidate.Root,
+                candidate.Hit.RelativeFolder,
+                entry.IsDirectory,
+                entry.IsDirectory ? 0 : entry.Size,
+                Iso(entry.Modified),
+                entry.Kind.ToString(),
+                candidate.Hit.Score,
+                candidate.Indexed));
+        }
+        sw.Stop();
+
+        var indexedRoots = new List<string>();
+        bool anySucceeded = false;
+        foreach (var status in rootStatuses)
+        {
+            if (status.Error is not null) continue;
+            anySucceeded = true;
+            if (status.Indexed) indexedRoots.Add(status.Root);
+        }
+        string? error = !anySucceeded && rootStatuses.Count > 0 ? "所有搜索根目录均不可用。" : null;
+        return new LocalGlobalSearchResult(
+            rawQuery,
+            maxResults,
+            rootDisplay,
+            indexedRoots,
+            rootStatuses,
+            hits,
+            Math.Round(sw.Elapsed.TotalMilliseconds, 3),
+            truncated,
+            filterSummary,
+            warnings,
+            error);
+    }
+
+    static LocalGlobalSearchResult GlobalSearchError(string query, int maxResults, IReadOnlyList<string> roots, IReadOnlyList<string> warnings, string error) =>
+        new(query, maxResults, roots, [], [], [], 0, false, "", warnings, error);
+
+    static IReadOnlyList<string> ResolveDefaultGlobalRoots()
+    {
+        var roots = new List<string>();
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
+                    string root = PathUtil.NormalizeOrThrow(drive.RootDirectory.FullName);
+                    if (!roots.Contains(root, StringComparer.OrdinalIgnoreCase)) roots.Add(root);
+                }
+                catch
+                {
+                    // Drives can disappear or deny queries while enumerating.
+                }
+                if (roots.Count >= MaxGlobalRoots) break;
+            }
+        }
+        catch
+        {
+            // Drive enumeration is best effort.
+        }
+        return roots;
+    }
+
+    static int RelativeDepth(string relativeFolder) =>
+        relativeFolder.Length == 0 ? 0 : relativeFolder.Count(c => c == Path.DirectorySeparatorChar) + 1;
 
     public static LocalFileInfoResult FileInfo(
         string? path,
@@ -715,6 +1051,7 @@ public static class LocalJson
             w.WriteNumber("directoriesScanned", result.DirectoriesScanned);
             w.WriteNumber("elapsedMs", result.ElapsedMs);
             w.WriteBoolean("truncated", result.Truncated);
+            w.WriteBoolean("indexed", result.Indexed);
             w.WriteString("filterSummary", result.FilterSummary);
             w.WriteStartArray("warnings");
             foreach (string warning in result.Warnings) w.WriteStringValue(warning);
@@ -731,6 +1068,68 @@ public static class LocalJson
                 w.WriteNumber("size", hit.Size);
                 w.WriteString("modified", hit.Modified);
                 w.WriteString("kind", hit.Kind);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        });
+
+    public static string Serialize(LocalGlobalSearchResult result) =>
+        Write(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("query", result.Query);
+            w.WriteNumber("maxResults", result.MaxResults);
+            w.WriteStartArray("roots");
+            foreach (string root in result.Roots) w.WriteStringValue(root);
+            w.WriteEndArray();
+            w.WriteStartArray("indexed");
+            foreach (string root in result.IndexedRoots) w.WriteStringValue(root);
+            w.WriteEndArray();
+            w.WriteStartArray("rootErrors");
+            foreach (LocalGlobalSearchRoot status in result.RootStatuses)
+            {
+                if (status.Error is null) continue;
+                w.WriteStartObject();
+                w.WriteString("root", status.Root);
+                w.WriteString("error", status.Error);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("rootStatuses");
+            foreach (LocalGlobalSearchRoot status in result.RootStatuses)
+            {
+                w.WriteStartObject();
+                w.WriteString("root", status.Root);
+                w.WriteBoolean("indexed", status.Indexed);
+                w.WriteNumber("hits", status.Hits);
+                w.WriteNumber("directoriesScanned", status.DirectoriesScanned);
+                w.WriteBoolean("truncated", status.Truncated);
+                WriteStringOrNull(w, "error", status.Error);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteNumber("elapsedMs", result.ElapsedMs);
+            w.WriteBoolean("truncated", result.Truncated);
+            w.WriteString("filterSummary", result.FilterSummary);
+            w.WriteStartArray("warnings");
+            foreach (string warning in result.Warnings) w.WriteStringValue(warning);
+            w.WriteEndArray();
+            WriteStringOrNull(w, "error", result.Error);
+            w.WriteStartArray("hits");
+            foreach (LocalGlobalSearchHit hit in result.Hits)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", hit.Name);
+                w.WriteString("path", hit.Path);
+                w.WriteString("root", hit.Root);
+                w.WriteString("relativeFolder", hit.RelativeFolder);
+                w.WriteBoolean("isDirectory", hit.IsDirectory);
+                w.WriteNumber("size", hit.Size);
+                w.WriteString("modified", hit.Modified);
+                w.WriteString("kind", hit.Kind);
+                w.WriteNumber("score", hit.Score);
+                w.WriteBoolean("indexed", hit.Indexed);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

@@ -316,7 +316,18 @@ public static class LocalMcpServer
                 string query = RequireString(args, "query");
                 int? max = OptionalInt(args, "max_results");
                 bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
-                LocalSearchResult result = LocalTools.SearchFiles(root, query, max ?? LocalTools.DefaultSearchMaxResults, includeHidden);
+                bool useIndex = OptionalBool(args, "use_index") ?? false;
+                LocalSearchResult result = LocalTools.SearchFiles(root, query, max ?? LocalTools.DefaultSearchMaxResults, includeHidden, useIndex: useIndex);
+                return (LocalJson.Serialize(result), !result.Succeeded);
+            }
+            case "awaf_global_search":
+            {
+                string query = RequireString(args, "query");
+                IReadOnlyList<string>? roots = OptionalStringList(args, "roots");
+                int? max = OptionalInt(args, "max_results");
+                bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
+                bool useIndex = OptionalBool(args, "use_index") ?? true;
+                LocalGlobalSearchResult result = LocalTools.SearchGlobal(query, roots, max ?? LocalTools.DefaultSearchMaxResults, includeHidden, useIndex);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_file_info":
@@ -372,6 +383,22 @@ public static class LocalMcpServer
         return value.GetBoolean();
     }
 
+    static IReadOnlyList<string>? OptionalStringList(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.Array)
+            throw new ToolArgumentException($"参数 {name} 必须是字符串数组。");
+        var list = new List<string>();
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+                throw new ToolArgumentException($"参数 {name} 必须是字符串数组。");
+            list.Add(item.GetString() ?? "");
+        }
+        return list;
+    }
+
     static void WriteToolsList(Utf8JsonWriter w)
     {
         w.WriteStartObject();
@@ -388,7 +415,24 @@ public static class LocalMcpServer
         WriteProperty(w, "query", "string", "搜索关键字及可选智能筛选，例如 ext:cs size:>1mb。");
         WriteIntProperty(w, "max_results", "最多返回的命中数量。", 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
         WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统项。", false);
+        WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 false 始终直接扫描。", false);
         WriteSchemaEnd(w, ["root", "query"]);
+
+        WriteToolStart(w, "awaf_global_search", "只读跨多个根目录全局搜索（支持 Awaf 智能筛选 type:/ext:/size:/modified:）。默认复用新鲜的文件名索引但不构建、不刷新、不写入索引；索引缺失、过期或损坏时回退直接扫描。结果按路径去重并按匹配分数排序。");
+        WriteProperty(w, "query", "string", "搜索关键字及可选智能筛选，例如 report ext:pdf size:>1mb。");
+        w.WriteStartObject("roots");
+        w.WriteString("type", "array");
+        w.WriteString("description", "搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。");
+        w.WriteStartObject("items");
+        w.WriteString("type", "string");
+        w.WriteEndObject();
+        w.WriteNumber("minItems", 1);
+        w.WriteNumber("maxItems", LocalTools.MaxGlobalRoots);
+        w.WriteEndObject();
+        WriteIntProperty(w, "max_results", "最多返回的命中数量（合并所有根目录后截断）。", 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
+        WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统项。", false);
+        WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。", true);
+        WriteSchemaEnd(w, ["query"]);
 
         WriteToolStart(w, "awaf_file_info", "只读读取文件或文件夹的元数据，可选计算常规文件的 SHA-256（最大 64 MB）。");
         WriteProperty(w, "path", "string", "文件或文件夹路径。");

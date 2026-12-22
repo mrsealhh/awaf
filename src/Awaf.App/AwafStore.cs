@@ -260,6 +260,7 @@ public sealed partial class AwafStore : IDisposable
         CancelLoad();
         CancelPreview();
         CancelQuick();
+        DisposeQuickSearch();
         CancelSearchCts();
         CancelColumnLoad();
         DisposeQueue();
