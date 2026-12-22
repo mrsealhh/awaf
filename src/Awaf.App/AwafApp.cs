@@ -34,6 +34,12 @@ public sealed class AwafApp : Component
 
     void OnRootKeyDown(KeyEvent e)
     {
+        if (e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase) && _store.CancelDrag())
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            return;
+        }
         if (_store.HandleShortcut(e))
         {
             e.PreventDefault();
@@ -111,6 +117,7 @@ public sealed class AwafApp : Component
                 ],
             },
         };
+        rootChildren.Add(new DragLayerView());
 
         if (store.ContextMenu.Value is not null)
             rootChildren.Add(new Portal { ZOrder = 10, Children = [new ContextMenuOverlay()] });
@@ -140,6 +147,10 @@ public sealed class AwafApp : Component
             TabIndex = 0,
             Class = (ClassValue)ThemeRuntime.RootClass(store),
             OnKeyDown = OnRootKeyDown,
+            OnPointerDownCapture = _ => store.NotePointerDownCapture(),
+            OnPointerMove = e => store.HandlePointerMove(e.Position, e.Buttons, e.Modifiers),
+            OnPointerUp = e => _ = store.HandlePointerUpAsync(e.PointerId, e.Position, e.Modifiers),
+            OnPointerCancel = _ => store.CancelDrag(),
             Children = rootChildren,
         });
     }
