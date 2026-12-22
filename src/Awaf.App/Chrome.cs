@@ -152,6 +152,7 @@ public sealed class SidebarView : Component
         _ = store.TabsVersion.Value;
         _ = store.ActiveTab.Value;
         _ = store.IsLight.Value;
+        _ = store.LibraryVersion.Value;
         string current = store.ActiveTabModel.Location;
         bool isHome = store.IsHome;
 
@@ -214,6 +215,53 @@ public sealed class SidebarView : Component
                 favGrid,
             ],
         });
+
+        // Aggregated libraries (enabled categories only; editable in Settings -> 聚合目录)
+        var enabledLibraries = store.LibraryCollections.Where(l => l.Enabled).ToArray();
+        if (enabledLibraries.Length > 0)
+        {
+            var librarySection = new Div { Class = (ClassValue)"side-section side-libraries" };
+            librarySection.Children.Add(new Div
+            {
+                Class = (ClassValue)"side-heading",
+                Children = [new Text("聚合") { Class = (ClassValue)"side-heading-title" }, new Text("LIBRARIES") { Class = (ClassValue)"side-heading-tag" }],
+            });
+            var libraryList = new Div { Class = (ClassValue)"library-nav-list" };
+            foreach (var library in enabledLibraries)
+            {
+                string libraryId = library.Id;
+                bool activeLibrary = string.Equals(store.ActiveLibraryId, libraryId, StringComparison.OrdinalIgnoreCase);
+                var libraryRow = new AwAUI.UI.Button
+                {
+                    Id = "library-nav-" + libraryId,
+                    Class = (ClassValue)("library-nav-row" + (activeLibrary ? " is-active" : "")),
+                    OnClick = __ => _ = store.OpenLibrary(libraryId),
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = (ClassValue)("library-nav-icon tone-" + LibraryCatalog.Tone(libraryId)),
+                            Children = [Ui.Glyph(UiIcons.ForKey(LibraryCatalog.IconKey(libraryId)), "15px")],
+                        },
+                        new Div
+                        {
+                            Class = (ClassValue)"library-nav-text",
+                            Children =
+                            [
+                                new Text(library.Name) { Class = (ClassValue)"library-nav-name" },
+                                new Text($"{library.Directories.Count} 个来源") { Class = (ClassValue)"library-nav-meta" },
+                            ],
+                        },
+                        Ui.Glyph(UiIcons.ChevronRight, "12px", "library-nav-arrow"),
+                    ],
+                };
+                libraryRow.Attributes["title"] = $"{library.Name} · 聚合视图（{library.Directories.Count} 个来源）\n" + string.Join("\n", library.Directories);
+                libraryRow.Attributes["aria-label"] = library.Name + " 聚合视图";
+                libraryList.Children.Add(libraryRow);
+            }
+            librarySection.Children.Add(libraryList);
+            scroll.Children.Add(librarySection);
+        }
 
         if (store.PinnedFavorites.Count > 0)
         {

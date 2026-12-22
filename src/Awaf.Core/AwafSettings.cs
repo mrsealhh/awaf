@@ -88,6 +88,7 @@ public sealed class AwafSettings
     public List<string> RecentLocations { get; set; } = [];
     public List<string> RecentFiles { get; set; } = [];
     public List<SavedTab> Tabs { get; set; } = [];
+    public List<LibraryCollection> Libraries { get; set; } = LibraryCatalog.CreateDefaults();
     public Dictionary<string, FolderViewPreference> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public int ActiveTab { get; set; }
     public string? LastFolder { get; set; }
@@ -110,6 +111,7 @@ public sealed class AwafSettings
         if (RecentLocations.Count > 16) RecentLocations.RemoveRange(16, RecentLocations.Count - 16);
         if (RecentFiles.Count > 12) RecentFiles.RemoveRange(12, RecentFiles.Count - 12);
         if (Tabs.Count > 24) Tabs.RemoveRange(24, Tabs.Count - 24);
+        Libraries = LibraryCatalog.NormalizeCollections(Libraries);
         FolderViews ??= new(StringComparer.OrdinalIgnoreCase);
         // Rebuild case-insensitively, drop malformed entries and keep the most recent bounded set.
         var normalized = new Dictionary<string, FolderViewPreference>(StringComparer.OrdinalIgnoreCase);
@@ -151,6 +153,7 @@ public sealed class AwafSettings
         copy.RecentLocations = [.. RecentLocations];
         copy.RecentFiles = [.. RecentFiles];
         copy.Tabs = [.. Tabs];
+        copy.Libraries = LibraryCatalog.CloneCollections(Libraries);
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
         return copy;
     }

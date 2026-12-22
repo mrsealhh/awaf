@@ -106,6 +106,11 @@ public sealed partial class AwafStore
 
     public void PromptNewFolder()
     {
+        if (IsLibraryView)
+        {
+            Notify("聚合视图是只读虚拟列表，无法新建文件夹；请打开来源文件夹后再操作，或使用“管理来源”调整聚合目录。", NoticeKind.Info);
+            return;
+        }
         string parent = CurrentFolder;
         if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
         {
@@ -134,6 +139,11 @@ public sealed partial class AwafStore
 
     public void PromptNewFile()
     {
+        if (IsLibraryView)
+        {
+            Notify("聚合视图是只读虚拟列表，无法新建文件；请打开来源文件夹后再操作。", NoticeKind.Info);
+            return;
+        }
         string parent = CurrentFolder;
         if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
         {
@@ -273,6 +283,11 @@ public sealed partial class AwafStore
 
     public Task PasteAsync()
     {
+        if (IsLibraryView)
+        {
+            Notify("聚合视图是只读虚拟列表，无法粘贴；请打开目标来源文件夹后再操作。", NoticeKind.Info);
+            return Task.CompletedTask;
+        }
         var clip = _clipboard;
         if (clip is null) { Notify("剪贴板为空，请先复制或剪切文件。", NoticeKind.Info); return Task.CompletedTask; }
         string dest = CurrentFolder;

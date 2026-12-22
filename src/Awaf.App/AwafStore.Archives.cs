@@ -10,6 +10,11 @@ public sealed partial class AwafStore
     /// <summary>Context-menu / palette entry: extract the single selected archive to a sibling folder or its own folder.</summary>
     public void ExtractSelectedArchive(bool toSubfolder)
     {
+        if (IsLibraryView)
+        {
+            Notify("聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。", NoticeKind.Info);
+            return;
+        }
         var selected = SelectedEntries();
         if (selected.Count != 1 || !CanExtractArchive(selected[0]))
         {
@@ -40,6 +45,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveExtractResult> ExtractArchiveToSubfolderAsync(FileEntry entry)
     {
         if (_disposed) return FailureResult("", "操作已结束。");
+        if (IsLibraryView)
+        {
+            const string blocked = "聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return FailureResult("", blocked);
+        }
         string archivePath = "";
         var invalid = ValidateArchiveEntry(entry, out archivePath, out string entryError);
         if (invalid is not null)
@@ -103,6 +114,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveExtractResult> ExtractArchiveHereAsync(FileEntry entry)
     {
         if (_disposed) return FailureResult("", "操作已结束。");
+        if (IsLibraryView)
+        {
+            const string blocked = "聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return FailureResult("", blocked);
+        }
         string archivePath = "";
         var invalid = ValidateArchiveEntry(entry, out archivePath, out string entryError);
         if (invalid is not null)
@@ -282,7 +299,7 @@ public sealed partial class AwafStore
     /// <summary>True for a non-empty selection inside a real folder (Home and vault-style views are excluded).</summary>
     public bool CanCompressSelection(IReadOnlyList<FileEntry>? entries)
     {
-        if (IsHome || string.IsNullOrWhiteSpace(CurrentFolder)) return false;
+        if (IsLibraryView || IsHome || string.IsNullOrWhiteSpace(CurrentFolder)) return false;
         if (entries is null || entries.Count == 0) return false;
         foreach (var entry in entries)
         {
@@ -301,6 +318,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveCreateResult> CompressSelectedAsAsync(ArchiveFormat format)
     {
         if (_disposed) return CompressFailureResult("", "操作已结束。");
+        if (IsLibraryView)
+        {
+            const string blocked = "聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return CompressFailureResult("", blocked);
+        }
         if (IsHome)
         {
             const string message = "主页不支持压缩操作。";
@@ -345,6 +368,12 @@ public sealed partial class AwafStore
     public async Task<ArchiveCreateResult> CompressSelectionToAsync(IReadOnlyList<FileEntry> entries, ArchiveFormat format)
     {
         if (_disposed) return CompressFailureResult("", "操作已结束。");
+        if (IsLibraryView)
+        {
+            const string blocked = "聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。";
+            Notify(blocked, NoticeKind.Info);
+            return CompressFailureResult("", blocked);
+        }
         if (IsHome)
         {
             const string message = "主页不支持压缩操作。";

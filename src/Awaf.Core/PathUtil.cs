@@ -65,6 +65,7 @@ public static partial class PathUtil
 
     public static string GetParent(string? path)
     {
+        if (Locations.TryGetLibraryId(path, out _)) return "";
         if (Locations.IsHome(path)) return "";
         if (string.IsNullOrWhiteSpace(path)) return "";
         string full = NormalizeOrThrow(path);
@@ -89,6 +90,7 @@ public static partial class PathUtil
     /// <summary>Friendly name for tabs and headers (drive names use the volume label when available).</summary>
     public static string GetDisplayName(string? location)
     {
+        if (Locations.TryGetLibraryId(location, out string libraryId)) return LibraryCatalog.TabTitle(libraryId);
         if (Locations.IsHome(location)) return "主页";
         if (string.IsNullOrWhiteSpace(location)) return "主页";
         string path = location;
@@ -116,6 +118,12 @@ public static partial class PathUtil
     public static IReadOnlyList<PathCrumb> SplitSegments(string path)
     {
         var result = new List<PathCrumb>();
+        if (Locations.TryGetLibraryId(path, out string libraryId))
+        {
+            result.Add(new PathCrumb("聚合", "awaf://library", true));
+            result.Add(new PathCrumb(LibraryCatalog.LabelFor(libraryId), path, false));
+            return result;
+        }
         if (Locations.IsHome(path) || string.IsNullOrWhiteSpace(path)) return result;
         string full;
         try { full = NormalizeOrThrow(path); } catch { return result; }

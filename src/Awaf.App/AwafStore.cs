@@ -140,7 +140,13 @@ public sealed partial class AwafStore : IDisposable
             foreach (var saved in settings.Tabs)
             {
                 string loc = Locations.IsHome(saved.Path) ? Locations.Home : saved.Path;
-                if (!Locations.IsHome(loc) && !Directory.Exists(loc)) continue;
+                if (Locations.TryGetLibraryId(loc, out string libraryId))
+                {
+                    var library = FindLibrary(libraryId);
+                    if (library is null || !library.Enabled) continue;
+                    loc = Locations.LibraryLocation(libraryId);
+                }
+                else if (!Locations.IsHome(loc) && !Directory.Exists(loc)) continue;
                 _tabs.Add(new WorkspaceTab(loc, saved.Pinned, saved.Title));
             }
         }
@@ -214,6 +220,7 @@ public sealed partial class AwafStore : IDisposable
         _folderViews.Clear();
         foreach (var pair in s.FolderViews)
             _folderViews[pair.Key] = pair.Value.Copy();
+        ApplyLibrarySettings(s);
     }
 
     public void Persist()
@@ -243,9 +250,10 @@ public sealed partial class AwafStore : IDisposable
             RecentLocations = [.. _recentLocations],
             RecentFiles = [.. _recentFiles],
             Tabs = [.. _tabs.Select(t => new SavedTab(t.Location, t.Pinned, t.CustomTitle))],
+            Libraries = SnapshotLibraries(),
             FolderViews = _folderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase),
             ActiveTab = Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1)),
-            LastFolder = IsHome ? _recentLocations.FirstOrDefault() : ActiveTabModel.Location,
+            LastFolder = IsHome || IsLibraryView ? _recentLocations.FirstOrDefault() : ActiveTabModel.Location,
         };
         SettingsStore.Save(s, _settingsPath);
     }
@@ -311,7 +319,7 @@ public sealed partial class AwafStore : IDisposable
     public ClipboardState? Clipboard => _clipboard;
     public WorkspaceTab ActiveTabModel => _tabs[Math.Clamp(ActiveTab.Peek(), 0, Math.Max(0, _tabs.Count - 1))];
     public bool IsHome => Locations.IsHome(ActiveTabModel.Location);
-    public string CurrentFolder => IsHome ? "" : ActiveTabModel.Location;
+    public string CurrentFolder => IsHome || IsLibraryView ? "" : ActiveTabModel.Location;
     public bool CanGoBack => ActiveTabModel.History.CanGoBack;
     public bool CanGoForward => ActiveTabModel.History.CanGoForward;
     public bool CanGoUp => !IsHome;
@@ -392,6 +400,17 @@ public sealed partial class AwafStore : IDisposable
         {
             loc = Locations.Home;
         }
+        else if (Locations.TryGetLibraryId(location, out string libraryId))
+        {
+            var library = FindLibrary(libraryId);
+            if (library is null || !library.Enabled)
+            {
+                if (notifyOnError)
+                    Notify(library is null ? "未知的聚合分类。" : $"聚合分类「{library.Name}」已关闭，可在 设置 → 聚合目录 中重新启用。", NoticeKind.Info);
+                return false;
+            }
+            loc = Locations.LibraryLocation(libraryId);
+        }
         else
         {
             if (File.Exists(location) && !Directory.Exists(location))
@@ -433,6 +452,9 @@ public sealed partial class AwafStore : IDisposable
 
     void ResetTransientForNavigation()
     {
+        StopLibraryWatchers();
+        LibraryListing.Value = null;
+        _libraryOrigins.Clear();
         CancelSearchInternal(clearState: true);
         Filter.Value = "";
         VisibleLimit.Value = 400;
@@ -454,6 +476,9 @@ public sealed partial class AwafStore : IDisposable
 
     async Task<bool> LoadLocationAsync(string location, string? selectPath = null)
     {
+        if (Locations.TryGetLibraryId(location, out string libraryId))
+            return await LoadLibraryAsync(libraryId, selectPath).ConfigureAwait(true);
+        if (LibraryListing.Peek() is not null) LibraryListing.Value = null;
         if (Locations.IsHome(location))
         {
             _navGeneration++;
@@ -577,6 +602,11 @@ public sealed partial class AwafStore : IDisposable
     public async Task NavigateUpAsync()
     {
         if (IsHome) return;
+        if (IsLibraryView)
+        {
+            await NavigateAsync(Locations.Home).ConfigureAwait(true);
+            return;
+        }
         string current = ActiveTabModel.Location;
         if (PathUtil.IsDriveRoot(current))
         {
@@ -747,6 +777,12 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task SubmitAddressAsync()
     {
+        if (IsLibraryView)
+        {
+            AddressEditing.Value = false;
+            Notify("聚合视图的位置是虚拟路径，不能直接跳转；请输入来源文件夹路径或先切换到真实文件夹。", NoticeKind.Info);
+            return;
+        }
         string input = AddressDraft.Peek().Trim();
         if (input.Length == 0 || input.Equals("home", StringComparison.OrdinalIgnoreCase) || input == "主页")
         {
@@ -778,6 +814,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void BeginEditAddress()
     {
+        if (IsLibraryView)
+        {
+            Notify("聚合视图的位置是虚拟路径，不能直接编辑；请使用“管理来源”调整聚合目录。", NoticeKind.Info);
+            return;
+        }
         AddressDraft.Value = IsHome ? "" : ActiveTabModel.Location;
         AddressEditing.Value = true;
         TabsVersion.Value++;
@@ -813,7 +854,7 @@ public sealed partial class AwafStore : IDisposable
 
     public void PinFavorite(string path)
     {
-        if (IsHome || string.IsNullOrWhiteSpace(path)) return;
+        if (IsHome || Locations.IsLibrary(path) || string.IsNullOrWhiteSpace(path)) return;
         if (!IsPinnedFavorite(path))
         {
             _pinnedFavorites.Add(path);
@@ -838,6 +879,7 @@ public sealed partial class AwafStore : IDisposable
 
     public void TogglePinCurrentFolder()
     {
+        if (IsLibraryView) { Notify("聚合视图为虚拟位置，不能固定到收藏；请打开来源文件夹后再固定。", NoticeKind.Info); return; }
         if (IsHome) { Notify("主页不需要固定。", NoticeKind.Info); return; }
         string path = ActiveTabModel.Location;
         if (IsPinnedFavorite(path)) UnpinFavorite(path); else PinFavorite(path);
@@ -899,6 +941,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void OpenInTerminal(string? folder = null)
     {
+        if (IsLibraryView && folder is null)
+        {
+            Notify("聚合视图是只读虚拟位置，无法直接打开终端；请打开来源文件夹后再操作。", NoticeKind.Info);
+            return;
+        }
         folder = folder ?? CurrentFolder;
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
@@ -1286,6 +1333,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void SetViewMode(ViewMode mode)
     {
+        if (IsLibraryView && mode == Awaf.App.ViewMode.Columns)
+        {
+            Notify("聚合视图不支持分栏（Columns）视图，已改用详细信息视图。", NoticeKind.Info);
+            mode = Awaf.App.ViewMode.Details;
+        }
         if (ViewMode.Peek() == mode) return;
         bool wasThumbnailView = ViewMode.Peek() is Awaf.App.ViewMode.Icons or Awaf.App.ViewMode.Photos;
         ViewMode.Value = mode;
@@ -1463,6 +1515,11 @@ public sealed partial class AwafStore : IDisposable
 
     public void CommitSearch()
     {
+        if (IsLibraryView)
+        {
+            Notify("聚合视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或打开来源文件夹后搜索。", NoticeKind.Info);
+            return;
+        }
         string query = Filter.Peek().Trim();
         if (query.Length == 0)
         {

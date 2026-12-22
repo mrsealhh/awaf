@@ -697,7 +697,7 @@ public sealed class DialogOverlay : Component
 }
 
 /// <summary>Right-side preferences sheet: appearance, browsing behavior, preview and about.</summary>
-public sealed class SettingsOverlay : Component
+public sealed partial class SettingsOverlay : Component
 {
     protected override Node Build()
     {
@@ -731,6 +731,8 @@ public sealed class SettingsOverlay : Component
         var presetInfo = ThemeRuntime.PresetInfo(presetId);
 
         var body = new Div { Class = (ClassValue)"settings-scroll" };
+        _ = store.LibraryVersion.Value;
+        _ = store.LibraryDraftVersion.Value;
 
         // Theme Studio live preview
         var preview = new Div
@@ -1016,6 +1018,9 @@ public sealed class SettingsOverlay : Component
                     ? "已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。"
                     : $"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。",
                 Ui.Button("settings-clear-folder-views", "清除记忆", _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0))));
+
+        // Aggregated library directories (自定义聚合下载/文档/图片/音乐/视频来源)
+        body.Children.Add(BuildLibrarySection(store));
 
         // Preview
         body.Children.Add(Section("预览窗格", "Preview",

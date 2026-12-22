@@ -399,6 +399,21 @@ public sealed class ContextMenuOverlay : Component
             items.Add(Item(store, "bg-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal()));
             return;
         }
+        if (store.ActiveLibraryId is not null)
+        {
+            items.Add(new Text("聚合视图（只读虚拟列表）") { Class = (ClassValue)"ctx-section" });
+            items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+            items.Add(Item(store, "bg-refresh", "刷新聚合", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
+            items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
+            items.Add(Item(store, "bg-ext", store.ShowExtensions.Peek() ? "隐藏文件扩展名" : "显示文件扩展名", UiIcons.FileText, store.ToggleShowExtensions));
+            items.Add(Separator());
+            items.Add(Item(store, "bg-new-folder", "新建文件夹（聚合视图只读）", UiIcons.FolderPlus, store.PromptNewFolder, disabled: true));
+            items.Add(Item(store, "bg-paste", "粘贴（聚合视图只读）", UiIcons.Clipboard, () => _ = store.PasteAsync(), disabled: true));
+            items.Add(Separator());
+            items.Add(Item(store, "bg-library-manage", "管理聚合来源…", UiIcons.Sliders, store.OpenSettings));
+            items.Add(Item(store, "bg-shortcuts", "键盘快捷键", UiIcons.Keyboard, store.OpenShortcutsDialog, hint: "F1"));
+            return;
+        }
         string folder = store.CurrentFolder;
         items.Add(Item(store, "bg-new-folder", "新建文件夹", UiIcons.FolderPlus, store.PromptNewFolder, hint: "Ctrl+Shift+N"));
         items.Add(Item(store, "bg-new-file", "新建文件", UiIcons.FilePlus, store.PromptNewFile));
@@ -424,6 +439,7 @@ public sealed class ContextMenuOverlay : Component
         var targets = menu.Targets;
         bool multi = targets.Count > 1;
         bool single = targets.Count == 1;
+        bool library = store.ActiveLibraryId is not null;
         string displayName = targets.Count == 1 ? entry.DisplayName(store.ShowExtensions.Value) : $"{targets.Count} 个项目";
         string subtitle = targets.Count == 1
             ? (entry.IsDirectory ? "文件夹 · " + Formatting.RelativeDate(entry.Modified, DateTime.Now) : $"{entry.TypeName} · {Formatting.Size(entry.Size)}")
@@ -461,6 +477,12 @@ public sealed class ContextMenuOverlay : Component
             if (entry.IsDirectory)
                 items.Add(Item(store, "ctx-open-tab", "在新标签页中打开", UiIcons.FolderPlus, () => _ = store.OpenEntryInNewTabAsync(entry)));
             items.Add(Item(store, "ctx-quicklook", "快速查看", UiIcons.Eye, store.OpenQuickLook, hint: "Space"));
+            if (library)
+                items.Add(Item(store, "ctx-open-location", "打开所在文件夹", UiIcons.FolderOpen, () =>
+                {
+                    string? parent = Path.GetDirectoryName(entry.Path);
+                    if (!string.IsNullOrEmpty(parent)) _ = store.NavigateAsync(parent, true, false, entry.Path);
+                }));
             if (store.Search.Peek() is not null)
                 items.Add(Item(store, "ctx-reveal-location", "打开所在位置", UiIcons.Orbit, () =>
                 {
@@ -469,8 +491,8 @@ public sealed class ContextMenuOverlay : Component
                 }));
             if (store.CanExtractArchive(entry))
             {
-                items.Add(Item(store, "ctx-extract-subfolder", "解压到子文件夹", UiIcons.FolderPlus, () => _ = store.ExtractArchiveToSubfolderAsync(entry)));
-                items.Add(Item(store, "ctx-extract-here", "解压到当前文件夹", UiIcons.Package, () => _ = store.ExtractArchiveHereAsync(entry)));
+                items.Add(Item(store, "ctx-extract-subfolder", library ? "解压到子文件夹（聚合视图只读）" : "解压到子文件夹", UiIcons.FolderPlus, () => _ = store.ExtractArchiveToSubfolderAsync(entry), disabled: library, hint: library ? "只读" : null));
+                items.Add(Item(store, "ctx-extract-here", library ? "解压到当前文件夹（聚合视图只读）" : "解压到当前文件夹", UiIcons.Package, () => _ = store.ExtractArchiveHereAsync(entry), disabled: library, hint: library ? "只读" : null));
             }
         }
         else
@@ -479,11 +501,12 @@ public sealed class ContextMenuOverlay : Component
             items.Add(Item(store, "ctx-cut-multi", $"剪切 {targets.Count} 个项目", UiIcons.Scissors, () => store.CopySelection(true), hint: "Ctrl+X"));
             items.Add(Item(store, "ctx-batch-rename", "批量重命名…", UiIcons.Pencil, store.PromptRename, hint: "F2"));
         }
-        if (targets.Count > 0 && store.CanCompressSelection(targets))
+        if (targets.Count > 0 && (library || store.CanCompressSelection(targets)))
         {
-            items.Add(Item(store, "ctx-compress-zip", targets.Count == 1 ? "压缩为 ZIP" : $"压缩 {targets.Count} 项为 ZIP", UiIcons.Package, () => _ = store.CompressSelectionToZipAsync(targets)));
-            items.Add(Item(store, "ctx-compress-tar", targets.Count == 1 ? "压缩为 TAR" : $"压缩 {targets.Count} 项为 TAR", UiIcons.Package, () => _ = store.CompressSelectionToAsync(targets, ArchiveFormat.Tar)));
-            items.Add(Item(store, "ctx-compress-tar-gz", targets.Count == 1 ? "压缩为 TAR.GZ" : $"压缩 {targets.Count} 项为 TAR.GZ", UiIcons.Package, () => _ = store.CompressSelectionToAsync(targets, ArchiveFormat.TarGz)));
+            string? compressHint = library ? "只读" : null;
+            items.Add(Item(store, "ctx-compress-zip", library ? "压缩为 ZIP（聚合视图只读）" : targets.Count == 1 ? "压缩为 ZIP" : $"压缩 {targets.Count} 项为 ZIP", UiIcons.Package, () => _ = store.CompressSelectionToZipAsync(targets), disabled: library, hint: compressHint));
+            items.Add(Item(store, "ctx-compress-tar", library ? "压缩为 TAR（聚合视图只读）" : targets.Count == 1 ? "压缩为 TAR" : $"压缩 {targets.Count} 项为 TAR", UiIcons.Package, () => _ = store.CompressSelectionToAsync(targets, ArchiveFormat.Tar), disabled: library, hint: compressHint));
+            items.Add(Item(store, "ctx-compress-tar-gz", library ? "压缩为 TAR.GZ（聚合视图只读）" : targets.Count == 1 ? "压缩为 TAR.GZ" : $"压缩 {targets.Count} 项为 TAR.GZ", UiIcons.Package, () => _ = store.CompressSelectionToAsync(targets, ArchiveFormat.TarGz), disabled: library, hint: compressHint));
         }
         items.Add(Separator());
         if (single)
