@@ -156,8 +156,8 @@ internal sealed class MediaSource
         destination.Length == 0 || Read(offset, destination) == destination.Length;
 }
 
-/// <summary>Container header parsers for WAV, MP3, FLAC and ISO BMFF (MP4/M4A/M4V/MOV).</summary>
-internal static class MediaMetadataParser
+/// <summary>Container header parsers for WAV, MP3, FLAC, ISO BMFF (MP4/M4A/M4V/MOV), Ogg and Matroska/WebM.</summary>
+internal static partial class MediaMetadataParser
 {
     const int MaxMoovBytes = 4 * 1024 * 1024;
     const int MaxTagBytes = 1024 * 1024;
@@ -199,6 +199,10 @@ internal static class MediaMetadataParser
                 if (box is "ftyp" or "moov" or "mdat" or "free" or "skip" or "wide" or "styp")
                     return ParseMp4(source, pathHint, ct);
             }
+            if (Matches(head, 0, "OggS"))
+                return ParseOgg(source, ct);
+            if (head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3)
+                return ParseMatroska(source, ct);
             return null;
         }
         catch (OperationCanceledException) { throw; }

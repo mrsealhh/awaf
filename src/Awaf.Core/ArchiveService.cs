@@ -47,7 +47,11 @@ public sealed record ArchiveCreateResult(
     long BytesWritten,
     int Skipped,
     string Message,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors)
+{
+    /// <summary>Archive format written by the creation call (ZIP for legacy results).</summary>
+    public ArchiveFormat Format { get; init; } = ArchiveFormat.Zip;
+}
 
 /// <summary>
 /// Safe archive extraction (ZIP, TAR, TAR.GZ/TGZ and single-file GZ) and ZIP creation without
@@ -64,7 +68,7 @@ public sealed record ArchiveCreateResult(
 /// - ZIP creation streams each file into a temp ".part" archive next to the destination and only moves it
 ///   into place after the archive was completely written; cancellation or failure deletes the temp archive.
 /// </summary>
-public static class ArchiveService
+public static partial class ArchiveService
 {
     const int BufferSize = 80 * 1024;
     const long ProgressIntervalMs = 80;
@@ -317,25 +321,59 @@ public static class ArchiveService
     /// Returns a non-existing zip path in <paramref name="parentDirectory"/>:
     /// "name.zip", "name (2).zip", "name (3).zip", ...
     /// </summary>
-    public static string SuggestArchivePath(string parentDir, string baseName)
+    public static string SuggestArchivePath(string parentDir, string baseName) =>
+        SuggestArchivePath(parentDir, baseName, ArchiveFormat.Zip);
+
+    /// <summary>
+    /// Returns a non-existing archive path in <paramref name="parentDirectory"/> using the extension
+    /// of <paramref name="format"/>: ".zip", ".tar" or ".tar.gz" with "name (2)" disambiguation.
+    /// </summary>
+    public static string SuggestArchivePath(string parentDir, string baseName, ArchiveFormat format)
     {
+        string extension = format switch
+        {
+            ArchiveFormat.Zip => ".zip",
+            ArchiveFormat.Tar => ".tar",
+            ArchiveFormat.TarGz => ".tar.gz",
+            _ => ".zip",
+        };
+
         string parent;
         try { parent = PathUtil.NormalizeOrThrow(parentDir); }
         catch { parent = (parentDir ?? "").Trim().Trim('"'); }
         if (parent.Length == 0) parent = Directory.GetCurrentDirectory();
 
         string name = (baseName ?? "").Trim();
-        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Length > 4) name = name[..^4].Trim();
+        if (format == ArchiveFormat.TarGz)
+        {
+            if (name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) && name.Length > 7) name = name[..^7].Trim();
+            else if (name.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) && name.Length > 4) name = name[..^4].Trim();
+        }
+        else if (format == ArchiveFormat.Tar)
+        {
+            if (name.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) && name.Length > 4) name = name[..^4].Trim();
+        }
+        else
+        {
+            if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && name.Length > 4) name = name[..^4].Trim();
+        }
         if (name.Length == 0) name = "Archive";
-        string desired = name + ".zip";
+        string desired = name + extension;
         if (!FileNameValidator.TryValidate(desired, out _))
         {
             name = "Archive";
-            desired = "Archive.zip";
+            desired = "Archive" + extension;
         }
         string candidate = Path.Combine(parent, desired);
         if (!PathUtil.Exists(candidate)) return candidate;
-        return PathUtil.GetUniqueDestination(parent, desired, isDirectory: false, copyStyle: false);
+        if (format == ArchiveFormat.Zip)
+            return PathUtil.GetUniqueDestination(parent, desired, isDirectory: false, copyStyle: false);
+        for (int n = 2; n < 100000; n++)
+        {
+            candidate = Path.Combine(parent, $"{name} ({n}){extension}");
+            if (!PathUtil.Exists(candidate)) return candidate;
+        }
+        return Path.Combine(parent, $"{name} - {Guid.NewGuid():N}{extension}");
     }
 
     // ---- ZIP extraction -------------------------------------------------------------------------------

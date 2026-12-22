@@ -286,13 +286,25 @@ public sealed partial class AwafStore
     }
 
     /// <summary>Compresses the current selection into a new unique ZIP in the current folder.</summary>
-    public async Task<ArchiveCreateResult> CompressSelectedAsync()
+    public async Task<ArchiveCreateResult> CompressSelectedAsync() => await CompressSelectedAsAsync(ArchiveFormat.Zip).ConfigureAwait(true);
+
+    /// <summary>Compresses the current selection into a new unique archive in the requested format.</summary>
+    public Task<ArchiveCreateResult> CompressSelectedAsync(ArchiveFormat format) => CompressSelectedAsAsync(format);
+
+    /// <summary>Compresses the current selection into a new unique TAR, TAR.GZ or ZIP in the current folder.</summary>
+    public async Task<ArchiveCreateResult> CompressSelectedAsAsync(ArchiveFormat format)
     {
         if (_disposed) return CompressFailureResult("", "操作已结束。");
         if (IsHome)
         {
             const string message = "主页不支持压缩操作。";
             Notify(message, NoticeKind.Info);
+            return CompressFailureResult("", message);
+        }
+        if (format is not (ArchiveFormat.Zip or ArchiveFormat.Tar or ArchiveFormat.TarGz))
+        {
+            const string message = "不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。";
+            Notify(message, NoticeKind.Error);
             return CompressFailureResult("", message);
         }
         var selected = SelectedEntries();
@@ -302,7 +314,7 @@ public sealed partial class AwafStore
             Notify(message, NoticeKind.Info);
             return CompressFailureResult("", message);
         }
-        return await CompressSelectionToZipAsync(selected).ConfigureAwait(true);
+        return await CompressSelectionToAsync(selected, format).ConfigureAwait(true);
     }
 
     /// <summary>Fire-and-forget convenience wrapper for context menus and the command palette.</summary>
@@ -316,13 +328,27 @@ public sealed partial class AwafStore
     /// selected item, or "Archive.zip" for multi-selection), refreshes and selects the archive, and
     /// pushes an undo that deletes the newly created archive.
     /// </summary>
-    public async Task<ArchiveCreateResult> CompressSelectionToZipAsync(IReadOnlyList<FileEntry> entries)
+    public Task<ArchiveCreateResult> CompressSelectionToZipAsync(IReadOnlyList<FileEntry> entries) =>
+        CompressSelectionToAsync(entries, ArchiveFormat.Zip);
+
+    /// <summary>
+    /// Compresses the entries into a new unique archive in the current folder using the requested
+    /// format (ZIP, TAR or TAR.GZ), named after the single selected item or "Archive" for
+    /// multi-selection, refreshes and selects the archive, and pushes an undo that deletes it.
+    /// </summary>
+    public async Task<ArchiveCreateResult> CompressSelectionToAsync(IReadOnlyList<FileEntry> entries, ArchiveFormat format)
     {
         if (_disposed) return CompressFailureResult("", "操作已结束。");
         if (IsHome)
         {
             const string message = "主页不支持压缩操作。";
             Notify(message, NoticeKind.Info);
+            return CompressFailureResult("", message);
+        }
+        if (format is not (ArchiveFormat.Zip or ArchiveFormat.Tar or ArchiveFormat.TarGz))
+        {
+            const string message = "不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。";
+            Notify(message, NoticeKind.Error);
             return CompressFailureResult("", message);
         }
         if (entries is null || entries.Count == 0)
@@ -376,8 +402,8 @@ public sealed partial class AwafStore
             baseName = "Archive";
         }
 
-        string destination = ArchiveService.SuggestArchivePath(targetDirectory, baseName);
-        var result = await CompressAsync(entries, destination).ConfigureAwait(true);
+        string destination = ArchiveService.SuggestArchivePath(targetDirectory, baseName, format);
+        var result = await CompressAsync(entries, destination, format).ConfigureAwait(true);
         string finalZip = string.IsNullOrWhiteSpace(result.ZipPath) ? destination : result.ZipPath;
         bool archiveCreated = File.Exists(finalZip) && (result.FilesAdded > 0 || result.DirectoriesAdded > 0);
 
@@ -416,15 +442,29 @@ public sealed partial class AwafStore
     /// cancellable background task with progress updates into the status bar. No refresh, undo or
     /// success notification is performed here; callers handle navigation for completed archives.
     /// </summary>
-    public async Task<ArchiveCreateResult> CompressAsync(IReadOnlyList<FileEntry> entries, string destinationPath)
+    public Task<ArchiveCreateResult> CompressAsync(IReadOnlyList<FileEntry> entries, string destinationPath) =>
+        CompressAsync(entries, destinationPath, ArchiveFormat.Zip);
+
+    /// <summary>
+    /// Lower-level archive creation entry point for ZIP, TAR and TAR.GZ. Runs the format-specific
+    /// <see cref="ArchiveService"/> writer as a cancellable, pausable background task with progress
+    /// updates into the status bar. No refresh, undo or success notification is performed here.
+    /// </summary>
+    public async Task<ArchiveCreateResult> CompressAsync(IReadOnlyList<FileEntry> entries, string destinationPath, ArchiveFormat format)
     {
         string requested = destinationPath ?? "";
-        if (_disposed) return CompressFailureResult(requested, "操作已结束。");
+        if (_disposed) return CompressFailureResult(requested, "操作已结束。") with { Format = format };
+        if (format is not (ArchiveFormat.Zip or ArchiveFormat.Tar or ArchiveFormat.TarGz))
+        {
+            const string message = "不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。";
+            Notify(message, NoticeKind.Error);
+            return CompressFailureResult(requested, message) with { Format = format };
+        }
         if (entries is null || entries.Count == 0)
         {
             const string message = "请先选择要压缩的文件或文件夹。";
             Notify(message, NoticeKind.Info);
-            return CompressFailureResult(requested, message);
+            return CompressFailureResult(requested, message) with { Format = format };
         }
 
         var sourcePaths = new List<string>(entries.Count);
@@ -434,13 +474,13 @@ public sealed partial class AwafStore
             {
                 const string message = "压缩项目路径无效。";
                 Notify(message, NoticeKind.Error);
-                return CompressFailureResult(requested, message);
+                return CompressFailureResult(requested, message) with { Format = format };
             }
             if (!PathUtil.TryNormalize(entry.Path, null, out string normalized, out string pathError))
             {
                 string message = "压缩项目路径无效：" + pathError;
                 Notify(message, NoticeKind.Error);
-                return CompressFailureResult(requested, message);
+                return CompressFailureResult(requested, message) with { Format = format };
             }
             sourcePaths.Add(normalized);
         }
@@ -449,23 +489,32 @@ public sealed partial class AwafStore
         {
             string message = "压缩包保存路径无效：" + destinationError;
             Notify(message, NoticeKind.Error);
-            return CompressFailureResult(requested, message);
+            return CompressFailureResult(requested, message) with { Format = format };
         }
 
+        string formatLabel = format switch
+        {
+            ArchiveFormat.Tar => "TAR",
+            ArchiveFormat.TarGz => "TAR.GZ",
+            _ => "ZIP",
+        };
+        string kindLabel = format == ArchiveFormat.Zip ? "压缩" : "压缩为 " + formatLabel;
+        string label = format == ArchiveFormat.Zip ? "正在压缩" : "正在压缩为 " + formatLabel;
         string detail = entries.Count == 1 ? entries[0].Name : $"{entries.Count} 个项目";
         ArchiveCreateResult? published = null;
         await EnqueueOperationAsync(
-            "正在压缩",
+            label,
             detail,
-            "压缩",
-            (task, ct, progress) => RunCompressArchiveAsync(sourcePaths, zipPath, task, progress, r => published = r, ct),
+            kindLabel,
+            (task, ct, progress) => RunCompressArchiveAsync(sourcePaths, zipPath, format, task, progress, r => published = r, ct),
             indeterminate: true).ConfigureAwait(true);
-        return published ?? CompressFailureResult(zipPath, "操作已结束。");
+        return published ?? (CompressFailureResult(zipPath, "操作已结束。") with { Format = format });
     }
 
     async Task<OperationOutcome> RunCompressArchiveAsync(
         IReadOnlyList<string> sourcePaths,
         string zipPath,
+        ArchiveFormat format,
         TaskState task,
         IProgress<FileOperationProgress> progress,
         Action<ArchiveCreateResult> publish,
@@ -474,18 +523,19 @@ public sealed partial class AwafStore
         ArchiveCreateResult result;
         try
         {
-            result = await AwaitOnUiAsync(ArchiveService.CreateZipAsync(sourcePaths, zipPath, progress, task.Cts.Token)).ConfigureAwait(true);
+            result = await AwaitOnUiAsync(ArchiveService.CreateArchiveAsync(
+                sourcePaths, zipPath, format, null, progress, task.Cts.Token, task.Gate)).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
-            result = CompressFailureResult(zipPath, CompressCanceledMessage);
+            result = CompressFailureResult(zipPath, CompressCanceledMessage) with { Format = format };
             publish(result);
             return OperationOutcome.Cancel(CompressCanceledMessage);
         }
         catch (Exception ex)
         {
             string message = "压缩失败：" + ex.Message;
-            result = CompressFailureResult(zipPath, message);
+            result = CompressFailureResult(zipPath, message) with { Format = format };
             publish(result);
             return OperationOutcome.Failure(message, result.Errors);
         }

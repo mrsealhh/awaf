@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
 
@@ -88,13 +89,16 @@ public static class PreviewService
 
         if (ext == ".zip")
             return LoadZipPreview(fi, full, link, ct);
+        bool isTarGz = fi.Name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
+        if (ext == ".tar" || ext == ".tgz" || isTarGz)
+            return LoadTarPreview(fi, full, isTarGz || ext == ".tgz", link, ct);
 
         if (kind is FileKind.Video or FileKind.Audio || IsMediaExtension(ext))
             return LoadMediaPreview(fi, full, kind, size, link, ct);
 
         if (kind is FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
             return FilePreview(fi, kind, PreviewKind.Unsupported, kind == FileKind.Archive
-                ? "当前仅支持 ZIP 压缩包摘要预览；其他压缩格式请双击用默认应用打开。"
+                ? "当前仅支持 ZIP、TAR、TAR.GZ 压缩包摘要预览；其他压缩格式请双击用默认应用打开。"
                 : "此格式暂不支持内嵌预览。双击用默认应用打开。");
 
         bool textKnown = FileClassifier.IsTextLike(fi.Name) || ext is ".md" or ".markdown" or ".mdx" or ".svg";
@@ -142,7 +146,7 @@ public static class PreviewService
     static bool IsInlineImage(string ext) => ext is ".png" or ".jpg" or ".jpeg" or ".jfif" or ".gif" or ".webp" or ".bmp" or ".ico";
 
     static bool IsMediaExtension(string ext) => ext is
-        ".mp3" or ".wav" or ".flac" or ".m4a" or ".aac" or ".ogg" or ".opus" or
+        ".mp3" or ".wav" or ".flac" or ".m4a" or ".aac" or ".ogg" or ".oga" or ".opus" or
         ".mp4" or ".m4v" or ".mov" or ".mkv" or ".webm";
 
     static PreviewData LoadMediaPreview(FileInfo fi, string full, FileKind kind, long size, string? link, CancellationToken ct)
@@ -196,6 +200,60 @@ public static class PreviewService
         catch (InvalidDataException ex)
         {
             return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 ZIP 压缩包：" + ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Error(full, "无法读取压缩包：" + ex.Message);
+        }
+    }
+
+    static PreviewData LoadTarPreview(FileInfo fi, string full, bool gzip, string? link, CancellationToken ct)
+    {
+        long archiveSize = SafeLength(fi);
+        if (archiveSize == 0) return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "压缩包为空。");
+        if (archiveSize > MaxArchivePreviewBytes)
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, "压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。");
+        try
+        {
+            using var file = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using Stream stream = gzip ? new GZipStream(file, CompressionMode.Decompress, leaveOpen: false) : file;
+            using var reader = new TarReader(stream, leaveOpen: false);
+            int total = 0;
+            long totalBytes = 0;
+            var listed = new List<ArchivePreviewEntry>(MaxArchiveEntriesListed);
+            TarEntry? entry;
+            while ((entry = reader.GetNextEntry(copyData: false)) is not null)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (total > 200000)
+                    return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, "压缩包条目超过 200000 个，未生成条目预览。双击用默认应用打开。");
+                TarEntryType type = entry.EntryType;
+                if (type is TarEntryType.GlobalExtendedAttributes or TarEntryType.ExtendedAttributes) continue;
+                total++;
+                bool isDir = type == TarEntryType.Directory;
+                long uncompressed = 0;
+                if (!isDir)
+                {
+                    try { uncompressed = Math.Max(0, entry.Length); } catch { }
+                    totalBytes += uncompressed;
+                }
+                if (listed.Count < MaxArchiveEntriesListed)
+                    listed.Add(new ArchivePreviewEntry(entry.Name ?? "", uncompressed, 0, isDir));
+            }
+            long compressedBytes = gzip ? archiveSize : totalBytes;
+            return new PreviewData(full, fi.Name, PreviewKind.Archive, FileKind.Archive, archiveSize, SafeModified(fi), SafeCreated(fi),
+                Message: total == 0 ? "空压缩包" : $"{total} 个条目 · 解压后 {Formatting.Size(totalBytes)}", LinkTarget: link,
+                ArchiveEntries: listed, ArchiveEntryCount: total, ArchiveTotalBytes: totalBytes,
+                ArchiveCompressedBytes: compressedBytes, ArchiveTruncated: total > listed.Count);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (InvalidDataException ex)
+        {
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 TAR 压缩包：" + ex.Message);
+        }
+        catch (EndOfStreamException)
+        {
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 TAR 压缩包：文件已损坏或内容不完整。");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
