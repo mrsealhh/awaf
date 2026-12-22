@@ -705,6 +705,11 @@ public sealed class SettingsOverlay : Component
         if (!store.SettingsOpen.Value) return new Div();
         _ = store.IsLight.Value;
         _ = store.Accent.Value;
+        _ = store.ThemePreset.Value;
+        _ = store.AccentCustom.Value;
+        _ = store.ThemeAccentDraft.Value;
+        _ = store.GlassOpacity.Value;
+        _ = store.Density.Value;
         _ = store.ShowHidden.Value;
         _ = store.ShowExtensions.Value;
         _ = store.FoldersFirst.Value;
@@ -716,18 +721,145 @@ public sealed class SettingsOverlay : Component
         _ = store.FolderViewsVersion.Value;
         var updateSnap = store.Update.Value;
 
+        string presetId = ThemeRuntime.NormalizePreset(store.ThemePreset.Value);
+        string customHex = ThemeRuntime.NormalizeAccentCustom(store.AccentCustom.Value);
+        bool hasCustomAccent = customHex.Length == 7;
+        string density = ThemeRuntime.NormalizeDensity(store.Density.Value);
+        double glassOpacity = ThemeRuntime.NormalizeGlassOpacity(store.GlassOpacity.Value);
+        int glassPercent = (int)Math.Round(glassOpacity * 100, MidpointRounding.AwayFromZero);
+        var accentInfo = ThemeRuntime.AccentInfo(store.Accent.Value);
+        var presetInfo = ThemeRuntime.PresetInfo(presetId);
+
         var body = new Div { Class = (ClassValue)"settings-scroll" };
 
-        // Appearance
+        // Theme Studio live preview
+        var preview = new Div
+        {
+            Id = "theme-preview",
+            Class = (ClassValue)("theme-preview" + (density == "compact" ? " is-compact" : "")),
+            Children =
+            [
+                new Div { Class = (ClassValue)"theme-preview-accent" },
+                new Div
+                {
+                    Class = (ClassValue)"theme-preview-text",
+                    Children =
+                    [
+                        new Text("主题预览") { Class = (ClassValue)"theme-preview-title" },
+                        new Text($"{presetInfo.Label} · {(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label)} · 玻璃 {glassPercent}% · {(density == "compact" ? "紧凑" : "舒适")}")
+                            { Class = (ClassValue)"theme-preview-sub" },
+                    ],
+                },
+                new Div { Class = (ClassValue)"theme-preview-chip", Children = [new Text(hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle)] },
+                Ui.Button("theme-reset", "重置", _ => store.ResetAppearance(), "btn sm theme-reset-btn", tooltip: "重置主题工作室设置"),
+            ],
+        };
+
+        // Appearance: mode, presets, custom accent, glass opacity, density
         var themeSeg = new Div { Class = (ClassValue)"seg settings-seg" };
         themeSeg.Children.Add(SegButton("set-theme-dark", UiIcons.Moon, "深色", !store.IsLight.Value, () => store.SetLight(false)));
         themeSeg.Children.Add(SegButton("set-theme-light", UiIcons.Sun, "浅色", store.IsLight.Value, () => store.SetLight(true)));
+
+        var modeCell = new Div
+        {
+            Class = (ClassValue)"theme-mode-cell",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"theme-block-head",
+                    Children =
+                    [
+                        new Text("主题模式") { Class = (ClassValue)"set-title" },
+                        new Text("深色 / 浅色") { Class = (ClassValue)"set-desc" },
+                    ],
+                },
+                new Div
+                {
+                    Class = (ClassValue)"theme-mode-controls",
+                    Children =
+                    [
+                        themeSeg,
+                        new Div
+                        {
+                            Class = (ClassValue)"theme-motion",
+                            Children =
+                            [
+                                new Text("减少动效") { Class = (ClassValue)"theme-mini-label" },
+                                ReduceMotionSwitch(store),
+                            ],
+                        },
+                    ],
+                },
+            ],
+        };
+
+        var presetGrid = new Div { Class = (ClassValue)"theme-preset-grid" };
+        foreach (var preset in ThemeRuntime.Presets)
+        {
+            string captured = preset.Id;
+            bool active = string.Equals(presetId, captured, StringComparison.OrdinalIgnoreCase);
+            var card = new AwAUI.UI.Button
+            {
+                Id = "theme-preset-" + captured,
+                Class = (ClassValue)("theme-preset-card" + (active ? " is-active" : "")),
+                OnClick = _ => store.SetThemePreset(captured),
+                Children =
+                [
+                    new Div { Class = (ClassValue)("theme-preset-swatch preset-swatch-" + captured) },
+                    new Div { Class = (ClassValue)"theme-preset-name", Children = [new Text(preset.Label)] },
+                    new Div { Class = (ClassValue)"theme-preset-sub", Children = [new Text(preset.Subtitle)] },
+                ],
+            };
+            card.Attributes["aria-pressed"] = active ? "true" : "false";
+            card.Attributes["aria-label"] = "主题预设：" + preset.Label;
+            card.Attributes["title"] = "主题预设：" + preset.Label + " · " + preset.Subtitle;
+            presetGrid.Children.Add(card);
+        }
+
+        string currentAccentColor = hasCustomAccent ? customHex : accentInfo.Color;
+        var accentStatus = new Div
+        {
+            Id = "theme-accent-status",
+            Class = (ClassValue)"theme-custom-status",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"theme-accent-chip",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"theme-accent-dot", Style = $"background-color:{currentAccentColor};" },
+                        new Text(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label),
+                    ],
+                },
+                new Text(hasCustomAccent ? "已覆盖预设强调色。" : "输入 #RRGGBB 覆盖预设色。") { Class = (ClassValue)"set-desc" },
+            ],
+        };
+        var customAccentInput = new Input
+        {
+            Id = "theme-accent-custom",
+            Class = (ClassValue)"theme-hex-input",
+            Value = store.ThemeAccentDraft.Value,
+            Placeholder = "#4fd1c5",
+            OnInput = e => store.ThemeAccentDraft.Value = e.Value,
+            OnSubmit = _ => ApplyCustomAccent(store),
+        };
+        var customAccentActions = new Div
+        {
+            Class = (ClassValue)"theme-custom-actions",
+            Children =
+            [
+                Ui.Button("theme-accent-apply", "应用", _ => ApplyCustomAccent(store), "btn sm primary"),
+                Ui.Button("theme-accent-clear", "恢复预设", _ => store.ClearAccentCustom(), "btn sm"),
+            ],
+        };
 
         var accentRow = new Div { Class = (ClassValue)"accent-row" };
         foreach (var accent in ThemeRuntime.Accents)
         {
             string captured = accent.Id;
-            bool active = string.Equals(ThemeRuntime.NormalizeAccent(store.Accent.Value), captured, StringComparison.OrdinalIgnoreCase);
+            bool active = !hasCustomAccent && string.Equals(ThemeRuntime.NormalizeAccent(store.Accent.Value), captured, StringComparison.OrdinalIgnoreCase);
             var swatch = new AwAUI.UI.Button
             {
                 Id = "accent-" + captured,
@@ -744,10 +876,128 @@ public sealed class SettingsOverlay : Component
             accentRow.Children.Add(swatch);
         }
 
-        body.Children.Add(Section("外观", "Appearance",
-            Row("主题", "深海极光为默认的深色外观，可切换为晨雾白。", themeSeg),
-            new Div { Class = (ClassValue)"set-row vertical", Children = [new Div { Class = (ClassValue)"set-text", Children = [new Text("强调色") { Class = (ClassValue)"set-title" }, new Text("影响选中状态、进度条、图标与轨道插画。") { Class = (ClassValue)"set-desc" }] }, accentRow] },
-            ToggleRow("set-reduce-motion", "减少动效", "关闭装饰性过渡与动画。", store.ReduceMotion.Value, store.ToggleReduceMotion)));
+        var glassSeg = new Div { Class = (ClassValue)"theme-seg" };
+        foreach (int percent in new[] { 60, 75, 85, 100 })
+        {
+            int captured = percent;
+            bool active = glassPercent == captured;
+            glassSeg.Children.Add(SegLabelButton("theme-glass-" + captured, captured + "%", active, () => store.SetGlassOpacity(captured / 100.0), $"玻璃不透明度 {captured}%"));
+        }
+
+        var densitySeg = new Div { Class = (ClassValue)"theme-seg" };
+        densitySeg.Children.Add(SegLabelButton("theme-density-comfortable", "舒适", density == "comfortable", () => store.SetDensity("comfortable"), "界面密度：舒适"));
+        densitySeg.Children.Add(SegLabelButton("theme-density-compact", "紧凑", density == "compact", () => store.SetDensity("compact"), "界面密度：紧凑"));
+
+        body.Children.Add(Section("主题工作室", "Theme Studio",
+            new Div
+            {
+                Class = (ClassValue)"theme-top-grid",
+                Children = [preview, modeCell],
+            },
+            new Div
+            {
+                Class = (ClassValue)"theme-block",
+                Children =
+                [
+                    new Div
+                    {
+                        Class = (ClassValue)"theme-block-head",
+                        Children =
+                        [
+                            new Text("主题预设") { Class = (ClassValue)"set-title" },
+                            new Text("切换背景、玻璃面板与边框色调") { Class = (ClassValue)"set-desc" },
+                        ],
+                    },
+                    presetGrid,
+                ],
+            },
+            new Div
+            {
+                Class = (ClassValue)"theme-accent-grid",
+                Children =
+                [
+                    new Div
+                    {
+                        Class = (ClassValue)"theme-accent-cell",
+                        Children =
+                        [
+                            new Div
+                            {
+                                Class = (ClassValue)"theme-block-head",
+                                Children =
+                                [
+                                    new Text("自定义强调色") { Class = (ClassValue)"set-title" },
+                                    new Text("实时推导悬停/选中/描边色") { Class = (ClassValue)"set-desc" },
+                                ],
+                            },
+                            new Div
+                            {
+                                Class = (ClassValue)"theme-custom-row",
+                                Children = [customAccentInput, customAccentActions],
+                            },
+                            accentStatus,
+                        ],
+                    },
+                    new Div
+                    {
+                        Class = (ClassValue)"theme-accent-cell",
+                        Children =
+                        [
+                            new Div
+                            {
+                                Class = (ClassValue)"theme-block-head",
+                                Children =
+                                [
+                                    new Text("预设强调色") { Class = (ClassValue)"set-title" },
+                                    new Text("选择后退出自定义") { Class = (ClassValue)"set-desc" },
+                                ],
+                            },
+                            accentRow,
+                        ],
+                    },
+                ],
+            },
+            new Div
+            {
+                Class = (ClassValue)"theme-dual-grid",
+                Children =
+                [
+                    new Div
+                    {
+                        Class = (ClassValue)"theme-dual-cell",
+                        Children =
+                        [
+                            new Div
+                            {
+                                Class = (ClassValue)"theme-block-head",
+                                Children =
+                                [
+                                    new Text("玻璃不透明度") { Class = (ClassValue)"set-title" },
+                                    new Text($"当前 {glassPercent}%") { Class = (ClassValue)"set-desc" },
+                                ],
+                            },
+                            glassSeg,
+                        ],
+                    },
+                    new Div
+                    {
+                        Class = (ClassValue)"theme-dual-cell",
+                        Children =
+                        [
+                            new Div
+                            {
+                                Class = (ClassValue)"theme-block-head",
+                                Children =
+                                [
+                                    new Text("界面密度") { Class = (ClassValue)"set-title" },
+                                    new Text(density == "compact" ? "紧凑" : "舒适") { Class = (ClassValue)"set-desc" },
+                                ],
+                            },
+                            densitySeg,
+                        ],
+                    },
+                ],
+            }));
 
         // Browsing
         var viewSeg = new Div { Class = (ClassValue)"seg settings-seg settings-view-seg" };
@@ -882,6 +1132,19 @@ public sealed class SettingsOverlay : Component
         };
     }
 
+    static void ApplyCustomAccent(AwafStore store)
+    {
+        if (!store.SetAccentCustom(store.ThemeAccentDraft.Value))
+            store.Notify("自定义强调色格式无效，请使用 #RRGGBB（例如 #4fd1c5）。", NoticeKind.Warning);
+    }
+
+    static Node SegLabelButton(string id, string label, bool active, Action onClick, string tooltip)
+    {
+        var button = Ui.Button(id, label, _ => onClick(), active ? "seg-opt is-active" : "seg-opt", tooltip: tooltip);
+        button.Attributes["aria-pressed"] = active ? "true" : "false";
+        return button;
+    }
+
     static Node Section(string title, string tag, params Node[] rows)
     {
         var section = new Div { Class = (ClassValue)"set-section" };
@@ -896,6 +1159,23 @@ public sealed class SettingsOverlay : Component
         });
         foreach (var row in rows) section.Children.Add(row);
         return section;
+    }
+
+    static Button ReduceMotionSwitch(AwafStore store)
+    {
+        bool on = store.ReduceMotion.Value;
+        var button = new AwAUI.UI.Button
+        {
+            Id = "set-reduce-motion",
+            Class = (ClassValue)("switch" + (on ? " is-on" : "")),
+            OnClick = _ => store.ToggleReduceMotion(),
+            Children = [new Div { Class = (ClassValue)"switch-knob" }],
+        };
+        button.Attributes["role"] = "switch";
+        button.Attributes["aria-checked"] = on ? "true" : "false";
+        button.Attributes["aria-label"] = "减少动效";
+        button.Attributes["title"] = "减少动效";
+        return button;
     }
 
     static Node Row(string title, string desc, Node control)
