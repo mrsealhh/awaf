@@ -36,7 +36,11 @@ public sealed class ColumnsView : Component
         var strip = new Div { Class = (ClassValue)"columns-strip" };
 
         var root = new Div { Id = "column-0", Class = (ClassValue)"column-pane is-root" };
+        root.Attributes["role"] = "listbox";
+        root.Attributes["aria-label"] = "文件列表";
+        root.Attributes["aria-multiselectable"] = "true";
         var rootScroll = new Div { Class = (ClassValue)"column-scroll" };
+        rootScroll.Attributes["role"] = "presentation";
         for (int i = 0; i < count; i++)
             rootScroll.Children.Add(BuildRow(store, rows[i], i, columnIndex: 0, rootTrail));
         root.Children.Add(rootScroll);
@@ -121,6 +125,9 @@ public sealed class ColumnsView : Component
         else
         {
             var scroll = new Div { Class = (ClassValue)"column-scroll" };
+            scroll.Attributes["role"] = "listbox";
+            scroll.Attributes["aria-label"] = name;
+            scroll.Attributes["aria-multiselectable"] = "true";
             for (int i = 0; i < pane.Entries.Count; i++)
                 scroll.Children.Add(BuildRow(store, pane.Entries[i], i, columnIndex, nextTrail));
             if (pane.Truncated)
@@ -169,6 +176,7 @@ public sealed class ColumnsView : Component
         };
         row.Attributes["role"] = "option";
         row.Attributes["aria-selected"] = selected ? "true" : "false";
+        row.Attributes["aria-label"] = display;
         row.Attributes["data-path"] = entry.Path;
         row.Attributes["title"] = entry.Path + (string.IsNullOrEmpty(entry.LinkTarget) ? "" : "\n→ " + entry.LinkTarget);
 

@@ -249,6 +249,7 @@ public sealed partial class AwafStore : IDisposable
             _folderViews[pair.Key] = pair.Value.Copy();
         ApplyLibrarySettings(s);
         ApplyTraySettings(s);
+        ApplyShortcutSettings(s);
     }
 
     public void Persist()
@@ -292,6 +293,7 @@ public sealed partial class AwafStore : IDisposable
                     : ActiveTabModel.Location,
         };
         WriteTraySettings(s);
+        WriteShortcutSettings(s);
         SettingsStore.Save(s, _settingsPath);
     }
 

@@ -66,6 +66,7 @@ public sealed class HistoryOverlay : Component
         _ = store.HistoryVersion.Value;
         _ = store.UndoVersion.Value;
         _ = store.RedoVersion.Value;
+        _ = store.KeymapVersion.Value;
 
         var entries = store.HistoryEntries;
         var undoEntries = entries.Where(e => e.State == HistoryEntryState.Undoable).ToArray();
@@ -126,6 +127,7 @@ public sealed class HistoryOverlay : Component
         };
 
         var body = new Div { Class = (ClassValue)"hist-body" };
+        body.Attributes["role"] = "list";
         body.Children.Add(BuildSection("undo", "可撤销", "应用后尚未撤销的操作 · 最新在前", "Ctrl+Z", undoEntries, canUndo,
             "没有可撤销的操作", "新建、重命名、复制、移动、压缩、解压或移到回收站后，会在这里留下记录。", UiIcons.CheckCircle));
         body.Children.Add(BuildSection("redo", "可重做", "已撤销、可重新执行的操作 · 最新在前", "Ctrl+Y / Ctrl+Shift+Z", redoEntries, canRedo,
@@ -139,36 +141,37 @@ public sealed class HistoryOverlay : Component
                 new Text("Ctrl+Z 撤销 · Ctrl+Y / Ctrl+Shift+Z 重做") { Class = (ClassValue)"hist-foot-hint hist-foot-key" },
                 new Div { Class = (ClassValue)"flex-spacer" },
                 new Text("执行新的文件操作会清空可重做记录") { Class = (ClassValue)"hist-foot-hint" },
-                new Text("Ctrl+Shift+O 打开 / 关闭") { Class = (ClassValue)"hist-foot-hint" },
+                new Text(store.EffectiveShortcutDisplay("history") + " 打开 / 关闭") { Class = (ClassValue)"hist-foot-hint" },
                 new Text("Esc 关闭") { Class = (ClassValue)"hist-foot-hint hist-foot-key" },
             ],
         };
 
+        var historyPanel = new Div
+        {
+            Id = "history-panel",
+            Class = (ClassValue)"hist-panel",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            OnKeyDown = e =>
+            {
+                // Portal surfaces live outside app-root, so focused History controls need a local key route.
+                if (store.HandleShortcut(e))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                }
+            },
+            Children = [head, body, foot],
+        };
+        historyPanel.Attributes["role"] = "dialog";
+        historyPanel.Attributes["aria-modal"] = "true";
+        historyPanel.Attributes["aria-label"] = "操作历史";
         return new Div
         {
             Id = "history-overlay",
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer hist-backdrop"),
             OnPointerDown = _ => store.CloseHistory(),
-            Children =
-            [
-                new Div
-                {
-                    Id = "history-panel",
-                    Class = (ClassValue)"hist-panel",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    OnKeyDown = e =>
-                    {
-                        // Portal surfaces live outside app-root, so focused History controls need a local key route.
-                        if (store.HandleShortcut(e))
-                        {
-                            e.PreventDefault();
-                            e.StopPropagation();
-                        }
-                    },
-                    Children = [head, body, foot],
-                },
-            ],
+            Children = [historyPanel],
         };
     }
 
@@ -270,6 +273,8 @@ public sealed class HistoryOverlay : Component
             ],
         };
         row.Attributes["title"] = $"{entry.Label}\n{detail}\n{entry.Timestamp:yyyy-MM-dd HH:mm:ss} · {stateLabel}";
+        row.Attributes["role"] = "listitem";
+        row.Attributes["aria-label"] = entry.Label + " · " + stateLabel;
         return row;
     }
 }

@@ -981,7 +981,7 @@ public sealed partial class AwafStore
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
         string lower = key.ToLowerInvariant();
 
-        if (ctrl && shift && lower == "s") { ToggleQuickSearch(); return true; }
+        if (MatchesShortcutAction("quick-search", e)) { ToggleQuickSearch(); return true; }
         if (QuickSearchSaveBarOpen.Peek())
         {
             if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) { CloseQuickSearchSaveBar(); return true; }

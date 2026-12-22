@@ -67,6 +67,7 @@ public sealed class TaskCenterOverlay : Component
         var store = Use<AwafStore>();
         if (!store.TaskCenterOpen.Value) return new Div();
         _ = store.TasksVersion.Value;
+        _ = store.KeymapVersion.Value;
 
         var active = store.ActiveTasks;
         var history = store.TaskHistory;
@@ -119,6 +120,8 @@ public sealed class TaskCenterOverlay : Component
         };
 
         var body = new Div { Class = (ClassValue)"tc-body" };
+        body.Attributes["role"] = "list";
+        body.Attributes["aria-label"] = "任务列表";
         if (active.Count > 0)
         {
             body.Children.Add(BuildSectionHeader("进行中与排队", $"{active.Count}", "active"));
@@ -133,7 +136,7 @@ public sealed class TaskCenterOverlay : Component
                 [
                     Ui.Glyph(UiIcons.CheckCircle, "22px", "tc-empty-icon"),
                     new Text("当前没有正在进行的任务") { Class = (ClassValue)"tc-empty-title" },
-                    new Text("复制、移动、删除或解压文件时，任务会出现在这里；可按 Ctrl+Shift+J 随时打开。") { Class = (ClassValue)"tc-empty-sub" },
+                    new Text($"复制、移动、删除或解压文件时，任务会出现在这里；可按 {store.EffectiveShortcutDisplay("task-center")} 随时打开。") { Class = (ClassValue)"tc-empty-sub" },
                 ],
             });
         }
@@ -149,38 +152,39 @@ public sealed class TaskCenterOverlay : Component
             Class = (ClassValue)"tc-foot",
             Children =
             [
-                new Text("Ctrl+Shift+J 打开 / 关闭") { Class = (ClassValue)"tc-foot-hint" },
+                new Text(store.EffectiveShortcutDisplay("task-center") + " 打开 / 关闭") { Class = (ClassValue)"tc-foot-hint" },
                 new Div { Class = (ClassValue)"flex-spacer" },
                 new Text("暂停会在数据块之间停止磁盘读写，继续后从原位置恢复") { Class = (ClassValue)"tc-foot-hint" },
                 new Text("Esc 关闭") { Class = (ClassValue)"tc-foot-hint tc-foot-key" },
             ],
         };
 
+        var taskPanel = new Div
+        {
+            Id = "task-center-panel",
+            Class = (ClassValue)"tc-panel",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            OnKeyDown = e =>
+            {
+                // Portal surfaces live outside app-root, so focused Task Center buttons need a local key route.
+                if (store.HandleShortcut(e))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                }
+            },
+            Children = [head, body, foot],
+        };
+        taskPanel.Attributes["role"] = "dialog";
+        taskPanel.Attributes["aria-modal"] = "true";
+        taskPanel.Attributes["aria-label"] = "任务中心";
         return new Div
         {
             Id = "task-center-overlay",
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer tc-backdrop"),
             OnPointerDown = _ => store.CloseTaskCenter(),
-            Children =
-            [
-                new Div
-                {
-                    Id = "task-center-panel",
-                    Class = (ClassValue)"tc-panel",
-                    OnPointerDown = e => e.StopPropagation(),
-                    OnClick = e => e.StopPropagation(),
-                    OnKeyDown = e =>
-                    {
-                        // Portal surfaces live outside app-root, so focused Task Center buttons need a local key route.
-                        if (store.HandleShortcut(e))
-                        {
-                            e.PreventDefault();
-                            e.StopPropagation();
-                        }
-                    },
-                    Children = [head, body, foot],
-                },
-            ],
+            Children = [taskPanel],
         };
     }
 
@@ -237,12 +241,17 @@ public sealed class TaskCenterOverlay : Component
             Class = (ClassValue)("tc-track" + (task.Indeterminate ? " is-indeterminate" : "")),
             Children = [progressFill],
         };
+        track.Attributes["role"] = "progressbar";
+        track.Attributes["aria-valuemin"] = "0";
+        track.Attributes["aria-valuemax"] = "100";
+        track.Attributes["aria-valuenow"] = task.Indeterminate ? "0" : percent.ToString(CultureInfo.InvariantCulture);
+        track.Attributes["aria-label"] = TaskDisplay.Headline(task);
 
         string detail = task.Detail;
         if (task.Status == OperationTaskStatus.Queued && string.IsNullOrWhiteSpace(detail)) detail = "等待当前任务完成";
         string metaLine = string.IsNullOrEmpty(task.KindLabel) ? detail : (detail.Length > 0 ? $"{task.KindLabel} · {detail}" : task.KindLabel);
 
-        return new Div
+        var activeRow = new Div
         {
             Id = "task-center-row-" + task.Id,
             Key = "tc-active:" + task.Id,
@@ -273,6 +282,9 @@ public sealed class TaskCenterOverlay : Component
                 },
             ],
         };
+        activeRow.Attributes["role"] = "listitem";
+        activeRow.Attributes["aria-label"] = TaskDisplay.Headline(task) + " · " + TaskDisplay.StatusLabel(task.Status);
+        return activeRow;
     }
 
     static Node BuildHistoryRow(AwafStore store, TaskState task)
@@ -324,13 +336,16 @@ public sealed class TaskCenterOverlay : Component
             new Div { Class = (ClassValue)("tc-status-icon status-" + key), Children = [Ui.Glyph(StatusGlyph(task.Status), "15px")] },
             summaryText,
         };
-        return new Div
+        var historyRow = new Div
         {
             Id = "task-center-history-" + task.Id,
             Key = "tc-history:" + task.Id,
             Class = (ClassValue)("tc-row tc-history-row status-" + key),
             Children = children,
         };
+        historyRow.Attributes["role"] = "listitem";
+        historyRow.Attributes["aria-label"] = TaskDisplay.HistoryTitle(task) + " · " + TaskDisplay.StatusLabel(task.Status);
+        return historyRow;
     }
 
     static AwAUI.Svg.SvgDocument StatusGlyph(OperationTaskStatus status) => status switch

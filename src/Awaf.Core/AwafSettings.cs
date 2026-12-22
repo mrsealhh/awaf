@@ -105,6 +105,8 @@ public sealed class FolderViewPreference
 public sealed partial class AwafSettings
 {
     public int SchemaVersion { get; set; } = 1;
+    public int ShortcutConfigVersion { get; set; } = ShortcutCatalog.ConfigVersion;
+    public Dictionary<string, string> ShortcutOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool IsLight { get; set; }
     public string Accent { get; set; } = "aurora";
     public string ThemePreset { get; set; } = "classic";
@@ -136,6 +138,8 @@ public sealed partial class AwafSettings
     public int ActiveTab { get; set; }
     public string? LastFolder { get; set; }
 
+    public const int CurrentShortcutConfigVersion = ShortcutCatalog.ConfigVersion;
+    public const int MaxShortcutOverrides = 64;
     public const int MaxFolderViews = 128;
     public const int MaxSavedSearches = 20;
     public const int MaxSavedSearchNameLength = 40;
@@ -190,6 +194,8 @@ public sealed partial class AwafSettings
 
     public void Normalize()
     {
+        ShortcutConfigVersion = CurrentShortcutConfigVersion;
+        ShortcutOverrides = ShortcutCatalog.NormalizeOverrides(ShortcutOverrides);
         if (string.IsNullOrWhiteSpace(Accent)) Accent = "aurora";
         ThemePreset = ThemeSettingValues.NormalizePreset(ThemePreset);
         AccentCustom = ThemeSettingValues.NormalizeHexColor(AccentCustom);
@@ -256,6 +262,10 @@ public sealed partial class AwafSettings
         copy.BackdropImagePath = BackdropImagePath;
         copy.BackdropOpacity = BackdropOpacity;
         copy.WindowPlacement = WindowPlacement?.Copy();
+        copy.ShortcutConfigVersion = ShortcutConfigVersion;
+        copy.ShortcutOverrides = ShortcutOverrides is null
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(ShortcutOverrides, StringComparer.OrdinalIgnoreCase);
         return copy;
     }
 }

@@ -165,6 +165,9 @@ public sealed class DialogOverlay : Component
             },
             Children = panelChildren,
         };
+        panel.Attributes["role"] = "dialog";
+        panel.Attributes["aria-modal"] = "true";
+        panel.Attributes["aria-label"] = dialog.Title;
 
         return new Div
         {
@@ -612,10 +615,13 @@ public sealed class DialogOverlay : Component
 
     static Node BuildShortcuts(AwafStore store, DialogState dialog)
     {
-        var list = new Div { Class = (ClassValue)"shortcut-list" };
-        foreach (var item in AwafStore.ShortcutList)
+        _ = store.KeymapVersion.Value;
+        var list = new Div { Id = "shortcut-list", Class = (ClassValue)"shortcut-list" };
+        list.Attributes["role"] = "list";
+        list.Attributes["aria-label"] = "快捷键列表";
+        foreach (var item in store.GetShortcutList())
         {
-            list.Children.Add(new Div
+            var row = new Div
             {
                 Class = (ClassValue)"shortcut-row",
                 Children =
@@ -623,7 +629,9 @@ public sealed class DialogOverlay : Component
                     new Div { Class = (ClassValue)"shortcut-keys", Children = [new Text(item.Keys)] },
                     new Text(item.Description) { Class = (ClassValue)"shortcut-desc" },
                 ],
-            });
+            };
+            row.Attributes["role"] = "listitem";
+            list.Children.Add(row);
         }
         return new Div
         {
@@ -1096,6 +1104,9 @@ public sealed partial class SettingsOverlay : Component
         body.Children.Add(BuildLibrarySection(store));
         body.Children.Add(BuildShellIntegrationSection(store));
 
+        // Remappable keyboard shortcuts
+        body.Children.Add(BuildShortcutsSection(store));
+
         // Preview
         body.Children.Add(Section("预览窗格", "Preview",
             ToggleRow("set-preview", "显示预览窗格", "在文件列表右侧显示图片、文本与元数据预览。", store.ShowPreview.Value, store.TogglePreview)));
@@ -1160,11 +1171,13 @@ public sealed partial class SettingsOverlay : Component
             OnClick = e => e.StopPropagation(),
             OnKeyDown = e =>
             {
-                if (!e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) return;
-                e.PreventDefault();
-                e.StopPropagation();
-                store.CloseSettings();
-                store.FocusListSoon();
+                // Portal surfaces live outside app-root; route through HandleShortcut so keymap recording
+                // intercepts keys first and Esc still closes settings / cancels recording consistently.
+                if (store.HandleShortcut(e))
+                {
+                    e.PreventDefault();
+                    e.StopPropagation();
+                }
             },
             Children =
             [
@@ -1200,6 +1213,9 @@ public sealed partial class SettingsOverlay : Component
             ],
         };
 
+        drawer.Attributes["role"] = "dialog";
+        drawer.Attributes["aria-modal"] = "true";
+        drawer.Attributes["aria-label"] = "设置";
         return new Div
         {
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer settings-backdrop"),
