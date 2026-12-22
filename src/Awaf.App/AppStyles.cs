@@ -1231,7 +1231,7 @@ public static class AppStyles
         .hero-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
         .hero-btn { height: 36px; padding: 0 14px; border-radius: 11px; font-size: 12px; }
         .hero-kbd-hint { display: flex; align-items: center; gap: 6px; margin-left: 6px; font-size: 10.5px; color: var(--muted); }
-        .home-stats { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .home-stats { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
         .stat { min-width: 0; display: flex; align-items: center; gap: 11px; padding: 12px 13px; border-radius: 16px; border: 1px solid var(--border); background-color: var(--panel); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12); }
         .stat-icon { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
         .stat-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -1239,16 +1239,17 @@ public static class AppStyles
         .stat-value { font-size: 20px; line-height: 24px; font-weight: 800; color: var(--text); flex-shrink: 0; }
         .stat-label { font-size: 11px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .stat-hint { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .home-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 12px; align-items: start; }
+        .home-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+        .home-columns > .home-card { min-width: 0; height: 100%; }
         .home-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-        .home-card { display: flex; flex-direction: column; padding: 14px 16px 15px 16px; border-radius: 18px; border: 1px solid var(--border); background-color: var(--panel); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.12); }
+        .home-card { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px 15px 16px; border-radius: 18px; border: 1px solid var(--border); background-color: var(--panel); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.12); }
         .home-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }
         .home-card-title-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .home-card-title { font-size: 13.5px; font-weight: 700; color: var(--text); }
         .home-card-sub { font-size: 8.5px; font-weight: 800; letter-spacing: 0.9px; color: var(--faint); }
         .card-action { width: 28px; height: 28px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .home-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-        .home-quick-wrap { display: flex; flex-direction: column; }
+        .home-quick-wrap { display: flex; flex-direction: column; flex: 1; }
         .home-quick-more { padding: 7px 4px 0 4px; font-size: 10px; color: var(--muted); white-space: normal; }
         .quick-card { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--text); cursor: pointer; text-align: left; }
         .quick-card:hover { border-color: var(--accent-border); background-color: var(--glass-2); }
@@ -1278,7 +1279,7 @@ public static class AppStyles
         .home-drive-name { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .home-drive-cap { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .home-drive-pct { font-size: 11px; font-weight: 700; color: var(--text-2); flex-shrink: 0; }
-        .home-tips { display: flex; flex-direction: column; gap: 7px; }
+        .home-tips { display: flex; flex-direction: column; justify-content: center; gap: 10px; flex: 1; }
         .tip-row { min-height: 28px; display: flex; align-items: center; gap: 9px; }
         .tip-keys { min-width: 72px; flex-shrink: 0; padding: 3px 7px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--glass-1); color: var(--text-2); font-size: 10px; font-weight: 700; text-align: center; white-space: nowrap; }
         .tip-text { font-size: 11px; line-height: 17px; color: var(--text-2); white-space: normal; }
@@ -1847,7 +1848,7 @@ public static class AppStyles
         .density-compact .task-chip { height: 25px; }
         .density-compact .home { gap: 10px; }
         .density-compact .home-hero { min-height: 188px; padding: 20px 24px; }
-        .density-compact .home-stats { gap: 7px; }
+        .density-compact .home-stats { gap: 9px; }
         .density-compact .stat { padding: 9px 11px; }
         .density-compact .home-columns { gap: 9px; }
         .density-compact .home-col { gap: 9px; }

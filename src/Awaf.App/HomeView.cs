@@ -74,10 +74,8 @@ public sealed class HomeView : Component
         stats.Children.Add(StatCard(UiIcons.Clock, "amber", (recent.Length + recentFiles.Length).ToString(CultureInfo.InvariantCulture), "最近记录", "只保存在本机设置中"));
         root.Children.Add(stats);
 
-        // Two-column area
+        // Aligned 2x2 dashboard grid: cards share equal columns and each row stretches to the same height.
         var columns = new Div { Class = (ClassValue)"home-columns" };
-        var left = new Div { Class = (ClassValue)"home-col" };
-        var right = new Div { Class = (ClassValue)"home-col" };
 
         // Quick access card
         var quickGrid = new Div { Class = (ClassValue)"home-quick-grid" };
@@ -139,7 +137,7 @@ public sealed class HomeView : Component
         var quickContent = new Div { Class = (ClassValue)"home-quick-wrap", Children = [quickGrid] };
         if (quick.Count > 8)
             quickContent.Children.Add(new Text($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 {store.EffectiveShortcutCompact("palette")} 命令面板中访问") { Class = (ClassValue)"home-quick-more" });
-        left.Children.Add(Card("快速访问", "Quick access", null, quickContent));
+        columns.Children.Add(Card("快速访问", "Quick access", null, quickContent));
 
         // Recent locations + recent files
         var recentChildren = new NodeList();
@@ -223,7 +221,7 @@ public sealed class HomeView : Component
             }
             recentChildren.Add(list);
         }
-        left.Children.Add(Card("最近访问", "Pick up where you left off", null, new Div { Children = recentChildren }));
+        var recentCard = Card("最近访问", "Pick up where you left off", null, new Div { Children = recentChildren });
 
         // Storage card
         var driveChildren = new NodeList();
@@ -268,10 +266,11 @@ public sealed class HomeView : Component
             driveCard.Attributes["title"] = drive.RootPath;
             driveChildren.Add(driveCard);
         }
-        right.Children.Add(Card("驱动器", "Storage at a glance", Ui.IconButton("home-refresh", UiIcons.Refresh, "刷新主页", _ => { store.SidebarVersion.Value++; store.TabsVersion.Value++; }, "icon-btn card-action"), new Div { Children = driveChildren }));
+        columns.Children.Add(Card("驱动器", "Storage at a glance", Ui.IconButton("home-refresh", UiIcons.Refresh, "刷新主页", _ => { store.SidebarVersion.Value++; store.TabsVersion.Value++; }, "icon-btn card-action"), new Div { Children = driveChildren }));
 
-        // Tips card
-        right.Children.Add(Card("快捷开始", "Keyboard first", null, new Div
+        // Tips card (placed in the bottom-right cell, aligned with Recent)
+        columns.Children.Add(recentCard);
+        columns.Children.Add(Card("快捷开始", "Keyboard first", null, new Div
         {
             Class = (ClassValue)"home-tips",
             Children = new NodeList
@@ -283,8 +282,6 @@ public sealed class HomeView : Component
             },
         }));
 
-        columns.Children.Add(left);
-        columns.Children.Add(right);
         root.Children.Add(columns);
 
         // GitHub / releases / feedback guidance strip (every button opens the verified HTTPS page)
