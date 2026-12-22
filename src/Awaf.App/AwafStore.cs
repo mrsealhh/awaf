@@ -287,6 +287,8 @@ public sealed partial class AwafStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        CancelDragInternal(suppressClick: false);
+        _suppressClickAfterDrag = false;
         UnhookRootLayout();
         DisposeWatcher();
         DisposeUpdates();
@@ -491,6 +493,7 @@ public sealed partial class AwafStore : IDisposable
 
     void ResetTransientForNavigation()
     {
+        CancelDragInternal(suppressClick: false);
         StopLibraryWatchers();
         LibraryListing.Value = null;
         _libraryOrigins.Clear();
@@ -689,12 +692,14 @@ public sealed partial class AwafStore : IDisposable
     {
         if (index < 0 || index >= _tabs.Count) return;
         if (index == ActiveTab.Peek() && !Listing.Peek().Loading) return;
+        CancelDragInternal(suppressClick: false);
         ActiveTab.Value = index;
         await LoadActiveTabAsync().ConfigureAwait(true);
     }
 
     public async Task NewTabAsync(string? location = null)
     {
+        CancelDragInternal(suppressClick: false);
         _tabs.Add(new WorkspaceTab(location ?? Locations.Home));
         ActiveTab.Value = _tabs.Count - 1;
         ResetTransientForNavigation();
@@ -714,6 +719,7 @@ public sealed partial class AwafStore : IDisposable
     public async Task CloseTabAsync(int index)
     {
         if (index < 0 || index >= _tabs.Count) return;
+        CancelDragInternal(suppressClick: false);
         int active = ActiveTab.Peek();
         if (_tabs.Count == 1)
         {
@@ -798,6 +804,7 @@ public sealed partial class AwafStore : IDisposable
     {
         CloseTabMenu();
         if (_disposed || index < 0 || index >= _tabs.Count) return;
+        CancelDragInternal(suppressClick: false);
         var source = _tabs[index];
         var copy = new WorkspaceTab(source.Location, source.Pinned, source.CustomTitle);
         _tabs.Insert(index + 1, copy);
@@ -813,6 +820,7 @@ public sealed partial class AwafStore : IDisposable
         CloseTabMenu();
         if (_disposed || keepIndex < 0 || keepIndex >= _tabs.Count) return;
         if (_tabs.Count <= 1) return;
+        CancelDragInternal(suppressClick: false);
         var keep = _tabs[keepIndex];
         _tabs.Clear();
         _tabs.Add(keep);
@@ -1086,6 +1094,7 @@ public sealed partial class AwafStore : IDisposable
 
     public bool HandleRowClick(FileEntry entry, int index, KeyModifiers mods)
     {
+        if (ConsumeDragClickSuppression()) return false;
         bool ctrl = (mods & KeyModifiers.Control) != 0;
         bool shift = (mods & KeyModifiers.Shift) != 0;
         long now = Environment.TickCount64;
@@ -1441,6 +1450,7 @@ public sealed partial class AwafStore : IDisposable
             mode = Awaf.App.ViewMode.Details;
         }
         if (ViewMode.Peek() == mode) return;
+        CancelDragInternal(suppressClick: false);
         bool wasThumbnailView = ViewMode.Peek() is Awaf.App.ViewMode.Icons or Awaf.App.ViewMode.Photos;
         ViewMode.Value = mode;
         ResetFileScrollWindow();

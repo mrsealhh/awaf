@@ -150,6 +150,7 @@ public sealed class SidebarView : Component
         var store = Use<AwafStore>();
         _ = store.SidebarVersion.Value;
         _ = store.TabsVersion.Value;
+        _ = store.DragVersion.Value;
         _ = store.ActiveTab.Value;
         _ = store.IsLight.Value;
         _ = store.LibraryVersion.Value;
@@ -366,6 +367,7 @@ public sealed class SidebarView : Component
         {
             int captured = tabIndex++;
             bool active = captured == store.ActiveTab.Peek();
+            bool tabDragging = store.IsDraggingTabs && store.TabDragIndex == captured;
             var rowChildren = new NodeList
             {
                 new Div
@@ -393,18 +395,27 @@ public sealed class SidebarView : Component
             var row = new Div
             {
                 Id = "tab-row-" + captured,
-                Class = (ClassValue)("tab-row" + (active ? " is-active" : "") + (tab.Pinned ? " is-pinned" : "")),
-                OnClick = __ => _ = store.SwitchTabAsync(captured),
+                Class = (ClassValue)("tab-row" + (active ? " is-active" : "") + (tab.Pinned ? " is-pinned" : "") + (tabDragging ? " is-tab-dragging" : "")),
+                OnClick = __ =>
+                {
+                    if (store.ConsumeDragClickSuppression()) return;
+                    _ = store.SwitchTabAsync(captured);
+                },
                 OnPointerDown = e =>
                 {
-                    if (e.Button != PointerButtons.Right) return;
-                    e.PreventDefault();
-                    e.StopPropagation();
-                    store.OpenTabMenu(captured, e.Position.X, e.Position.Y);
+                    if (e.Button == PointerButtons.Right)
+                    {
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        store.OpenTabMenu(captured, e.Position.X, e.Position.Y);
+                        return;
+                    }
+                    if (e.Button == PointerButtons.Left && !AwafStore.IsInteractivePointerTarget(e.Target))
+                        store.ArmTabDrag(captured, e.Position, e.PointerId);
                 },
                 Children = rowChildren,
             };
-            row.Attributes["title"] = tab.PathHint + "\n右键：重命名 / 复制 / 固定 / 关闭";
+            row.Attributes["title"] = tab.PathHint + "\n左键拖动调整顺序 · 右键：重命名 / 复制 / 固定 / 关闭";
             tabsSection.Children.Add(row);
         }
         scroll.Children.Add(tabsSection);

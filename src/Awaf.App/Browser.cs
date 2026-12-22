@@ -271,6 +271,7 @@ public sealed class FileAreaView : Component
         var store = Use<AwafStore>();
         var listing = store.Listing.Value;
         var search = store.Search.Value;
+        _ = store.DragVersion.Value;
         _ = store.ViewMode.Value;
         _ = store.SelectionVersion.Value;
         _ = store.SortColumn.Value;
@@ -703,6 +704,8 @@ public sealed class FileAreaView : Component
 
     static void AttachRowHandlers(AwafStore store, ElementNode row, FileEntry entry, int index)
     {
+        row.Attributes["data-row-path"] = entry.Path;
+        row.Attributes["data-row-kind"] = entry.IsDirectory ? "folder" : "file";
         row.OnClick = e =>
         {
             e.StopPropagation();
@@ -712,10 +715,15 @@ public sealed class FileAreaView : Component
         };
         row.OnPointerDown = e =>
         {
-            if (e.Button != PointerButtons.Right) return;
-            e.PreventDefault();
-            e.StopPropagation();
-            store.OpenRowContextMenu(entry, e.Position.X, e.Position.Y);
+            if (e.Button == PointerButtons.Right)
+            {
+                e.PreventDefault();
+                e.StopPropagation();
+                store.OpenRowContextMenu(entry, e.Position.X, e.Position.Y);
+                return;
+            }
+            if (e.Button == PointerButtons.Left && !AwafStore.IsInteractivePointerTarget(e.Target))
+                store.ArmEntryDrag(entry, e.Position, e.PointerId);
         };
     }
 
@@ -725,7 +733,7 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-library", library), ("is-selected", selected), ("is-cut", cut));
+        string cls = Ui.Cx(("file-row", true), ("is-search", search), ("is-library", library), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
 
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var nameCell = new Div
@@ -795,7 +803,7 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("icon-card", true), ("is-selected", selected), ("is-cut", cut));
+        string cls = Ui.Cx(("icon-card", true), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var thumb = new Div { Class = (ClassValue)("icon-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
         var image = store.ThumbnailFor(entry);
@@ -840,7 +848,7 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("list-item", true), ("is-selected", selected), ("is-cut", cut));
+        string cls = Ui.Cx(("list-item", true), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
         string display = entry.DisplayName(store.ShowExtensions.Value);
         string meta = search ? store.SearchFolderHint(entry.Path) : library ? OriginMeta(store, entry) : entry.IsDirectory ? "文件夹" : entry.TypeName;
         var children = new NodeList
@@ -880,7 +888,7 @@ public sealed class FileAreaView : Component
         bool selected = store.IsSelected(entry.Path);
         bool cut = store.IsCut(entry.Path);
         bool library = !search && store.ActiveLibraryId is not null;
-        string cls = Ui.Cx(("photo-card", true), ("is-selected", selected), ("is-cut", cut));
+        string cls = Ui.Cx(("photo-card", true), ("is-selected", selected), ("is-cut", cut)) + store.RowDragClass(entry.Path);
         string display = entry.DisplayName(store.ShowExtensions.Value);
         var thumb = new Div { Class = (ClassValue)("photo-thumb tone-" + FileVisuals.Tone(entry.Kind)) };
         var image = entry.IsDirectory ? null : store.ThumbnailFor(entry);

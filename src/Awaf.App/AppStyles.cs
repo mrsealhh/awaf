@@ -1973,5 +1973,22 @@ public static class AppStyles
         .density-compact .library-nav-icon { width: 24px; height: 24px; border-radius: 8px; }
         .density-compact .lib-card { padding: 7px 8px 8px 8px; gap: 5px; }
         .density-compact .lib-source-row { min-height: 25px; }
+
+        /* ---- v0.9 internal drag & drop + sidebar tab drag reorder ---- */
+        .drag-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
+        .drag-ghost { position: fixed; display: flex; flex-direction: column; gap: 5px; min-width: 168px; max-width: 300px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--accent-border); background-color: var(--panel-solid); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32); pointer-events: none; }
+        .drag-ghost.is-invalid { border-color: rgba(255, 117, 117, 0.55); }
+        .drag-ghost-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+        .drag-ghost-icon { width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--glass-2); }
+        .drag-ghost-title { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .drag-ghost-badge { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-2); font-size: 9.5px; font-weight: 700; color: var(--text-2); }
+        .drag-ghost-badge.is-copy { border-color: var(--accent-border); color: var(--accent); }
+        .drop-indicator { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+        .drop-indicator.is-target { color: var(--accent); font-weight: 700; }
+        .drop-indicator.is-invalid { color: var(--danger); font-weight: 700; }
+        .file-row.is-drag-source, .list-item.is-drag-source, .icon-card.is-drag-source, .photo-card.is-drag-source { opacity: 0.55; }
+        .file-row.is-drop-target, .list-item.is-drop-target, .icon-card.is-drop-target, .photo-card.is-drop-target { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); }
+        .file-row.is-drop-invalid, .list-item.is-drop-invalid, .icon-card.is-drop-invalid, .photo-card.is-drop-invalid { outline: 2px solid var(--danger); outline-offset: -2px; background-color: rgba(255, 117, 117, 0.10); }
+        .tab-row.is-tab-dragging { outline: 2px solid var(--accent); outline-offset: -2px; background-color: var(--accent-soft); opacity: 0.92; }
         """;
 }
