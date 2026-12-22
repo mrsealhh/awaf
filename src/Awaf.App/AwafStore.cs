@@ -130,7 +130,8 @@ public sealed partial class AwafStore : IDisposable
         HttpClient? updateHttp = null,
         string? updateDirectory = null,
         string? indexDirectory = null,
-        string? recycleBinRootOverride = null)
+        string? recycleBinRootOverride = null,
+        string? recoveryPath = null)
     {
         _persist = persist;
         _autoLoadRequested = autoLoad;
@@ -140,36 +141,36 @@ public sealed partial class AwafStore : IDisposable
         _searchIndexDirectory = string.IsNullOrWhiteSpace(indexDirectory) ? FilenameIndex.DefaultDirectory : indexDirectory!;
         _settingsPath = settingsPath ?? AppPaths.SettingsFile;
         _recycleRootOverride = recycleBinRootOverride;
+        _recoveryPath = string.IsNullOrWhiteSpace(recoveryPath)
+            ? SessionRecoveryStore.DefaultPathFor(_settingsPath)
+            : recoveryPath!;
+        _recoveryEnabled = persist || !string.IsNullOrWhiteSpace(recoveryPath);
         AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
         ApplySettings(settings);
 
-        if (restoreSession && settings.Tabs.Count > 0)
+        SessionRecoverySnapshot? recovery = null;
+        if (restoreSession && _recoveryEnabled && SessionRecoveryStore.Exists(_recoveryPath))
         {
-            foreach (var saved in settings.Tabs)
-            {
-                string loc = Locations.IsHome(saved.Path) ? Locations.Home : saved.Path;
-                if (Locations.TryGetLibraryId(loc, out string libraryId))
-                {
-                    var library = FindLibrary(libraryId);
-                    if (library is null || !library.Enabled) continue;
-                    loc = Locations.LibraryLocation(libraryId);
-                }
-                else if (Locations.IsRecycle(loc))
-                {
-                    loc = Locations.Recycle;
-                }
-                else if (Locations.TryParseArchiveChain(loc, out ArchiveLocationChain archiveChain))
-                {
-                    if (!File.Exists(archiveChain.OuterArchivePath)) continue;
-                    loc = Locations.ArchiveLocation(archiveChain);
-                }
-                else if (!Locations.IsHome(loc) && !Directory.Exists(loc)) continue;
-                _tabs.Add(new WorkspaceTab(loc, saved.Pinned, saved.Title));
-            }
+            recovery = SessionRecoveryStore.Load(_recoveryPath);
+            if (recovery is null || recovery.Tabs.Count == 0) recovery = null;
+            // Consume the snapshot once, whether it was valid or corrupt, so it cannot replay on a later start.
+            SessionRecoveryStore.Delete(_recoveryPath);
         }
+        if (restoreSession)
+            RestoreSavedTabs(recovery?.Tabs ?? settings.Tabs);
         if (_tabs.Count == 0) _tabs.Add(new WorkspaceTab(Locations.Home));
 
-        int active = Math.Clamp(settings.ActiveTab, 0, _tabs.Count - 1);
+        if (recovery is not null)
+        {
+            _recoveredSession = true;
+            _recoveredTabCount = _tabs.Count;
+            _recentLocations.Clear();
+            _recentLocations.AddRange(recovery.RecentLocations);
+            _recentFiles.Clear();
+            _recentFiles.AddRange(recovery.RecentFiles);
+        }
+
+        int active = Math.Clamp(recovery?.ActiveTab ?? settings.ActiveTab, 0, _tabs.Count - 1);
         if (!string.IsNullOrWhiteSpace(initialLocation))
         {
             string? location = initialLocation;
@@ -200,7 +201,9 @@ public sealed partial class AwafStore : IDisposable
     /// </summary>
     public void Start()
     {
-        if (_started || !_autoLoadRequested || _disposed) return;
+        if (_started || _disposed) return;
+        AnnounceRecoveredSessionIfNeeded();
+        if (!_autoLoadRequested) return;
         _started = true;
         _ = LoadActiveTabAsync(_startupSelectPath);
         if (_checkUpdatesOnStart && AutoCheckUpdates.Peek()) ScheduleStartupUpdateCheck();
@@ -295,6 +298,7 @@ public sealed partial class AwafStore : IDisposable
         WriteTraySettings(s);
         WriteShortcutSettings(s);
         SettingsStore.Save(s, _settingsPath);
+        ScheduleRecoverySnapshot();
     }
 
     public void Dispose()
@@ -305,8 +309,10 @@ public sealed partial class AwafStore : IDisposable
         UnhookRootLayout();
         DisposeWatcher();
         DisposeUpdates();
+        StopRecoverySchedulerForExit();
         Persist();
         _disposed = true;
+        DeleteRecoveryOnCleanExit();
         CancelLoad();
         CancelPreview();
         CancelQuick();
@@ -334,6 +340,7 @@ public sealed partial class AwafStore : IDisposable
             Reactive.DefaultDispatcher = dispatcher;
         }
         FlushPendingUiActions();
+        AnnounceRecoveredSessionIfNeeded();
     }
 
     public void AttachWindow(Window window)
@@ -538,6 +545,7 @@ public sealed partial class AwafStore : IDisposable
         if (_disposed) return Task.FromResult(false);
         ResetTransientForNavigation();
         TabsVersion.Value++;
+        ScheduleRecoverySnapshot();
         return LoadLocationAsync(ActiveTabModel.Location, selectPath);
     }
 
@@ -570,6 +578,7 @@ public sealed partial class AwafStore : IDisposable
                 ResetFileScrollWindow();
                 Preview.Value = new PreviewTargetState(null, false);
                 TabsVersion.Value++;
+                ScheduleRecoverySnapshot();
                 return true;
             }
             return false;
@@ -736,6 +745,7 @@ public sealed partial class AwafStore : IDisposable
         ActiveTab.Value = _tabs.Count - 1;
         ResetTransientForNavigation();
         TabsVersion.Value++;
+        ScheduleRecoverySnapshot();
         if (Locations.IsHome(ActiveTabModel.Location))
         {
             _navGeneration++;
@@ -958,6 +968,7 @@ public sealed partial class AwafStore : IDisposable
         if (_recentLocations.Count > 12) _recentLocations.RemoveRange(12, _recentLocations.Count - 12);
         RecentVersion.Value++;
         SidebarVersion.Value++;
+        ScheduleRecoverySnapshot();
     }
 
     public void AddRecentFile(string path)
@@ -966,6 +977,7 @@ public sealed partial class AwafStore : IDisposable
         _recentFiles.Insert(0, path);
         if (_recentFiles.Count > 10) _recentFiles.RemoveRange(10, _recentFiles.Count - 10);
         RecentVersion.Value++;
+        ScheduleRecoverySnapshot();
     }
 
     public bool IsPinnedFavorite(string path) =>
