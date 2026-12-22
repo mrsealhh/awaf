@@ -49,7 +49,8 @@ public sealed record ContextMenuState(
     IReadOnlyList<FileEntry> Targets,
     bool OnEmpty,
     string? PlacePath = null,
-    ContextMenuScope Scope = ContextMenuScope.Entry)
+    ContextMenuScope Scope = ContextMenuScope.Entry,
+    PaneSide Pane = PaneSide.Primary)
 {
     public bool IsPlace => Scope == ContextMenuScope.Place && !string.IsNullOrEmpty(PlacePath);
 }

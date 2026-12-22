@@ -37,6 +37,7 @@ public sealed partial class AwafStore
         new("Ctrl + T / W", "新建标签页 / 关闭当前标签页"),
         new("Ctrl + Tab / Ctrl + Shift + Tab", "切换到下一个 / 上一个标签页"),
         new("Ctrl + 1 – 5", "详细信息 / 图标 / 列表 / 照片 / 分栏视图"),
+        new("Ctrl + \\", "切换双窗格（左右分栏）"),
         new("Ctrl + D", "固定 / 取消固定当前文件夹"),
         new("Ctrl + Shift + H", "显示或隐藏隐藏文件"),
         new("F1", "打开本快捷键列表"),
@@ -156,7 +157,7 @@ public sealed partial class AwafStore
             if (AddressEditing.Peek()) { CancelEditAddress(); FocusListSoon(); return true; }
             if (Search.Peek() is not null) { ClearSearch(); return true; }
             if (Filter.Peek().Length > 0) { ClearFilter(); return true; }
-            if (!editing && _selected.Count > 1) { ClearSelection(); return true; }
+            if (!editing && ActivePaneSelectionCount > 1) { ClearActivePaneSelection(); return true; }
             return false;
         }
         if (editing) return false;
@@ -177,8 +178,8 @@ public sealed partial class AwafStore
         if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase))
         {
             if (IsButtonTarget(e)) return false;
-            var selected = SelectedEntries();
-            if (selected.Count == 1) { _ = OpenEntryAsync(selected[0]); return true; }
+            var selected = ActivePaneSelectedEntries();
+            if (selected.Count == 1) { _ = OpenActivePaneEntryAsync(selected[0]); return true; }
             if (selected.Count > 1)
             {
                 Notify("一次只能打开一个项目。请先缩小选择范围。", NoticeKind.Info);
@@ -222,7 +223,7 @@ public sealed partial class AwafStore
             case "properties": ShowSelectedProperties(); return true;
             case "delete": DeleteSelection(false); return true;
             case "delete-permanent": DeleteSelection(true); return true;
-            case "select-all": SelectAll(); return true;
+            case "select-all": if (IsSecondaryActive) SelectSecondaryAll(); else SelectAll(); return true;
             case "toggle-hidden": ToggleHidden(); return true;
             case "quick-look": OpenQuickLook(); return true;
             case "view-details": SetViewMode(Awaf.App.ViewMode.Details); return true;
@@ -230,6 +231,7 @@ public sealed partial class AwafStore
             case "view-list": SetViewMode(Awaf.App.ViewMode.List); return true;
             case "view-photos": SetViewMode(Awaf.App.ViewMode.Photos); return true;
             case "view-columns": SetViewMode(Awaf.App.ViewMode.Columns); return true;
+            case "dual-pane": ToggleDualPane(); return true;
             case "new-tab": _ = NewTabAsync(); return true;
             case "close-tab": _ = CloseTabAsync(ActiveTab.Peek()); return true;
             case "next-tab": _ = CycleTabAsync(1); return true;
@@ -305,6 +307,7 @@ public sealed partial class AwafStore
 
     void MoveSelectionBy(int delta, bool extendRange)
     {
+        if (IsSecondaryActive) { MoveSecondarySelectionBy(delta, extendRange); return; }
         var rows = CurrentRows;
         if (rows.Count == 0) return;
         int current = _selectionAnchorIndex;
@@ -317,6 +320,7 @@ public sealed partial class AwafStore
 
     void MoveSelectionTo(int index, bool extendRange)
     {
+        if (IsSecondaryActive) { MoveSecondarySelectionTo(index, extendRange); return; }
         var rows = CurrentRows;
         if (rows.Count == 0) return;
         int target = Math.Clamp(index, 0, rows.Count - 1);

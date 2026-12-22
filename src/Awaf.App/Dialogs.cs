@@ -867,6 +867,7 @@ public sealed partial class SettingsOverlay : Component
         _ = store.ShowPreview.Value;
         _ = store.ReduceMotion.Value;
         _ = store.SingleClickOpen.Value;
+        _ = store.DualPaneEnabled.Value;
         _ = store.ViewMode.Value;
         _ = store.AutoCheckUpdates.Value;
         _ = store.FolderViewsVersion.Value;
@@ -1242,6 +1243,10 @@ public sealed partial class SettingsOverlay : Component
         // Preview
         body.Children.Add(Section("预览窗格", "Preview",
             ToggleRow("set-preview", "显示预览窗格", "在文件列表右侧显示图片、文本与元数据预览。", store.ShowPreview.Value, store.TogglePreview)));
+
+        // Dual-pane / split view
+        body.Children.Add(Section("双窗格", "Dual Pane",
+            ToggleRow("set-dual-pane", "开启双窗格（左右分栏）", "在主区域并排显示两个文件窗格；右侧窗格拥有独立位置、历史、选择与预览，可用 Ctrl + \\ 快速切换。", store.DualPaneEnabled.Value, store.ToggleDualPane)));
 
         // Updates & GitHub
         string updateLine = updateSnap.Phase switch

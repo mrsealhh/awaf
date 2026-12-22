@@ -380,6 +380,7 @@ public static class ShortcutCatalog
         new("view-list", "列表视图", ShortcutGroup.View, "Ctrl+3"),
         new("view-photos", "照片视图", ShortcutGroup.View, "Ctrl+4"),
         new("view-columns", "分栏视图", ShortcutGroup.View, "Ctrl+5"),
+        new("dual-pane", "切换双窗格（左右分栏）", ShortcutGroup.View, "Ctrl+\\"),
 
         // Tabs
         new("new-tab", "新建标签页", ShortcutGroup.Tabs, "Ctrl+T"),
