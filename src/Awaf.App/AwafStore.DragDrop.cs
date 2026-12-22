@@ -20,10 +20,22 @@ public enum EntryDropBlock
     SameFolderNoop,
 }
 
+/// <summary>Kind of valid drop target currently under the pointer for an internal entry drag.</summary>
+public enum DragTargetKind
+{
+    None,
+    FolderRow,
+    Breadcrumb,
+    SidebarTab,
+    Background,
+}
+
 /// <summary>
-/// Internal drag &amp; drop productization (v0.9): dragging selected file rows onto folder rows (move by default,
-/// Ctrl = copy) through the existing operation queue/undo stack, plus vertical sidebar tab drag reorder.
+/// Internal drag &amp; drop productization (v0.9, expanded in v0.10): dragging selected file rows onto folder rows,
+/// breadcrumb ancestor segments, sidebar tabs (that tab's real folder) or the blank file-area background
+/// (move by default, Ctrl = copy) through the existing operation queue/undo stack, plus sidebar tab reorder.
 /// Pointer events are wired by the root view; all state is observable for tests through the public properties below.
+/// Virtual locations (home / library / archive / recycle) are never valid drop targets.
 /// </summary>
 public sealed partial class AwafStore
 {
@@ -31,6 +43,12 @@ public sealed partial class AwafStore
     public const double EntryDragThresholdPx = 6.0;
     /// <summary>Pointer travel (px) required before a pressed sidebar tab turns into a tab reorder drag.</summary>
     public const double TabDragThresholdPx = 5.0;
+    /// <summary>Distance (px) from the file list top/bottom edge where an entry drag auto-scrolls.</summary>
+    public const double DragAutoScrollEdgePx = 44.0;
+    /// <summary>Maximum scroll step (px) applied per pointer-move auto-scroll tick.</summary>
+    public const double DragAutoScrollMaxStepPx = 72.0;
+
+    enum EntryDragHover { None, Row, Crumb, Tab, Background }
 
     sealed class PendingEntryDrag(FileEntry entry, Point start, long pointerId)
     {
@@ -49,9 +67,16 @@ public sealed partial class AwafStore
         public bool Copy { get; set; }
         public string? HoverPath { get; set; }
         public bool HoverIsFolder { get; set; }
+        public EntryDragHover HoverKind { get; set; } = EntryDragHover.None;
+        public int HoverCrumbIndex { get; set; } = -1;
+        public int HoverTabIndex { get; set; } = -1;
+        public DragTargetKind TargetKind { get; set; } = DragTargetKind.None;
         public string? TargetPath { get; set; }
+        public int TargetTabIndex { get; set; } = -1;
+        public int TargetCrumbIndex { get; set; } = -1;
         public EntryDropBlock Block { get; set; } = EntryDropBlock.NoTarget;
         public string Hint { get; set; } = "";
+        public bool HasHover => HoverKind != EntryDragHover.None;
     }
 
     sealed class PendingTabDrag(int index, Point start, long pointerId)
@@ -83,6 +108,10 @@ public sealed partial class AwafStore
     TabDragSession? _tabDrag;
     long _capturedPointerId;
     bool _suppressClickAfterDrag;
+    bool _dragAutoScrolling;
+    double _dragAutoScrollOffsetY = double.NaN;
+    // Inactive tabs that received an entry drop: the selection to apply after their listing reloads on switch.
+    readonly Dictionary<WorkspaceTab, string?> _pendingTabSelect = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Pointer position of the active drag; only the fixed drag overlay reads this on every move.</summary>
     public State<Point> DragPointer { get; } = new(default(Point));
@@ -100,10 +129,26 @@ public sealed partial class AwafStore
     /// <summary>Valid folder row currently under the pointer, or null.</summary>
     public string? DragTargetPath => _entryDrag?.TargetPath;
     /// <summary>Row under the pointer while dragging (valid folder row, invalid folder row or file row), or null.</summary>
-    public string? DragHoverPath => _entryDrag?.HoverPath;
+    public string? DragHoverPath => _entryDrag?.HoverKind == EntryDragHover.Row ? _entryDrag.HoverPath : null;
+    /// <summary>Kind of the valid drop target under the pointer, or None.</summary>
+    public DragTargetKind DragTargetKind => _entryDrag?.TargetKind ?? DragTargetKind.None;
+    /// <summary>Target sidebar tab index when <see cref="DragTargetKind"/> is SidebarTab; otherwise -1.</summary>
+    public int DragTargetTabIndex => _entryDrag?.TargetKind == DragTargetKind.SidebarTab ? _entryDrag.TargetTabIndex : -1;
+    /// <summary>Target breadcrumb segment index when <see cref="DragTargetKind"/> is Breadcrumb; otherwise -1.</summary>
+    public int DragTargetCrumbIndex => _entryDrag?.TargetKind == DragTargetKind.Breadcrumb ? _entryDrag.TargetCrumbIndex : -1;
+    /// <summary>Breadcrumb segment currently hovered (valid or invalid) during an entry drag, or -1.</summary>
+    public int DragHoverCrumbIndex => _entryDrag?.HoverKind == EntryDragHover.Crumb ? _entryDrag.HoverCrumbIndex : -1;
+    /// <summary>Sidebar tab currently hovered (valid or invalid) during an entry drag, or -1.</summary>
+    public int DragHoverTabIndex => _entryDrag?.HoverKind == EntryDragHover.Tab ? _entryDrag.HoverTabIndex : -1;
+    /// <summary>True while the blank file-area background is hovered by an entry drag.</summary>
+    public bool DragHoverBackground => _entryDrag?.HoverKind == EntryDragHover.Background;
+    /// <summary>True when the pointer is over a hover element that cannot accept the current drop (row / crumb / tab / background).</summary>
+    public bool DragHoverInvalid => _entryDrag is { TargetKind: DragTargetKind.None, HasHover: true };
     public EntryDropBlock DragBlock => _entryDrag?.Block ?? EntryDropBlock.NoTarget;
     public bool DragTargetValid => _entryDrag?.TargetPath is not null;
     public string DragHint => _entryDrag?.Hint ?? (_tabDrag is not null ? "松开以调整标签页顺序" : "");
+    /// <summary>Number of auto-scroll steps performed during the current/last entry drag (diagnostic + tests).</summary>
+    public int DragAutoScrollCount { get; private set; }
 
     /// <summary>Current index of the tab being dragged, or -1.</summary>
     public int TabDragIndex => _tabDrag is null ? -1 : _tabs.IndexOf(_tabDrag.Tab);
@@ -121,6 +166,37 @@ public sealed partial class AwafStore
         else if (drag.HoverPath is not null && string.Equals(drag.HoverPath, path, StringComparison.OrdinalIgnoreCase))
             cls += " is-drop-invalid";
         return cls;
+    }
+
+    /// <summary>Extra class names for a real breadcrumb segment element during an entry drag (valid target / invalid hover).</summary>
+    public string CrumbDropClass(int index)
+    {
+        var drag = _entryDrag;
+        if (drag is null) return "";
+        if (drag.TargetKind == DragTargetKind.Breadcrumb && drag.TargetCrumbIndex == index) return " is-drop-target";
+        if (drag.HoverKind == EntryDragHover.Crumb && drag.HoverCrumbIndex == index) return " is-drop-invalid";
+        return "";
+    }
+
+    /// <summary>Extra class names for a sidebar tab row while an entry drag hovers it (valid target / invalid hover).</summary>
+    public string TabDropClass(int tabIndex)
+    {
+        var drag = _entryDrag;
+        if (drag is null) return "";
+        if (drag.TargetKind == DragTargetKind.SidebarTab && drag.TargetTabIndex == tabIndex) return " is-drop-target";
+        if (drag.HoverKind == EntryDragHover.Tab && drag.HoverTabIndex == tabIndex) return " is-drop-invalid";
+        return "";
+    }
+
+    /// <summary>Extra class names for the file-area background while an entry drag hovers blank space.</summary>
+    public string BackgroundDropClass
+    {
+        get
+        {
+            var drag = _entryDrag;
+            if (drag is null || drag.HoverKind != EntryDragHover.Background) return "";
+            return drag.TargetKind == DragTargetKind.Background ? " is-drop-target" : " is-drop-invalid";
+        }
     }
 
     /// <summary>True while a click synthesized at the end of a drag must be swallowed (row click / tab click consume it).</summary>
@@ -196,6 +272,8 @@ public sealed partial class AwafStore
         };
         session.Hint = EntryIdleHint(copy);
         _entryDrag = session;
+        DragAutoScrollCount = 0;
+        _dragAutoScrollOffsetY = double.NaN;
         DragPointer.Value = start;
         if (pointerId != 0) CapturePointer(pointerId);
         CloseContextMenu();
@@ -205,9 +283,11 @@ public sealed partial class AwafStore
     }
 
     /// <summary>
-    /// Updates pointer coordinates and modifiers for the active drag. During an entry drag the row under the
-    /// pointer is resolved from the live UI tree (hit test + <c>data-row-path</c> attributes); when no UI is
-    /// attached use <see cref="UpdateEntryDragTarget"/> instead.
+    /// Updates pointer coordinates and modifiers for the active drag. During an entry drag the drop target under the
+    /// pointer is resolved from the live UI tree (hit test + <c>data-row-path</c> / <c>data-crumb-index</c> /
+    /// <c>data-drop-tab-index</c> / <c>data-drop-background</c> attributes); when no UI is attached use the
+    /// DOM-independent <c>UpdateEntryDrag*</c> methods instead. Near the top/bottom edge of a Details/List file
+    /// list the view auto-scrolls one bounded step so far-away rows can be reached without dropping the drag.
     /// </summary>
     public bool UpdateDragPointer(Point position, KeyModifiers modifiers = KeyModifiers.None)
     {
@@ -215,10 +295,9 @@ public sealed partial class AwafStore
         if (_entryDrag is not null)
         {
             DragPointer.Value = position;
-            var row = HitTestRow(position);
-            return row is { } hit
-                ? UpdateEntryDragTargetCore(hit.Path, hit.IsFolder, modifiers)
-                : UpdateEntryDragTargetCore(null, false, modifiers);
+            AutoScrollForDrag(position);
+            var hit = HitTestDropTarget(position);
+            return ApplyEntryDragTarget(hit.Hover, hit.RowPath, hit.IsFolder, hit.Index, hit.Index, modifiers);
         }
         if (_tabDrag is not null)
         {
@@ -228,53 +307,213 @@ public sealed partial class AwafStore
         return false;
     }
 
-    /// <summary>DOM-independent target resolution for an active entry drag (valid folder row, invalid row, or null background).</summary>
+    /// <summary>DOM-independent target resolution for an active entry drag over a file/folder row; null clears the hover (no target).</summary>
     public bool UpdateEntryDragTarget(string? hoverRowPath, bool hoverIsFolder, KeyModifiers modifiers = KeyModifiers.None)
     {
         if (_disposed) return false;
-        return UpdateEntryDragTargetCore(hoverRowPath, hoverIsFolder, modifiers);
+        if (string.IsNullOrEmpty(hoverRowPath))
+            return ApplyEntryDragTarget(EntryDragHover.None, null, false, -1, -1, modifiers);
+        return ApplyEntryDragTarget(EntryDragHover.Row, hoverRowPath, hoverIsFolder, -1, -1, modifiers);
     }
 
-    bool UpdateEntryDragTargetCore(string? hoverRowPath, bool hoverIsFolder, KeyModifiers modifiers)
+    /// <summary>DOM-independent target resolution for an active entry drag hovering a real breadcrumb segment of the current path.</summary>
+    public bool UpdateEntryDragCrumb(int crumbIndex, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        if (_disposed) return false;
+        return ApplyEntryDragTarget(EntryDragHover.Crumb, null, false, crumbIndex, -1, modifiers);
+    }
+
+    /// <summary>DOM-independent target resolution for an active entry drag hovering a sidebar tab (that tab's real folder).</summary>
+    public bool UpdateEntryDragTab(int tabIndex, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        if (_disposed) return false;
+        return ApplyEntryDragTarget(EntryDragHover.Tab, null, false, -1, tabIndex, modifiers);
+    }
+
+    /// <summary>DOM-independent target resolution for an active entry drag hovering the blank file-area background (current real folder).</summary>
+    public bool UpdateEntryDragBackground(KeyModifiers modifiers = KeyModifiers.None)
+    {
+        if (_disposed) return false;
+        return ApplyEntryDragTarget(EntryDragHover.Background, null, false, -1, -1, modifiers);
+    }
+
+    bool ApplyEntryDragTarget(EntryDragHover hoverKind, string? rowPath, bool rowIsFolder, int crumbIndex, int tabIndex, KeyModifiers modifiers)
     {
         var drag = _entryDrag;
         if (drag is null) return false;
+        // Out-of-range breadcrumb/tab indices are not hovers at all (UI only tags existing elements).
+        if (hoverKind == EntryDragHover.Crumb && (crumbIndex < 0 || crumbIndex >= PathUtil.SplitSegments(ActiveTabModel.Location).Count))
+        {
+            hoverKind = EntryDragHover.None;
+            crumbIndex = -1;
+        }
+        if (hoverKind == EntryDragHover.Tab && (tabIndex < 0 || tabIndex >= _tabs.Count))
+        {
+            hoverKind = EntryDragHover.None;
+            tabIndex = -1;
+        }
         bool copy = (modifiers & KeyModifiers.Control) != 0;
-        string? hover = string.IsNullOrEmpty(hoverRowPath) ? null : hoverRowPath;
-        bool hoverFolder = hover is not null && hoverIsFolder;
-        if (string.Equals(hover, drag.HoverPath, StringComparison.OrdinalIgnoreCase) &&
-            drag.HoverIsFolder == hoverFolder && drag.Copy == copy)
+        string? hover = hoverKind == EntryDragHover.Row && !string.IsNullOrEmpty(rowPath) ? rowPath : null;
+        bool hoverFolder = hover is not null && rowIsFolder;
+        int hoverCrumb = hoverKind == EntryDragHover.Crumb ? crumbIndex : -1;
+        int hoverTab = hoverKind == EntryDragHover.Tab ? tabIndex : -1;
+        if (drag.HoverKind == hoverKind && drag.Copy == copy &&
+            string.Equals(drag.HoverPath, hover, StringComparison.OrdinalIgnoreCase) &&
+            drag.HoverIsFolder == hoverFolder && drag.HoverCrumbIndex == hoverCrumb && drag.HoverTabIndex == hoverTab)
             return drag.TargetPath is not null;
 
         DropCheck check;
-        if (hover is null)
-            check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
-        else if (!hoverFolder)
-            check = new DropCheck(false, null, EntryDropBlock.NotFolder, "只能拖放到文件夹上", null);
-        else if (IsArchiveView)
-            check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "归档视图只读，无法拖放；请退出归档后再操作。", null);
-        else if (IsLibraryView)
-            check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "聚合视图只读，请打开目标来源文件夹后再拖放。", null);
-        else
-            check = ValidateDropTarget(drag.Entries, hover, copy);
+        DragTargetKind kind = DragTargetKind.None;
+        string? targetPath = null;
+        int targetTab = -1;
+        int targetCrumb = -1;
+        switch (hoverKind)
+        {
+            case EntryDragHover.Row:
+                if (hover is null)
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                else if (!hoverFolder)
+                    check = new DropCheck(false, null, EntryDropBlock.NotFolder, "只能拖放到文件夹上", null);
+                else if (IsArchiveView)
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "归档视图只读，无法拖放；请退出归档后再操作。", null);
+                else if (IsLibraryView)
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "聚合视图只读，请打开目标来源文件夹后再拖放。", null);
+                else
+                {
+                    check = ValidateDropTarget(drag.Entries, hover, copy);
+                    if (check.Allowed) { kind = DragTargetKind.FolderRow; targetPath = check.TargetPath; }
+                }
+                break;
+            case EntryDragHover.Crumb:
+                if (IsHome || IsLibraryView || IsArchiveView || IsRecycleView)
+                {
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "当前视图是虚拟位置，无法拖放到面包屑。", null);
+                    break;
+                }
+                var crumbs = PathUtil.SplitSegments(ActiveTabModel.Location);
+                if (hoverCrumb < 0 || hoverCrumb >= crumbs.Count)
+                {
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    break;
+                }
+                check = ValidateDropTarget(drag.Entries, crumbs[hoverCrumb].Path, copy);
+                if (check.Allowed) { kind = DragTargetKind.Breadcrumb; targetPath = check.TargetPath; targetCrumb = hoverCrumb; }
+                break;
+            case EntryDragHover.Tab:
+                if (hoverTab < 0 || hoverTab >= _tabs.Count)
+                {
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    break;
+                }
+                var tab = _tabs[hoverTab];
+                if (IsVirtualLocation(tab.Location))
+                {
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, $"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。", null);
+                    break;
+                }
+                check = ValidateDropTarget(drag.Entries, tab.Location, copy);
+                if (check.Allowed)
+                {
+                    kind = DragTargetKind.SidebarTab;
+                    targetPath = check.TargetPath;
+                    targetTab = hoverTab;
+                    check = check with { Message = TabDropHint(tab, check, drag.Entries.Count, copy) };
+                }
+                break;
+            case EntryDragHover.Background:
+                if (IsHome || IsLibraryView || IsArchiveView || IsRecycleView || CurrentFolder.Length == 0)
+                {
+                    string message = IsArchiveView ? "归档视图只读，无法拖放到这里。"
+                        : IsLibraryView ? "聚合视图只读，无法拖放到这里。"
+                        : IsRecycleView ? "回收站是虚拟位置，无法拖放到这里。"
+                        : "当前视图是虚拟位置，无法拖放到这里。";
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, message, null);
+                    break;
+                }
+                check = ValidateDropTarget(drag.Entries, CurrentFolder, copy);
+                if (check.Allowed) { kind = DragTargetKind.Background; targetPath = check.TargetPath; }
+                break;
+            default:
+                check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                break;
+        }
 
         bool changed = drag.Copy != copy ||
-                       drag.TargetPath != (check.Allowed ? check.TargetPath : null) ||
+                       drag.HoverKind != hoverKind ||
+                       drag.TargetKind != kind ||
+                       !string.Equals(drag.TargetPath, targetPath, StringComparison.OrdinalIgnoreCase) ||
+                       drag.TargetTabIndex != targetTab ||
+                       drag.TargetCrumbIndex != targetCrumb ||
                        drag.Block != check.Block ||
                        !string.Equals(drag.HoverPath, hover, StringComparison.OrdinalIgnoreCase) ||
                        drag.HoverIsFolder != hoverFolder ||
+                       drag.HoverCrumbIndex != hoverCrumb ||
+                       drag.HoverTabIndex != hoverTab ||
                        !string.Equals(drag.Hint, check.Message, StringComparison.Ordinal);
         drag.Copy = copy;
+        drag.HoverKind = hoverKind;
         drag.HoverPath = hover;
         drag.HoverIsFolder = hoverFolder;
-        drag.TargetPath = check.Allowed ? check.TargetPath : null;
+        drag.HoverCrumbIndex = hoverCrumb;
+        drag.HoverTabIndex = hoverTab;
+        drag.TargetKind = kind;
+        drag.TargetPath = targetPath;
+        drag.TargetTabIndex = targetTab;
+        drag.TargetCrumbIndex = targetCrumb;
         drag.Block = check.Block;
         drag.Hint = check.Message;
         if (changed) DragVersion.Value++;
-        return check.Allowed;
+        return targetPath is not null;
     }
 
-    /// <summary>Pointer-up for the active drag: drops a valid target, explains an invalid row, or cancels silently.</summary>
+    static string TabDropHint(WorkspaceTab tab, DropCheck check, int entryCount, bool copy)
+    {
+        string verb = copy ? "复制" : "移动";
+        int count = check.Sources?.Length ?? 0;
+        string text = $"松开以{verb} {count} 项到标签页“{tab.Title}”";
+        if (count < entryCount) text += $"（{entryCount - count} 项已在该文件夹中）";
+        return text;
+    }
+
+    /// <summary>Bounded auto-scroll step while an entry drag hovers the top/bottom edge of a virtualized Details/List file list.</summary>
+    public bool AutoScrollForDrag(Point position)
+    {
+        if (_disposed || _entryDrag is null) return false;
+        var mode = ViewMode.Peek();
+        if (mode is not (Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List)) return false;
+        var controller = _fileScrollController;
+        var element = controller.Element;
+        if (element is null) return false;
+        double max = Math.Max(0, controller.MaxOffset.Y);
+        if (max <= 0.5) return false;
+        var rect = element.BoundingRect;
+        if (rect.Width <= 0.5 || rect.Height <= 0.5) return false;
+        if (position.X < rect.X || position.X > rect.X + rect.Width) return false;
+        if (position.Y < rect.Y || position.Y > rect.Y + rect.Height) return false;
+        double edge = Math.Min(DragAutoScrollEdgePx, rect.Height * 0.25);
+        if (edge <= 0.5) return false;
+        double topDist = position.Y - rect.Y;
+        double bottomDist = rect.Y + rect.Height - position.Y;
+        double direction;
+        if (topDist < edge) direction = -1;
+        else if (bottomDist < edge) direction = 1;
+        else return false;
+        double closeness = direction < 0 ? 1 - Math.Max(0, topDist) / edge : 1 - Math.Max(0, bottomDist) / edge;
+        double step = Math.Max(12, DragAutoScrollMaxStepPx * Math.Clamp(closeness, 0.25, 1));
+        double current = controller.OffsetY;
+        double target = Math.Clamp(current + direction * step, 0, max);
+        if (Math.Abs(target - current) < 0.5) return false;
+        _dragAutoScrolling = true;
+        try { controller.JumpTo(0, target); }
+        catch { return false; }
+        finally { _dragAutoScrolling = false; }
+        _dragAutoScrollOffsetY = controller.OffsetY;
+        RefreshFileScrollWindow(controller.OffsetY);
+        DragAutoScrollCount++;
+        return true;
+    }
+
+    /// <summary>Pointer-up for the active drag: drops a valid target, explains an invalid hover, or cancels silently.</summary>
     public async Task<bool> CompleteDropAsync()
     {
         if (_disposed) return false;
@@ -284,15 +523,21 @@ public sealed partial class AwafStore
         var drag = _entryDrag;
         if (drag is null) return false;
         string? target = drag.TargetPath;
-        string? hover = drag.HoverPath;
+        DragTargetKind targetKind = drag.TargetKind;
+        int targetTab = drag.TargetTabIndex;
+        bool hadHover = drag.HasHover;
         EntryDropBlock block = drag.Block;
         string hint = drag.Hint;
         bool copy = drag.Copy;
         var entries = drag.Entries;
         EndEntryDragSession(suppressClick: true);
         if (target is not null)
+        {
+            if (targetKind == DragTargetKind.SidebarTab)
+                return await DropEntriesOnTabAsync(entries, targetTab, copy).ConfigureAwait(true);
             return await DropEntriesOnFolderAsync(entries, target, copy).ConfigureAwait(true);
-        if (hover is not null)
+        }
+        if (hadHover && hint.Length > 0)
         {
             NoticeKind kind = block is EntryDropBlock.NotFolder or EntryDropBlock.SameFolderNoop or EntryDropBlock.ReadOnlyView
                 ? NoticeKind.Info
@@ -321,12 +566,48 @@ public sealed partial class AwafStore
         var check = ValidateDropTarget(entries, targetFolder, copy);
         if (!check.Allowed)
         {
-            NoticeKind kind = check.Block is EntryDropBlock.MissingTarget or EntryDropBlock.MissingSource or EntryDropBlock.InvalidSource
-                ? NoticeKind.Error
-                : NoticeKind.Info;
-            Notify(check.Message, kind);
+            Notify(check.Message, NoticeKindForBlock(check.Block));
             return false;
         }
+        return await ExecuteEntryDropAsync(entries, check, copy, targetTabIndex: -1).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Validates and executes dropping <paramref name="entries"/> into the real folder shown by sidebar tab
+    /// <paramref name="tabIndex"/> (move by default, Ctrl = copy). Virtual tabs (home/library/archive/recycle) and
+    /// same-folder moves are rejected with a notice. The active tab is not switched; an inactive target tab is
+    /// marked to refresh and select the dropped item when the user switches to it.
+    /// </summary>
+    public async Task<bool> DropEntriesOnTabAsync(IReadOnlyList<FileEntry> entries, int tabIndex, bool copy)
+    {
+        if (_disposed) return false;
+        if (tabIndex < 0 || tabIndex >= _tabs.Count)
+        {
+            Notify("目标标签页不存在。", NoticeKind.Info);
+            return false;
+        }
+        var tab = _tabs[tabIndex];
+        if (IsVirtualLocation(tab.Location))
+        {
+            Notify($"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。", NoticeKind.Info);
+            return false;
+        }
+        var check = ValidateDropTarget(entries, tab.Location, copy);
+        if (!check.Allowed)
+        {
+            Notify(check.Message, NoticeKindForBlock(check.Block));
+            return false;
+        }
+        return await ExecuteEntryDropAsync(entries, check, copy, tabIndex).ConfigureAwait(true);
+    }
+
+    static NoticeKind NoticeKindForBlock(EntryDropBlock block) =>
+        block is EntryDropBlock.MissingTarget or EntryDropBlock.MissingSource or EntryDropBlock.InvalidSource
+            ? NoticeKind.Error
+            : NoticeKind.Info;
+
+    async Task<bool> ExecuteEntryDropAsync(IReadOnlyList<FileEntry> entries, DropCheck check, bool copy, int targetTabIndex)
+    {
         string[] sources = check.Sources!;
         string dest = check.TargetPath!;
         string verb = copy ? "复制" : "移动";
@@ -342,7 +623,7 @@ public sealed partial class AwafStore
             verb,
             async (task, ct, progress) =>
             {
-                outcome = await RunDropAsync(sources, dest, copy, task, ct, progress).ConfigureAwait(false);
+                outcome = await RunDropAsync(sources, dest, copy, targetTabIndex, task, ct, progress).ConfigureAwait(false);
                 return outcome;
             },
             indeterminate: true).ConfigureAwait(true);
@@ -350,7 +631,7 @@ public sealed partial class AwafStore
     }
 
     async Task<OperationOutcome> RunDropAsync(
-        string[] sources, string dest, bool copy, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
+        string[] sources, string dest, bool copy, int targetTabIndex, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
     {
         FileOperationResult result;
         try
@@ -372,7 +653,7 @@ public sealed partial class AwafStore
 
         string verb = copy ? "复制" : "移动";
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
-        if (!IsHome) await RefreshSelectingAsync(select);
+        await AfterDropRefreshAsync(select, dest, targetTabIndex, copy, sources).ConfigureAwait(true);
 
         if (result.Items.Count > 0)
         {
@@ -414,6 +695,81 @@ public sealed partial class AwafStore
             return OperationOutcome.Success($"已{verb} {result.Items.Count} 项", result.Items.Count, sources.Length);
         return OperationOutcome.Success(copy ? "没有可复制的项目" : "没有可移动的项目", 0, sources.Length);
     }
+
+    /// <summary>
+    /// Refreshes whichever live view the drop affects: the active folder when it is the target (or when a move
+    /// removed entries from it), and records the dropped selection for an inactive target tab so switching to
+    /// that tab reloads from disk and selects the dropped item.
+    /// </summary>
+    async Task AfterDropRefreshAsync(string? select, string targetDir, int targetTabIndex, bool copy, string[] sources)
+    {
+        if (_disposed) return;
+        string? current = CurrentFolder;
+        bool currentIsReal = current.Length > 0 && !IsVirtualLocation(current);
+        bool targetIsCurrent = currentIsReal && SameNormalizedPath(current, targetDir);
+        bool sourceInCurrent = false;
+        if (currentIsReal && !targetIsCurrent && !copy)
+        {
+            foreach (string src in sources)
+            {
+                if (SameNormalizedPath(Path.GetDirectoryName(src) ?? "", current)) { sourceInCurrent = true; break; }
+            }
+        }
+        if (targetIsCurrent)
+            await RefreshSelectingAsync(select).ConfigureAwait(true);
+        else if (sourceInCurrent)
+            await RefreshSelectingAsync(null).ConfigureAwait(true);
+
+        int active = ActiveTab.Peek();
+        if (targetTabIndex >= 0 && targetTabIndex < _tabs.Count && targetTabIndex != active)
+            _pendingTabSelect[_tabs[targetTabIndex]] = select;
+        else if (targetTabIndex < 0 && !targetIsCurrent)
+        {
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                if (i == active) continue;
+                var tab = _tabs[i];
+                if (IsVirtualLocation(tab.Location)) continue;
+                if (SameNormalizedPath(tab.Location, targetDir)) _pendingTabSelect[tab] = select;
+            }
+        }
+        if (!targetIsCurrent && !sourceInCurrent) TabsVersion.Value++;
+    }
+
+    static bool SameNormalizedPath(string a, string b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        try
+        {
+            string na = PathUtil.NormalizeOrThrow(a);
+            string nb = PathUtil.NormalizeOrThrow(b);
+            return string.Equals(na, nb, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>Selection to apply after the inactive tab reloads on switch (null when nothing is pending).</summary>
+    public string? PendingTabDropSelection(int tabIndex) =>
+        tabIndex >= 0 && tabIndex < _tabs.Count && _pendingTabSelect.TryGetValue(_tabs[tabIndex], out string? select) ? select : null;
+
+    /// <summary>True when an inactive tab has a pending post-drop refresh/selection.</summary>
+    public bool HasPendingTabDrop(int tabIndex) =>
+        tabIndex >= 0 && tabIndex < _tabs.Count && _pendingTabSelect.ContainsKey(_tabs[tabIndex]);
+
+    string? ConsumePendingTabSelection(WorkspaceTab tab)
+    {
+        if (_pendingTabSelect.TryGetValue(tab, out string? select))
+        {
+            _pendingTabSelect.Remove(tab);
+            return select;
+        }
+        return null;
+    }
+
+    void ClearPendingTabDrop(WorkspaceTab tab) => _pendingTabSelect.Remove(tab);
 
     DropCheck ValidateDropTarget(IReadOnlyList<FileEntry> entries, string? targetFolder, bool copy)
     {
@@ -460,7 +816,7 @@ public sealed partial class AwafStore
     }
 
     static bool IsVirtualLocation(string path) =>
-        Locations.IsHome(path) || Locations.TryGetLibraryId(path, out _) || Locations.TryParseArchiveLocation(path, out _, out _);
+        Locations.IsHome(path) || Locations.IsRecycle(path) || Locations.TryGetLibraryId(path, out _) || Locations.TryParseArchiveLocation(path, out _, out _);
 
     static bool SameParent(string normalizedSource, string normalizedTarget)
     {
@@ -477,6 +833,7 @@ public sealed partial class AwafStore
         _entryDrag = null;
         ReleaseCapturedPointer();
         DragPointer.Value = default;
+        _dragAutoScrollOffsetY = double.NaN;
         if (suppressClick) _suppressClickAfterDrag = true;
         DragVersion.Value++;
     }
@@ -743,7 +1100,9 @@ public sealed partial class AwafStore
         return false;
     }
 
-    (string Path, bool IsFolder)? HitTestRow(Point position)
+    readonly record struct DropHit(EntryDragHover Hover, string? RowPath = null, bool IsFolder = false, int Index = -1);
+
+    DropHit HitTestDropTarget(Point position)
     {
         Element? element;
         try
@@ -756,10 +1115,18 @@ public sealed partial class AwafStore
         {
             string? path = cur.GetAttribute("data-row-path");
             if (!string.IsNullOrEmpty(path))
-                return (path, string.Equals(cur.GetAttribute("data-row-kind"), "folder", StringComparison.OrdinalIgnoreCase));
+                return new DropHit(EntryDragHover.Row, path, string.Equals(cur.GetAttribute("data-row-kind"), "folder", StringComparison.OrdinalIgnoreCase));
+            string? crumb = cur.GetAttribute("data-crumb-index");
+            if (!string.IsNullOrEmpty(crumb) && int.TryParse(crumb, NumberStyles.Integer, CultureInfo.InvariantCulture, out int crumbIndex))
+                return new DropHit(EntryDragHover.Crumb, Index: crumbIndex);
+            string? tab = cur.GetAttribute("data-drop-tab-index");
+            if (!string.IsNullOrEmpty(tab) && int.TryParse(tab, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tabIndex))
+                return new DropHit(EntryDragHover.Tab, Index: tabIndex);
+            if (cur.GetAttribute("data-drop-background") is not null)
+                return new DropHit(EntryDragHover.Background);
             if (cur.Id == "app-root") break;
         }
-        return null;
+        return new DropHit(EntryDragHover.None);
     }
 
     (int Index, double CenterY)[] ResolveTabSlotCenters(out double minX, out double maxX)

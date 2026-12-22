@@ -449,7 +449,7 @@ public sealed class SidebarView : Component
             var row = new Div
             {
                 Id = "tab-row-" + captured,
-                Class = (ClassValue)("tab-row" + (active ? " is-active" : "") + (tab.Pinned ? " is-pinned" : "") + (tabDragging ? " is-tab-dragging" : "")),
+                Class = (ClassValue)("tab-row" + (active ? " is-active" : "") + (tab.Pinned ? " is-pinned" : "") + (tabDragging ? " is-tab-dragging" : "") + store.TabDropClass(captured)),
                 OnClick = __ =>
                 {
                     if (store.ConsumeDragClickSuppression()) return;
@@ -469,10 +469,11 @@ public sealed class SidebarView : Component
                 },
                 Children = rowChildren,
             };
-            row.Attributes["title"] = tab.PathHint + "\n左键拖动调整顺序 · 右键：重命名 / 复制 / 固定 / 关闭";
+            row.Attributes["title"] = tab.PathHint + "\n左键拖动调整顺序 · 拖入文件到该文件夹 · 右键：重命名 / 复制 / 固定 / 关闭";
             row.Attributes["role"] = "tab";
             row.Attributes["aria-selected"] = active ? "true" : "false";
             row.Attributes["aria-label"] = tab.Title;
+            row.Attributes["data-drop-tab-index"] = captured.ToString(CultureInfo.InvariantCulture);
             row.TabIndex = 0;
             tabList.Children.Add(row);
         }

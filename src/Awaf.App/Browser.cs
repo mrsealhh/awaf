@@ -88,6 +88,7 @@ public sealed class PathBarView : Component
         _ = store.SortDescending.Value;
         _ = store.AddressEditing.Value;
         _ = store.KeymapVersion.Value;
+        _ = store.DragVersion.Value;
 
         var bar = new Div { Class = (ClassValue)"toolbar" };
         string? activeLibrary = store.ActiveLibraryId;
@@ -229,15 +230,18 @@ public sealed class PathBarView : Component
                 string target = seg.Path;
                 var crumb = new AwAUI.UI.Button
                 {
-                    Class = (ClassValue)("crumb" + (i == segments.Count - 1 ? " is-current" : "")),
+                    Class = (ClassValue)("crumb" + (i == segments.Count - 1 ? " is-current" : "") + store.CrumbDropClass(i)),
                     OnClick = e =>
                     {
                         e.StopPropagation();
+                        // A drop released on a breadcrumb must not navigate; the synthesized click is swallowed once.
+                        if (store.ConsumeDragClickSuppression()) return;
                         _ = store.NavigateAsync(target);
                     },
                     Children = [new Text(seg.Label)],
                 };
                 crumb.Attributes["title"] = seg.Path;
+                crumb.Attributes["data-crumb-index"] = i.ToString(CultureInfo.InvariantCulture);
                 crumbs.Children.Add(crumb);
             }
             crumbs.Children.Add(new Div { Class = (ClassValue)"flex-spacer" });
@@ -315,9 +319,11 @@ public sealed class FileAreaView : Component
         _ = store.RecycleListing.Value;
         _ = store.UseShellIcons.Value;
 
-        var card = new Div { Class = (ClassValue)"file-card" };
+        var card = new Div { Class = (ClassValue)("file-card" + store.BackgroundDropClass) };
         card.Attributes["role"] = "region";
         card.Attributes["aria-label"] = "文件区域";
+        // Blank file-area background is a drop zone for the current real folder (rows/crumbs/tabs win by nesting).
+        card.Attributes["data-drop-background"] = "file-area";
         bool isSearch = search is not null;
         bool isLibrary = store.ActiveLibraryId is not null;
         // ---- v0.8 archive browsing ----
