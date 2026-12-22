@@ -585,6 +585,7 @@ public sealed partial class AwafStore
         string hint = drag.Hint;
         bool copy = drag.Copy;
         var entries = drag.Entries;
+        Point releasePoint = DragPointer.Peek();
         EndEntryDragSession(suppressClick: true);
         if (target is not null)
         {
@@ -592,6 +593,8 @@ public sealed partial class AwafStore
                 return await DropEntriesOnTabAsync(entries, targetTab, copy).ConfigureAwait(true);
             return await DropEntriesOnFolderAsync(entries, target, copy).ConfigureAwait(true);
         }
+        // Release outside the Awaf window (desktop/Explorer) hands real file paths to native OLE drag-out.
+        if (TryStartExternalDragOut(entries, copy, releasePoint)) return false;
         if (hadHover && hint.Length > 0)
         {
             NoticeKind kind = block is EntryDropBlock.NotFolder or EntryDropBlock.SameFolderNoop or EntryDropBlock.ReadOnlyView
