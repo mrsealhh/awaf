@@ -53,6 +53,11 @@ public static partial class ArchiveService
         catch (Exception ex) { return EntryFailure(archiveFull, normalizedEntry, rawDest, "提取目标路径无效：" + ex.Message); }
         if (Directory.Exists(destFull))
             return EntryFailure(archiveFull, normalizedEntry, destFull, $"目标位置“{Path.GetFileName(destFull)}”是文件夹，无法写入文件。");
+        if (IsSystemArchiveName(archiveFull))
+        {
+            ct.ThrowIfCancellationRequested();
+            return ExtractSystemArchiveEntry(archiveFull, normalizedEntry, destFull, maxBytes, ct);
+        }
 
         ArchiveFormat? format = DetectFormatByExtension(archiveFull);
         try { format ??= SniffFormat(archiveFull); }

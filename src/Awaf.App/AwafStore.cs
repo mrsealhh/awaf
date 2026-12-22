@@ -151,10 +151,10 @@ public sealed partial class AwafStore : IDisposable
                     if (library is null || !library.Enabled) continue;
                     loc = Locations.LibraryLocation(libraryId);
                 }
-                else if (Locations.TryParseArchiveLocation(loc, out string archivePath, out string innerDirectory))
+                else if (Locations.TryParseArchiveChain(loc, out ArchiveLocationChain archiveChain))
                 {
-                    if (!File.Exists(archivePath)) continue;
-                    loc = Locations.ArchiveLocation(archivePath, innerDirectory);
+                    if (!File.Exists(archiveChain.OuterArchivePath)) continue;
+                    loc = Locations.ArchiveLocation(archiveChain);
                 }
                 else if (!Locations.IsHome(loc) && !Directory.Exists(loc)) continue;
                 _tabs.Add(new WorkspaceTab(loc, saved.Pinned, saved.Title));
@@ -446,9 +446,9 @@ public sealed partial class AwafStore : IDisposable
             }
             loc = Locations.LibraryLocation(libraryId);
         }
-        else if (Locations.TryParseArchiveLocation(location, out string archivePath, out string innerDirectory))
+        else if (Locations.TryParseArchiveChain(location, out ArchiveLocationChain archiveChain))
         {
-            loc = Locations.ArchiveLocation(archivePath, innerDirectory);
+            loc = Locations.ArchiveLocation(archiveChain);
         }
         else
         {
@@ -516,8 +516,8 @@ public sealed partial class AwafStore : IDisposable
 
     async Task<bool> LoadLocationAsync(string location, string? selectPath = null)
     {
-        if (Locations.TryParseArchiveLocation(location, out string archivePath, out string innerDirectory))
-            return await LoadArchiveAsync(archivePath, innerDirectory, selectPath).ConfigureAwait(true);
+        if (Locations.TryParseArchiveChain(location, out ArchiveLocationChain archiveChain))
+            return await LoadArchiveAsync(archiveChain, selectPath).ConfigureAwait(true);
         if (ArchiveListing.Peek() is not null) ArchiveListing.Value = null;
         if (Locations.TryGetLibraryId(location, out string libraryId))
             return await LoadLibraryAsync(libraryId, selectPath).ConfigureAwait(true);
@@ -956,6 +956,7 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task OpenEntryAsync(FileEntry entry)
     {
+        if (await TryOpenVirtualArchiveEntryAsync(entry, newTab: false).ConfigureAwait(true)) return;
         if (entry.IsDirectory)
         {
             await NavigateAsync(entry.Path).ConfigureAwait(true);
@@ -998,6 +999,7 @@ public sealed partial class AwafStore : IDisposable
 
     public async Task OpenEntryInNewTabAsync(FileEntry entry)
     {
+        if (await TryOpenVirtualArchiveEntryAsync(entry, newTab: true).ConfigureAwait(true)) return;
         if (entry.IsDirectory)
         {
             await NewTabAsync(entry.Path).ConfigureAwait(true);
