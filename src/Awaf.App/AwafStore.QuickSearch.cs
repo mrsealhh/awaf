@@ -1,0 +1,693 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Awaf.Core;
+using AwAUI.Platform;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+/// <summary>One result of the global quick search overlay.</summary>
+public sealed record QuickSearchHit(FileEntry Entry, string Root, string RelativeFolder, int Score, bool FromIndex)
+{
+    public string Name => Entry.Name;
+    public string Path => Entry.Path;
+    public bool IsDirectory => Entry.IsDirectory;
+}
+
+/// <summary>Per-root diagnostic snapshot of the latest quick search.</summary>
+public sealed record QuickSearchRootStatus(string Root, bool Searched, bool Indexed, int Hits, int DirectoriesScanned, bool Truncated, string? Error);
+
+public sealed partial class AwafStore
+{
+    public const int DefaultQuickSearchLimit = 200;
+    public const int MaxQuickSearchLimit = 500;
+    public const int QuickSearchDebounceMs = 120;
+    public const int MaxQuickSearchRoots = 16;
+    public const int QuickSearchPageSize = 8;
+
+    // ---- Quick search reactive state -------------------------------------------------------------------
+
+    public State<bool> QuickSearchOpen { get; } = new(false);
+    public State<string> QuickSearchQuery { get; } = new("");
+    public State<IReadOnlyList<QuickSearchHit>> QuickSearchResults { get; } = new(Array.Empty<QuickSearchHit>());
+    public State<bool> QuickSearchLoading { get; } = new(false);
+    public State<bool> QuickSearchIndexing { get; } = new(false);
+    public State<int> QuickSearchSelectedIndex { get; } = new(0);
+    public State<int> QuickSearchVersion { get; } = new(0);
+    public State<IReadOnlyList<QuickSearchRootStatus>> QuickSearchRootStatuses { get; } = new(Array.Empty<QuickSearchRootStatus>());
+    public State<string> QuickSearchActiveRoot { get; } = new("");
+    public State<int> QuickSearchProgressEntries { get; } = new(0);
+    public State<int> QuickSearchProgressDirectories { get; } = new(0);
+    public State<string> QuickSearchProgressFolder { get; } = new("");
+    public State<double> QuickSearchElapsedMs { get; } = new(0);
+    public State<bool> QuickSearchTruncated { get; } = new(false);
+    public State<IReadOnlyList<string>> QuickSearchWarnings { get; } = new(Array.Empty<string>());
+    public State<int> QuickSearchSearchedRoots { get; } = new(0);
+    public State<int> QuickSearchIndexedRoots { get; } = new(0);
+    public State<int> QuickSearchTotalRoots { get; } = new(0);
+    public State<string> QuickSearchScopeLabel { get; } = new("固定磁盘");
+    public State<string?> QuickSearchError { get; } = new((string?)null);
+    public Ref<Element> QuickSearchInputRef { get; } = new();
+
+    /// <summary>
+    /// Optional explicit root override for quick search. Null (default) searches every ready fixed drive;
+    /// an explicit list (tests or future settings) limits the scope to those folders.
+    /// </summary>
+    public State<IReadOnlyList<string>?> QuickSearchRoots { get; } = new((IReadOnlyList<string>?)null);
+
+    /// <summary>Maximum number of merged quick search results (clamped to 1..500).</summary>
+    public int QuickSearchResultLimit { get; set; } = DefaultQuickSearchLimit;
+
+    CancellationTokenSource? _quickSearchCts;
+    int _quickSearchGeneration;
+
+    /// <summary>Sets (or clears, with null) the explicit quick search root override.</summary>
+    public void SetQuickSearchRoots(params string[]? roots)
+    {
+        if (roots is null)
+        {
+            QuickSearchRoots.Value = null;
+        }
+        else
+        {
+            var list = new List<string>();
+            foreach (string raw in roots)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                string trimmed = raw.Trim();
+                if (!list.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                    list.Add(trimmed);
+                if (list.Count >= MaxQuickSearchRoots) break;
+            }
+            QuickSearchRoots.Value = list;
+        }
+        if (!QuickSearchLoading.Peek()) RefreshQuickSearchScope();
+    }
+
+    /// <summary>Returns the roots a quick search would scan right now and the friendly scope label.</summary>
+    public IReadOnlyList<string> EffectiveQuickSearchRoots(out string scopeLabel)
+    {
+        var configured = QuickSearchRoots.Peek();
+        if (configured is not null)
+        {
+            scopeLabel = "自定义范围";
+            var list = new List<string>();
+            foreach (string raw in configured)
+            {
+                if (list.Count >= MaxQuickSearchRoots) break;
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                string normalized;
+                try { normalized = PathUtil.NormalizeOrThrow(raw); }
+                catch { normalized = raw.Trim(); }
+                if (!list.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                    list.Add(normalized);
+            }
+            return list;
+        }
+
+        scopeLabel = "固定磁盘";
+        var drives = new List<string>();
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
+                    string root = PathUtil.NormalizeOrThrow(drive.RootDirectory.FullName);
+                    if (!drives.Contains(root, StringComparer.OrdinalIgnoreCase))
+                        drives.Add(root);
+                }
+                catch
+                {
+                    // Ignore drives that disappear or cannot be queried.
+                }
+                if (drives.Count >= MaxQuickSearchRoots) break;
+            }
+        }
+        catch
+        {
+            // Drive enumeration is best effort.
+        }
+        return drives;
+    }
+
+    /// <summary>Updates the displayed scope label and root count from the current override or fixed drives.</summary>
+    public void RefreshQuickSearchScope()
+    {
+        var roots = EffectiveQuickSearchRoots(out string label);
+        QuickSearchScopeLabel.Value = label;
+        QuickSearchTotalRoots.Value = roots.Count;
+    }
+
+    public string QuickSearchScopeText => $"{QuickSearchScopeLabel.Peek()} · {QuickSearchTotalRoots.Peek()} 个根目录";
+
+    /// <summary>Human readable status line shown in the quick search overlay.</summary>
+    public string QuickSearchStatusText
+    {
+        get
+        {
+            string scope = QuickSearchScopeLabel.Peek();
+            int total = QuickSearchTotalRoots.Peek();
+            string query = QuickSearchQuery.Peek().Trim();
+            if (query.Length == 0)
+                return $"范围：{scope}（{total} 个根目录）· 输入文件名，或 type: / ext: / size: / modified: 智能筛选";
+
+            if (QuickSearchLoading.Peek())
+            {
+                string activeRoot = QuickSearchActiveRoot.Peek();
+                if (QuickSearchIndexing.Peek() && activeRoot.Length > 0)
+                {
+                    int dirs = QuickSearchProgressDirectories.Peek();
+                    int entries = QuickSearchProgressEntries.Peek();
+                    string folder = QuickSearchProgressFolder.Peek();
+                    string tail = string.IsNullOrEmpty(folder) ? "" : " · " + folder;
+                    return $"范围：{scope} · 正在建立索引：{activeRoot}（{dirs} 个文件夹 / {entries} 个条目）{tail}";
+                }
+                if (activeRoot.Length > 0)
+                    return $"范围：{scope} · 正在搜索：{activeRoot}（{Math.Min(total, QuickSearchSearchedRoots.Peek() + 1)}/{Math.Max(1, total)}）";
+                return $"范围：{scope} · 正在搜索 {total} 个根目录…";
+            }
+
+            if (QuickSearchError.Peek() is { } error)
+                return $"范围：{scope}（{total} 个根目录）· {error}";
+
+            var results = QuickSearchResults.Peek();
+            var statuses = QuickSearchRootStatuses.Peek();
+            int indexedHits = 0;
+            foreach (var hit in results) if (hit.FromIndex) indexedHits++;
+            int errorCount = 0;
+            foreach (var status in statuses) if (status.Error is not null) errorCount++;
+            int scannedRoots = Math.Max(0, QuickSearchSearchedRoots.Peek() - QuickSearchIndexedRoots.Peek());
+
+            var sb = new StringBuilder(128);
+            sb.Append("范围：").Append(scope).Append('（').Append(total).Append(" 个根目录）· ");
+            sb.Append(results.Count == 0 ? "没有找到匹配项" : $"找到 {results.Count} 项");
+            if (results.Count > 0)
+            {
+                sb.Append(" · 索引命中 ").Append(indexedHits).Append(" 项");
+                if (scannedRoots > 0) sb.Append(" · 直接扫描 ").Append(scannedRoots).Append(" 个根目录");
+            }
+            sb.Append(" · 用时 ").Append(QuickSearchElapsedMs.Peek().ToString("0.#", CultureInfo.InvariantCulture)).Append(" ms");
+            if (QuickSearchTruncated.Peek()) sb.Append(" · 已截断（最多 ").Append(Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit)).Append(" 项）");
+            if (statuses.Count > 0) sb.Append(" · 索引根 ").Append(QuickSearchIndexedRoots.Peek()).Append('/').Append(statuses.Count);
+            if (errorCount > 0) sb.Append(" · ").Append(errorCount).Append(" 个根目录不可用");
+            return sb.ToString();
+        }
+    }
+
+    // ---- Open / close ----------------------------------------------------------------------------------
+
+    public void OpenQuickSearch()
+    {
+        if (_disposed) return;
+        CloseContextMenu();
+        CloseTabMenu();
+        if (CommandOpen.Peek()) CloseCommandPalette();
+        if (QuickLookOpen.Peek()) CloseQuickLook();
+        if (TaskCenterOpen.Peek()) CloseTaskCenter();
+        if (HistoryOpen.Peek()) CloseHistory();
+        if (!QuickSearchOpen.Peek())
+        {
+            QuickSearchOpen.Value = true;
+            ResetQuickSearchState();
+            QuickSearchQuery.Value = "";
+            RefreshQuickSearchScope();
+            QuickSearchVersion.Value++;
+        }
+        FocusLater(QuickSearchInputRef);
+    }
+
+    public void CloseQuickSearch()
+    {
+        bool wasOpen = QuickSearchOpen.Peek();
+        CancelQuickSearchInternal();
+        if (wasOpen) QuickSearchOpen.Value = false;
+        ResetQuickSearchState();
+        if (QuickSearchQuery.Peek().Length > 0) QuickSearchQuery.Value = "";
+        if (wasOpen) FocusListSoon();
+    }
+
+    public void ToggleQuickSearch()
+    {
+        if (QuickSearchOpen.Peek()) CloseQuickSearch();
+        else OpenQuickSearch();
+    }
+
+    void DisposeQuickSearch()
+    {
+        CancelQuickSearchInternal();
+        QuickSearchOpen.Value = false;
+        QuickSearchLoading.Value = false;
+        QuickSearchIndexing.Value = false;
+    }
+
+    void CancelQuickSearchInternal()
+    {
+        _quickSearchGeneration++;
+        var cts = _quickSearchCts;
+        _quickSearchCts = null;
+        if (cts is null) return;
+        try { cts.Cancel(); } catch { }
+    }
+
+    void ResetQuickSearchState()
+    {
+        QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
+        QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
+        QuickSearchWarnings.Value = Array.Empty<string>();
+        QuickSearchSelectedIndex.Value = 0;
+        QuickSearchLoading.Value = false;
+        QuickSearchIndexing.Value = false;
+        QuickSearchActiveRoot.Value = "";
+        QuickSearchProgressEntries.Value = 0;
+        QuickSearchProgressDirectories.Value = 0;
+        QuickSearchProgressFolder.Value = "";
+        QuickSearchElapsedMs.Value = 0;
+        QuickSearchTruncated.Value = false;
+        QuickSearchSearchedRoots.Value = 0;
+        QuickSearchIndexedRoots.Value = 0;
+        QuickSearchError.Value = null;
+        QuickSearchVersion.Value++;
+    }
+
+    // ---- Query & search --------------------------------------------------------------------------------
+
+    public void SetQuickSearchQuery(string? value)
+    {
+        if (_disposed) return;
+        string query = value ?? "";
+        if (string.Equals(QuickSearchQuery.Peek(), query, StringComparison.Ordinal)) return;
+        QuickSearchQuery.Value = query;
+        QuickSearchSelectedIndex.Value = 0;
+        QuickSearchVersion.Value++;
+        if (!QuickSearchOpen.Peek()) return;
+        ScheduleQuickSearch(query);
+    }
+
+    void ScheduleQuickSearch(string query)
+    {
+        CancelQuickSearchInternal();
+        int generation = _quickSearchGeneration;
+        QuickSearchSelectedIndex.Value = 0;
+        QuickSearchError.Value = null;
+        QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
+        QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
+        QuickSearchWarnings.Value = Array.Empty<string>();
+        QuickSearchTruncated.Value = false;
+        QuickSearchElapsedMs.Value = 0;
+        QuickSearchSearchedRoots.Value = 0;
+        QuickSearchIndexedRoots.Value = 0;
+        QuickSearchActiveRoot.Value = "";
+        QuickSearchIndexing.Value = false;
+        QuickSearchProgressEntries.Value = 0;
+        QuickSearchProgressDirectories.Value = 0;
+        QuickSearchProgressFolder.Value = "";
+        RefreshQuickSearchScope();
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            QuickSearchLoading.Value = false;
+            QuickSearchVersion.Value++;
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _quickSearchCts = cts;
+        QuickSearchLoading.Value = true;
+        QuickSearchVersion.Value++;
+        _ = RunQuickSearchDebouncedAsync(query, generation, cts.Token);
+    }
+
+    async Task RunQuickSearchDebouncedAsync(string query, int generation, CancellationToken ct)
+    {
+        try
+        {
+            if (QuickSearchDebounceMs > 0)
+                await Task.Delay(QuickSearchDebounceMs, ct).ConfigureAwait(false);
+            await SwitchToUiThread();
+            if (ct.IsCancellationRequested || generation != _quickSearchGeneration || _disposed || !QuickSearchOpen.Peek()) return;
+            await ExecuteQuickSearchAsync(query, generation, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer query, closed overlay or disposed store.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (generation == _quickSearchGeneration && !_disposed)
+                ApplyQuickSearchFailure(ex.Message, generation);
+        }
+    }
+
+    /// <summary>Runs the current query immediately, bypassing the debounce delay (useful for tests and explicit refresh).</summary>
+    public async Task<bool> RunQuickSearchNowAsync()
+    {
+        if (_disposed || !QuickSearchOpen.Peek()) return false;
+        string query = QuickSearchQuery.Peek();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
+            QuickSearchLoading.Value = false;
+            QuickSearchVersion.Value++;
+            return false;
+        }
+        CancelQuickSearchInternal();
+        int generation = _quickSearchGeneration;
+        var cts = new CancellationTokenSource();
+        _quickSearchCts = cts;
+        QuickSearchLoading.Value = true;
+        QuickSearchError.Value = null;
+        QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
+        QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
+        QuickSearchWarnings.Value = Array.Empty<string>();
+        QuickSearchTruncated.Value = false;
+        QuickSearchElapsedMs.Value = 0;
+        QuickSearchSearchedRoots.Value = 0;
+        QuickSearchIndexedRoots.Value = 0;
+        QuickSearchActiveRoot.Value = "";
+        RefreshQuickSearchScope();
+        QuickSearchVersion.Value++;
+        try
+        {
+            await ExecuteQuickSearchAsync(query, generation, cts.Token).ConfigureAwait(true);
+            return generation == _quickSearchGeneration && !_disposed;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (generation == _quickSearchGeneration && !_disposed)
+            {
+                ApplyQuickSearchFailure(ex.Message, generation);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    async Task ExecuteQuickSearchAsync(string query, int generation, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var roots = EffectiveQuickSearchRoots(out string scope);
+        int limit = Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit);
+        QuickSearchScopeLabel.Value = scope;
+        QuickSearchTotalRoots.Value = roots.Count;
+
+        if (roots.Count == 0)
+        {
+            QuickSearchLoading.Value = false;
+            ApplyQuickSearchFailure("没有可搜索的位置。", generation);
+            return;
+        }
+
+        bool includeHidden = ShowHidden.Peek();
+        string queryText = query.Trim();
+        var candidates = new List<(SearchHit Hit, string Root, bool FromIndex)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var statuses = new List<QuickSearchRootStatus>();
+        var warnings = new List<string>();
+        bool truncated = false;
+        int searched = 0;
+        int indexedRoots = 0;
+
+        try
+        {
+            for (int i = 0; i < roots.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (generation != _quickSearchGeneration || _disposed || !QuickSearchOpen.Peek()) return;
+                string root = roots[i];
+                QuickSearchActiveRoot.Value = root;
+                QuickSearchIndexing.Value = false;
+                QuickSearchProgressEntries.Value = 0;
+                QuickSearchProgressDirectories.Value = 0;
+                QuickSearchProgressFolder.Value = "";
+                QuickSearchVersion.Value++;
+
+                SearchOutcome outcome;
+                try
+                {
+                    var progress = new QuickSearchProgress(this, generation, root);
+                    outcome = await FileIndexService.SearchUsingIndexAsync(
+                        root, queryText, includeHidden, limit, progress, _searchIndexDirectory, ct: ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    outcome = new SearchOutcome(root, queryText, [], 0, false, TimeSpan.Zero, ex.Message);
+                }
+
+                await SwitchToUiThread();
+                if (ct.IsCancellationRequested || generation != _quickSearchGeneration || _disposed || !QuickSearchOpen.Peek()) return;
+
+                searched++;
+                bool fromIndex = outcome.FromIndex && outcome.Error is null;
+                if (fromIndex) indexedRoots++;
+                statuses.Add(new QuickSearchRootStatus(
+                    outcome.Root, true, fromIndex, outcome.Error is null ? outcome.Hits.Count : 0,
+                    outcome.DirectoriesScanned, outcome.Truncated, outcome.Error));
+                if (outcome.Truncated) truncated = true;
+                if (outcome.Warnings is not null)
+                {
+                    foreach (string warning in outcome.Warnings)
+                        if (!warnings.Contains(warning, StringComparer.Ordinal)) warnings.Add(warning);
+                }
+                if (outcome.Error is null)
+                {
+                    foreach (SearchHit hit in outcome.Hits)
+                    {
+                        if (!seen.Add(hit.Entry.Path)) continue;
+                        candidates.Add((hit, outcome.Root, fromIndex));
+                    }
+                }
+
+                QuickSearchRootStatuses.Value = statuses.ToArray();
+                QuickSearchSearchedRoots.Value = searched;
+                QuickSearchIndexedRoots.Value = indexedRoots;
+                QuickSearchIndexing.Value = false;
+                QuickSearchElapsedMs.Value = Math.Round(sw.Elapsed.TotalMilliseconds, 1);
+                QuickSearchVersion.Value++;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (generation != _quickSearchGeneration || _disposed || !QuickSearchOpen.Peek()) return;
+
+        candidates.Sort(static (a, b) =>
+        {
+            int c = a.Hit.Score.CompareTo(b.Hit.Score);
+            if (c != 0) return c;
+            c = QuickSearchDepth(a.Hit.RelativeFolder).CompareTo(QuickSearchDepth(b.Hit.RelativeFolder));
+            if (c != 0) return c;
+            c = NaturalStringComparer.Instance.Compare(a.Hit.Entry.Name, b.Hit.Entry.Name);
+            if (c != 0) return c;
+            c = string.Compare(a.Hit.RelativeFolder, b.Hit.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            c = string.Compare(a.Root, b.Root, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            return string.Compare(a.Hit.Entry.Path, b.Hit.Entry.Path, StringComparison.OrdinalIgnoreCase);
+        });
+        if (candidates.Count > limit)
+        {
+            truncated = true;
+            candidates.RemoveRange(limit, candidates.Count - limit);
+        }
+
+        var results = new List<QuickSearchHit>(candidates.Count);
+        foreach (var candidate in candidates)
+            results.Add(new QuickSearchHit(candidate.Hit.Entry, candidate.Root, candidate.Hit.RelativeFolder, candidate.Hit.Score, candidate.FromIndex));
+
+        sw.Stop();
+        QuickSearchResults.Value = results.ToArray();
+        QuickSearchSelectedIndex.Value = results.Count == 0 ? 0 : Math.Clamp(QuickSearchSelectedIndex.Peek(), 0, results.Count - 1);
+        QuickSearchLoading.Value = false;
+        QuickSearchIndexing.Value = false;
+        QuickSearchActiveRoot.Value = "";
+        QuickSearchElapsedMs.Value = Math.Round(sw.Elapsed.TotalMilliseconds, 1);
+        QuickSearchTruncated.Value = truncated;
+        QuickSearchWarnings.Value = warnings.ToArray();
+        QuickSearchRootStatuses.Value = statuses.ToArray();
+        QuickSearchTotalRoots.Value = roots.Count;
+        QuickSearchSearchedRoots.Value = searched;
+        QuickSearchIndexedRoots.Value = indexedRoots;
+        bool anySucceeded = false;
+        foreach (var status in statuses) if (status.Error is null) { anySucceeded = true; break; }
+        QuickSearchError.Value = statuses.Count > 0 && !anySucceeded ? "所有搜索位置均不可用。" : null;
+        QuickSearchVersion.Value++;
+    }
+
+    static int QuickSearchDepth(string relativeFolder) =>
+        relativeFolder.Length == 0 ? 0 : relativeFolder.Count(c => c == Path.DirectorySeparatorChar) + 1;
+
+    void ApplyQuickSearchFailure(string message, int generation)
+    {
+        if (generation != _quickSearchGeneration || _disposed) return;
+        QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
+        QuickSearchSelectedIndex.Value = 0;
+        QuickSearchLoading.Value = false;
+        QuickSearchIndexing.Value = false;
+        QuickSearchActiveRoot.Value = "";
+        QuickSearchError.Value = message;
+        QuickSearchVersion.Value++;
+    }
+
+    sealed class QuickSearchProgress : IProgress<IndexBuildProgress>
+    {
+        readonly AwafStore _store;
+        readonly int _generation;
+        readonly string _root;
+
+        public QuickSearchProgress(AwafStore store, int generation, string root)
+        {
+            _store = store;
+            _generation = generation;
+            _root = root;
+        }
+
+        public void Report(IndexBuildProgress value)
+        {
+            void Apply()
+            {
+                if (_store._disposed || _generation != _store._quickSearchGeneration || !_store.QuickSearchOpen.Peek()) return;
+                _store.QuickSearchIndexing.Value = true;
+                _store.QuickSearchActiveRoot.Value = _root;
+                _store.QuickSearchProgressDirectories.Value = value.DirectoriesScanned;
+                _store.QuickSearchProgressEntries.Value = value.EntriesFound;
+                _store.QuickSearchProgressFolder.Value = value.CurrentFolder;
+                _store.QuickSearchVersion.Value++;
+            }
+
+            try
+            {
+                var dispatcher = _store._uiRoot?.Host?.Dispatcher;
+                if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(Apply);
+                else Apply();
+            }
+            catch
+            {
+                // Progress is best effort; the store may be disposing while an index build unwinds.
+            }
+        }
+    }
+
+    // ---- Selection & activation ------------------------------------------------------------------------
+
+    public QuickSearchHit? SelectedQuickSearchHit
+    {
+        get
+        {
+            var results = QuickSearchResults.Peek();
+            if (results.Count == 0) return null;
+            return results[Math.Clamp(QuickSearchSelectedIndex.Peek(), 0, results.Count - 1)];
+        }
+    }
+
+    public void MoveQuickSearchSelection(int delta)
+    {
+        int count = QuickSearchResults.Peek().Count;
+        if (count == 0 || delta == 0) return;
+        int index = Math.Clamp(QuickSearchSelectedIndex.Peek(), 0, count - 1);
+        index = ((index + delta) % count + count) % count;
+        if (index == QuickSearchSelectedIndex.Peek()) return;
+        QuickSearchSelectedIndex.Value = index;
+        QuickSearchVersion.Value++;
+    }
+
+    public void SetQuickSearchSelectedIndex(int index)
+    {
+        int count = QuickSearchResults.Peek().Count;
+        if (count == 0) return;
+        int clamped = Math.Clamp(index, 0, count - 1);
+        if (clamped == QuickSearchSelectedIndex.Peek()) return;
+        QuickSearchSelectedIndex.Value = clamped;
+        QuickSearchVersion.Value++;
+    }
+
+    void MoveQuickSearchPage(int direction)
+    {
+        int count = QuickSearchResults.Peek().Count;
+        if (count == 0) return;
+        int current = Math.Clamp(QuickSearchSelectedIndex.Peek(), 0, count - 1);
+        SetQuickSearchSelectedIndex(current + direction * QuickSearchPageSize);
+    }
+
+    public bool HandleQuickSearchKeyDown(KeyEvent e)
+    {
+        if (!QuickSearchOpen.Peek()) return false;
+        string key = e.Key;
+        if (string.IsNullOrEmpty(key)) return false;
+        bool ctrl = (e.Modifiers & KeyModifiers.Control) != 0;
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        string lower = key.ToLowerInvariant();
+
+        if (ctrl && shift && lower == "s") { ToggleQuickSearch(); return true; }
+        if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) { CloseQuickSearch(); return true; }
+        if (key.Equals("ArrowDown", StringComparison.OrdinalIgnoreCase)) { MoveQuickSearchSelection(1); return true; }
+        if (key.Equals("ArrowUp", StringComparison.OrdinalIgnoreCase)) { MoveQuickSearchSelection(-1); return true; }
+        if (key.Equals("PageDown", StringComparison.OrdinalIgnoreCase)) { MoveQuickSearchPage(1); return true; }
+        if (key.Equals("PageUp", StringComparison.OrdinalIgnoreCase)) { MoveQuickSearchPage(-1); return true; }
+        if (key.Equals("Home", StringComparison.OrdinalIgnoreCase)) { SetQuickSearchSelectedIndex(0); return true; }
+        if (key.Equals("End", StringComparison.OrdinalIgnoreCase)) { SetQuickSearchSelectedIndex(QuickSearchResults.Peek().Count - 1); return true; }
+        if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = ActivateQuickSearchSelectionAsync(reveal: ctrl);
+            return true;
+        }
+        return false;
+    }
+
+    public Task<bool> ActivateQuickSearchSelectionAsync(bool reveal = false)
+    {
+        if (_disposed || !QuickSearchOpen.Peek()) return Task.FromResult(false);
+        return ActivateQuickSearchHitAsync(SelectedQuickSearchHit, reveal);
+    }
+
+    public Task<bool> ActivateQuickSearchResultAsync(int index, bool reveal = false)
+    {
+        var results = QuickSearchResults.Peek();
+        if (index < 0 || index >= results.Count) return Task.FromResult(false);
+        return ActivateQuickSearchHitAsync(results[index], reveal);
+    }
+
+    async Task<bool> ActivateQuickSearchHitAsync(QuickSearchHit? hit, bool reveal)
+    {
+        if (hit is null) return false;
+        CloseQuickSearch();
+        try
+        {
+            if (reveal)
+            {
+                string path = hit.Path;
+                string? parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
+                if (string.IsNullOrEmpty(parent))
+                {
+                    if (Directory.Exists(path))
+                    {
+                        await NavigateAsync(path).ConfigureAwait(true);
+                        return true;
+                    }
+                    return false;
+                }
+                await NavigateAsync(parent, addToHistory: true, forceReload: false, selectPath: path).ConfigureAwait(true);
+                return true;
+            }
+            await OpenEntryAsync(hit.Entry).ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Notify("无法打开所选项目：" + ex.Message, NoticeKind.Error);
+            return false;
+        }
+    }
+}

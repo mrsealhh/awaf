@@ -186,18 +186,20 @@ public class InteropTests
     }
 
     [Fact]
-    public void ToolsList_ReturnsFiveToolsWithSchemas()
+    public void ToolsList_ReturnsSixToolsWithSchemas()
     {
         var run = RunMcp(Request("tools/list", "7") + "\n");
         Assert.Single(run.Messages);
         JsonElement tools = run.Messages[0].GetProperty("result").GetProperty("tools");
-        Assert.Equal(5, tools.GetArrayLength());
-        string[] expected = ["awaf_list_directory", "awaf_search_files", "awaf_file_info", "awaf_read_text", "awaf_list_archive"];
+        Assert.Equal(6, tools.GetArrayLength());
+        string[] expected = ["awaf_list_directory", "awaf_search_files", "awaf_global_search", "awaf_file_info", "awaf_read_text", "awaf_list_archive"];
         var names = new List<string>();
+        var byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (JsonElement tool in tools.EnumerateArray())
         {
             string name = tool.GetProperty("name").GetString()!;
             names.Add(name);
+            byName[name] = tool;
             Assert.False(string.IsNullOrWhiteSpace(tool.GetProperty("description").GetString()));
             JsonElement schema = tool.GetProperty("inputSchema");
             Assert.Equal("object", schema.GetProperty("type").GetString());
@@ -205,6 +207,26 @@ public class InteropTests
             Assert.True(schema.GetProperty("required").GetArrayLength() >= 1);
         }
         Assert.Equal(expected, names);
+
+        JsonElement searchProps = byName["awaf_search_files"].GetProperty("inputSchema").GetProperty("properties");
+        Assert.Equal("boolean", searchProps.GetProperty("use_index").GetProperty("type").GetString());
+        Assert.False(searchProps.GetProperty("use_index").GetProperty("default").GetBoolean());
+
+        JsonElement global = byName["awaf_global_search"].GetProperty("inputSchema");
+        JsonElement globalProps = global.GetProperty("properties");
+        string[] required = global.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal(["query"], required);
+        Assert.Equal("string", globalProps.GetProperty("query").GetProperty("type").GetString());
+        Assert.Equal("array", globalProps.GetProperty("roots").GetProperty("type").GetString());
+        Assert.Equal("string", globalProps.GetProperty("roots").GetProperty("items").GetProperty("type").GetString());
+        Assert.Equal(1, globalProps.GetProperty("roots").GetProperty("minItems").GetInt32());
+        Assert.Equal(LocalTools.MaxGlobalRoots, globalProps.GetProperty("roots").GetProperty("maxItems").GetInt32());
+        Assert.Equal("integer", globalProps.GetProperty("max_results").GetProperty("type").GetString());
+        Assert.Equal(LocalTools.MaxSearchMaxResults, globalProps.GetProperty("max_results").GetProperty("maximum").GetInt32());
+        Assert.Equal(LocalTools.DefaultSearchMaxResults, globalProps.GetProperty("max_results").GetProperty("default").GetInt32());
+        Assert.Equal("boolean", globalProps.GetProperty("include_hidden").GetProperty("type").GetString());
+        Assert.Equal("boolean", globalProps.GetProperty("use_index").GetProperty("type").GetString());
+        Assert.True(globalProps.GetProperty("use_index").GetProperty("default").GetBoolean());
     }
 
     // ---- MCP tools ------------------------------------------------------------------------------
@@ -345,6 +367,329 @@ public class InteropTests
 
         var empty = CallMcpTool("awaf_search_files", $"{{\"root\":{JsonString(ws.Root)},\"query\":\"   \"}}");
         Assert.True(empty.IsError);
+    }
+
+    [Fact]
+    public void GlobalSearch_Mcp_MergesRootsDedupesSortsAndFilters()
+    {
+        using var ws = new TempWorkspace("mcp-global");
+        string rootA = ws.Dir("rootA");
+        string rootB = ws.Dir("rootB");
+        ws.Write("rootA/report.txt", "hello");
+        ws.Write("rootA/sub/alpha-report.cs", "class A {}");
+        ws.Write("rootA/alpha-only.txt", "hello");
+        string hidden = ws.Write("rootA/secret-report.txt", "hello");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        ws.Write("rootB/report.txt", "hello");
+        ws.Write("rootB/nested/report.md", "# report");
+
+        string rootsJson = $"[{JsonString(rootA)},{JsonString(rootB)}]";
+        string indexFileA = FilenameIndex.FilePathForRoot(rootA, null);
+        string indexFileB = FilenameIndex.FilePathForRoot(rootB, null);
+        bool indexAExisted = File.Exists(indexFileA);
+        bool indexBExisted = File.Exists(indexFileB);
+
+        var call = CallMcpTool("awaf_global_search", $"{{\"query\":\"report\",\"roots\":{rootsJson}}}");
+        Assert.False(call.IsError, call.Text);
+        JsonElement data = call.Data;
+        Assert.Equal("report", data.GetProperty("query").GetString());
+        Assert.Equal(2, data.GetProperty("roots").GetArrayLength());
+        Assert.Equal(0, data.GetProperty("indexed").GetArrayLength());
+        Assert.Equal(0, data.GetProperty("rootErrors").GetArrayLength());
+        Assert.Equal(2, data.GetProperty("rootStatuses").GetArrayLength());
+        foreach (JsonElement status in data.GetProperty("rootStatuses").EnumerateArray())
+        {
+            Assert.False(status.GetProperty("indexed").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, status.GetProperty("error").ValueKind);
+        }
+        Assert.False(data.GetProperty("truncated").GetBoolean());
+        Assert.True(data.GetProperty("elapsedMs").GetDouble() >= 0);
+        JsonElement hits = data.GetProperty("hits");
+        Assert.Equal(4, hits.GetArrayLength());
+        Assert.Equal(["report.txt", "report.txt", "report.md", "alpha-report.cs"],
+            hits.EnumerateArray().Select(h => h.GetProperty("name").GetString() ?? "").ToArray());
+        Assert.Equal(["rootA", "rootB", "rootB", "rootA"],
+            hits.EnumerateArray().Select(h => Path.GetFileName(h.GetProperty("root").GetString() ?? "")).ToArray());
+        Assert.Equal([1, 1, 1, 2], hits.EnumerateArray().Select(h => h.GetProperty("score").GetInt32()).ToArray());
+        foreach (JsonElement hit in hits.EnumerateArray())
+        {
+            Assert.False(hit.GetProperty("indexed").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("path").GetString()));
+            Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("modified").GetString()));
+        }
+        Assert.Equal("hello", File.ReadAllText(hits[0].GetProperty("path").GetString()!));
+
+        // Duplicate/overlapping roots are deduplicated: same full path appears only once (first root wins).
+        string overlapRoots = $"[{JsonString(rootA)},{JsonString(ws.Root)}]";
+        var overlap = CallMcpTool("awaf_global_search", $"{{\"query\":\"alpha report\",\"roots\":{overlapRoots}}}");
+        Assert.False(overlap.IsError, overlap.Text);
+        Assert.Equal(2, overlap.Data.GetProperty("roots").GetArrayLength());
+        JsonElement overlapHits = overlap.Data.GetProperty("hits");
+        Assert.Equal(1, overlapHits.GetArrayLength());
+        Assert.Equal(Path.Combine(rootA, "sub", "alpha-report.cs"), overlapHits[0].GetProperty("path").GetString());
+        Assert.Equal("sub", overlapHits[0].GetProperty("relativeFolder").GetString());
+
+        // Smart filters apply across roots.
+        var filtered = CallMcpTool("awaf_global_search", $"{{\"query\":\"report ext:cs\",\"roots\":{rootsJson},\"max_results\":10}}");
+        Assert.False(filtered.IsError, filtered.Text);
+        Assert.Equal(1, filtered.Data.GetProperty("hits").GetArrayLength());
+        Assert.Equal("alpha-report.cs", filtered.Data.GetProperty("hits")[0].GetProperty("name").GetString());
+        Assert.Equal("Code", filtered.Data.GetProperty("hits")[0].GetProperty("kind").GetString());
+        Assert.False(string.IsNullOrEmpty(filtered.Data.GetProperty("filterSummary").GetString()));
+
+        // Hidden items require include_hidden.
+        var withoutHidden = CallMcpTool("awaf_global_search", $"{{\"query\":\"secret\",\"roots\":{rootsJson}}}");
+        Assert.False(withoutHidden.IsError);
+        Assert.Equal(0, withoutHidden.Data.GetProperty("hits").GetArrayLength());
+        var withHidden = CallMcpTool("awaf_global_search", $"{{\"query\":\"secret\",\"roots\":{rootsJson},\"include_hidden\":true}}");
+        Assert.False(withHidden.IsError);
+        Assert.Equal(1, withHidden.Data.GetProperty("hits").GetArrayLength());
+        Assert.Equal("secret-report.txt", withHidden.Data.GetProperty("hits")[0].GetProperty("name").GetString());
+
+        // The MCP global search never builds or saves an index file.
+        Assert.Equal(indexAExisted, File.Exists(indexFileA));
+        Assert.Equal(indexBExisted, File.Exists(indexFileB));
+    }
+
+    [Fact]
+    public void GlobalSearch_Mcp_MissingRootsAndBadArgumentsAreHandled()
+    {
+        using var ws = new TempWorkspace("mcp-global-err");
+        string rootA = ws.Dir("rootA");
+        ws.Write("rootA/report.txt", "hello");
+        string missing = ws.PathOf("does-not-exist");
+        string rootsJson = $"[{JsonString(missing)},{JsonString(rootA)}]";
+
+        var partial = CallMcpTool("awaf_global_search", $"{{\"query\":\"report\",\"roots\":{rootsJson}}}");
+        Assert.False(partial.IsError, partial.Text);
+        Assert.Equal(1, partial.Data.GetProperty("hits").GetArrayLength());
+        JsonElement errors = partial.Data.GetProperty("rootErrors");
+        Assert.Equal(1, errors.GetArrayLength());
+        Assert.Equal(missing, errors[0].GetProperty("root").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(errors[0].GetProperty("error").GetString()));
+        JsonElement statuses = partial.Data.GetProperty("rootStatuses");
+        Assert.Equal(2, statuses.GetArrayLength());
+        Assert.False(string.IsNullOrWhiteSpace(statuses[0].GetProperty("error").GetString()));
+        Assert.Equal(JsonValueKind.Null, statuses[1].GetProperty("error").ValueKind);
+
+        var allMissing = CallMcpTool("awaf_global_search", $"{{\"query\":\"report\",\"roots\":[{JsonString(missing)}]}}");
+        Assert.True(allMissing.IsError);
+        Assert.False(string.IsNullOrWhiteSpace(allMissing.Data.GetProperty("error").GetString()));
+        Assert.Equal(1, allMissing.Data.GetProperty("rootErrors").GetArrayLength());
+        Assert.Equal(0, allMissing.Data.GetProperty("hits").GetArrayLength());
+        Assert.False(Directory.Exists(missing));
+
+        var missingQuery = CallMcpTool("awaf_global_search", $"{{\"roots\":{rootsJson}}}");
+        Assert.True(missingQuery.IsError);
+        var emptyQuery = CallMcpTool("awaf_global_search", $"{{\"query\":\"   \",\"roots\":{rootsJson}}}");
+        Assert.True(emptyQuery.IsError);
+        var badRoots = CallMcpTool("awaf_global_search", "{\"query\":\"a\",\"roots\":\"C:\\\\\"}");
+        Assert.True(badRoots.IsError);
+        Assert.Contains("roots", badRoots.Text);
+        var badRootItem = CallMcpTool("awaf_global_search", "{\"query\":\"a\",\"roots\":[123]}");
+        Assert.True(badRootItem.IsError);
+        var badMax = CallMcpTool("awaf_global_search", $"{{\"query\":\"a\",\"roots\":{rootsJson},\"max_results\":\"ten\"}}");
+        Assert.True(badMax.IsError);
+        var badUseIndex = CallMcpTool("awaf_global_search", $"{{\"query\":\"a\",\"roots\":{rootsJson},\"use_index\":\"yes\"}}");
+        Assert.True(badUseIndex.IsError);
+        var badHidden = CallMcpTool("awaf_global_search", $"{{\"query\":\"a\",\"roots\":{rootsJson},\"include_hidden\":1}}");
+        Assert.True(badHidden.IsError);
+    }
+
+    [Fact]
+    public void SearchFiles_Mcp_UseIndexIsOptionalAndReadOnly()
+    {
+        using var ws = new TempWorkspace("mcp-search-index");
+        string root = ws.Dir("root");
+        ws.Write("root/alpha.txt", "hello");
+        string defaultIndex = FilenameIndex.FilePathForRoot(root, null);
+        bool existedBefore = File.Exists(defaultIndex);
+
+        var direct = CallMcpTool("awaf_search_files", $"{{\"root\":{JsonString(root)},\"query\":\"alpha\"}}");
+        Assert.False(direct.IsError, direct.Text);
+        Assert.Equal(1, direct.Data.GetProperty("hits").GetArrayLength());
+        Assert.False(direct.Data.GetProperty("indexed").GetBoolean());
+
+        var indexed = CallMcpTool("awaf_search_files", $"{{\"root\":{JsonString(root)},\"query\":\"alpha\",\"use_index\":true}}");
+        Assert.False(indexed.IsError, indexed.Text);
+        Assert.Equal(1, indexed.Data.GetProperty("hits").GetArrayLength());
+        Assert.False(indexed.Data.GetProperty("indexed").GetBoolean());
+
+        var badFlag = CallMcpTool("awaf_search_files", $"{{\"root\":{JsonString(root)},\"query\":\"alpha\",\"use_index\":\"yes\"}}");
+        Assert.True(badFlag.IsError);
+        Assert.Equal(existedBefore, File.Exists(defaultIndex));
+    }
+
+    [Fact]
+    public void GlobalSearch_FreshIndexIsReadOnly_AndStaleOrCorruptFallsBack()
+    {
+        using var ws = new TempWorkspace("local-global-index");
+        string root = ws.Dir("root");
+        ws.Write("root/indexed-doc.txt", "hello");
+        ws.Write("root/sub/other-doc.cs", "class A {}");
+        string indexDir = ws.Dir("index");
+        var built = FilenameIndex.Build(root);
+        built.Save(indexDir);
+        string indexPath = FilenameIndex.FilePathForRoot(root, indexDir);
+        byte[] indexBefore = File.ReadAllBytes(indexPath);
+        DateTime writeBefore = File.GetLastWriteTimeUtc(indexPath);
+
+        // Added after the snapshot: a fresh index query must not see it and must not rebuild/save.
+        ws.Write("root/new-doc.txt", "new");
+
+        var fresh = LocalTools.SearchGlobal("doc", [root], indexDirectory: indexDir);
+        Assert.True(fresh.Succeeded, fresh.Error);
+        Assert.Equal([root], fresh.IndexedRoots.ToArray());
+        Assert.Equal(2, fresh.Hits.Count);
+        Assert.Contains(fresh.Hits, h => h.Name == "indexed-doc.txt" && h.Indexed);
+        Assert.Contains(fresh.Hits, h => h.Name == "other-doc.cs" && h.Indexed);
+        Assert.DoesNotContain(fresh.Hits, h => h.Name == "new-doc.txt");
+        Assert.Equal(indexBefore, File.ReadAllBytes(indexPath));
+        Assert.Equal(writeBefore, File.GetLastWriteTimeUtc(indexPath));
+        using var freshJson = JsonDocument.Parse(LocalJson.Serialize(fresh));
+        JsonElement serializedFresh = freshJson.RootElement;
+        Assert.Equal(1, serializedFresh.GetProperty("indexed").GetArrayLength());
+        Assert.Contains(serializedFresh.GetProperty("hits").EnumerateArray(), h => h.GetProperty("indexed").GetBoolean());
+
+        var single = LocalTools.SearchFiles(root, "doc", 100, false, useIndex: true, indexDirectory: indexDir);
+        Assert.True(single.Succeeded, single.Error);
+        Assert.True(single.Indexed);
+        Assert.Equal(2, single.Hits.Count);
+        Assert.DoesNotContain(single.Hits, h => h.Name == "new-doc.txt");
+        Assert.Equal(indexBefore, File.ReadAllBytes(indexPath));
+
+        // Stale TTL falls back to a direct scan (sees the new file) without rewriting the stale index.
+        var stale = LocalTools.SearchGlobal("doc", [root], indexDirectory: indexDir, indexTtl: TimeSpan.Zero);
+        Assert.True(stale.Succeeded, stale.Error);
+        Assert.Empty(stale.IndexedRoots);
+        Assert.Equal(3, stale.Hits.Count);
+        Assert.Contains(stale.Hits, h => h.Name == "new-doc.txt" && !h.Indexed);
+        Assert.All(stale.Hits, h => Assert.False(h.Indexed));
+        Assert.Equal(indexBefore, File.ReadAllBytes(indexPath));
+        Assert.Equal(writeBefore, File.GetLastWriteTimeUtc(indexPath));
+
+        // Corrupt index falls back to direct scan and is left untouched (never repaired by search).
+        byte[] corrupt = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        File.WriteAllBytes(indexPath, corrupt);
+        var afterCorrupt = LocalTools.SearchGlobal("doc", [root], indexDirectory: indexDir);
+        Assert.True(afterCorrupt.Succeeded, afterCorrupt.Error);
+        Assert.Empty(afterCorrupt.IndexedRoots);
+        Assert.Equal(3, afterCorrupt.Hits.Count);
+        Assert.Equal(corrupt, File.ReadAllBytes(indexPath));
+
+        // use_index:false ignores even a fresh index.
+        built.Save(indexDir);
+        var noIndex = LocalTools.SearchGlobal("doc", [root], includeHidden: false, useIndex: false, indexDirectory: indexDir);
+        Assert.True(noIndex.Succeeded, noIndex.Error);
+        Assert.Empty(noIndex.IndexedRoots);
+        Assert.Equal(3, noIndex.Hits.Count);
+        Assert.All(noIndex.Hits, h => Assert.False(h.Indexed));
+    }
+
+    [Fact]
+    public void GlobalSearch_ReadOnlyAcrossRootsDoesNotCreateIndexFiles()
+    {
+        using var ws = new TempWorkspace("local-global-readonly");
+        string rootA = ws.Dir("rootA");
+        string rootB = ws.Dir("rootB");
+        ws.Write("rootA/report.txt", "hello");
+        ws.Write("rootA/sub/report-notes.md", "# notes");
+        ws.Write("rootB/report.cs", "class B {}");
+        string indexDir = ws.PathOf("missing-index-dir");
+
+        static string[] Snapshot(string root) =>
+            Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        string[] beforeA = Snapshot(rootA);
+        string[] beforeB = Snapshot(rootB);
+        var mtimes = beforeA.Concat(beforeB).ToDictionary(p => p, p => File.Exists(p) ? File.GetLastWriteTimeUtc(p) : Directory.GetLastWriteTimeUtc(p));
+
+        var result = LocalTools.SearchGlobal("report", [rootA, rootB], indexDirectory: indexDir);
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal(2, result.Roots.Count);
+        Assert.Empty(result.IndexedRoots);
+        Assert.Equal(3, result.Hits.Count);
+        Assert.Equal(2, result.RootStatuses.Count);
+        Assert.All(result.RootStatuses, s =>
+        {
+            Assert.Null(s.Error);
+            Assert.False(s.Indexed);
+            Assert.True(s.DirectoriesScanned >= 1);
+        });
+        Assert.False(Directory.Exists(indexDir));
+        Assert.Equal(beforeA, Snapshot(rootA));
+        Assert.Equal(beforeB, Snapshot(rootB));
+        foreach (string path in beforeA.Concat(beforeB))
+            Assert.Equal(mtimes[path], File.Exists(path) ? File.GetLastWriteTimeUtc(path) : Directory.GetLastWriteTimeUtc(path));
+
+        var scanOnly = LocalTools.SearchGlobal("report", [rootA, rootB], useIndex: false, indexDirectory: indexDir);
+        Assert.True(scanOnly.Succeeded, scanOnly.Error);
+        Assert.Equal(3, scanOnly.Hits.Count);
+        Assert.False(Directory.Exists(indexDir));
+    }
+
+    [Fact]
+    public void GlobalSearch_CapsResultsAndRoots_AndOrdersByScoreThenDepth()
+    {
+        using var ws = new TempWorkspace("local-global-caps");
+        string orderRoot = ws.Dir("order");
+        ws.Write("order/report", "hello");
+        ws.Write("order/report-a.txt", "hello");
+        ws.Write("order/report-b.txt", "hello");
+        ws.Write("order/sub/report-a.txt", "hello");
+        ws.Write("order/quarterly-report.txt", "hello");
+
+        var ordered = LocalTools.SearchGlobal("report", [orderRoot], useIndex: false);
+        Assert.True(ordered.Succeeded, ordered.Error);
+        Assert.Equal(
+            [Path.Combine(orderRoot, "report"), Path.Combine(orderRoot, "report-a.txt"), Path.Combine(orderRoot, "report-b.txt"),
+             Path.Combine(orderRoot, "sub", "report-a.txt"), Path.Combine(orderRoot, "quarterly-report.txt")],
+            ordered.Hits.Select(h => h.Path).ToArray());
+        Assert.Equal([0, 1, 1, 1, 2], ordered.Hits.Select(h => h.Score).ToArray());
+        Assert.Equal("sub", ordered.Hits[3].RelativeFolder);
+
+        string itemRoot = ws.Dir("items");
+        for (int i = 0; i < 5; i++) ws.Write($"items/item-{i}.txt", "hello");
+        string hidden = ws.Write("items/item-secret.txt", "hello");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+
+        var capped = LocalTools.SearchGlobal("item", [itemRoot], maxResults: 2, useIndex: false);
+        Assert.True(capped.Succeeded, capped.Error);
+        Assert.Equal(2, capped.MaxResults);
+        Assert.Equal(2, capped.Hits.Count);
+        Assert.True(capped.Truncated);
+        Assert.Equal(["item-0.txt", "item-1.txt"], capped.Hits.Select(h => h.Name).ToArray());
+
+        var lowClamp = LocalTools.SearchGlobal("item", [itemRoot], maxResults: 0, useIndex: false);
+        Assert.Equal(1, lowClamp.MaxResults);
+        Assert.Single(lowClamp.Hits);
+        var highClamp = LocalTools.SearchGlobal("item", [itemRoot], maxResults: 99999, useIndex: false);
+        Assert.Equal(LocalTools.MaxSearchMaxResults, highClamp.MaxResults);
+        Assert.Equal(5, highClamp.Hits.Count);
+        Assert.DoesNotContain(highClamp.Hits, h => h.Name == "item-secret.txt");
+        var withHidden = LocalTools.SearchGlobal("item", [itemRoot], includeHidden: true, useIndex: false);
+        Assert.Equal(6, withHidden.Hits.Count);
+        Assert.Contains(withHidden.Hits, h => h.Name == "item-secret.txt");
+
+        // Duplicate roots collapse and the root count is capped at MaxGlobalRoots with a warning.
+        var duplicate = LocalTools.SearchGlobal("report", [orderRoot, orderRoot], useIndex: false);
+        Assert.Single(duplicate.Roots);
+        Assert.Single(duplicate.RootStatuses);
+
+        var manyMissing = new List<string>();
+        for (int i = 0; i < LocalTools.MaxGlobalRoots + 3; i++) manyMissing.Add(ws.PathOf("missing-" + i));
+        var cappedRoots = LocalTools.SearchGlobal("report", manyMissing, useIndex: false);
+        Assert.False(cappedRoots.Succeeded);
+        Assert.Equal(LocalTools.MaxGlobalRoots, cappedRoots.Roots.Count);
+        Assert.Equal(LocalTools.MaxGlobalRoots, cappedRoots.RootStatuses.Count);
+        Assert.Contains(cappedRoots.Warnings, w => w.Contains("上限 16", StringComparison.Ordinal));
+        Assert.All(cappedRoots.RootStatuses, s => Assert.False(string.IsNullOrWhiteSpace(s.Error)));
+        Assert.Equal("所有搜索根目录均不可用。", cappedRoots.Error);
+
+        var badPath = LocalTools.SearchGlobal("report", [orderRoot, "\0bad"], useIndex: false);
+        Assert.True(badPath.Succeeded, badPath.Error);
+        Assert.Equal(5, badPath.Hits.Count);
+        Assert.Contains(badPath.RootStatuses, s => s.Error is not null);
+        Assert.Equal(5, badPath.Hits.Count);
     }
 
     [Fact]
@@ -731,6 +1076,106 @@ public class InteropTests
 
         var missingQuery = RunCli("search", dir);
         Assert.Equal(2, missingQuery.Exit);
+    }
+
+    [Fact]
+    public void Cli_SearchAllSupportsRepeatedRootsMaxFiltersAndNoIndex()
+    {
+        using var ws = new TempWorkspace("cli-search-all");
+        string rootA = ws.Dir("rootA");
+        string rootB = ws.Dir("rootB");
+        ws.Write("rootA/report.txt", "hello");
+        ws.Write("rootA/sub/alpha-report.cs", "class A {}");
+        string hidden = ws.Write("rootA/secret-report.txt", "hello");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        ws.Write("rootB/report.txt", "hello");
+        ws.Write("rootB/notes.md", "# report");
+
+        var json = RunCli("--json", "search-all", "report", "--root", rootA, "--root", rootB, "--max", "2");
+        Assert.Equal(0, json.Exit);
+        Assert.Equal("", json.Err);
+        using (var doc = JsonDocument.Parse(json.Out.Trim()))
+        {
+            JsonElement root = doc.RootElement;
+            Assert.Equal("report", root.GetProperty("query").GetString());
+            Assert.Equal(2, root.GetProperty("maxResults").GetInt32());
+            Assert.Equal(2, root.GetProperty("roots").GetArrayLength());
+            Assert.Equal(0, root.GetProperty("indexed").GetArrayLength());
+            Assert.Equal(0, root.GetProperty("rootErrors").GetArrayLength());
+            Assert.Equal(2, root.GetProperty("rootStatuses").GetArrayLength());
+            Assert.True(root.GetProperty("truncated").GetBoolean());
+            Assert.Equal(2, root.GetProperty("hits").GetArrayLength());
+            Assert.True(root.GetProperty("elapsedMs").GetDouble() >= 0);
+            foreach (JsonElement hit in root.GetProperty("hits").EnumerateArray())
+            {
+                Assert.False(hit.GetProperty("indexed").GetBoolean());
+                Assert.Equal(JsonValueKind.Number, hit.GetProperty("score").ValueKind);
+                Assert.False(string.IsNullOrWhiteSpace(hit.GetProperty("root").GetString()));
+            }
+        }
+
+        var human = RunCli("search-all", "report", "ext:cs", "--root=" + rootA, "--root", rootB, "--no-index");
+        Assert.Equal(0, human.Exit);
+        Assert.Equal("", human.Err);
+        Assert.Contains("全局搜索", human.Out);
+        Assert.Contains("范围：2 个根目录", human.Out);
+        Assert.Contains("索引复用：无（直接扫描）", human.Out);
+        Assert.Contains("筛选：", human.Out);
+        Assert.Contains("alpha-report.cs", human.Out);
+        Assert.Contains("已截断", RunCli("search-all", "report", "--root", rootA, "--max", "1").Out);
+
+        var withoutHidden = RunCli("--json", "search-all", "secret", "--root", rootA);
+        Assert.Equal(0, withoutHidden.Exit);
+        using (var doc = JsonDocument.Parse(withoutHidden.Out.Trim()))
+            Assert.Equal(0, doc.RootElement.GetProperty("hits").GetArrayLength());
+        var withHidden = RunCli("--json", "search-all", "secret", "--root", rootA, "--hidden");
+        Assert.Equal(0, withHidden.Exit);
+        using (var doc = JsonDocument.Parse(withHidden.Out.Trim()))
+        {
+            Assert.Equal(1, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.Equal("secret-report.txt", doc.RootElement.GetProperty("hits")[0].GetProperty("name").GetString());
+        }
+    }
+
+    [Fact]
+    public void Cli_SearchAllReportsMissingRootsAndUsageErrors()
+    {
+        using var ws = new TempWorkspace("cli-search-all-errors");
+        string rootA = ws.Dir("rootA");
+        ws.Write("rootA/report.txt", "hello");
+        string missing = ws.PathOf("missing-root");
+
+        var allMissing = RunCli("--json", "search-all", "report", "--root", missing);
+        Assert.Equal(1, allMissing.Exit);
+        Assert.Contains("错误：", allMissing.Err);
+        using (var doc = JsonDocument.Parse(allMissing.Out.Trim()))
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+
+        var partial = RunCli("--json", "search-all", "report", "--root", missing, "--root", rootA);
+        Assert.Equal(0, partial.Exit);
+        Assert.Equal("", partial.Err);
+        using (var doc = JsonDocument.Parse(partial.Out.Trim()))
+        {
+            Assert.Equal(1, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.Equal(1, doc.RootElement.GetProperty("rootErrors").GetArrayLength());
+            Assert.Equal(missing, doc.RootElement.GetProperty("rootErrors")[0].GetProperty("root").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("rootErrors")[0].GetProperty("error").GetString()));
+        }
+
+        Assert.Equal(2, RunCli("search-all").Exit);
+        Assert.Equal(2, RunCli("search-all", "report", "--bogus").Exit);
+        Assert.Equal(2, RunCli("search-all", "report", "--root").Exit);
+        Assert.Equal(2, RunCli("search-all", "report", "--max", "abc").Exit);
+        var usage = RunCli("search-all", "report", "--root", rootA, "--max", "abc", "--json");
+        Assert.Equal(2, usage.Exit);
+        using (var doc = JsonDocument.Parse(usage.Out.Trim()))
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+
+        var help = RunCli("--help");
+        Assert.Equal(2, help.Exit);
+        Assert.Contains("search-all", help.Out);
+        Assert.Contains("--no-index", help.Out);
+        Assert.Contains("--root", help.Out);
     }
 
     [Fact]

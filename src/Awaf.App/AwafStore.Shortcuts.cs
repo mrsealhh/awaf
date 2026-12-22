@@ -11,6 +11,7 @@ public sealed partial class AwafStore
         new("Ctrl + K / Ctrl + Shift + P", "打开命令面板"),
         new("Ctrl + Shift + J", "打开 / 关闭任务中心"),
         new("Ctrl + F", "搜索当前文件夹"),
+        new("Ctrl + Shift + S", "快速搜索（全局跨磁盘，支持智能筛选）"),
         new("Enter（搜索框）", "递归搜索子文件夹"),
         new("Esc", "关闭浮层 / 清除筛选 / 退出编辑"),
         new("Ctrl + L", "编辑地址栏"),
@@ -92,6 +93,13 @@ public sealed partial class AwafStore
         }
         if (CommandOpen.Peek()) return HandleCommandKeyDown(e);
         if (QuickLookOpen.Peek()) return HandleQuickLookKey(e);
+        if (QuickSearchOpen.Peek())
+        {
+            // The overlay modal swallows every shortcut so keys never leak into the background file list.
+            bool handled = HandleQuickSearchKeyDown(e);
+            if (IsEditingTarget(e)) return handled;
+            return true;
+        }
 
         if (Dialog.Peek() is not null)
         {
@@ -131,6 +139,9 @@ public sealed partial class AwafStore
             }
             CloseTabMenu();
         }
+
+        // Global quick search works even while editing the address bar or current-folder filter.
+        if (ctrl && shift && lower == "s") { ToggleQuickSearch(); return true; }
 
         bool editing = IsEditingTarget(e);
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))

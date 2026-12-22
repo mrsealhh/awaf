@@ -239,6 +239,14 @@ public sealed class StatusBarView : Component
             right.Children.Add(new Text("Ctrl K 命令") { Class = (ClassValue)"status-hint" });
         }
         var historyCount = store.HistoryEntries.Count;
+        right.Children.Add(Ui.IconTextButton("quick-search-btn", UiIcons.Search, "快速搜索",
+            e =>
+            {
+                e.StopPropagation();
+                store.ToggleQuickSearch();
+            },
+            "btn sm quick-search-btn" + (store.QuickSearchOpen.Value ? " has-active" : ""),
+            tooltip: "全局快速搜索 (Ctrl+Shift+S)", iconSize: "12px"));
         right.Children.Add(Ui.IconTextButton("history-btn", UiIcons.History,
             historyCount > 0 ? $"历史 {historyCount}" : "历史",
             e =>

@@ -1,0 +1,760 @@
+using Awaf.App;
+using Awaf.Core;
+using AwAUI.Platform;
+
+namespace Awaf.Tests;
+
+public sealed class QuickSearchTests
+{
+    static AwafStore NewStore(string indexDirectory)
+    {
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        return new AwafStore(persist: false, restoreSession: false, autoLoad: false, indexDirectory: indexDirectory);
+    }
+
+    static (TempWorkspace Ws, string IndexDir, string RootA, string RootB, string Background) MakeWorkspace(string label)
+    {
+        var ws = new TempWorkspace(label);
+        string indexDir = ws.Dir("index");
+        string rootA = ws.Dir("rootA");
+        string rootB = ws.Dir("rootB");
+        string background = ws.Dir("background");
+        ws.Write("background/keep.txt", "keep");
+        ws.Write("background/other.txt", "other");
+        ws.Write("rootA/report.txt", "alpha report root A");
+        ws.Write("rootA/sub/alpha-report.cs", "class A {}");
+        ws.Write("rootA/alpha-only.txt", "hello");
+        ws.Write("rootA/Target Folder/inside.txt", "inside");
+        ws.Write("rootA/sub/reveal-me.txt", "reveal");
+        ws.Write("rootB/report.txt", "report root B");
+        ws.Write("rootB/nested/report.md", "# report");
+        ws.Write("rootB/beta.txt", "beta");
+        return (ws, indexDir, rootA, rootB, background);
+    }
+
+    static bool WaitDone(HeadlessApp app, AwafStore store, int minResults = 0, int timeoutMs = 15000) =>
+        app.WaitUntil(() => !store.QuickSearchLoading.Peek() &&
+                            store.QuickSearchResults.Peek().Count >= minResults &&
+                            (minResults > 0 || !store.QuickSearchLoading.Peek()), timeoutMs);
+
+    static bool WaitQueryDone(HeadlessApp app, AwafStore store, string query, int timeoutMs = 15000) =>
+        app.WaitUntil(() => string.Equals(store.QuickSearchQuery.Peek(), query, StringComparison.Ordinal) &&
+                            !store.QuickSearchLoading.Peek(), timeoutMs);
+
+    [Fact]
+    public void Shortcut_OpensOverlay_WithRequiredIds_AndEscClosesRestoringFocus()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-shortcut");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.QuickSearchResultLimit = 200;
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        string initialSelection = store.SelectedEntries().Single().Name;
+        Assert.Equal("keep.txt", initialSelection);
+
+        app.PressKey(PhysicalKey.KeyS, KeyModifiers.Control | KeyModifiers.Shift);
+        app.Pump(3);
+        Assert.True(store.QuickSearchOpen.Peek());
+        Assert.Equal("自定义范围", store.QuickSearchScopeLabel.Peek());
+        Assert.Equal(2, store.QuickSearchTotalRoots.Peek());
+        Assert.NotNull(app.FindById("quick-search-overlay"));
+        Assert.NotNull(app.FindById("quick-search-panel"));
+        Assert.NotNull(app.FindById("quick-search-input"));
+        Assert.NotNull(app.FindById("quick-search-results"));
+        Assert.NotNull(app.FindById("quick-search-status"));
+        Assert.NotNull(app.FindById("quick-search-empty"));
+        Assert.NotNull(app.FindById("quick-search-close"));
+        Assert.Null(app.FindById("quick-search-row-0"));
+
+        app.SendText("report");
+        app.Pump(2);
+        Assert.Equal("report", store.QuickSearchQuery.Peek());
+        Assert.True(WaitDone(app, store, 4));
+        app.Pump(3);
+        Assert.Equal(4, store.QuickSearchResults.Peek().Count);
+        Assert.NotNull(app.FindById("quick-search-row-0"));
+        Assert.NotNull(app.FindById("quick-search-row-3"));
+        Assert.Null(app.FindById("quick-search-row-4"));
+
+        // Selection moves inside the overlay and never leaks into the background listing.
+        app.PressKey(PhysicalKey.ArrowDown);
+        Assert.Equal(1, store.QuickSearchSelectedIndex.Peek());
+        Assert.Equal(initialSelection, store.SelectedEntries().Single().Name);
+
+        app.PressKey(PhysicalKey.Escape);
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Null(app.FindById("quick-search-overlay"));
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Equal("", store.QuickSearchQuery.Peek());
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.Equal(initialSelection, store.SelectedEntries().Single().Name);
+
+        // Focus returned to the workspace: ArrowDown now moves the background selection.
+        app.PressKey(PhysicalKey.ArrowDown);
+        Assert.Equal("other.txt", store.SelectedEntries().Single().Name);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void PaletteCommand_FindsGlobalQuickSearch_AndOpensOverlay()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-palette");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        app.PressKey(PhysicalKey.KeyK, KeyModifiers.Control);
+        app.Pump(3);
+        Assert.True(store.CommandOpen.Peek());
+        app.SendText("全局搜索");
+        app.Pump(3);
+        var items = store.BuildPaletteItems(store.CommandQuery.Peek());
+        Assert.Equal("cmd-quick-search", items[0].Id);
+        Assert.Contains(items, i => i.Shortcut == "Ctrl+Shift+S");
+
+        app.PressKey(PhysicalKey.Enter);
+        app.Pump(3);
+        Assert.False(store.CommandOpen.Peek());
+        Assert.True(store.QuickSearchOpen.Peek());
+        Assert.NotNull(app.FindById("quick-search-input"));
+
+        app.SendText("beta");
+        Assert.True(WaitDone(app, store, 1));
+        Assert.Equal("beta.txt", store.QuickSearchResults.Peek().Single().Name);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void Shortcut_GlobalShortcutListMentionsQuickSearch_AndTogglesClosed()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-list");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        Assert.Contains(AwafStore.ShortcutList, s => s.Keys.Contains("Ctrl + Shift + S", StringComparison.Ordinal) && s.Description.Contains("快速搜索", StringComparison.Ordinal));
+
+        app.PressKey(PhysicalKey.KeyS, KeyModifiers.Control | KeyModifiers.Shift);
+        app.Pump(2);
+        Assert.True(store.QuickSearchOpen.Peek());
+        // Shortcut pressed while the overlay input is focused toggles it closed.
+        app.PressKey(PhysicalKey.KeyS, KeyModifiers.Control | KeyModifiers.Shift);
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Null(app.FindById("quick-search-overlay"));
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void Query_SearchesAcrossTwoRoots_ShowsRowsStatusAndIndexMetadata_NoDiagnosticsDarkLight()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-two-roots");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        string selectedBefore = store.SelectedEntries().Single().Name;
+        string listingBefore = store.Listing.Peek().Path;
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        store.SetQuickSearchQuery("report");
+        Assert.True(store.QuickSearchLoading.Peek());
+        Assert.True(WaitDone(app, store, 4));
+        app.Pump(3);
+
+        var results = store.QuickSearchResults.Peek();
+        Assert.Equal(4, results.Count);
+        Assert.Equal(["report.txt", "report.txt", "report.md", "alpha-report.cs"], results.Select(r => r.Name).ToArray());
+        Assert.Equal([1, 1, 1, 2], results.Select(r => r.Score).ToArray());
+        Assert.All(results, r => Assert.True(r.FromIndex));
+        Assert.Equal([PathUtil.NormalizeOrThrow(rootA), PathUtil.NormalizeOrThrow(rootB), PathUtil.NormalizeOrThrow(rootB), PathUtil.NormalizeOrThrow(rootA)],
+            results.Select(r => r.Root).ToArray());
+        Assert.Equal(["", "", "nested", "sub"], results.Select(r => r.RelativeFolder).ToArray());
+
+        Assert.Equal(2, store.QuickSearchIndexedRoots.Peek());
+        Assert.Equal(2, store.QuickSearchSearchedRoots.Peek());
+        Assert.Equal(2, store.QuickSearchRootStatuses.Peek().Count);
+        Assert.All(store.QuickSearchRootStatuses.Peek(), status =>
+        {
+            Assert.True(status.Searched);
+            Assert.True(status.Indexed);
+            Assert.Null(status.Error);
+            Assert.False(status.Truncated);
+            Assert.True(status.DirectoriesScanned >= 1);
+        });
+        Assert.True(store.QuickSearchProgressDirectories.Peek() >= 1);
+        Assert.True(store.QuickSearchProgressEntries.Peek() >= 1);
+        Assert.True(File.Exists(FilenameIndex.FilePathForRoot(rootA, indexDir)));
+        Assert.True(File.Exists(FilenameIndex.FilePathForRoot(rootB, indexDir)));
+
+        string status = store.QuickSearchStatusText;
+        Assert.Contains("范围：自定义范围（2 个根目录）", status);
+        Assert.Contains("找到 4 项", status);
+        Assert.Contains("索引命中 4 项", status);
+        Assert.Contains("用时 ", status);
+        Assert.Contains(" ms", status);
+        Assert.Equal(store.QuickSearchStatusText, store.QuickSearchStatusText);
+        Assert.NotNull(app.FindById("quick-search-row-0"));
+        Assert.NotNull(app.FindById("quick-search-row-3"));
+        Assert.Null(app.FindById("quick-search-row-4"));
+
+        // Background listing, selection and transient search state are untouched.
+        Assert.Equal(listingBefore, store.Listing.Peek().Path);
+        Assert.Equal(selectedBefore, store.SelectedEntries().Single().Name);
+        Assert.Equal("", store.Filter.Peek());
+        Assert.Null(store.Search.Peek());
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+
+        store.SetLight(true);
+        app.Pump(4);
+        Assert.NotNull(app.FindById("quick-search-overlay"));
+        Assert.NotNull(app.FindById("quick-search-row-0"));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+        store.SetLight(false);
+        app.Pump(3);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void SmartFilters_TypeExtAndFolders_WorkAcrossRoots()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-filters");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        store.OpenQuickSearch();
+        app.Pump(2);
+
+        store.SetQuickSearchQuery("report ext:cs");
+        Assert.True(WaitDone(app, store, 1));
+        Assert.Equal("alpha-report.cs", store.QuickSearchResults.Peek().Single().Name);
+        Assert.Equal(FileKind.Code, store.QuickSearchResults.Peek().Single().Entry.Kind);
+
+        store.SetQuickSearchQuery("ext:md");
+        Assert.True(WaitDone(app, store, 1));
+        Assert.Equal("report.md", store.QuickSearchResults.Peek().Single().Name);
+
+        store.SetQuickSearchQuery("type:folder target");
+        Assert.True(WaitDone(app, store, 1));
+        var folder = store.QuickSearchResults.Peek().Single();
+        Assert.True(folder.IsDirectory);
+        Assert.Equal("Target Folder", folder.Name);
+        Assert.Equal(FileKind.Folder, folder.Entry.Kind);
+
+        store.SetQuickSearchQuery("type:image");
+        Assert.True(WaitDone(app, store, 0));
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Null(store.QuickSearchError.Peek());
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void Debounce_CoalescesRapidQueries_AndIgnoresStaleResults()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-debounce");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        store.OpenQuickSearch();
+        app.Pump(2);
+
+        // Rapid edits within the debounce window: only the last query may produce results.
+        store.SetQuickSearchQuery("report");
+        store.SetQuickSearchQuery("alpha");
+        store.SetQuickSearchQuery("beta");
+        Assert.True(store.QuickSearchLoading.Peek());
+        Assert.Equal("beta", store.QuickSearchQuery.Peek());
+        Assert.True(WaitDone(app, store, 1));
+        Assert.Equal("beta", store.QuickSearchQuery.Peek());
+        Assert.Equal("beta.txt", store.QuickSearchResults.Peek().Single().Name);
+
+        // In-flight search superseded by a new query: stale outcome is discarded.
+        store.SetQuickSearchQuery("report");
+        Task<bool> first = store.RunQuickSearchNowAsync();
+        store.SetQuickSearchQuery("beta");
+        Assert.True(store.QuickSearchLoading.Peek());
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.True(WaitDone(app, store, 1));
+        app.WaitUntil(() => first.IsCompleted);
+        Assert.True(first.IsCompleted);
+        Assert.Equal("beta", store.QuickSearchQuery.Peek());
+        Assert.Single(store.QuickSearchResults.Peek());
+        Assert.Equal("beta.txt", store.QuickSearchResults.Peek()[0].Name);
+        Assert.DoesNotContain(store.QuickSearchResults.Peek(), h => h.Name.Contains("report", StringComparison.OrdinalIgnoreCase));
+
+        // Existing results are cleared immediately when the query changes.
+        store.SetQuickSearchQuery("report");
+        Assert.True(WaitDone(app, store, 4));
+        store.SetQuickSearchQuery("alpha");
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.True(store.QuickSearchLoading.Peek());
+        Assert.True(WaitDone(app, store, 2));
+        Assert.Equal(["alpha-only.txt", "alpha-report.cs"], store.QuickSearchResults.Peek().Select(h => h.Name).ToArray());
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void KeyboardNavigation_ArrowsWrap_HomeEndPageKeys_AndActiveRowFollows()
+    {
+        using var ws = new TempWorkspace("qs-keys");
+        string indexDir = ws.Dir("index");
+        string root = ws.Dir("items");
+        for (int i = 0; i < 12; i++) ws.Write($"items/item-{i:00}.txt", "hello");
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(root);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(root));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("item");
+        Assert.True(WaitDone(app, store, 12));
+        app.Pump(3);
+        Assert.Equal(12, store.QuickSearchResults.Peek().Count);
+        Assert.Equal(0, store.QuickSearchSelectedIndex.Peek());
+
+        app.PressKey(PhysicalKey.ArrowDown);
+        Assert.Equal(1, store.QuickSearchSelectedIndex.Peek());
+        app.Pump(2);
+        Assert.Contains("is-active", app.RequireById("quick-search-row-1").Classes);
+        Assert.DoesNotContain("is-active", app.RequireById("quick-search-row-0").Classes);
+        app.PressKey(PhysicalKey.ArrowDown);
+        Assert.Equal(2, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.ArrowUp);
+        Assert.Equal(1, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.ArrowUp);
+        Assert.Equal(0, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.ArrowUp);
+        Assert.Equal(11, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.Home);
+        Assert.Equal(0, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.End);
+        Assert.Equal(11, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.PageUp);
+        Assert.Equal(3, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.PageUp);
+        Assert.Equal(0, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.PageDown);
+        Assert.Equal(8, store.QuickSearchSelectedIndex.Peek());
+        app.PressKey(PhysicalKey.PageDown);
+        Assert.Equal(11, store.QuickSearchSelectedIndex.Peek());
+        Assert.Equal("item-11.txt", store.SelectedQuickSearchHit?.Name);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void Enter_OpensSelectedFolder_NavigatesAndClosesOverlay()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-enter");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("target");
+        Assert.True(WaitDone(app, store, 1));
+        Assert.Equal("Target Folder", store.QuickSearchResults.Peek().Single().Name);
+
+        app.PressKey(PhysicalKey.Enter);
+        string target = PathUtil.NormalizeOrThrow(Path.Combine(rootA, "Target Folder"));
+        Assert.True(app.WaitUntil(() => !store.Listing.Peek().Loading &&
+                                        string.Equals(store.Listing.Peek().Path, target, StringComparison.OrdinalIgnoreCase)));
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Null(app.FindById("quick-search-overlay"));
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Equal("", store.QuickSearchQuery.Peek());
+        Assert.Contains(store.Listing.Peek().Entries, e => e.Name == "inside.txt");
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void CtrlEnter_RevealsFileAndDirectory_SelectingThemInTheirParentFolder()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-reveal");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        // Reveal a file in its containing folder.
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("reveal-me");
+        Assert.True(WaitDone(app, store, 1));
+        app.PressKey(PhysicalKey.Enter, KeyModifiers.Control);
+        string sub = PathUtil.NormalizeOrThrow(Path.Combine(rootA, "sub"));
+        Assert.True(app.WaitUntil(() => !store.Listing.Peek().Loading &&
+                                        string.Equals(store.Listing.Peek().Path, sub, StringComparison.OrdinalIgnoreCase)));
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Equal("reveal-me.txt", store.SelectedEntries().Single().Name);
+
+        // Reveal a directory: navigate to its parent and select the directory itself.
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("target");
+        Assert.True(WaitDone(app, store, 1));
+        app.PressKey(PhysicalKey.Enter, KeyModifiers.Control);
+        string parent = PathUtil.NormalizeOrThrow(rootA);
+        Assert.True(app.WaitUntil(() => !store.Listing.Peek().Loading &&
+                                        string.Equals(store.Listing.Peek().Path, parent, StringComparison.OrdinalIgnoreCase)));
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Equal("Target Folder", store.SelectedEntries().Single().Name);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void MouseClickRow_OpensResult_AndCloseButtonAndStatusButtonWork()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-mouse");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("target");
+        Assert.True(WaitDone(app, store, 1));
+        app.Pump(3);
+        app.Click(app.RequireById("quick-search-row-0"));
+        string target = PathUtil.NormalizeOrThrow(Path.Combine(rootA, "Target Folder"));
+        Assert.True(app.WaitUntil(() => !store.Listing.Peek().Loading &&
+                                        string.Equals(store.Listing.Peek().Path, target, StringComparison.OrdinalIgnoreCase)));
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+
+        // Status bar quick search button opens the overlay; the close button closes it.
+        app.Click(app.RequireById("quick-search-btn"));
+        app.Pump(3);
+        Assert.True(store.QuickSearchOpen.Peek());
+        Assert.NotNull(app.FindById("quick-search-close"));
+        app.Click(app.RequireById("quick-search-close"));
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Null(app.FindById("quick-search-overlay"));
+        Assert.Equal(target, store.Listing.Peek().Path);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void EmptyQueryShowsHint_NoMatchShowsEmptyState()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-empty");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        Assert.NotNull(app.FindById("quick-search-empty"));
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.Contains("范围：自定义范围（2 个根目录）", store.QuickSearchStatusText);
+        Assert.Contains("输入文件名", store.QuickSearchStatusText);
+
+        app.SendText("zzzz-no-such-file");
+        Assert.True(WaitDone(app, store, 0));
+        app.Pump(3);
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Null(store.QuickSearchError.Peek());
+        Assert.NotNull(app.FindById("quick-search-empty"));
+        Assert.Null(app.FindById("quick-search-loading"));
+        Assert.Null(app.FindById("quick-search-row-0"));
+        Assert.Contains("没有找到匹配项", store.QuickSearchStatusText);
+        Assert.Contains("用时", store.QuickSearchStatusText);
+
+        store.SetQuickSearchQuery("   ");
+        app.Pump(3);
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.NotNull(app.FindById("quick-search-empty"));
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void MissingRoots_AreReportedGracefully_PartialAndAllMissingAndEmptyOverride()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-missing");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        string missing = ws.PathOf("does-not-exist");
+        store.SetQuickSearchRoots(rootA, missing);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        store.SetQuickSearchQuery("report");
+        Assert.True(WaitDone(app, store, 2));
+        app.Pump(3);
+        Assert.Equal(2, store.QuickSearchResults.Peek().Count);
+        Assert.All(store.QuickSearchResults.Peek(), h => Assert.Equal(PathUtil.NormalizeOrThrow(rootA), h.Root));
+        Assert.Equal(2, store.QuickSearchRootStatuses.Peek().Count);
+        var badStatus = store.QuickSearchRootStatuses.Peek().Single(s => s.Root == PathUtil.NormalizeOrThrow(missing));
+        Assert.True(!string.IsNullOrWhiteSpace(badStatus.Error));
+        Assert.False(badStatus.Indexed);
+        Assert.Null(store.QuickSearchError.Peek());
+        Assert.Contains("1 个根目录不可用", store.QuickSearchStatusText);
+        Assert.NotNull(app.FindById("quick-search-row-0"));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+
+        // All roots missing: disabled empty state with a clear error, no crash.
+        store.SetQuickSearchRoots(missing);
+        store.SetQuickSearchQuery("report-missing");
+        Assert.True(WaitQueryDone(app, store, "report-missing"));
+        app.Pump(3);
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Equal("所有搜索位置均不可用。", store.QuickSearchError.Peek());
+        Assert.Contains("所有搜索位置均不可用。", store.QuickSearchStatusText);
+        Assert.NotNull(app.FindById("quick-search-empty"));
+        Assert.Single(store.QuickSearchRootStatuses.Peek());
+        Assert.False(string.IsNullOrWhiteSpace(store.QuickSearchRootStatuses.Peek()[0].Error));
+        Assert.Equal(0, app.ErrorCount);
+
+        // Empty explicit override: no searchable location error.
+        store.SetQuickSearchRoots(Array.Empty<string>());
+        store.SetQuickSearchQuery("report-empty");
+        Assert.True(WaitQueryDone(app, store, "report-empty"));
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Equal("没有可搜索的位置。", store.QuickSearchError.Peek());
+        Assert.Contains("没有可搜索的位置。", store.QuickSearchStatusText);
+
+        // Resetting the override returns to all ready fixed drives.
+        store.SetQuickSearchRoots(null);
+        Assert.Equal("固定磁盘", store.QuickSearchScopeLabel.Peek());
+        Assert.True(store.QuickSearchTotalRoots.Peek() >= 0);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void IndexProgress_IsReported_AndSecondQueryUsesFreshIndexWithoutRebuild()
+    {
+        using var ws = new TempWorkspace("qs-progress");
+        string indexDir = ws.Dir("index");
+        string root = ws.Dir("many");
+        ws.Write("many/needle-notes.txt", "needle");
+        ws.Write("many/other.txt", "other");
+        for (int i = 0; i < 40; i++)
+        {
+            ws.Dir($"many/dir-{i:00}");
+            ws.Write($"many/dir-{i:00}/filler-{i:00}.txt", "filler");
+        }
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(root);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(root));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(2);
+        store.SetQuickSearchQuery("needle");
+        Assert.True(store.QuickSearchLoading.Peek());
+        Assert.True(WaitDone(app, store, 1));
+        app.Pump(2);
+        Assert.Equal("needle-notes.txt", store.QuickSearchResults.Peek().Single().Name);
+        Assert.True(store.QuickSearchRootStatuses.Peek().Single().Indexed);
+        Assert.True(store.QuickSearchRootStatuses.Peek().Single().DirectoriesScanned >= 41);
+        Assert.True(store.QuickSearchProgressDirectories.Peek() >= 41);
+        Assert.True(store.QuickSearchProgressEntries.Peek() >= 43);
+        string indexFile = FilenameIndex.FilePathForRoot(root, indexDir);
+        Assert.True(File.Exists(indexFile));
+        var loaded = FilenameIndex.TryLoad(root, indexDir, out string error);
+        Assert.NotNull(loaded);
+        Assert.Equal("", error);
+        DateTime builtAt = loaded!.BuiltAtUtc;
+
+        // Second query reuses the fresh cached index: no rebuild, no progress reset, still reports index hits.
+        store.SetQuickSearchQuery("filler-00");
+        Assert.True(WaitDone(app, store, 1));
+        app.Pump(2);
+        Assert.Equal("filler-00.txt", store.QuickSearchResults.Peek()[0].Name);
+        Assert.True(store.QuickSearchResults.Peek()[0].FromIndex);
+        Assert.True(store.QuickSearchRootStatuses.Peek().Single().Indexed);
+        Assert.Equal(builtAt, FilenameIndex.TryLoad(root, indexDir, out _)!.BuiltAtUtc);
+        Assert.Contains("索引命中 1 项", store.QuickSearchStatusText);
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void ClosingWhileSearchPending_CancelsAndReopenStartsClean()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-cancel");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("report");
+        Assert.True(store.QuickSearchLoading.Peek());
+        app.PressKey(PhysicalKey.Escape);
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.False(store.QuickSearchIndexing.Peek());
+        Assert.Equal("", store.QuickSearchQuery.Peek());
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Empty(store.QuickSearchRootStatuses.Peek());
+        Assert.Equal("", store.QuickSearchActiveRoot.Peek());
+        Assert.Null(store.QuickSearchError.Peek());
+
+        // Let the cancelled debounce/search window pass: nothing may repopulate the closed overlay.
+        Thread.Sleep(300);
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.Equal("", store.QuickSearchQuery.Peek());
+        Assert.Null(app.FindById("quick-search-overlay"));
+
+        // Opening again starts from a clean empty state.
+        store.OpenQuickSearch();
+        app.Pump(3);
+        Assert.True(store.QuickSearchOpen.Peek());
+        Assert.Equal("", store.QuickSearchQuery.Peek());
+        Assert.Empty(store.QuickSearchResults.Peek());
+        Assert.NotNull(app.FindById("quick-search-empty"));
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public void OverlayModal_SwallowsBackgroundShortcutsAndDoesNotLeakState()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-modal");
+        using var _ = ws;
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        int tabsBefore = store.Tabs.Count;
+        string selectedBefore = store.SelectedEntries().Single().Name;
+        string keepPath = ws.PathOf("background/keep.txt");
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        app.SendText("report");
+        Assert.True(WaitDone(app, store, 4));
+        app.Pump(2);
+
+        // Shortcuts that would rename/tab/delete in the workspace must be swallowed while the overlay is open.
+        app.PressKey(PhysicalKey.F2);
+        app.PressKey(PhysicalKey.KeyT, KeyModifiers.Control);
+        app.PressKey(PhysicalKey.KeyA, KeyModifiers.Control);
+        app.PressKey(PhysicalKey.Delete);
+        app.Pump(3);
+        Assert.Null(store.Dialog.Peek());
+        Assert.Equal(tabsBefore, store.Tabs.Count);
+        Assert.Equal(selectedBefore, store.SelectedEntries().Single().Name);
+        Assert.Single(store.SelectedEntries());
+        Assert.True(File.Exists(keepPath));
+        Assert.Equal("", store.Filter.Peek());
+        Assert.Null(store.Search.Peek());
+        Assert.True(store.QuickSearchOpen.Peek());
+
+        app.PressKey(PhysicalKey.Escape);
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.True(File.Exists(keepPath));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void RootOverride_DeduplicatesCapsAndResetsToFixedDrives()
+    {
+        using var ws = new TempWorkspace("qs-roots");
+        using var store = NewStore(ws.Dir("index"));
+        var many = new List<string>();
+        for (int i = 0; i < AwafStore.MaxQuickSearchRoots + 4; i++) many.Add(ws.PathOf("root-" + i));
+        many.Insert(1, many[0]);
+        many.Insert(2, "   ");
+        store.SetQuickSearchRoots([.. many]);
+        var effective = store.EffectiveQuickSearchRoots(out string label);
+        Assert.Equal("自定义范围", label);
+        Assert.Equal(AwafStore.MaxQuickSearchRoots, effective.Count);
+        Assert.Equal(effective.Count, effective.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.DoesNotContain("", effective);
+
+        store.SetQuickSearchRoots(ws.PathOf("one"), ws.PathOf("ONE"), ws.PathOf("two"));
+        effective = store.EffectiveQuickSearchRoots(out label);
+        Assert.Equal("自定义范围", label);
+        Assert.Equal([PathUtil.NormalizeOrThrow(ws.PathOf("one")), PathUtil.NormalizeOrThrow(ws.PathOf("two"))], effective.ToArray());
+
+        store.SetQuickSearchRoots(Array.Empty<string>());
+        Assert.Empty(store.EffectiveQuickSearchRoots(out label));
+        Assert.Equal("自定义范围", label);
+
+        store.SetQuickSearchRoots(null);
+        effective = store.EffectiveQuickSearchRoots(out label);
+        Assert.Equal("固定磁盘", label);
+        Assert.Equal(effective.Count, store.QuickSearchTotalRoots.Peek());
+    }
+
+    [Fact]
+    public void DisposeWhileOverlayOpenOrSearching_DoesNotCrash()
+    {
+        var (ws, indexDir, rootA, rootB, background) = MakeWorkspace("qs-dispose");
+        using var _ = ws;
+        var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(rootA, rootB);
+        var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        store.OpenQuickSearch();
+        app.Pump(3);
+        store.SetQuickSearchQuery("report");
+        Assert.True(store.QuickSearchLoading.Peek());
+        app.Dispose();
+        store.Dispose();
+        Thread.Sleep(300);
+        store.Dispose();
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.False(store.QuickSearchLoading.Peek());
+        Assert.False(store.QuickSearchIndexing.Peek());
+    }
+}

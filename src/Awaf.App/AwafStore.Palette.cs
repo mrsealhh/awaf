@@ -133,6 +133,7 @@ public sealed partial class AwafStore
         Add("cmd-new-folder", "新建文件夹", "在当前文件夹中创建文件夹", "folder-plus", "文件", "Ctrl+Shift+N", "new folder mkdir 新建 文件夹", PromptNewFolder);
         Add("cmd-new-file", "新建文件", "创建空白文本文件", "file-plus", "文件", "", "new file touch 新建 文件", PromptNewFile);
         Add("cmd-search", "搜索当前文件夹", "输入关键字筛选，按 Enter 递归搜索子文件夹", "search", "导航", "Ctrl+F", "search find 搜索 查找", FocusSearch);
+        Add("cmd-quick-search", "快速搜索", "跨固定磁盘全局搜索文件名，支持 type:/ext:/size:/modified: 智能筛选与持久化索引", "search", "导航", "Ctrl+Shift+S", "quick search global everything 快速搜索 全局搜索 全盘搜索 查找 搜索", OpenQuickSearch);
         Add("cmd-address", "编辑地址栏", "输入路径、环境变量或 ~ 快速跳转", "link", "导航", "Ctrl+L", "address path go 地址 路径 跳转", BeginEditAddress);
         Add("cmd-refresh", "刷新", "重新读取当前文件夹", "refresh", "导航", "F5", "refresh reload 刷新", () => _ = RefreshAsync());
         Add("cmd-back", "后退", "回到上一个访问位置", "arrow-left", "导航", "Alt+Left", "back 后退", () => _ = GoBackAsync());
