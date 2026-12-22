@@ -13,6 +13,9 @@ public sealed partial class AwafStore
     /// <summary>True while the active folder is being watched for external changes.</summary>
     public State<bool> Watching { get; } = new(false);
 
+    internal bool HasActiveWatcher => _watcher is not null;
+    internal int WatchPendingVersion => Volatile.Read(ref _watchPending);
+
     void UpdateWatcher(string? folder)
     {
         folder = string.IsNullOrWhiteSpace(folder) ? null : folder;
@@ -28,7 +31,7 @@ public sealed partial class AwafStore
                 IncludeSubdirectories = false,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite |
                                NotifyFilters.Size | NotifyFilters.CreationTime | NotifyFilters.Attributes,
-                InternalBufferSize = 32 * 1024,
+                InternalBufferSize = 16 * 1024,
             };
             watcher.Created += OnWatchedEntryChanged;
             watcher.Deleted += OnWatchedEntryChanged;

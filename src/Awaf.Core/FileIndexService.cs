@@ -134,15 +134,58 @@ public static class FileIndexService
         public long Length;
         public long StampTicks;
         public long LastUsedTicks;
+        public long EstimatedBytes;
         public byte[] Prefix = [];
         public byte[] Trailer = [];
     }
 
-    const int MaxCachedIndexes = 8;
+    public const int DefaultMaxCachedIndexes = 8;
+    public const long DefaultMaxCachedIndexBytes = 64L * 1024 * 1024;
     const int PrefixSampleBytes = 32;
     const int TrailerSampleBytes = 8;
     static readonly object s_cacheGate = new();
     static readonly List<CachedIndex> s_cache = [];
+    static int s_maxCachedIndexes = DefaultMaxCachedIndexes;
+    static long s_maxCachedIndexBytes = DefaultMaxCachedIndexBytes;
+
+    /// <summary>Number of filename index snapshots currently retained in the process-wide hot cache.</summary>
+    public static int CachedIndexCount { get { lock (s_cacheGate) return s_cache.Count; } }
+
+    /// <summary>Estimated managed bytes retained by the filename index hot cache.</summary>
+    public static long CachedIndexBytes
+    {
+        get
+        {
+            lock (s_cacheGate)
+            {
+                long total = 0;
+                for (int i = 0; i < s_cache.Count; i++) total += s_cache[i].EstimatedBytes;
+                return total;
+            }
+        }
+    }
+
+    /// <summary>Test hook overriding the bounded hot-cache limits. Call <see cref="ResetCacheLimitsForTests"/> when done.</summary>
+    internal static void ConfigureCacheLimitsForTests(int maxIndexes, long maxBytes)
+    {
+        if (maxIndexes < 1) throw new ArgumentOutOfRangeException(nameof(maxIndexes));
+        if (maxBytes < 1) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        lock (s_cacheGate)
+        {
+            s_maxCachedIndexes = maxIndexes;
+            s_maxCachedIndexBytes = maxBytes;
+        }
+    }
+
+    internal static void ResetCacheLimitsForTests()
+    {
+        lock (s_cacheGate)
+        {
+            s_maxCachedIndexes = DefaultMaxCachedIndexes;
+            s_maxCachedIndexBytes = DefaultMaxCachedIndexBytes;
+            s_cache.Clear();
+        }
+    }
 
     static bool TryGetCached(string root, string directory, TimeSpan window, DateTime utcNow, out FilenameIndex? index)
     {
@@ -241,31 +284,39 @@ public static class FileIndexService
             }
         }
         long nowTick = Environment.TickCount64;
+        long estimatedBytes = index.EstimatedMemoryBytes;
         lock (s_cacheGate)
         {
             s_cache.RemoveAll(item =>
                 string.Equals(item.Root, root, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(item.Directory, directory, StringComparison.OrdinalIgnoreCase));
-            while (s_cache.Count >= MaxCachedIndexes)
+            long total = 0;
+            for (int i = 0; i < s_cache.Count; i++) total += s_cache[i].EstimatedBytes;
+            while (s_cache.Count > 0 && (s_cache.Count >= s_maxCachedIndexes || total + estimatedBytes > s_maxCachedIndexBytes))
             {
                 int oldest = 0;
                 for (int i = 1; i < s_cache.Count; i++)
                     if (s_cache[i].LastUsedTicks < s_cache[oldest].LastUsedTicks) oldest = i;
+                total -= s_cache[oldest].EstimatedBytes;
                 s_cache.RemoveAt(oldest);
             }
-            s_cache.Add(new CachedIndex
+            if (estimatedBytes <= s_maxCachedIndexBytes)
             {
-                Root = root,
-                Directory = directory,
-                FilePath = path,
-                Index = index,
-                HasFile = hasFile,
-                Length = length,
-                StampTicks = ticks,
-                LastUsedTicks = nowTick,
-                Prefix = prefix,
-                Trailer = trailer,
-            });
+                s_cache.Add(new CachedIndex
+                {
+                    Root = root,
+                    Directory = directory,
+                    FilePath = path,
+                    Index = index,
+                    HasFile = hasFile,
+                    Length = length,
+                    StampTicks = ticks,
+                    LastUsedTicks = nowTick,
+                    EstimatedBytes = estimatedBytes,
+                    Prefix = prefix,
+                    Trailer = trailer,
+                });
+            }
         }
     }
 
@@ -273,5 +324,24 @@ public static class FileIndexService
     public static void ClearIndexCache()
     {
         lock (s_cacheGate) s_cache.Clear();
+    }
+
+    /// <summary>Drops only the most-recently-used cached indexes whose total exceeds <paramref name="maxBytes"/>.</summary>
+    public static void TrimIndexCache(long maxBytes)
+    {
+        if (maxBytes < 0) maxBytes = 0;
+        lock (s_cacheGate)
+        {
+            long total = 0;
+            for (int i = 0; i < s_cache.Count; i++) total += s_cache[i].EstimatedBytes;
+            while (s_cache.Count > 0 && total > maxBytes)
+            {
+                int oldest = 0;
+                for (int i = 1; i < s_cache.Count; i++)
+                    if (s_cache[i].LastUsedTicks < s_cache[oldest].LastUsedTicks) oldest = i;
+                total -= s_cache[oldest].EstimatedBytes;
+                s_cache.RemoveAt(oldest);
+            }
+        }
     }
 }

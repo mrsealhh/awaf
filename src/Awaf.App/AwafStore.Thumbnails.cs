@@ -7,13 +7,15 @@ public sealed partial class AwafStore
 {
     // ---- Thumbnail / preview image memory budgets -------------------------------------------------------
 
-    public const int MaxThumbnailCacheEntries = 120;
-    public const long MaxThumbnailCacheBytes = 48L * 1024 * 1024;
-    public const int MaxPendingThumbnailEntries = 64;
-    public const long MaxPendingThumbnailBytes = 24L * 1024 * 1024;
+    // Lowered budgets keep the worst-case decoded-image footprint bounded while still covering multiple
+    // screens of thumbnails and recent previews; caches are LRU and lazily refill on demand.
+    public const int MaxThumbnailCacheEntries = 96;
+    public const long MaxThumbnailCacheBytes = 32L * 1024 * 1024;
+    public const int MaxPendingThumbnailEntries = 48;
+    public const long MaxPendingThumbnailBytes = 16L * 1024 * 1024;
     public const int MaxThumbnailFailures = 512;
-    public const int MaxPreviewImageEntries = 16;
-    public const long MaxPreviewImageBytes = 64L * 1024 * 1024;
+    public const int MaxPreviewImageEntries = 12;
+    public const long MaxPreviewImageBytes = 32L * 1024 * 1024;
     public const int MaxConcurrentThumbnailLoads = 4;
     public const long MaxThumbnailFileBytes = 16L * 1024 * 1024;
 
@@ -28,7 +30,7 @@ public sealed partial class AwafStore
     readonly HashSet<string> _thumbFailed = new(StringComparer.OrdinalIgnoreCase);
     readonly Queue<string> _thumbFailedOrder = new();
     readonly SemaphoreSlim _thumbLoadGate = new(MaxConcurrentThumbnailLoads, MaxConcurrentThumbnailLoads);
-    CancellationTokenSource? _thumbCts = new();
+    CancellationTokenSource? _thumbCts;
     int _thumbGeneration;
     int _thumbnailLoadsInFlight;
 
@@ -46,6 +48,9 @@ public sealed partial class AwafStore
     public int ThumbnailFailureCount { get { lock (_thumbGate) return _thumbFailed.Count; } }
     public int ThumbnailLoadsInFlight => Volatile.Read(ref _thumbnailLoadsInFlight);
     public int ThumbnailGeneration { get { lock (_thumbGate) return _thumbGeneration; } }
+
+    /// <summary>True once a thumbnail load has lazily created its cancellation source (cleared by ClearThumbnails/Dispose).</summary>
+    internal bool ThumbnailCancellationAllocated { get { lock (_thumbGate) return _thumbCts is not null; } }
 
     // ---- Preview images ---------------------------------------------------------------------------------
 
@@ -106,7 +111,8 @@ public sealed partial class AwafStore
                 if (!_thumbLoading.TryGetValue(path, out int loadingGeneration) || loadingGeneration != generation)
                 {
                     _thumbLoading[path] = generation;
-                    loadToken = _thumbCts?.Token ?? CancellationToken.None;
+                    _thumbCts ??= new CancellationTokenSource();
+                    loadToken = _thumbCts.Token;
                     startLoad = true;
                 }
             }
@@ -238,7 +244,7 @@ public sealed partial class AwafStore
             if (_disposed) return;
             _thumbGeneration++;
             previous = _thumbCts;
-            _thumbCts = new CancellationTokenSource();
+            _thumbCts = null;
             _thumbBytes.Clear();
             _thumbSources.Clear();
             _thumbLoading.Clear();
@@ -247,6 +253,27 @@ public sealed partial class AwafStore
         }
         CancelAndDispose(previous);
         ThumbnailVersion.Value++;
+    }
+
+    /// <summary>
+    /// Releases cached decoded thumbnail/preview references without touching selection, listings or visible nodes
+    /// (those keep their own ImageSource references). Called when the window is minimized and available to hosts
+    /// that need an explicit trim; safe to call repeatedly and after dispose.
+    /// </summary>
+    public void TrimMemory() => TrimMemory(trimSearchIndex: false);
+
+    /// <summary>Releases image/preview caches and optionally the process-wide filename index cache.</summary>
+    public void TrimMemory(bool trimSearchIndex)
+    {
+        if (_disposed) return;
+        lock (_thumbGate)
+        {
+            if (_disposed) return;
+            _thumbBytes.Clear();
+            _thumbSources.Clear();
+            _previewImageSources.Clear();
+        }
+        if (trimSearchIndex) FileIndexService.TrimIndexCache(0);
     }
 
     void DisposeThumbnailMemory()

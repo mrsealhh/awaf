@@ -294,7 +294,11 @@ public sealed partial class AwafStore : IDisposable
     {
         _window = window;
         IsMaximized.Value = window.WindowState == WindowState.Maximized;
-        window.StateChanged += w => IsMaximized.Value = w.WindowState == WindowState.Maximized;
+        window.StateChanged += w =>
+        {
+            IsMaximized.Value = w.WindowState == WindowState.Maximized;
+            if (w.WindowState == WindowState.Minimized) TrimMemory(trimSearchIndex: true);
+        };
     }
 
     public Window? HostWindow => _window;
@@ -479,7 +483,12 @@ public sealed partial class AwafStore : IDisposable
     {
         if (Locations.TryGetLibraryId(location, out string libraryId))
             return await LoadLibraryAsync(libraryId, selectPath).ConfigureAwait(true);
-        if (LibraryListing.Peek() is not null) LibraryListing.Value = null;
+        if (LibraryListing.Peek() is not null)
+        {
+            LibraryListing.Value = null;
+            // Library origin hints can hold one path string per aggregated file (up to 20k); drop them when leaving.
+            _libraryOrigins.Clear();
+        }
         if (Locations.IsHome(location))
         {
             _navGeneration++;

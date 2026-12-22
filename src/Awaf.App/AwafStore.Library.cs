@@ -23,6 +23,10 @@ public sealed partial class AwafStore
     /// <summary>Snapshot of the currently open aggregated library (null outside a library view or while leaving).</summary>
     public State<Awaf.Core.LibraryListing?> LibraryListing { get; } = new((Awaf.Core.LibraryListing?)null);
 
+    internal bool HasActiveLibraryWatchers => _libraryWatchers.Length > 0;
+    internal int LibraryOriginEntryCount => _libraryOrigins.Count;
+    internal int LibraryWatchPendingVersion => Volatile.Read(ref _libraryWatchPending);
+
     /// <summary>Stable id of the active aggregated library (downloads, documents, ...), or null outside library views.</summary>
     public string? ActiveLibraryId =>
         Locations.TryGetLibraryId(ActiveTabModel.Location, out string id) ? LibraryCatalog.NormalizeId(id) : null;
@@ -50,8 +54,10 @@ public sealed partial class AwafStore
 
     void ApplyLibrarySettings(AwafSettings settings)
     {
+        // AwafSettings from SettingsStore.Load (Normalize) and new AwafSettings() defaults are already normalized and
+        // validated; clone once so store mutations never alias the caller's lists.
         _libraries.Clear();
-        _libraries.AddRange(LibraryCatalog.NormalizeCollections(settings.Libraries));
+        _libraries.AddRange(LibraryCatalog.CloneCollections(settings.Libraries));
         _libraryDrafts.Clear();
     }
 
@@ -465,7 +471,7 @@ public sealed partial class AwafStore
                     IncludeSubdirectories = true,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite |
                                    NotifyFilters.Size | NotifyFilters.CreationTime,
-                    InternalBufferSize = 32 * 1024,
+                    InternalBufferSize = 16 * 1024,
                 };
                 FileSystemEventHandler handler = (_, _) => ScheduleLibraryWatchRefresh();
                 watcher.Created += handler;
