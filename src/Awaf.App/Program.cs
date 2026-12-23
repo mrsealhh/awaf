@@ -136,10 +136,11 @@ public static class Program
                 renderer = software;
                 builder.UseRenderer(software);
             }
+            var memoryProfile = MemoryBudget.For(store.SolidMode.Peek());
             builder.UseRenderCacheOptions(options =>
             {
-                options.MaxRasterImageCacheBytes = MemoryBudget.RenderImageCacheBytes;
-                options.MaxGlyphCacheBytes = MemoryBudget.RenderGlyphCacheBytes;
+                options.MaxRasterImageCacheBytes = memoryProfile.RenderImageCacheBytes;
+                options.MaxGlyphCacheBytes = memoryProfile.RenderGlyphCacheBytes;
             });
             builder.UseDefaultTextEngine().ConfigureHost((host, ctx) =>
             {

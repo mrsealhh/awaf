@@ -303,12 +303,25 @@ public sealed class MemoryFootprintTests
     [Fact]
     public void Store_ThumbnailBudgets_AreIntentionallyLowered()
     {
-        Assert.Equal(24L * 1024 * 1024, AwafStore.MaxThumbnailCacheBytes);
-        Assert.Equal(64, AwafStore.MaxThumbnailCacheEntries);
-        Assert.Equal(8L * 1024 * 1024, AwafStore.MaxPendingThumbnailBytes);
-        Assert.Equal(32, AwafStore.MaxPendingThumbnailEntries);
-        Assert.Equal(16L * 1024 * 1024, AwafStore.MaxPreviewImageBytes);
-        Assert.Equal(8, AwafStore.MaxPreviewImageEntries);
+        Assert.Equal(MemoryBudget.SolidThumbnailCacheMaxBytes, AwafStore.MaxThumbnailCacheBytes);
+        Assert.Equal(MemoryBudget.SolidThumbnailCacheMaxEntries, AwafStore.MaxThumbnailCacheEntries);
+        Assert.Equal(MemoryBudget.SolidPendingThumbnailMaxBytes, AwafStore.MaxPendingThumbnailBytes);
+        Assert.Equal(MemoryBudget.SolidPendingThumbnailMaxEntries, AwafStore.MaxPendingThumbnailEntries);
+        Assert.Equal(MemoryBudget.SolidPreviewImageMaxBytes, AwafStore.MaxPreviewImageBytes);
+        Assert.Equal(MemoryBudget.SolidPreviewImageMaxEntries, AwafStore.MaxPreviewImageEntries);
+
+        Assert.True(AwafStore.MaxThumbnailCacheBytes < 24L * 1024 * 1024);
+        Assert.True(AwafStore.MaxThumbnailCacheEntries < 64);
+        Assert.True(AwafStore.MaxPendingThumbnailBytes < 8L * 1024 * 1024);
+        Assert.True(AwafStore.MaxPendingThumbnailEntries < 32);
+        Assert.True(AwafStore.MaxPreviewImageBytes < 16L * 1024 * 1024);
+        Assert.True(AwafStore.MaxPreviewImageEntries < 8);
+        Assert.True(MemoryBudget.StyledThumbnailCacheMaxBytes < 24L * 1024 * 1024);
+        Assert.True(MemoryBudget.StyledThumbnailCacheMaxEntries < 64);
+        Assert.True(MemoryBudget.StyledPendingThumbnailMaxBytes < 8L * 1024 * 1024);
+        Assert.True(MemoryBudget.StyledPendingThumbnailMaxEntries < 32);
+        Assert.True(MemoryBudget.StyledPreviewImageMaxBytes < 16L * 1024 * 1024);
+        Assert.True(MemoryBudget.StyledPreviewImageMaxEntries < 8);
     }
 
     [Fact]

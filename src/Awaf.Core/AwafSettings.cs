@@ -13,12 +13,12 @@ public static class ThemeSettingValues
     public const double MinBackdropOpacity = 0.05;
     public const double MaxBackdropOpacity = 0.60;
     public const double DefaultBackdropOpacity = 0.28;
-    public const bool DefaultSolidMode = false;
+    public const bool DefaultSolidMode = true;
 
     public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono", "minimal"];
     public static readonly string[] DensityIds = ["comfortable", "compact"];
 
-    /// <summary>Solid color mode is an opt-in flat appearance; legacy profiles without the field stay off.</summary>
+    /// <summary>Solid color mode is the memory-friendly default flat appearance; explicit saved false values are preserved.</summary>
     public static bool NormalizeSolidMode(bool solid) => solid;
 
     public static string NormalizePreset(string? preset)
@@ -115,7 +115,7 @@ public sealed partial class AwafSettings
     public bool IsLight { get; set; }
     public string Accent { get; set; } = "aurora";
     public string ThemePreset { get; set; } = "classic";
-    public bool SolidMode { get; set; }
+    public bool SolidMode { get; set; } = ThemeSettingValues.DefaultSolidMode;
     public string AccentCustom { get; set; } = "";
     public double GlassOpacity { get; set; } = ThemeSettingValues.DefaultGlassOpacity;
     public string Density { get; set; } = "comfortable";

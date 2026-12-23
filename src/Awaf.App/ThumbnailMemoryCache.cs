@@ -20,13 +20,12 @@ internal sealed class ThumbnailMemoryCache<TKey, TValue> where TKey : notnull
 
     readonly Dictionary<TKey, LinkedListNode<Entry>> _entries;
     readonly LinkedList<Entry> _lru = new();
-    readonly int _maxEntries;
-    readonly long _maxBytes;
+    int _maxEntries;
+    long _maxBytes;
 
     public ThumbnailMemoryCache(int maxEntries, long maxBytes, IEqualityComparer<TKey>? comparer = null)
     {
-        if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
-        if (maxBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        ValidateBudget(maxEntries, maxBytes);
         _maxEntries = maxEntries;
         _maxBytes = maxBytes;
         _entries = new Dictionary<TKey, LinkedListNode<Entry>>(comparer);
@@ -36,6 +35,25 @@ internal sealed class ThumbnailMemoryCache<TKey, TValue> where TKey : notnull
     public long MaxBytes => _maxBytes;
     public int Count => _entries.Count;
     public long Bytes { get; private set; }
+
+    /// <summary>
+    /// Updates the entry/byte limits for a memory profile change and immediately evicts least-recently-used entries
+    /// until the cache fits the new bounds (raising a limit never drops cached entries).
+    /// </summary>
+    public void SetBudget(int maxEntries, long maxBytes)
+    {
+        ValidateBudget(maxEntries, maxBytes);
+        _maxEntries = maxEntries;
+        _maxBytes = maxBytes;
+        while ((_entries.Count > _maxEntries || Bytes > _maxBytes) && _lru.Last is { } tail)
+            RemoveNode(tail);
+    }
+
+    static void ValidateBudget(int maxEntries, long maxBytes)
+    {
+        if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
+        if (maxBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+    }
 
     public bool ContainsKey(TKey key) => _entries.ContainsKey(key);
 

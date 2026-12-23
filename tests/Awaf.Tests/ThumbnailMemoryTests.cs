@@ -117,6 +117,40 @@ public sealed class ThumbnailMemoryTests
     }
 
     [Fact]
+    public void Cache_SetBudget_TrimsToNewBounds_AndRaisingKeepsEntries()
+    {
+        var cache = new ThumbnailMemoryCache<string, int>(maxEntries: 4, maxBytes: 1000);
+        Assert.True(cache.Add("a", 1, 10));
+        Assert.True(cache.Add("b", 2, 20));
+        Assert.True(cache.Add("c", 3, 30));
+        Assert.True(cache.Add("d", 4, 40));
+
+        cache.SetBudget(2, 1000);
+        Assert.Equal(2, cache.MaxEntries);
+        Assert.Equal(2, cache.Count);
+        Assert.True(cache.ContainsKey("d"));
+        Assert.True(cache.ContainsKey("c"));
+        Assert.False(cache.ContainsKey("a"));
+        Assert.Equal(70, cache.Bytes);
+
+        cache.SetBudget(10, 50);
+        Assert.Equal(10, cache.MaxEntries);
+        Assert.Equal(50, cache.MaxBytes);
+        Assert.Equal(1, cache.Count);
+        Assert.True(cache.ContainsKey("d"));
+        Assert.Equal(40, cache.Bytes);
+
+        cache.SetBudget(8, 500);
+        Assert.Equal(8, cache.MaxEntries);
+        Assert.Equal(500, cache.MaxBytes);
+        Assert.Equal(1, cache.Count);
+        Assert.Equal(40, cache.Bytes);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => cache.SetBudget(0, 100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => cache.SetBudget(2, -1));
+    }
+
+    [Fact]
     public void Cache_ReplaceRemoveAndClear_KeepAccountingConsistent()
     {
         var cache = new ThumbnailMemoryCache<string, int>(maxEntries: 4, maxBytes: 1000);

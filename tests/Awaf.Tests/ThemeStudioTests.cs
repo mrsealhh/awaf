@@ -173,8 +173,8 @@ public sealed class ThemeStudioTests
     public void ThemeRuntime_RootAndScopeClasses_IncludeThemeStudioClasses()
     {
         using var store = NewStore();
-        Assert.Equal("app theme-dark accent-aurora preset-classic glass-85 density-comfortable motion", ThemeRuntime.RootClass(store));
-        Assert.Equal("app-scope theme-dark accent-aurora preset-classic glass-85 density-comfortable", ThemeRuntime.ScopeClass(store));
+        Assert.Equal("app theme-dark accent-aurora preset-classic glass-85 density-comfortable motion solid-mode", ThemeRuntime.RootClass(store));
+        Assert.Equal("app-scope theme-dark accent-aurora preset-classic glass-85 density-comfortable solid-mode", ThemeRuntime.ScopeClass(store));
 
         store.SetThemePreset("forest");
         store.SetAccent("violet");
@@ -323,7 +323,7 @@ public sealed class ThemeStudioTests
         store.SetAccent("violet");
         store.ToggleHidden();
         store.SetThemePreset("sunset");
-        store.SetSolidMode(true);
+        store.SetSolidMode(false);
         store.SetAccentCustom("#AA5500");
         store.SetGlassOpacity(0.60);
         store.SetDensity("compact");
@@ -331,7 +331,7 @@ public sealed class ThemeStudioTests
 
         store.ResetAppearance();
         Assert.Equal("classic", store.ThemePreset.Peek());
-        Assert.False(store.SolidMode.Peek());
+        Assert.True(store.SolidMode.Peek());
         Assert.Equal("", store.AccentCustom.Peek());
         Assert.Equal("", store.ThemeAccentDraft.Peek());
         Assert.Equal(0.85, store.GlassOpacity.Peek());
@@ -364,6 +364,7 @@ public sealed class ThemeStudioTests
     public void Headless_LiveCustomAccent_UpdatesRootAndOverlayComputedTokens()
     {
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store);
         store.OpenSettings();
         app.Pump(4);
@@ -405,6 +406,7 @@ public sealed class ThemeStudioTests
         ws.Write("profile/data/alpha.txt", "alpha");
         ws.Write("profile/data/beta.txt", "beta");
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store);
         Assert.True(app.Navigate(data));
         app.Pump(3);
@@ -444,6 +446,7 @@ public sealed class ThemeStudioTests
     public void Headless_Presets_AreVisuallyDistinct_DarkAndLight_ZeroDiagnostics()
     {
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store);
         var root = app.RequireById("app-root");
 
@@ -591,7 +594,7 @@ public sealed class ThemeStudioTests
         store.SetAccent("ember");
         store.ToggleHidden();
         store.SetThemePreset("mono");
-        store.SetSolidMode(true);
+        store.SetSolidMode(false);
         store.SetAccentCustom("#CC3366");
         store.SetGlassOpacity(0.60);
         store.SetDensity("compact");
@@ -603,7 +606,7 @@ public sealed class ThemeStudioTests
         app.Click(app.RequireById("theme-reset"));
         app.Pump(4);
         Assert.Equal("classic", store.ThemePreset.Peek());
-        Assert.False(store.SolidMode.Peek());
+        Assert.True(store.SolidMode.Peek());
         Assert.Equal("", store.AccentCustom.Peek());
         Assert.Equal(0.85, store.GlassOpacity.Peek());
         Assert.Equal("comfortable", store.Density.Peek());
@@ -616,7 +619,7 @@ public sealed class ThemeStudioTests
         Assert.Contains("preset-classic", rootClass);
         Assert.Contains("glass-85", rootClass);
         Assert.Contains("density-comfortable", rootClass);
-        Assert.DoesNotContain("solid-mode", rootClass);
+        Assert.Contains("solid-mode", rootClass);
         Assert.DoesNotContain("accent-custom", rootClass);
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
@@ -691,6 +694,7 @@ public sealed class ThemeStudioTests
     public void Headless_Overlays_ShareCustomAccentAndPresetTokens_ZeroDiagnostics()
     {
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store);
         store.SetThemePreset("sunset");
         store.SetAccentCustom("#00AAFF");
@@ -803,6 +807,7 @@ public sealed class ThemeStudioTests
     public void Headless_MinimalPreset_UsesNeutralTokensDarkAndLight_ZeroDiagnostics()
     {
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store);
         var root = app.RequireById("app-root");
 
@@ -828,6 +833,7 @@ public sealed class ThemeStudioTests
     public void Headless_MinimalPreset_CustomAccent_AppliesLiveAndKeepsMinimalSurfaces()
     {
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store);
         var root = app.RequireById("app-root");
         store.SetThemePreset("minimal");

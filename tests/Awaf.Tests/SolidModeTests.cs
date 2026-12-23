@@ -91,11 +91,11 @@ public sealed class SolidModeTests
     // ---- Settings model -------------------------------------------------------------------------------
 
     [Fact]
-    public void Settings_SolidMode_DefaultsToOff()
+    public void Settings_SolidMode_DefaultsToOn()
     {
         var settings = new AwafSettings();
-        Assert.False(settings.SolidMode);
-        Assert.False(ThemeSettingValues.DefaultSolidMode);
+        Assert.True(settings.SolidMode);
+        Assert.True(ThemeSettingValues.DefaultSolidMode);
         Assert.False(ThemeSettingValues.NormalizeSolidMode(false));
         Assert.True(ThemeSettingValues.NormalizeSolidMode(true));
     }
@@ -135,7 +135,7 @@ public sealed class SolidModeTests
     }
 
     [Fact]
-    public void Settings_Load_LegacyJsonWithoutSolidMode_DefaultsOff()
+    public void Settings_Load_LegacyJsonWithoutSolidMode_DefaultsOn()
     {
         using var ws = new TempWorkspace("solid-legacy");
         string path = ws.Write("settings.json", """
@@ -149,7 +149,7 @@ public sealed class SolidModeTests
             }
             """);
         var loaded = SettingsStore.Load(path);
-        Assert.False(loaded.SolidMode);
+        Assert.True(loaded.SolidMode);
         Assert.True(loaded.IsLight);
         Assert.Equal("ember", loaded.Accent);
         Assert.Equal("sunset", loaded.ThemePreset);
@@ -158,17 +158,187 @@ public sealed class SolidModeTests
         Assert.True(loaded.ShowHidden);
     }
 
+    [Fact]
+    public void MemoryBudget_Profiles_SelectByMode_AndReduceStyledFootprint()
+    {
+        var solid = MemoryBudget.For(true);
+        var styled = MemoryBudget.For(false);
+        Assert.True(solid.SolidMode);
+        Assert.False(styled.SolidMode);
+        Assert.Equal(MemoryBudget.Solid, solid);
+        Assert.Equal(MemoryBudget.Styled, styled);
+
+        // Both profiles stay bounded; solid mode is the tightest.
+        Assert.InRange(solid.ShellIconMaxEntries, 1, styled.ShellIconMaxEntries);
+        Assert.InRange(solid.ShellIconMaxBytes, 1, styled.ShellIconMaxBytes);
+        Assert.InRange(solid.RenderImageCacheBytes, 1, styled.RenderImageCacheBytes);
+        Assert.InRange(solid.RenderGlyphCacheBytes, 1, styled.RenderGlyphCacheBytes);
+        Assert.InRange(solid.RetainedImageBytes, 1, styled.RetainedImageBytes);
+        Assert.InRange(solid.RetainedEncodedBytes, 1, styled.RetainedEncodedBytes);
+        Assert.InRange(solid.TextShapeCacheEntries, 1, styled.TextShapeCacheEntries);
+        Assert.InRange(solid.ThumbnailCacheMaxEntries, 1, styled.ThumbnailCacheMaxEntries);
+        Assert.InRange(solid.ThumbnailCacheMaxBytes, 1, styled.ThumbnailCacheMaxBytes);
+        Assert.InRange(solid.PendingThumbnailMaxEntries, 1, styled.PendingThumbnailMaxEntries);
+        Assert.InRange(solid.PendingThumbnailMaxBytes, 1, styled.PendingThumbnailMaxBytes);
+        Assert.InRange(solid.PreviewImageMaxEntries, 1, styled.PreviewImageMaxEntries);
+        Assert.InRange(solid.PreviewImageMaxBytes, 1, styled.PreviewImageMaxBytes);
+
+        // Styled mode is meaningfully tighter than the historic caps while preserving visuals.
+        Assert.True(styled.ShellIconMaxEntries < 192);
+        Assert.True(styled.ShellIconMaxBytes < 4L * 1024 * 1024);
+        Assert.True(styled.RenderImageCacheBytes < 8L * 1024 * 1024);
+        Assert.True(styled.RenderGlyphCacheBytes < 4L * 1024 * 1024);
+        Assert.True(styled.RetainedImageBytes < 16L * 1024 * 1024);
+        Assert.True(styled.RetainedEncodedBytes < 16L * 1024 * 1024);
+        Assert.True(styled.TextShapeCacheEntries < 1024);
+        Assert.True(styled.ThumbnailCacheMaxEntries < 64);
+        Assert.True(styled.ThumbnailCacheMaxBytes < 24L * 1024 * 1024);
+        Assert.True(styled.PendingThumbnailMaxEntries < 32);
+        Assert.True(styled.PendingThumbnailMaxBytes < 8L * 1024 * 1024);
+        Assert.True(styled.PreviewImageMaxEntries < 8);
+        Assert.True(styled.PreviewImageMaxBytes < 16L * 1024 * 1024);
+        Assert.True(solid.ShellIconMaxEntries < styled.ShellIconMaxEntries);
+        Assert.True(solid.RetainedImageBytes < styled.RetainedImageBytes);
+        Assert.True(solid.ThumbnailCacheMaxEntries < styled.ThumbnailCacheMaxEntries);
+    }
+
+    [Fact]
+    public void Store_ExplicitSavedSolidModeFalse_RestoresStyledModeAndBudgets()
+    {
+        using var ws = new TempWorkspace("solid-explicit-false");
+        string path = SettingsPath(ws);
+        Assert.True(SettingsStore.Save(new AwafSettings { SolidMode = false }, path));
+        try
+        {
+            using var store = NewStore(persist: true, settingsPath: path);
+            Assert.False(store.SolidMode.Peek());
+            Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(store).Split(' '));
+            Assert.Equal(MemoryBudget.Styled, store.CurrentMemoryBudget);
+            Assert.Equal(MemoryBudget.StyledThumbnailCacheMaxEntries, store.ThumbnailCacheMaxEntries);
+            Assert.Equal(MemoryBudget.StyledThumbnailCacheMaxBytes, store.ThumbnailCacheMaxBytes);
+            Assert.Equal(MemoryBudget.StyledPendingThumbnailMaxEntries, store.PendingThumbnailMaxEntries);
+            Assert.Equal(MemoryBudget.StyledPreviewImageMaxEntries, store.PreviewImageMaxEntries);
+            Assert.Equal(MemoryBudget.StyledShellIconMaxEntries, ShellIconService.CurrentMaxEntries);
+            Assert.Equal(MemoryBudget.StyledShellIconMaxBytes, ShellIconService.CurrentMaxBytes);
+        }
+        finally
+        {
+            ShellIconService.ConfigureBudget(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes);
+        }
+    }
+
+    [Fact]
+    public void Store_ModeSwitch_AppliesMemoryBudgets_TrimsCachesAndReleasesStyledBackdrop()
+    {
+        using var ws = new TempWorkspace("solid-mode-budgets");
+        string image = ws.WriteBytes("wall.png", Convert.FromBase64String(TinyPngBase64));
+        var solid = MemoryBudget.For(true);
+        var styled = MemoryBudget.For(false);
+        using var store = NewStore();
+        try
+        {
+            Assert.True(store.SolidMode.Peek());
+            Assert.Equal(solid, store.CurrentMemoryBudget);
+            Assert.Equal(solid.ThumbnailCacheMaxEntries, store.ThumbnailCacheMaxEntries);
+            Assert.Equal(solid.ThumbnailCacheMaxBytes, store.ThumbnailCacheMaxBytes);
+            Assert.Equal(solid.PendingThumbnailMaxEntries, store.PendingThumbnailMaxEntries);
+            Assert.Equal(solid.PendingThumbnailMaxBytes, store.PendingThumbnailMaxBytes);
+            Assert.Equal(solid.PreviewImageMaxEntries, store.PreviewImageMaxEntries);
+            Assert.Equal(solid.PreviewImageMaxBytes, store.PreviewImageMaxBytes);
+            Assert.Equal(solid.ShellIconMaxEntries, ShellIconService.CurrentMaxEntries);
+            Assert.Equal(solid.ShellIconMaxBytes, ShellIconService.CurrentMaxBytes);
+
+            using var app = HeadlessApp.Start(store, 1440, 900);
+            var images = app.Host.Root.Images;
+            Assert.True(images.MaxRetainedDecodedBytes <= solid.RetainedImageBytes);
+            Assert.True(images.MaxEncodedBytes <= solid.RetainedEncodedBytes);
+            Assert.DoesNotContain(app.Descendants(), e => e.Classes.Contains("hero-visual"));
+            Assert.DoesNotContain(app.Descendants(), e => e.Classes.Contains("orbit-canvas"));
+
+            store.SetSolidMode(false);
+            app.Pump(4);
+            Assert.Equal(styled, store.CurrentMemoryBudget);
+            Assert.Equal(styled.ThumbnailCacheMaxEntries, store.ThumbnailCacheMaxEntries);
+            Assert.Equal(styled.ThumbnailCacheMaxBytes, store.ThumbnailCacheMaxBytes);
+            Assert.Equal(styled.PendingThumbnailMaxEntries, store.PendingThumbnailMaxEntries);
+            Assert.Equal(styled.PendingThumbnailMaxBytes, store.PendingThumbnailMaxBytes);
+            Assert.Equal(styled.PreviewImageMaxEntries, store.PreviewImageMaxEntries);
+            Assert.Equal(styled.PreviewImageMaxBytes, store.PreviewImageMaxBytes);
+            Assert.Equal(styled.ShellIconMaxEntries, ShellIconService.CurrentMaxEntries);
+            Assert.Equal(styled.ShellIconMaxBytes, ShellIconService.CurrentMaxBytes);
+            Assert.Equal(styled.RetainedImageBytes, images.MaxRetainedDecodedBytes);
+            Assert.Equal(styled.RetainedEncodedBytes, images.MaxEncodedBytes);
+            Assert.Contains(app.Descendants(), e => e.Classes.Contains("hero-visual"));
+            Assert.True(store.SetBackdropImage(image));
+            Assert.NotNull(store.BackdropSource);
+            app.Pump(4);
+            Assert.NotNull(app.FindById("bg-backdrop-image"));
+
+            // Fill more preview entries than solid mode allows, then switch: LRU budget shrinks immediately.
+            byte[] png = Convert.FromBase64String(TinyPngBase64);
+            for (int i = 0; i <= styled.PreviewImageMaxEntries; i++)
+            {
+                var data = new PreviewData(
+                    $@"C:\virtual\solid-preview{i}.png", $"solid-preview{i}.png", PreviewKind.Image, FileKind.Image,
+                    png.Length, DateTime.Now, DateTime.Now, ImageBytes: png, PixelWidth: 8, PixelHeight: 8);
+                Assert.NotNull(store.PreviewImage(data));
+            }
+            Assert.Equal(styled.PreviewImageMaxEntries, store.PreviewImageCacheCount);
+            Assert.True(store.PreviewImageCacheBytes <= styled.PreviewImageMaxBytes);
+
+            store.SetSolidMode(true);
+            app.Pump(4);
+            Assert.Equal(solid, store.CurrentMemoryBudget);
+            Assert.Equal(solid.ThumbnailCacheMaxEntries, store.ThumbnailCacheMaxEntries);
+            Assert.Equal(solid.ShellIconMaxEntries, ShellIconService.CurrentMaxEntries);
+            Assert.Equal(solid.ShellIconMaxBytes, ShellIconService.CurrentMaxBytes);
+            Assert.True(store.PreviewImageCacheCount <= solid.PreviewImageMaxEntries);
+            Assert.True(store.PreviewImageCacheBytes <= solid.PreviewImageMaxBytes);
+            Assert.Equal(solid.RetainedImageBytes, images.MaxRetainedDecodedBytes);
+            Assert.Equal(solid.RetainedEncodedBytes, images.MaxEncodedBytes);
+            Assert.Null(store.BackdropSource);
+            Assert.Equal(image, store.BackdropImagePath.Peek());
+            Assert.Null(app.FindById("bg-backdrop-image"));
+            Assert.Empty(FindByClass(app, "bg-layer").Children);
+            Assert.DoesNotContain("has-backdrop", app.RequireById("app-root").ClassName.Split(' '));
+            Assert.DoesNotContain(app.Descendants(), e => e.Classes.Contains("hero-visual"));
+            Assert.Equal(0, app.ErrorCount);
+            Assert.Equal(0, app.WarningCount);
+
+            // Returning to styled mode restores the budgets and lazily reloads the preserved backdrop.
+            store.SetSolidMode(false);
+            app.Pump(4);
+            Assert.Equal(styled, store.CurrentMemoryBudget);
+            Assert.Equal(styled.RetainedImageBytes, images.MaxRetainedDecodedBytes);
+            Assert.Equal(styled.RetainedEncodedBytes, images.MaxEncodedBytes);
+            Assert.NotNull(store.BackdropSource);
+            Assert.NotNull(app.FindById("bg-backdrop-image"));
+            Assert.True(FindByClass(app, "bg-layer").Children.Count >= 5);
+            Assert.Equal(0, app.ErrorCount);
+            Assert.Equal(0, app.WarningCount);
+        }
+        finally
+        {
+            ShellIconService.ConfigureBudget(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes);
+        }
+    }
+
     // ---- Store & ThemeRuntime -------------------------------------------------------------------------
 
     [Fact]
     public void Store_SetToggleSolidMode_UpdatesStateAndRootScopeClasses()
     {
         using var store = NewStore();
+        Assert.True(store.SolidMode.Peek());
+        Assert.Contains("solid-mode", ThemeRuntime.RootClass(store).Split(' '));
+        Assert.Contains("solid-mode", ThemeRuntime.ScopeClass(store).Split(' '));
+
+        store.SetSolidMode(false);
         Assert.False(store.SolidMode.Peek());
         Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(store).Split(' '));
         Assert.DoesNotContain("solid-mode", ThemeRuntime.ScopeClass(store).Split(' '));
 
-        store.SetSolidMode(true);
+        store.ToggleSolidMode();
         Assert.True(store.SolidMode.Peek());
         Assert.Contains("solid-mode", ThemeRuntime.RootClass(store).Split(' '));
         Assert.Contains("solid-mode", ThemeRuntime.ScopeClass(store).Split(' '));
@@ -176,15 +346,16 @@ public sealed class SolidModeTests
         store.ToggleSolidMode();
         Assert.False(store.SolidMode.Peek());
         Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(store));
-
-        store.ToggleSolidMode();
-        Assert.True(store.SolidMode.Peek());
     }
 
     [Fact]
     public void ThemeRuntime_SolidMode_AppendsClassOnlyWhenEnabled()
     {
         using var store = NewStore();
+        Assert.Equal("app theme-dark accent-aurora preset-classic glass-85 density-comfortable motion solid-mode", ThemeRuntime.RootClass(store));
+        Assert.Equal("app-scope theme-dark accent-aurora preset-classic glass-85 density-comfortable solid-mode", ThemeRuntime.ScopeClass(store));
+
+        store.SetSolidMode(false);
         Assert.Equal("app theme-dark accent-aurora preset-classic glass-85 density-comfortable motion", ThemeRuntime.RootClass(store));
         Assert.Equal("app-scope theme-dark accent-aurora preset-classic glass-85 density-comfortable", ThemeRuntime.ScopeClass(store));
 
@@ -217,6 +388,7 @@ public sealed class SolidModeTests
         using var store = NewStore();
         store.SetThemePreset("minimal");
         store.SetAccentCustom("#FF3366");
+        store.SetSolidMode(false);
         store.SetBackdropImage(Path.Combine(Path.GetTempPath(), "awaf-solid-missing.png"));
         string before = ThemeRuntime.BuildDynamicCss(store);
         store.SetSolidMode(true);
@@ -229,31 +401,41 @@ public sealed class SolidModeTests
     }
 
     [Fact]
-    public void Store_SolidMode_PersistsAcrossReload_AndResetTurnsItOff()
+    public void Store_SolidMode_ExplicitFalsePersistsAcrossReload_AndResetRestoresDefaultOn()
     {
         using var ws = new TempWorkspace("solid-persist");
         string path = SettingsPath(ws);
         using (var store = NewStore(persist: true, settingsPath: path))
         {
-            store.SetThemePreset("midnight");
-            store.SetSolidMode(true);
             Assert.True(store.SolidMode.Peek());
+            store.SetThemePreset("midnight");
+            store.SetSolidMode(false);
+            Assert.False(store.SolidMode.Peek());
+            Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(store));
+        }
+
+        using (var doc = JsonDocument.Parse(File.ReadAllText(path)))
+        {
+            Assert.True(doc.RootElement.TryGetProperty("SolidMode", out var solid));
+            Assert.False(solid.GetBoolean());
         }
 
         using var restored = NewStore(persist: true, settingsPath: path);
-        Assert.True(restored.SolidMode.Peek());
+        Assert.False(restored.SolidMode.Peek());
         Assert.Equal("midnight", restored.ThemePreset.Peek());
+        Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(restored).Split(' '));
+        Assert.DoesNotContain("solid-mode", ThemeRuntime.ScopeClass(restored).Split(' '));
+
+        restored.ResetAppearance();
+        Assert.True(restored.SolidMode.Peek());
+        Assert.Equal("classic", restored.ThemePreset.Peek());
         Assert.Contains("solid-mode", ThemeRuntime.RootClass(restored).Split(' '));
         Assert.Contains("solid-mode", ThemeRuntime.ScopeClass(restored).Split(' '));
 
-        restored.ResetAppearance();
-        Assert.False(restored.SolidMode.Peek());
-        Assert.Equal("classic", restored.ThemePreset.Peek());
-        Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(restored));
-
         using var afterReset = NewStore(persist: true, settingsPath: path);
-        Assert.False(afterReset.SolidMode.Peek());
+        Assert.True(afterReset.SolidMode.Peek());
         Assert.Equal("classic", afterReset.ThemePreset.Peek());
+        Assert.Contains("solid-mode", ThemeRuntime.RootClass(afterReset).Split(' '));
     }
 
     // ---- Solid mode CSS --------------------------------------------------------------------------------
@@ -497,18 +679,33 @@ public sealed class SolidModeTests
             Assert.NotNull(solidCard);
             Assert.NotNull(toggle);
             Assert.Contains("solid-mode-card", toggle.ClassName);
-            Assert.Equal("false", Attr(toggle, "aria-checked"));
+            Assert.True(store.SolidMode.Peek());
+            Assert.Equal("true", Attr(toggle, "aria-checked"));
             Assert.Contains("纯色模式 · SOLID", NodeText(toggle));
             Assert.Contains("经典系统文件管理器风格", NodeText(toggle));
             Assert.Contains("纯色模式 · SOLID", NodeText(app.Descendants().First(e => e.Classes.Contains("solid-mode-title"))));
+            Assert.Contains("solid-mode", app.RequireById("app-root").ClassName.Split(' '));
+
+            // Default-on solid mode can be toggled off live, then back on and persisted.
+            app.Click(toggle);
+            app.Pump(4);
+            Assert.False(store.SolidMode.Peek());
+            var root = app.RequireById("app-root");
+            Assert.DoesNotContain("solid-mode", root.ClassName.Split(' '));
+            var backdrop = FindByClass(app, "settings-backdrop");
+            Assert.DoesNotContain("solid-mode", backdrop.ClassName.Split(' '));
+            Assert.DoesNotContain("is-active", app.RequireById("theme-solid-mode").ClassName);
+            Assert.DoesNotContain("is-active", app.RequireById("set-solid-mode").ClassName);
+            Assert.Equal("false", Attr(app.RequireById("set-solid-mode"), "aria-checked"));
+            Assert.NotEqual("SOLID", NodeText(FindByClass(app, "theme-preview-chip")));
+            Assert.Equal(0, app.ErrorCount);
+            Assert.Equal(0, app.WarningCount);
 
             app.Click(toggle);
             app.Pump(4);
             Assert.True(store.SolidMode.Peek());
-            var root = app.RequireById("app-root");
-            Assert.Contains("solid-mode", root.ClassName.Split(' '));
-            var backdrop = FindByClass(app, "settings-backdrop");
-            Assert.Contains("solid-mode", backdrop.ClassName.Split(' '));
+            Assert.Contains("solid-mode", app.RequireById("app-root").ClassName.Split(' '));
+            Assert.Contains("solid-mode", FindByClass(app, "settings-backdrop").ClassName.Split(' '));
             Assert.Contains("is-active", app.RequireById("theme-solid-mode").ClassName);
             Assert.Contains("is-active", app.RequireById("set-solid-mode").ClassName);
             Assert.Equal("true", Attr(app.RequireById("set-solid-mode"), "aria-checked"));
@@ -577,23 +774,33 @@ public sealed class SolidModeTests
         string image = ws.WriteBytes("backdrop.png", Convert.FromBase64String(TinyPngBase64));
         using var store = NewStore();
         using var app = HeadlessApp.Start(store, 1440, 900);
+        store.SetSolidMode(false);
+        app.Pump(4);
         Assert.True(store.SetBackdropImage(image));
         app.Pump(4);
         Assert.NotNull(app.FindById("bg-backdrop-image"));
+        Assert.NotNull(store.BackdropSource);
 
         store.SetSolidMode(true);
         app.Pump(4);
         var root = app.RequireById("app-root");
         Assert.Contains("solid-mode", root.ClassName.Split(' '));
-        Assert.Contains("has-backdrop", root.ClassName.Split(' '));
+        Assert.DoesNotContain("has-backdrop", root.ClassName.Split(' '));
+        Assert.Equal(image, store.BackdropImagePath.Peek());
+        Assert.Null(store.BackdropSource);
+        Assert.Null(app.FindById("bg-backdrop-image"));
         var bgLayer = FindByClass(app, "bg-layer");
         Assert.Equal("None", bgLayer.ComputedStyle!.Display.ToString());
+        Assert.Empty(bgLayer.Children);
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
 
         store.SetSolidMode(false);
         app.Pump(4);
         Assert.NotEqual("None", FindByClass(app, "bg-layer").ComputedStyle!.Display.ToString());
+        Assert.Contains("has-backdrop", app.RequireById("app-root").ClassName.Split(' '));
+        Assert.NotNull(store.BackdropSource);
+        Assert.NotNull(app.FindById("bg-backdrop-image"));
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
     }

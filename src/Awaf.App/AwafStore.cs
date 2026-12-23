@@ -58,7 +58,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> IsLight { get; } = new(false);
     public State<string> Accent { get; } = new("aurora");
     public State<string> ThemePreset { get; } = new("classic");
-    public State<bool> SolidMode { get; } = new(false);
+    public State<bool> SolidMode { get; } = new(ThemeSettingValues.DefaultSolidMode);
     public State<string> AccentCustom { get; } = new("");
     public State<double> GlassOpacity { get; } = new(ThemeRuntime.DefaultGlassOpacity);
     public State<string> Density { get; } = new("comfortable");
@@ -157,6 +157,7 @@ public sealed partial class AwafStore : IDisposable
         AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
         StartupTrace.Mark("store-settings-loaded");
         ApplySettings(settings);
+        ApplyMemoryBudget();
         StartupTrace.Mark("store-settings-applied");
 
         SessionRecoverySnapshot? recovery = null;
@@ -271,6 +272,27 @@ public sealed partial class AwafStore : IDisposable
         ApplyDualPaneSettings(s);
     }
 
+    /// <summary>Resolved solid/styled memory profile for the current appearance mode.</summary>
+    public MemoryBudgetProfile CurrentMemoryBudget => MemoryBudget.For(SolidMode.Peek());
+
+    /// <summary>Applies the active memory profile to thumbnail/preview caches, Shell icons and the attached host.</summary>
+    void ApplyMemoryBudget()
+    {
+        var profile = CurrentMemoryBudget;
+        ApplyThumbnailMemoryBudget(profile);
+        try { ShellIconService.ConfigureBudget(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
+        if (_uiRoot is not null) RuntimeMemory.TryApplyHostCacheBudgets(_uiRoot, profile);
+    }
+
+    void OnSolidModeChanged(bool solidMode)
+    {
+        ApplyMemoryBudget();
+        RuntimeMemory.ApplyMemoryProfile(this, solidMode);
+        SyncBackdropForSolidMode(solidMode);
+        // Details row stride differs between solid (35px) and styled (40px), so recompute the virtual window.
+        ResetFileScrollWindow(resetScroll: false);
+    }
+
     public void Persist()
     {
         if (!_persist || _disposed) return;
@@ -355,7 +377,8 @@ public sealed partial class AwafStore : IDisposable
     {
         HookRootLayout(root);
         _uiRoot = root;
-        RuntimeMemory.TryApplyHostCacheBudgets(root);
+        RuntimeMemory.TryApplyHostCacheBudgets(root, CurrentMemoryBudget);
+        ApplyMemoryBudget();
         RuntimeMemory.AttachStore(this);
         if (root.Host?.Dispatcher is { } dispatcher)
         {
@@ -1702,6 +1725,7 @@ public sealed partial class AwafStore : IDisposable
         solid = ThemeSettingValues.NormalizeSolidMode(solid);
         if (SolidMode.Peek() == solid) return;
         SolidMode.Value = solid;
+        OnSolidModeChanged(solid);
         Persist();
     }
 
@@ -1749,13 +1773,16 @@ public sealed partial class AwafStore : IDisposable
     public void ResetAppearance()
     {
         bool changed = false;
+        bool solidChanged = false;
+        bool defaultSolid = ThemeSettingValues.DefaultSolidMode;
         if (!string.Equals(ThemePreset.Peek(), "classic", StringComparison.Ordinal)) { ThemePreset.Value = "classic"; changed = true; }
-        if (SolidMode.Peek()) { SolidMode.Value = false; changed = true; }
+        if (SolidMode.Peek() != defaultSolid) { SolidMode.Value = defaultSolid; solidChanged = true; changed = true; }
         if (AccentCustom.Peek().Length > 0) { AccentCustom.Value = ""; changed = true; }
         if (ThemeAccentDraft.Peek().Length > 0) ThemeAccentDraft.Value = "";
         if (Math.Abs(GlassOpacity.Peek() - ThemeRuntime.DefaultGlassOpacity) > 0.0001) { GlassOpacity.Value = ThemeRuntime.DefaultGlassOpacity; changed = true; }
         if (!string.Equals(Density.Peek(), "comfortable", StringComparison.Ordinal)) { Density.Value = "comfortable"; changed = true; }
         if (ResetBackdropForAppearance()) changed = true;
+        if (solidChanged) OnSolidModeChanged(defaultSolid);
         ThemeRuntime.ApplyDynamicTheme(this);
         ResetFileScrollWindow();
         if (changed) Persist();
