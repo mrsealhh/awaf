@@ -307,6 +307,72 @@ public sealed class RuntimeMemoryTests
     }
 
     [Fact]
+    public void RuntimeMemory_HostCacheBudgets_SwitchBetweenSolidAndStyledProfiles()
+    {
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        using var app = HeadlessApp.Start(store);
+        var images = app.Host.Root.Images;
+        try
+        {
+            RuntimeMemory.TryApplyHostCacheBudgets(app.Host.Root, MemoryBudget.Solid);
+            Assert.Equal(MemoryBudget.Solid.RetainedImageBytes, images.MaxRetainedDecodedBytes);
+            Assert.Equal(MemoryBudget.Solid.RetainedEncodedBytes, images.MaxEncodedBytes);
+
+            RuntimeMemory.TryApplyHostCacheBudgets(app.Host.Root, MemoryBudget.Styled);
+            Assert.Equal(MemoryBudget.Styled.RetainedImageBytes, images.MaxRetainedDecodedBytes);
+            Assert.Equal(MemoryBudget.Styled.RetainedEncodedBytes, images.MaxEncodedBytes);
+
+            RuntimeMemory.TryApplyHostCacheBudgets(app.Host.Root, MemoryBudget.Solid);
+            Assert.Equal(MemoryBudget.Solid.RetainedImageBytes, images.MaxRetainedDecodedBytes);
+            Assert.Equal(MemoryBudget.Solid.RetainedEncodedBytes, images.MaxEncodedBytes);
+
+            // A smaller host-configured budget is never raised by a mode switch.
+            images.MaxRetainedDecodedBytes = 1024;
+            images.MaxEncodedBytes = 2048;
+            RuntimeMemory.TryApplyHostCacheBudgets(app.Host.Root, MemoryBudget.Styled);
+            Assert.Equal(1024, images.MaxRetainedDecodedBytes);
+            Assert.Equal(2048, images.MaxEncodedBytes);
+        }
+        finally
+        {
+            RuntimeMemory.TryApplyHostCacheBudgets(app.Host.Root, MemoryBudget.Solid);
+        }
+    }
+
+    [Fact]
+    public void ShellIconService_ConfigureBudget_ShrinksToProfileAndRefillsLazily()
+    {
+        ResetIcons();
+        ShellIconService.ResolverOverride = _ => Pixels(16, estimated: 1024);
+        try
+        {
+            ShellIconService.ConfigureBudget(MemoryBudget.StyledShellIconMaxEntries, MemoryBudget.StyledShellIconMaxBytes);
+            Assert.Equal(MemoryBudget.StyledShellIconMaxEntries, ShellIconService.CurrentMaxEntries);
+            Assert.Equal(MemoryBudget.StyledShellIconMaxBytes, ShellIconService.CurrentMaxBytes);
+            for (int i = 0; i < MemoryBudget.StyledShellIconMaxEntries + 12; i++)
+                Assert.NotNull(ShellIconService.GetIconForExtension(".profile" + i));
+            Assert.Equal(MemoryBudget.StyledShellIconMaxEntries, ShellIconService.Stats.Count);
+
+            ShellIconService.ConfigureBudget(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes);
+            Assert.Equal(MemoryBudget.ShellIconMaxEntries, ShellIconService.CurrentMaxEntries);
+            Assert.Equal(MemoryBudget.ShellIconMaxBytes, ShellIconService.CurrentMaxBytes);
+            Assert.Equal(MemoryBudget.ShellIconMaxEntries, ShellIconService.Stats.Count);
+
+            ShellIconService.ConfigureBudget(MemoryBudget.StyledShellIconMaxEntries, MemoryBudget.StyledShellIconMaxBytes);
+            int before = ShellIconService.Stats.Count;
+            Assert.NotNull(ShellIconService.GetIconForExtension(".profile-refill"));
+            Assert.Equal(before + 1, ShellIconService.Stats.Count);
+        }
+        finally
+        {
+            ResetIcons();
+            ShellIconService.ConfigureBudget(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes);
+        }
+    }
+
+    [Fact]
     public void RuntimeMemory_TrimWorkingSet_IsSafeToCallRepeatedly()
     {
         _ = RuntimeMemory.TrimWorkingSet();

@@ -24,6 +24,7 @@ public sealed class HomeView : Component
         _ = store.KeymapVersion.Value;
         _ = store.ShellIconVersion.Value;
         _ = store.DragVersion.Value;
+        bool solidMode = store.SolidMode.Value;
 
         var quick = ShellPlaces.GetQuickPlaces();
         var drives = ShellPlaces.GetDrives();
@@ -35,39 +36,37 @@ public sealed class HomeView : Component
 
         var root = new Div { Class = (ClassValue)"home" };
 
-        // Hero
-        var heroChildren = new NodeList
+        // Hero: solid mode hides the decorative orbit visual, so skip building its drawing surface and nodes.
+        var heroChildren = new NodeList();
+        if (!solidMode) heroChildren.Add(HeroVisual());
+        heroChildren.Add(new Div
         {
-            HeroVisual(),
-            new Div
-            {
-                Class = (ClassValue)"hero-copy",
-                Children =
-                [
-                    new Div
-                    {
-                        Class = (ClassValue)"hero-eyebrow",
-                        Children =
-                        [
-                            new Div { Class = (ClassValue)"hero-dot" },
-                            new Text("AWAF ORBIT · v0.11.1") { Class = (ClassValue)"hero-eyebrow-text" },
-                        ],
-                    },
-                    new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },
-                    new Text("一个用 C# 与 AwAUI 打造的原生文件工作台。快速浏览、即时预览、专注整理，不打扰你的思路。") { Class = (ClassValue)"hero-sub" },
-                    new Div
-                    {
-                        Class = (ClassValue)"hero-actions",
-                        Children =
-                        [
-                            Ui.IconTextButton("hero-open-home", UiIcons.FolderOpen, "打开个人文件夹", __ => _ = store.NavigateAsync(home), "btn primary hero-btn", tooltip: home, iconSize: "16px"),
-                            Ui.IconTextButton("hero-open-downloads", UiIcons.Download, "浏览下载", __ => _ = store.NavigateAsync(downloads), "btn hero-btn", tooltip: downloads, iconSize: "16px"),
-                            new Div { Class = (ClassValue)"hero-kbd-hint", Children = [new Text(store.EffectiveShortcutCompact("palette")), new Text("命令面板")] },
-                        ],
-                    },
-                ],
-            },
-        };
+            Class = (ClassValue)"hero-copy",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"hero-eyebrow",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"hero-dot" },
+                        new Text("AWAF ORBIT · v0.11.1") { Class = (ClassValue)"hero-eyebrow-text" },
+                    ],
+                },
+                new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },
+                new Text("一个用 C# 与 AwAUI 打造的原生文件工作台。快速浏览、即时预览、专注整理，不打扰你的思路。") { Class = (ClassValue)"hero-sub" },
+                new Div
+                {
+                    Class = (ClassValue)"hero-actions",
+                    Children =
+                    [
+                        Ui.IconTextButton("hero-open-home", UiIcons.FolderOpen, "打开个人文件夹", __ => _ = store.NavigateAsync(home), "btn primary hero-btn", tooltip: home, iconSize: "16px"),
+                        Ui.IconTextButton("hero-open-downloads", UiIcons.Download, "浏览下载", __ => _ = store.NavigateAsync(downloads), "btn hero-btn", tooltip: downloads, iconSize: "16px"),
+                        new Div { Class = (ClassValue)"hero-kbd-hint", Children = [new Text(store.EffectiveShortcutCompact("palette")), new Text("命令面板")] },
+                    ],
+                },
+            ],
+        });
         root.Children.Add(new Div { Class = (ClassValue)"home-hero", Children = heroChildren });
 
         // Stats

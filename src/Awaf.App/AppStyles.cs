@@ -2296,8 +2296,9 @@ public static class AppStyles
         }
         .app.solid-mode .file-scroll, .app-scope.solid-mode .file-scroll { padding: 2px 0 5px 0; }
         .app.solid-mode .file-row, .app-scope.solid-mode .file-row { height: 34px; margin: 0 4px 1px 4px; padding: 0 10px; border-radius: 2px; }
+        .app.solid-mode.density-compact .file-row, .app-scope.solid-mode.density-compact .file-row { height: 30px; margin: 0 4px 1px 4px; padding: 0 10px; }
         .app.solid-mode .column-pane.is-child, .app-scope.solid-mode .column-pane.is-child { background-color: var(--solid-window); }
-        .app.solid-mode .column-row, .app-scope.solid-mode .column-row { height: 30px; border-radius: 2px; }
+        .app.solid-mode .column-row, .app-scope.solid-mode .column-row { height: 34px; border-radius: 2px; }
         .app.solid-mode .list-item, .app-scope.solid-mode .list-item { border-radius: 2px; }
         .app.solid-mode .icon-card, .app-scope.solid-mode .icon-card,
         .app.solid-mode .photo-card, .app-scope.solid-mode .photo-card { border-radius: 4px; }

@@ -70,6 +70,7 @@ public sealed partial class AwafStore
         var mode = ViewMode.Peek();
         if (IsLibraryView && mode == Awaf.App.ViewMode.Columns) mode = Awaf.App.ViewMode.Details;
         bool compact = string.Equals(Density.Peek(), "compact", StringComparison.OrdinalIgnoreCase);
+        bool solid = SolidMode.Peek();
         var viewport = EffectiveFileViewport();
         if (mode == Awaf.App.ViewMode.Details)
         {
@@ -78,10 +79,10 @@ public sealed partial class AwafStore
                 offsetY,
                 viewport.Height,
                 columns: 1,
-                rowStride: VirtualWindowMath.DetailsStride(compact),
-                itemHeight: VirtualWindowMath.DetailsHeight(compact),
+                rowStride: VirtualWindowMath.DetailsStride(compact, solid),
+                itemHeight: VirtualWindowMath.DetailsHeight(compact, solid),
                 verticalGap: 0,
-                paddingTop: VirtualWindowMath.DetailsTopPadding(compact),
+                paddingTop: VirtualWindowMath.DetailsTopPadding(compact, solid),
                 virtualize: true);
             return ToFileWindowState(layout);
         }
@@ -131,7 +132,7 @@ public sealed partial class AwafStore
             return ToFileWindowState(layout);
         }
         return new FileWindowState(0, 0, Math.Max(0, totalRows), 1, 0, 0,
-            VirtualWindowMath.DetailsStride(compact), viewport.Height, false);
+            VirtualWindowMath.DetailsStride(compact, solid), viewport.Height, false);
     }
 
     static FileWindowState ToFileWindowState(FileWindowLayout layout) => new(

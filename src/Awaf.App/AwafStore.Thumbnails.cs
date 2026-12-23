@@ -7,15 +7,16 @@ public sealed partial class AwafStore
 {
     // ---- Thumbnail / preview image memory budgets -------------------------------------------------------
 
-    // Lowered budgets keep the worst-case decoded-image footprint bounded while still covering multiple
-    // screens of thumbnails and recent previews; caches are LRU and lazily refill on demand.
-    public const int MaxThumbnailCacheEntries = 64;
-    public const long MaxThumbnailCacheBytes = 24L * 1024 * 1024;
-    public const int MaxPendingThumbnailEntries = 32;
-    public const long MaxPendingThumbnailBytes = 8L * 1024 * 1024;
+    // Lowered solid-mode budgets (also the default profile) keep the worst-case decoded-image footprint bounded while
+    // still covering multiple screens of thumbnails and recent previews; caches are LRU and lazily refill on demand.
+    // Styled mode uses the slightly larger but still reduced MemoryBudget.Styled caps and trims on mode switch.
+    public const int MaxThumbnailCacheEntries = MemoryBudget.SolidThumbnailCacheMaxEntries;
+    public const long MaxThumbnailCacheBytes = MemoryBudget.SolidThumbnailCacheMaxBytes;
+    public const int MaxPendingThumbnailEntries = MemoryBudget.SolidPendingThumbnailMaxEntries;
+    public const long MaxPendingThumbnailBytes = MemoryBudget.SolidPendingThumbnailMaxBytes;
     public const int MaxThumbnailFailures = 512;
-    public const int MaxPreviewImageEntries = 8;
-    public const long MaxPreviewImageBytes = 16L * 1024 * 1024;
+    public const int MaxPreviewImageEntries = MemoryBudget.SolidPreviewImageMaxEntries;
+    public const long MaxPreviewImageBytes = MemoryBudget.SolidPreviewImageMaxBytes;
     public const int MaxConcurrentThumbnailLoads = 4;
     public const long MaxThumbnailFileBytes = 16L * 1024 * 1024;
 
@@ -41,10 +42,16 @@ public sealed partial class AwafStore
 
     public int ThumbnailCacheCount { get { lock (_thumbGate) return _thumbSources.Count; } }
     public long ThumbnailCacheBytes { get { lock (_thumbGate) return _thumbSources.Bytes; } }
+    public int ThumbnailCacheMaxEntries { get { lock (_thumbGate) return _thumbSources.MaxEntries; } }
+    public long ThumbnailCacheMaxBytes { get { lock (_thumbGate) return _thumbSources.MaxBytes; } }
     public int PendingThumbnailCount { get { lock (_thumbGate) return _thumbBytes.Count; } }
     public long PendingThumbnailBytes { get { lock (_thumbGate) return _thumbBytes.Bytes; } }
+    public int PendingThumbnailMaxEntries { get { lock (_thumbGate) return _thumbBytes.MaxEntries; } }
+    public long PendingThumbnailMaxBytes { get { lock (_thumbGate) return _thumbBytes.MaxBytes; } }
     public int PreviewImageCacheCount { get { lock (_thumbGate) return _previewImageSources.Count; } }
     public long PreviewImageCacheBytes { get { lock (_thumbGate) return _previewImageSources.Bytes; } }
+    public int PreviewImageMaxEntries { get { lock (_thumbGate) return _previewImageSources.MaxEntries; } }
+    public long PreviewImageMaxBytes { get { lock (_thumbGate) return _previewImageSources.MaxBytes; } }
     public int ThumbnailFailureCount { get { lock (_thumbGate) return _thumbFailed.Count; } }
     public int ThumbnailLoadsInFlight => Volatile.Read(ref _thumbnailLoadsInFlight);
     public int ThumbnailGeneration { get { lock (_thumbGate) return _thumbGeneration; } }
@@ -275,6 +282,21 @@ public sealed partial class AwafStore
             _previewImageSources.Clear();
         }
         if (trimSearchIndex) FileIndexService.TrimIndexCache(0);
+    }
+
+    /// <summary>
+    /// Applies the active solid/styled thumbnail and preview image budgets. Shrinking evicts least-recently-used
+    /// entries immediately; growing refills lazily on demand.
+    /// </summary>
+    internal void ApplyThumbnailMemoryBudget(MemoryBudgetProfile profile)
+    {
+        lock (_thumbGate)
+        {
+            if (_disposed) return;
+            _thumbSources.SetBudget(profile.ThumbnailCacheMaxEntries, profile.ThumbnailCacheMaxBytes);
+            _thumbBytes.SetBudget(profile.PendingThumbnailMaxEntries, profile.PendingThumbnailMaxBytes);
+            _previewImageSources.SetBudget(profile.PreviewImageMaxEntries, profile.PreviewImageMaxBytes);
+        }
     }
 
     void DisposeThumbnailMemory()

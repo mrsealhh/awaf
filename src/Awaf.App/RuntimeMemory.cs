@@ -62,6 +62,9 @@ public static class RuntimeMemory
     static long s_lastTrimManagedAfter;
     static long s_trimTotalDurationMs;
     static long s_attachedTick;
+    static WeakReference<UIRoot>? s_budgetRoot;
+    static long s_lastAppliedDecodedBudget;
+    static long s_lastAppliedEncodedBudget;
 
     public static int TrimCount => Volatile.Read(ref s_trimCount);
     public static int SkippedTrimCount => Volatile.Read(ref s_skippedTrims);
@@ -82,7 +85,14 @@ public static class RuntimeMemory
             s_backend = backend;
             s_attachedTick = Environment.TickCount64;
         }
-        TryApplyHostCacheBudgets(host.Root);
+        bool solid = true;
+        AwafStore? store = null;
+        lock (s_gate)
+        {
+            if (s_store is not null && s_store.TryGetTarget(out store)) solid = store.SolidMode.Peek();
+        }
+        TryApplyHostCacheBudgets(host.Root, MemoryBudget.For(solid));
+        TryApplyRendererCacheBudget(backend, MemoryBudget.For(solid));
         ScheduleStartupTrim();
         StartDiagnosticsIfRequested();
     }
@@ -95,6 +105,9 @@ public static class RuntimeMemory
             s_host = null;
             s_root = null;
             s_backend = null;
+            s_budgetRoot = null;
+            s_lastAppliedDecodedBudget = 0;
+            s_lastAppliedEncodedBudget = 0;
             if (s_startupTimer is not null) { try { s_startupTimer.Dispose(); } catch { } s_startupTimer = null; }
             if (s_coalesceTimer is not null) { try { s_coalesceTimer.Dispose(); } catch { } s_coalesceTimer = null; }
             if (s_diagnosticTimer is not null) { try { s_diagnosticTimer.Dispose(); } catch { } s_diagnosticTimer = null; }
@@ -117,17 +130,91 @@ public static class RuntimeMemory
         }
     }
 
-    /// <summary>Applies bounded image cache limits to a freshly attached UI root (safe to call repeatedly).</summary>
-    public static void TryApplyHostCacheBudgets(UIRoot? root)
+    /// <summary>Applies bounded image cache limits to a freshly attached UI root (defaults to the solid profile).</summary>
+    public static void TryApplyHostCacheBudgets(UIRoot? root) => TryApplyHostCacheBudgets(root, MemoryBudget.Solid);
+
+    /// <summary>Applies the image cache limits for the given appearance mode to a UI root (safe to call repeatedly).</summary>
+    public static void TryApplyHostCacheBudgets(UIRoot? root, bool solidMode) =>
+        TryApplyHostCacheBudgets(root, MemoryBudget.For(solidMode));
+
+    /// <summary>
+    /// Applies a memory profile to the root image caches. On initial attach this only lowers overly large budgets
+    /// (respecting an even smaller host-configured budget); on a mode switch it may raise a previously applied limit
+    /// back to the new profile while still never overriding a smaller host-configured limit.
+    /// </summary>
+    public static void TryApplyHostCacheBudgets(UIRoot? root, MemoryBudgetProfile profile)
     {
         if (root is null) return;
         try
         {
             var images = root.Images;
-            if (images.MaxRetainedDecodedBytes > MemoryBudget.RetainedImageBytes) images.MaxRetainedDecodedBytes = MemoryBudget.RetainedImageBytes;
-            if (images.MaxEncodedBytes > MemoryBudget.RetainedEncodedBytes) images.MaxEncodedBytes = MemoryBudget.RetainedEncodedBytes;
+            bool sameRoot = false;
+            long previousDecoded = 0, previousEncoded = 0;
+            lock (s_gate)
+            {
+                if (s_budgetRoot is not null && s_budgetRoot.TryGetTarget(out var tracked) && ReferenceEquals(tracked, root))
+                {
+                    sameRoot = true;
+                    previousDecoded = s_lastAppliedDecodedBudget;
+                    previousEncoded = s_lastAppliedEncodedBudget;
+                }
+            }
+            long currentDecoded = images.MaxRetainedDecodedBytes;
+            long currentEncoded = images.MaxEncodedBytes;
+            if (currentDecoded > profile.RetainedImageBytes ||
+                (sameRoot && previousDecoded > 0 && currentDecoded >= previousDecoded && profile.RetainedImageBytes > currentDecoded))
+                images.MaxRetainedDecodedBytes = profile.RetainedImageBytes;
+            if (currentEncoded > profile.RetainedEncodedBytes ||
+                (sameRoot && previousEncoded > 0 && currentEncoded >= previousEncoded && profile.RetainedEncodedBytes > currentEncoded))
+                images.MaxEncodedBytes = profile.RetainedEncodedBytes;
+            lock (s_gate)
+            {
+                s_budgetRoot = new WeakReference<UIRoot>(root);
+                s_lastAppliedDecodedBudget = images.MaxRetainedDecodedBytes;
+                s_lastAppliedEncodedBudget = images.MaxEncodedBytes;
+            }
         }
         catch { }
+    }
+
+    /// <summary>Updates renderer raster/glyph cache budgets when the appearance mode changes.</summary>
+    public static void TryApplyRendererCacheBudget(RenderBackend? backend, MemoryBudgetProfile profile)
+    {
+        if (backend is null) return;
+        try
+        {
+            backend.ConfigureCacheOptions(new RenderCacheOptions
+            {
+                MaxRasterImageCacheBytes = profile.RenderImageCacheBytes,
+                MaxGlyphCacheBytes = profile.RenderGlyphCacheBytes,
+            });
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Applies solid/styled memory profiles to the attached host, renderer and Shell icon cache, and trims
+    /// styled-only retained image/glyph caches when switching into solid mode. Safe headless (no attached host).
+    /// </summary>
+    public static void ApplyMemoryProfile(AwafStore? store, bool solidMode)
+    {
+        var profile = MemoryBudget.For(solidMode);
+        UIRoot? root;
+        RenderBackend? backend;
+        lock (s_gate)
+        {
+            root = s_root;
+            backend = s_backend;
+            if (s_store is null && store is not null) s_store = new WeakReference<AwafStore>(store);
+        }
+        TryApplyHostCacheBudgets(root, profile);
+        TryApplyRendererCacheBudget(backend, profile);
+        try { ShellIconService.ConfigureBudget(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
+        if (!solidMode) return;
+        // Releasing retained styled assets lets the next solid frame settle with only visible node references.
+        try { root?.Images.ClearRetained(); } catch { }
+        try { if (root?.TextEngine is { } textEngine) textEngine.ClearCaches(); } catch { }
+        try { if (root?.Host is { } host) host.TrimMemory(aggressive: true); } catch { }
     }
 
     static void ScheduleStartupTrim()
@@ -250,7 +337,9 @@ public static class RuntimeMemory
             try { root?.Images.ClearRetained(); } catch { }
             if (aggressive)
             {
-                try { ShellIconService.TrimCache(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes); } catch { }
+                MemoryBudgetProfile profile = MemoryBudget.Solid;
+                try { if (store is not null) profile = MemoryBudget.For(store.SolidMode.Peek()); } catch { }
+                try { ShellIconService.TrimCache(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
                 try { if (root?.TextEngine is { } textEngine) textEngine.ClearCaches(); } catch { }
             }
             // 2) Reclaim managed heap; compaction returns freed segments and shrinks private commit.

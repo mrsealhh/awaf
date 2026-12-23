@@ -59,9 +59,17 @@ public static class ShellIconService
     static int s_failures;
     static int s_resolved;
     static long s_version;
+    static int s_maxEntries = MaxEntries;
+    static long s_maxBytes = MaxEstimatedBytes;
 
     /// <summary>Monotonic cache version; bumped whenever an entry is added or the cache is cleared (diagnostics/tests).</summary>
     public static long Version => Interlocked.Read(ref s_version);
+
+    /// <summary>Active shell-icon entry cap (changes with the solid/styled memory profile).</summary>
+    public static int CurrentMaxEntries { get { lock (s_gate) return s_maxEntries; } }
+
+    /// <summary>Active shell-icon estimated-byte cap (changes with the solid/styled memory profile).</summary>
+    public static long CurrentMaxBytes { get { lock (s_gate) return s_maxBytes; } }
 
     sealed class CacheEntry(ShellIconInfo info)
     {
@@ -172,19 +180,43 @@ public static class ShellIconService
         if (maxBytes < 0) maxBytes = 0;
         lock (s_gate)
         {
-            while ((s_cache.Count > maxEntries || s_bytes > maxBytes) && s_lru.Last is { } tail)
-            {
-                var entry = tail.Value;
-                s_lru.RemoveLast();
-                if (s_cache.TryGetValue(entry.Key, out var node) && ReferenceEquals(node, tail))
-                    s_cache.Remove(entry.Key);
-                s_bytes -= entry.Info.EstimatedBytes;
-                s_evictions++;
-            }
-            if (s_bytes < 0) s_bytes = 0;
+            DetachToFitLocked(maxEntries, maxBytes);
             s_failed.Clear();
             s_failedOrder.Clear();
         }
+    }
+
+    /// <summary>
+    /// Applies a solid/styled memory profile to the cache. Shrinking detaches least-recently-used entries without
+    /// disposing caller-visible bitmaps; growing only raises the caps so the cache refills lazily.
+    /// </summary>
+    public static void ConfigureBudget(int maxEntries, long maxBytes)
+    {
+        if (maxEntries < 1) maxEntries = 1;
+        if (maxBytes < 0) maxBytes = 0;
+        lock (s_gate)
+        {
+            s_maxEntries = maxEntries;
+            s_maxBytes = maxBytes;
+            DetachToFitLocked(s_maxEntries, s_maxBytes);
+        }
+    }
+
+    static void DetachToFitLocked(int maxEntries, long maxBytes)
+    {
+        int evicted = 0;
+        while ((s_cache.Count > maxEntries || s_bytes > maxBytes) && s_lru.Last is { } tail)
+        {
+            var entry = tail.Value;
+            s_lru.RemoveLast();
+            if (s_cache.TryGetValue(entry.Key, out var node) && ReferenceEquals(node, tail))
+                s_cache.Remove(entry.Key);
+            s_bytes -= entry.Info.EstimatedBytes;
+            s_evictions++;
+            evicted++;
+        }
+        if (s_bytes < 0) s_bytes = 0;
+        if (evicted > 0) Interlocked.Increment(ref s_version);
     }
 
     internal static ShellIconRequest BuildEntryRequest(FileEntry entry, bool large)
@@ -351,7 +383,7 @@ public static class ShellIconService
             }
             s_resolved++;
             long estimated = created.EstimatedBytes;
-            if (estimated > MaxEstimatedBytes)
+            if (estimated > s_maxBytes)
             {
                 Release(created);
                 MarkFailedLocked(request.Key);
@@ -399,7 +431,7 @@ public static class ShellIconService
 
     static void EvictLocked()
     {
-        while ((s_lru.Count > MaxEntries || s_bytes > MaxEstimatedBytes) && s_lru.Last is { } tail)
+        while ((s_lru.Count > s_maxEntries || s_bytes > s_maxBytes) && s_lru.Last is { } tail)
         {
             var entry = tail.Value;
             s_lru.RemoveLast();
@@ -416,7 +448,7 @@ public static class ShellIconService
     {
         if (!s_failed.Add(key)) return;
         s_failedOrder.Enqueue(key);
-        while (s_failedOrder.Count > MaxEntries)
+        while (s_failedOrder.Count > s_maxEntries)
         {
             string oldest = s_failedOrder.Dequeue();
             s_failed.Remove(oldest);

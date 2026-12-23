@@ -71,34 +71,39 @@ public sealed class AwafApp : Component
     {
         StartupTrace.MarkOnce("app-build-start");
         var store = _store;
+        bool solidMode = store.SolidMode.Value;
         string backdropPath = store.BackdropImagePath.Value;
         _ = store.BackdropOpacity.Value;
         _ = store.BackdropVersion.Value;
-        var backdropSource = store.BackdropSource;
+        var backdropSource = solidMode ? null : store.BackdropSource;
         bool hasBackdrop = backdropSource is not null && backdropPath.Length > 0;
         var backdropChildren = new NodeList();
-        if (hasBackdrop)
+        // Solid mode hides the ambient layer via CSS; skip building its styled-only glow/grid/backdrop nodes entirely.
+        if (!solidMode)
         {
-            backdropChildren.Add(new Div
+            if (hasBackdrop)
             {
-                Class = (ClassValue)"bg-backdrop",
-                Children =
-                [
-                    new Image
-                    {
-                        Id = "bg-backdrop-image",
-                        Class = (ClassValue)"bg-backdrop-image",
-                        Source = backdropSource,
-                        Alt = "工作区背景图",
-                    },
-                    new Div { Class = (ClassValue)"bg-backdrop-dim" },
-                ],
-            });
+                backdropChildren.Add(new Div
+                {
+                    Class = (ClassValue)"bg-backdrop",
+                    Children =
+                    [
+                        new Image
+                        {
+                            Id = "bg-backdrop-image",
+                            Class = (ClassValue)"bg-backdrop-image",
+                            Source = backdropSource,
+                            Alt = "工作区背景图",
+                        },
+                        new Div { Class = (ClassValue)"bg-backdrop-dim" },
+                    ],
+                });
+            }
+            backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-a" });
+            backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-b" });
+            backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-c" });
+            backdropChildren.Add(new Div { Class = (ClassValue)"bg-grid" });
         }
-        backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-a" });
-        backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-b" });
-        backdropChildren.Add(new Div { Class = (ClassValue)"bg-glow glow-c" });
-        backdropChildren.Add(new Div { Class = (ClassValue)"bg-grid" });
 
         var rootChildren = new NodeList
         {

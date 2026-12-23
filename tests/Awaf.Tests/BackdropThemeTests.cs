@@ -241,6 +241,7 @@ public sealed class BackdropThemeTests
         int version;
         using (var store = NewStore(persist: true, settingsPath: settingsPath))
         {
+            store.SetSolidMode(false);
             Assert.False(store.HasBackdrop);
             version = store.BackdropVersion.Peek();
             Assert.True(store.SetBackdropImage("  \"" + image + "\"  ", out string error), error);
@@ -274,6 +275,7 @@ public sealed class BackdropThemeTests
         using var ws = new TempWorkspace("backdrop-cache");
         string image = WriteTinyPng(ws);
         using var store = NewStore();
+        store.SetSolidMode(false);
         Assert.True(store.SetBackdropImage(image));
         Assert.Equal(1, store.BackdropReadCount);
         var firstSource = store.BackdropSource;
@@ -319,6 +321,7 @@ public sealed class BackdropThemeTests
         string image = WriteTinyPng(ws);
         string textFile = ws.WriteBytes("not-image.txt", TinyPng);
         using var store = NewStore();
+        store.SetSolidMode(false);
         Assert.True(store.SetBackdropImage(image));
         int version = store.BackdropVersion.Peek();
 
@@ -340,6 +343,7 @@ public sealed class BackdropThemeTests
         string missing = ws.PathOf("missing.png");
         string directory = ws.Dir("folder.png");
         using var store = NewStore();
+        store.SetSolidMode(false);
 
         Assert.True(store.SetBackdropImage(image));
         Assert.False(store.SetBackdropImage(missing, out string missingError));
@@ -427,7 +431,7 @@ public sealed class BackdropThemeTests
             store.SetAccent("ember");
             store.ToggleHidden();
             store.SetThemePreset("sunset");
-            store.SetSolidMode(true);
+            store.SetSolidMode(false);
             store.SetGlassOpacity(0.60);
             store.SetDensity("compact");
             store.SetBackdropOpacity(0.45);
@@ -435,8 +439,8 @@ public sealed class BackdropThemeTests
             int version = store.BackdropVersion.Peek();
 
             store.ResetAppearance();
-            Assert.False(store.SolidMode.Peek());
-            Assert.DoesNotContain("solid-mode", ThemeRuntime.RootClass(store));
+            Assert.True(store.SolidMode.Peek());
+            Assert.Contains("solid-mode", ThemeRuntime.RootClass(store).Split(' '));
             Assert.Equal("", store.BackdropImagePath.Peek());
             Assert.Equal("", store.ThemeBackdropDraft.Peek());
             Assert.Equal("", store.BackdropError.Peek());
@@ -497,6 +501,7 @@ public sealed class BackdropThemeTests
         using var ws = new TempWorkspace("backdrop-dispose");
         string image = WriteTinyPng(ws);
         var store = NewStore();
+        store.SetSolidMode(false);
         Assert.True(store.SetBackdropImage(image));
         Assert.NotNull(store.BackdropSource);
         store.Dispose();
@@ -515,6 +520,7 @@ public sealed class BackdropThemeTests
         using var ws = new TempWorkspace("backdrop-theme");
         string image = WriteTinyPng(ws);
         using var store = NewStore();
+        store.SetSolidMode(false);
         Assert.DoesNotContain("has-backdrop", ThemeRuntime.RootClass(store));
         Assert.DoesNotContain("--backdrop-opacity", ThemeRuntime.BuildDynamicCss(store));
 
@@ -574,7 +580,14 @@ public sealed class BackdropThemeTests
         Assert.DoesNotContain("has-backdrop", app.RequireById("app-root").ClassName);
         Assert.Equal(0, app.Descendants().Count(e => e.Classes.Contains("bg-backdrop")));
         var bgLayer = FindByClass(app, "bg-layer");
-        Assert.Equal(4, bgLayer.Children.Count);
+        Assert.Empty(bgLayer.Children);
+        Assert.Contains("solid-mode", app.RequireById("app-root").ClassName.Split(' '));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+
+        store.SetSolidMode(false);
+        app.Pump(4);
+        Assert.Equal(4, FindByClass(app, "bg-layer").Children.Count);
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
     }
@@ -585,6 +598,7 @@ public sealed class BackdropThemeTests
         using var ws = new TempWorkspace("backdrop-headless");
         string image = WriteTinyPng(ws);
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store, 1440, 900);
         Assert.True(store.SetBackdropImage(image));
         app.Pump(5);
@@ -637,6 +651,7 @@ public sealed class BackdropThemeTests
         using var ws = new TempWorkspace("backdrop-presets");
         string image = WriteTinyPng(ws);
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store, 1440, 900);
         Assert.True(store.SetBackdropImage(image));
         app.Pump(4);
@@ -677,6 +692,7 @@ public sealed class BackdropThemeTests
         string image = WriteTinyPng(ws);
         string badFile = ws.Write("bad.txt", "not allowed");
         using var store = NewStore();
+        store.SetSolidMode(false);
         using var app = HeadlessApp.Start(store, 1440, 900);
         store.OpenSettings();
         app.Pump(4);
@@ -754,6 +770,7 @@ public sealed class BackdropThemeTests
         using (var store = NewStore(persist: true, settingsPath: settingsPath, indexDirectory: ws.Dir("profile/index")))
         using (var app = HeadlessApp.Start(store, 1440, 900))
         {
+            store.SetSolidMode(false);
             store.OpenSettings();
             app.Pump(4);
             var scroll = FindByClass(app, "settings-scroll");

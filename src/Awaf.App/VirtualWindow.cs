@@ -37,12 +37,18 @@ public static class VirtualWindowMath
     public const int VirtualizeThreshold = 120;
 
     // Details rows: height 38px + 2px bottom margin = 40px stride; compact 30 + 1 = 31px.
+    // Solid mode uses compact classic rows: height 34px + 1px bottom margin = 35px stride (compact stays 31px).
     public const double DetailsRowHeight = 38;
     public const double DetailsRowHeightCompact = 30;
     public const double DetailsRowStride = 40;
     public const double DetailsRowStrideCompact = 31;
     public const double DetailsPaddingTop = 3;
     public const double DetailsPaddingTopCompact = 2;
+    public const double SolidDetailsRowHeight = 34;
+    public const double SolidDetailsRowStride = 35;
+    public const double SolidDetailsPaddingTop = 2;
+    public const double DetailsPaddingBottom = 7;
+    public const double DetailsPaddingBottomCompact = 5;
 
     // List items: width 228px + 6px column gap; height 32px + 2px row gap; compact 214/5, 27/1.
     public const double ListItemWidth = 228;
@@ -92,9 +98,14 @@ public static class VirtualWindowMath
     public const double ColumnPaddingTop = 5;
     public const double ColumnPaddingBottom = 8;
 
-    public static double DetailsStride(bool compact) => compact ? DetailsRowStrideCompact : DetailsRowStride;
-    public static double DetailsHeight(bool compact) => compact ? DetailsRowHeightCompact : DetailsRowHeight;
-    public static double DetailsTopPadding(bool compact) => compact ? DetailsPaddingTopCompact : DetailsPaddingTop;
+    public static double DetailsStride(bool compact, bool solid = false) =>
+        compact ? DetailsRowStrideCompact : solid ? SolidDetailsRowStride : DetailsRowStride;
+    public static double DetailsHeight(bool compact, bool solid = false) =>
+        compact ? DetailsRowHeightCompact : solid ? SolidDetailsRowHeight : DetailsRowHeight;
+    public static double DetailsTopPadding(bool compact, bool solid = false) =>
+        compact ? DetailsPaddingTopCompact : solid ? SolidDetailsPaddingTop : DetailsPaddingTop;
+    public static double DetailsBottomPadding(bool compact) =>
+        compact ? DetailsPaddingBottomCompact : DetailsPaddingBottom;
 
     public static double ListStride(bool compact) => compact ? ListRowStrideCompact : ListRowStride;
     public static double ListHeight(bool compact) => compact ? ListItemHeightCompact : ListItemHeight;

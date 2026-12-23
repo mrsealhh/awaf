@@ -151,6 +151,28 @@ public sealed class VirtualScrollTests
     }
 
     [Fact]
+    public void WindowMath_DetailsStride_MatchesSolidAndStyledCssRowHeights()
+    {
+        // Styled: 38px row + 2px margin = 40px; solid: 34px + 1px = 35px; compact stays 30px + 1px = 31px.
+        Assert.Equal(40, VirtualWindowMath.DetailsStride(compact: false, solid: false));
+        Assert.Equal(38, VirtualWindowMath.DetailsHeight(compact: false, solid: false));
+        Assert.Equal(3, VirtualWindowMath.DetailsTopPadding(compact: false, solid: false));
+        Assert.Equal(35, VirtualWindowMath.DetailsStride(compact: false, solid: true));
+        Assert.Equal(34, VirtualWindowMath.DetailsHeight(compact: false, solid: true));
+        Assert.Equal(2, VirtualWindowMath.DetailsTopPadding(compact: false, solid: true));
+        Assert.Equal(31, VirtualWindowMath.DetailsStride(compact: true, solid: false));
+        Assert.Equal(31, VirtualWindowMath.DetailsStride(compact: true, solid: true));
+
+        using var store = NewStore();
+        store.SetDensity("compact");
+        Assert.Equal(31, store.ComputeFileWindowSnapshot(5_000, 0).RowStride, 3);
+        store.SetDensity("comfortable");
+        Assert.Equal(35, store.ComputeFileWindowSnapshot(5_000, 0).RowStride, 3);
+        store.SetSolidMode(false);
+        Assert.Equal(40, store.ComputeFileWindowSnapshot(5_000, 0).RowStride, 3);
+    }
+
+    [Fact]
     public void WindowMath_QuantizesWindowUpdates_ToOverscanChunks()
     {
         const double stride = VirtualWindowMath.DetailsRowStride;
@@ -205,7 +227,9 @@ public sealed class VirtualScrollTests
         Assert.Null(app.FindById("load-more-btn"));
 
         var controller = store.FileScrollController;
-        double expectedContent = 5_000 * VirtualWindowMath.DetailsRowStride + 10; // scroll padding 3 + 7
+        bool solid = store.SolidMode.Peek();
+        double padding = VirtualWindowMath.DetailsTopPadding(compact: false, solid) + VirtualWindowMath.DetailsBottomPadding(compact: false);
+        double expectedContent = 5_000 * window.RowStride + padding;
         Assert.InRange(Math.Abs(controller.ContentSize.Height - expectedContent), 0, 6);
         Assert.True(controller.MaxOffset.Y > expectedContent - controller.ViewportSize.Height - 10);
         AssertClean(app);
@@ -219,7 +243,7 @@ public sealed class VirtualScrollTests
         using var _store = store;
         using var _app = app;
 
-        double midOffset = 2_000 * VirtualWindowMath.DetailsRowStride;
+        double midOffset = 2_000 * store.FileWindow.Peek().RowStride;
         store.ScrollFileTo(midOffset);
         app.Pump(3);
         var mid = store.FileWindow.Peek();
@@ -486,7 +510,7 @@ public sealed class VirtualScrollTests
 
         store.SelectPath(entries[0].Path);
         app.Pump(2);
-        store.ScrollFileTo(200 * VirtualWindowMath.DetailsRowStride);
+        store.ScrollFileTo(200 * store.FileWindow.Peek().RowStride);
         app.Pump(3);
         Assert.True(store.WindowStart > 0);
 
@@ -500,7 +524,7 @@ public sealed class VirtualScrollTests
         Assert.True(store.IsFileWindowed);
         Assert.InRange(Rows(app).Count, 10, VirtualWindowMath.WindowCapItems);
 
-        store.ScrollFileTo(150 * VirtualWindowMath.DetailsRowStride);
+        store.ScrollFileTo(150 * store.FileWindow.Peek().RowStride);
         app.Pump(3);
         Assert.True(store.WindowStart > 0);
         store.SetSort(SortColumn.Size, descending: true);
@@ -593,7 +617,7 @@ public sealed class VirtualScrollTests
         var (store, app, _) = StartSynthetic(ws, 800);
         using var _store = store;
         using var _app = app;
-        store.ScrollFileTo(200 * VirtualWindowMath.DetailsRowStride);
+        store.ScrollFileTo(200 * store.FileWindow.Peek().RowStride);
         app.Pump(3);
         Assert.True(store.WindowStart > 0);
         Assert.True(store.FileScrollOffsetY > 0);
@@ -808,14 +832,15 @@ public sealed class VirtualScrollTests
         store.SetDensity("compact");
         app.Pump(4);
         var window = store.FileWindow.Peek();
-        Assert.Equal(VirtualWindowMath.DetailsRowStrideCompact, window.RowStride, 3);
+        bool solid = store.SolidMode.Peek();
+        Assert.Equal(VirtualWindowMath.DetailsStride(compact: true, solid), window.RowStride, 3);
         Assert.Equal(0, window.Start);
         Assert.InRange(Rows(app).Count, 10, VirtualWindowMath.WindowCapItems);
         var row0 = app.RequireById("row-0");
         Assert.InRange(row0.BoundingRect.Height, 29, 31);
         store.SetDensity("comfortable");
         app.Pump(4);
-        Assert.Equal(VirtualWindowMath.DetailsRowStride, store.FileWindow.Peek().RowStride, 3);
+        Assert.Equal(VirtualWindowMath.DetailsStride(compact: false, solid), store.FileWindow.Peek().RowStride, 3);
         AssertClean(app);
     }
 
@@ -1230,7 +1255,7 @@ public sealed class VirtualScrollTests
         Assert.Equal(10_000, store.CurrentRows.Count);
 
         var sw = Stopwatch.StartNew();
-        store.ScrollFileTo(5_000 * VirtualWindowMath.DetailsRowStride);
+        store.ScrollFileTo(5_000 * store.FileWindow.Peek().RowStride);
         app.Pump(3);
         sw.Stop();
         var rowsMid = Rows(app);

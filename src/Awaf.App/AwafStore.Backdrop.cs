@@ -30,13 +30,16 @@ public sealed partial class AwafStore
             return false;
         }
 
+        bool solid = SolidMode.Peek();
         ImageSource? previousSource = _backdropService.CurrentSource;
         if (_backdropService.TryLoad(path, out BackdropImageInfo? info, out string loadError) && info is not null)
         {
             string previousPath = BackdropImagePath.Peek();
             bool pathChanged = !string.Equals(previousPath, info.Path, StringComparison.OrdinalIgnoreCase);
-            bool sourceChanged = !ReferenceEquals(previousSource, info.Source);
+            bool sourceChanged = !solid && !ReferenceEquals(previousSource, info.Source);
             bool hadError = BackdropError.Peek().Length > 0;
+            // Solid mode hides the workspace backdrop: validate/apply the path but never retain the decoded styled bitmap.
+            if (solid) _backdropService.Clear();
             BackdropImagePath.Value = info.Path;
             BackdropError.Value = "";
             ThemeBackdropDraft.Value = info.Path;
@@ -96,11 +99,13 @@ public sealed partial class AwafStore
         string path = BackdropImagePath.Peek();
         if (path.Length == 0) return false;
 
+        bool solid = SolidMode.Peek();
         BackdropImageInfo? before = _backdropService.Current;
         if (_backdropService.TryLoad(path, out BackdropImageInfo? info, out _) && info is not null)
         {
-            bool sourceChanged = !ReferenceEquals(before?.Source, info.Source);
-            bool pathChanged = !string.Equals(before?.Path, info.Path, StringComparison.OrdinalIgnoreCase);
+            bool sourceChanged = !solid && !ReferenceEquals(before?.Source, info.Source);
+            bool pathChanged = !string.Equals(before?.Path ?? path, info.Path, StringComparison.OrdinalIgnoreCase);
+            if (solid) _backdropService.Clear();
             if (!sourceChanged && !pathChanged) return false;
             BackdropImagePath.Value = info.Path;
             ThemeBackdropDraft.Value = info.Path;
@@ -125,8 +130,10 @@ public sealed partial class AwafStore
     {
         _backdropService.Clear();
         BackdropError.Value = "";
+        bool solid = SolidMode.Peek();
         if (normalizedPath.Length > 0 && _backdropService.TryLoad(normalizedPath, out BackdropImageInfo? info, out _) && info is not null)
         {
+            if (solid) _backdropService.Clear();
             BackdropImagePath.Value = info.Path;
             ThemeBackdropDraft.Value = info.Path;
         }
@@ -137,6 +144,40 @@ public sealed partial class AwafStore
             ThemeBackdropDraft.Value = "";
         }
         BackdropVersion.Value++;
+    }
+
+    /// <summary>
+    /// Releases the decoded backdrop bitmap when entering solid mode and reloads it lazily when returning to styled mode.
+    /// The saved path is preserved across the switch so the styled visual returns exactly as configured.
+    /// </summary>
+    void SyncBackdropForSolidMode(bool solidMode)
+    {
+        if (solidMode)
+        {
+            bool hadDecoded = _backdropService.HasCached || _backdropService.CurrentSource is not null;
+            if (hadDecoded) _backdropService.Clear();
+            if (hadDecoded) BackdropVersion.Value++;
+            ThemeRuntime.ApplyDynamicTheme(this);
+            return;
+        }
+        string path = BackdropImagePath.Peek();
+        if (path.Length == 0) return;
+        if (_backdropService.CurrentSource is not null) return;
+        if (_backdropService.TryLoad(path, out BackdropImageInfo? info, out _) && info is not null)
+        {
+            BackdropImagePath.Value = info.Path;
+            ThemeBackdropDraft.Value = info.Path;
+            BackdropError.Value = "";
+        }
+        else
+        {
+            _backdropService.Clear();
+            BackdropImagePath.Value = "";
+            ThemeBackdropDraft.Value = "";
+            BackdropError.Value = "";
+        }
+        BackdropVersion.Value++;
+        ThemeRuntime.ApplyDynamicTheme(this);
     }
 
     bool ResetBackdropForAppearance()
