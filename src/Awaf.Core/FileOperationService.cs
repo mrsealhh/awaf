@@ -45,6 +45,15 @@ public delegate Task<FileConflictDecision> FileConflictResolver(FileConflictInfo
 /// </summary>
 public sealed class FileOperationService
 {
+    readonly OperationJournalService? _journals;
+
+    public FileOperationService() { }
+
+    public FileOperationService(OperationJournalService? journals)
+    {
+        _journals = journals;
+    }
+
     static readonly EnumerationOptions s_enumeration = new()
     {
         IgnoreInaccessible = true,
@@ -329,10 +338,11 @@ public sealed class FileOperationService
     /// Streams a single file with cooperative pause checkpoints and cancellation. The destination is created
     /// exclusively and removed again if the copy is cancelled or fails, so no partial target is left behind.
     /// </summary>
-    static void CopyFilePausable(string source, string destination, OperationPauseGate? gate, Action<long>? onProgress, CancellationToken ct, bool overwrite = false)
+    static void CopyFilePausable(string source, string destination, OperationPauseGate? gate, Action<long>? onProgress, CancellationToken ct, bool overwrite = false, Action<string>? onTempCreated = null, Action<string>? onTempRemoved = null)
     {
         Checkpoint(gate, ct);
         bool created = false;
+        bool tempTracked = false;
         long copied = 0;
         string? directory = Path.GetDirectoryName(destination);
         string tempPath = overwrite && !string.IsNullOrEmpty(directory)
@@ -340,6 +350,11 @@ public sealed class FileOperationService
             : destination;
         try
         {
+            if (overwrite && !string.Equals(tempPath, destination, StringComparison.OrdinalIgnoreCase))
+            {
+                onTempCreated?.Invoke(tempPath);
+                tempTracked = true;
+            }
             using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize, FileOptions.SequentialScan))
             using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize, FileOptions.SequentialScan))
             {
@@ -361,12 +376,18 @@ public sealed class FileOperationService
                 // Atomic replace only after the complete stream was written: cancel/failure leaves the old file intact.
                 File.Move(tempPath, destination, overwrite: true);
                 created = false;
+                if (tempTracked)
+                {
+                    onTempRemoved?.Invoke(tempPath);
+                    tempTracked = false;
+                }
             }
         }
         catch
         {
             // The using blocks above have already closed the streams.
             if (created) TryDeleteFile(tempPath);
+            if (tempTracked) onTempRemoved?.Invoke(tempPath);
             throw;
         }
         Checkpoint(gate, ct);
@@ -379,9 +400,10 @@ public sealed class FileOperationService
         IProgress<FileOperationProgress>? progress = null,
         CancellationToken ct = default,
         OperationPauseGate? gate = null,
-        FileConflictResolver? conflictResolver = null)
+        FileConflictResolver? conflictResolver = null,
+        OperationJournalService? journal = null)
     {
-        return Task.Run(() => CopyCoreAsync(sources, destinationDirectory, progress, gate, conflictResolver, ct), ct);
+        return Task.Run(() => CopyCoreAsync(sources, destinationDirectory, progress, gate, conflictResolver, ct, journal ?? _journals), ct);
     }
 
     public Task<FileOperationResult> MoveAsync(
@@ -390,9 +412,10 @@ public sealed class FileOperationService
         IProgress<FileOperationProgress>? progress = null,
         CancellationToken ct = default,
         OperationPauseGate? gate = null,
-        FileConflictResolver? conflictResolver = null)
+        FileConflictResolver? conflictResolver = null,
+        OperationJournalService? journal = null)
     {
-        return Task.Run(() => MoveCoreAsync(sources, destinationDirectory, progress, gate, conflictResolver, ct), ct);
+        return Task.Run(() => MoveCoreAsync(sources, destinationDirectory, progress, gate, conflictResolver, ct, journal ?? _journals), ct);
     }
 
     public Task<FileOperationResult> DeletePermanentAsync(
@@ -471,10 +494,12 @@ public sealed class FileOperationService
 
     // ---- Core copy ---------------------------------------------------------------------------------------
 
-    async Task<FileOperationResult> CopyCoreAsync(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, FileConflictResolver? conflictResolver, CancellationToken ct)
+    async Task<FileOperationResult> CopyCoreAsync(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, FileConflictResolver? conflictResolver, CancellationToken ct, OperationJournalService? journalService = null)
     {
         var errors = new List<string>();
         var groups = new List<WorkGroup>();
+        var journalItems = new List<OperationJournalItem>();
+        var groupJournalIndexes = new List<int>();
         int skipped = 0;
         string destDir;
         try
@@ -506,7 +531,19 @@ public sealed class FileOperationService
                     FileConflictDecision decision = conflictResolver is null
                         ? FileConflictDecision.Rename
                         : await conflictResolver(new FileConflictInfo(src, dest, name, isDir, IsMove: false), ct).ConfigureAwait(false);
-                    if (decision == FileConflictDecision.Skip) { skipped++; continue; }
+                    if (decision == FileConflictDecision.Skip)
+                    {
+                        skipped++;
+                        journalItems.Add(new OperationJournalItem
+                        {
+                            Source = src,
+                            Destination = dest,
+                            IsDirectory = isDir,
+                            Status = OperationJournalItemStatus.Skipped,
+                            CompletedAtUtc = DateTimeOffset.UtcNow,
+                        });
+                        continue;
+                    }
                     if (decision == FileConflictDecision.Replace)
                     {
                         overwrite = true;
@@ -526,6 +563,16 @@ public sealed class FileOperationService
                 var plan = new List<WorkItem>();
                 BuildCopyPlan(src, dest, plan, errors, gate, ct);
                 groups.Add(new WorkGroup(src, dest, isDir, plan, overwrite));
+                journalItems.Add(new OperationJournalItem
+                {
+                    Source = src,
+                    Destination = dest,
+                    IsDirectory = isDir,
+                    Overwrite = overwrite,
+                    Status = OperationJournalItemStatus.Pending,
+                    Size = plan.Sum(i => i.Size),
+                });
+                groupJournalIndexes.Add(journalItems.Count - 1);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { errors.Add(DirectoryLister.FriendlyError(ex)); }
@@ -533,55 +580,97 @@ public sealed class FileOperationService
 
         int total = groups.Sum(g => g.Plan.Count);
         long totalBytes = groups.Sum(g => g.Plan.Sum(i => i.Size));
+        OperationJournal? journal = journalService is not null && journalItems.Count > 0
+            ? journalService.Begin(OperationJournalKind.Copy, destDir, journalItems, totalBytes)
+            : null;
+        Action<string>? onTempCreated = journal is not null && journalService is not null ? p => journalService.RecordTempFile(journal, p) : null;
+        Action<string>? onTempRemoved = journal is not null && journalService is not null ? p => journalService.RemoveTempFile(journal, p) : null;
         var tracker = new ProgressTracker("复制", total, totalBytes, progress);
         int completed = 0;
         long bytesDone = 0;
         var items = new List<FileOperationItem>();
 
-        foreach (var group in groups)
+        try
         {
-            Checkpoint(gate, ct);
-            foreach (var work in group.Plan)
+            for (int groupIndex = 0; groupIndex < groups.Count; groupIndex++)
             {
+                var group = groups[groupIndex];
+                OperationJournalItem? journalItem = journal is not null && groupJournalIndexes[groupIndex] < journal.Items.Count
+                    ? journal.Items[groupJournalIndexes[groupIndex]]
+                    : null;
+                int errorsBeforeGroup = errors.Count;
                 Checkpoint(gate, ct);
-                try
+                foreach (var work in group.Plan)
                 {
-                    if (work.IsDirectory)
+                    Checkpoint(gate, ct);
+                    try
                     {
-                        Directory.CreateDirectory(work.Destination);
-                    }
-                    else
-                    {
-                        string? parent = Path.GetDirectoryName(work.Destination);
-                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                        if (group.Overwrite || !File.Exists(work.Destination))
+                        if (work.IsDirectory)
                         {
-                            long baseBytes = bytesDone;
-                            CopyFilePausable(work.Source, work.Destination, gate,
-                                copied => tracker.Report(Path.GetFileName(work.Source), completed, baseBytes + Math.Min(copied, work.Size)), ct, overwrite: group.Overwrite);
-                            try { File.SetLastWriteTime(work.Destination, File.GetLastWriteTime(work.Source)); } catch { }
-                            try
-                            {
-                                var attrs = File.GetAttributes(work.Source);
-                                File.SetAttributes(work.Destination, attrs & ~(FileAttributes.ReparsePoint | FileAttributes.Offline));
-                            }
-                            catch { }
+                            Directory.CreateDirectory(work.Destination);
                         }
+                        else
+                        {
+                            string? parent = Path.GetDirectoryName(work.Destination);
+                            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                            if (group.Overwrite || !File.Exists(work.Destination))
+                            {
+                                long baseBytes = bytesDone;
+                                CopyFilePausable(work.Source, work.Destination, gate,
+                                    copied => tracker.Report(Path.GetFileName(work.Source), completed, baseBytes + Math.Min(copied, work.Size)), ct, overwrite: group.Overwrite,
+                                    onTempCreated: onTempCreated, onTempRemoved: onTempRemoved);
+                                try { File.SetLastWriteTime(work.Destination, File.GetLastWriteTime(work.Source)); } catch { }
+                                try
+                                {
+                                    var attrs = File.GetAttributes(work.Source);
+                                    File.SetAttributes(work.Destination, attrs & ~(FileAttributes.ReparsePoint | FileAttributes.Offline));
+                                }
+                                catch { }
+                            }
+                        }
+                        bytesDone += work.Size;
                     }
-                    bytesDone += work.Size;
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        errors.Add($"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}");
+                    }
+                    completed++;
+                    tracker.Report(Path.GetFileName(work.Source), completed, bytesDone);
                 }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex)
+                if (PathUtil.Exists(group.Destination))
+                    items.Add(new FileOperationItem(group.Source, group.Destination, group.IsDirectory, group.Overwrite));
+                if (journal is not null && journalService is not null && journalItem is not null)
                 {
-                    errors.Add($"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}");
+                    if (errors.Count > errorsBeforeGroup)
+                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Failed, errors[^1]);
+                    else if (PathUtil.Exists(group.Destination))
+                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Completed);
+                    else
+                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Failed, "目标未生成。");
                 }
-                completed++;
-                tracker.Report(Path.GetFileName(work.Source), completed, bytesDone);
             }
-            if (PathUtil.Exists(group.Destination))
-                items.Add(new FileOperationItem(group.Source, group.Destination, group.IsDirectory, group.Overwrite));
+        }
+        catch (OperationCanceledException)
+        {
+            if (journal is not null && journalService is not null)
+                journalService.Finish(journal, OperationJournalStatus.Cancelled, "已取消");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (journal is not null && journalService is not null)
+                journalService.Finish(journal, OperationJournalStatus.Failed, ex.Message);
+            throw;
         }
         tracker.Complete();
+        if (journal is not null && journalService is not null)
+        {
+            if (errors.Count > 0)
+                journalService.Finish(journal, OperationJournalStatus.Failed, errors[0]);
+            else
+                journalService.Finish(journal, OperationJournalStatus.Completed);
+        }
         return new FileOperationResult(items, errors, skipped);
     }
 
@@ -614,10 +703,12 @@ public sealed class FileOperationService
 
     // ---- Core move ---------------------------------------------------------------------------------------
 
-    async Task<FileOperationResult> MoveCoreAsync(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, FileConflictResolver? conflictResolver, CancellationToken ct)
+    async Task<FileOperationResult> MoveCoreAsync(IReadOnlyList<string> sources, string destinationDirectory, IProgress<FileOperationProgress>? progress, OperationPauseGate? gate, FileConflictResolver? conflictResolver, CancellationToken ct, OperationJournalService? journalService = null)
     {
         var items = new List<FileOperationItem>();
         var errors = new List<string>();
+        var journalItems = new List<OperationJournalItem>();
+        var pendingJournalIndexes = new List<int>();
         int skipped = 0;
         string destDir;
         try
@@ -652,88 +743,499 @@ public sealed class FileOperationService
                     FileConflictDecision decision = conflictResolver is null
                         ? FileConflictDecision.Rename
                         : await conflictResolver(new FileConflictInfo(src, dest, name, isDir, IsMove: true), ct).ConfigureAwait(false);
-                    if (decision == FileConflictDecision.Skip) { skipped++; continue; }
+                    if (decision == FileConflictDecision.Skip)
+                    {
+                        skipped++;
+                        journalItems.Add(new OperationJournalItem
+                        {
+                            Source = src,
+                            Destination = dest,
+                            IsDirectory = isDir,
+                            Status = OperationJournalItemStatus.Skipped,
+                            CompletedAtUtc = DateTimeOffset.UtcNow,
+                        });
+                        continue;
+                    }
                     if (decision == FileConflictDecision.Replace) overwrite = true;
                     else dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: false);
                 }
                 pending.Add((src, dest, isDir, overwrite));
+                journalItems.Add(new OperationJournalItem
+                {
+                    Source = src,
+                    Destination = dest,
+                    IsDirectory = isDir,
+                    Overwrite = overwrite,
+                    Status = OperationJournalItemStatus.Pending,
+                    Size = isDir ? 0 : TryGetFileSize(src),
+                });
+                pendingJournalIndexes.Add(journalItems.Count - 1);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { errors.Add(DirectoryLister.FriendlyError(ex)); }
         }
 
+        long totalBytes = journalItems.Sum(i => i.Size);
+        OperationJournal? journal = journalService is not null && journalItems.Count > 0
+            ? journalService.Begin(OperationJournalKind.Move, destDir, journalItems, totalBytes)
+            : null;
+        Action<string>? onTempCreated = journal is not null && journalService is not null ? p => journalService.RecordTempFile(journal, p) : null;
+        Action<string>? onTempRemoved = journal is not null && journalService is not null ? p => journalService.RemoveTempFile(journal, p) : null;
         int total = pending.Count;
         int completed = 0;
-        foreach (var (src, dest, isDir, overwrite) in pending)
+        try
         {
-            Checkpoint(gate, ct);
-            bool moved = false;
-            bool fallback = false;
-            bool mergeDirectory = overwrite && isDir && Directory.Exists(dest);
-            if (mergeDirectory)
+            for (int pendingIndex = 0; pendingIndex < pending.Count; pendingIndex++)
             {
-                fallback = true;
-            }
-            else
-            {
-                try
+                var (src, dest, isDir, overwrite) = pending[pendingIndex];
+                OperationJournalItem? journalItem = journal is not null && pendingJournalIndexes[pendingIndex] < journal.Items.Count
+                    ? journal.Items[pendingJournalIndexes[pendingIndex]]
+                    : null;
+                int errorsBeforeItem = errors.Count;
+                Checkpoint(gate, ct);
+                bool moved = false;
+                bool fallback = false;
+                bool mergeDirectory = overwrite && isDir && Directory.Exists(dest);
+                if (mergeDirectory)
                 {
-                    if (overwrite)
-                    {
-                        if (!isDir && Directory.Exists(dest)) DeletePathPermanently(dest, gate, ct);
-                        else if (isDir && File.Exists(dest)) DeletePathPermanently(dest, gate, ct);
-                    }
-                    MoveRaw(src, dest, isDir, overwrite);
-                    moved = true;
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (IOException)
-                {
-                    // Cross-volume move (or an overwrite directory merge): copy the tree, then remove the source only when everything copied.
                     fallback = true;
                 }
-                catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
-            }
-            if (!moved && fallback)
-            {
-                try
+                else
                 {
-                    var errorsBefore = errors.Count;
-                    var plan = new List<WorkItem>();
-                    BuildCopyPlan(src, dest, plan, errors, gate, ct);
-                    long bytes = 0; long totalBytes = plan.Sum(p => p.Size);
-                    foreach (var work in plan)
+                    try
                     {
-                        Checkpoint(gate, ct);
-                        if (errors.Count > errorsBefore) throw new IOException("复制阶段出现错误，已保留源文件夹。");
-                        if (work.IsDirectory) Directory.CreateDirectory(work.Destination);
-                        else
+                        if (overwrite)
                         {
-                            string? parent = Path.GetDirectoryName(work.Destination);
-                            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                            if (overwrite || !File.Exists(work.Destination))
-                            {
-                                long itemBase = bytes;
-                                CopyFilePausable(work.Source, work.Destination, gate,
-                                    copied => progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytes)), ct, overwrite: overwrite);
-                            }
+                            if (!isDir && Directory.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                            else if (isDir && File.Exists(dest)) DeletePathPermanently(dest, gate, ct);
                         }
-                        bytes += work.Size;
-                        progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, bytes, totalBytes));
+                        MoveRaw(src, dest, isDir, overwrite);
+                        moved = true;
                     }
-                    Checkpoint(gate, ct);
-                    DeletePathPermanently(src, gate, ct);
-                    moved = true;
+                    catch (OperationCanceledException) { throw; }
+                    catch (IOException)
+                    {
+                        // Cross-volume move (or an overwrite directory merge): copy the tree, then remove the source only when everything copied.
+                        fallback = true;
+                    }
+                    catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
                 }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
-            }
+                if (!moved && fallback)
+                {
+                    try
+                    {
+                        var errorsBefore = errors.Count;
+                        var plan = new List<WorkItem>();
+                        BuildCopyPlan(src, dest, plan, errors, gate, ct);
+                        long bytes = 0; long totalBytesPlan = plan.Sum(p => p.Size);
+                        foreach (var work in plan)
+                        {
+                            Checkpoint(gate, ct);
+                            if (errors.Count > errorsBefore) throw new IOException("复制阶段出现错误，已保留源文件夹。");
+                            if (work.IsDirectory) Directory.CreateDirectory(work.Destination);
+                            else
+                            {
+                                string? parent = Path.GetDirectoryName(work.Destination);
+                                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                if (overwrite || !File.Exists(work.Destination))
+                                {
+                                    long itemBase = bytes;
+                                    CopyFilePausable(work.Source, work.Destination, gate,
+                                        copied => progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytesPlan)), ct, overwrite: overwrite,
+                                        onTempCreated: onTempCreated, onTempRemoved: onTempRemoved);
+                                }
+                            }
+                            bytes += work.Size;
+                            progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, bytes, totalBytesPlan));
+                        }
+                        Checkpoint(gate, ct);
+                        DeletePathPermanently(src, gate, ct);
+                        moved = true;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
+                }
 
-            if (moved) items.Add(new FileOperationItem(src, dest, isDir, overwrite));
-            completed++;
-            progress?.Report(new FileOperationProgress("移动", Path.GetFileName(src), completed, total, completed, total));
+                if (moved) items.Add(new FileOperationItem(src, dest, isDir, overwrite));
+                if (journal is not null && journalService is not null && journalItem is not null)
+                {
+                    if (moved)
+                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Completed);
+                    else
+                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Failed,
+                            errors.Count > errorsBeforeItem ? errors[^1] : "移动失败。");
+                }
+                completed++;
+                progress?.Report(new FileOperationProgress("移动", Path.GetFileName(src), completed, total, completed, total));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (journal is not null && journalService is not null)
+                journalService.Finish(journal, OperationJournalStatus.Cancelled, "已取消");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (journal is not null && journalService is not null)
+                journalService.Finish(journal, OperationJournalStatus.Failed, ex.Message);
+            throw;
+        }
+        if (journal is not null && journalService is not null)
+        {
+            if (errors.Count > 0)
+                journalService.Finish(journal, OperationJournalStatus.Failed, errors[0]);
+            else
+                journalService.Finish(journal, OperationJournalStatus.Completed);
         }
         return new FileOperationResult(items, errors, skipped);
+    }
+
+    static long TryGetFileSize(string path)
+    {
+        try { return new FileInfo(path).Length; }
+        catch { return 0; }
+    }
+
+    // ---- Journal resume ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Resumes the remaining pending top-level items of a journal. Completed items are skipped, already
+    /// materialised destinations are recognised safely, and any remaining collision is routed through the
+    /// same <see cref="FileConflictResolver"/> used by normal copy/move operations.
+    /// </summary>
+    public Task<FileOperationResult> ResumeJournalAsync(
+        OperationJournal journal,
+        OperationJournalService journalService,
+        IProgress<FileOperationProgress>? progress = null,
+        OperationPauseGate? gate = null,
+        FileConflictResolver? conflictResolver = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        ArgumentNullException.ThrowIfNull(journalService);
+        return Task.Run(() => ResumeJournalCoreAsync(journal, journalService, progress, gate, conflictResolver, ct), ct);
+    }
+
+    async Task<FileOperationResult> ResumeJournalCoreAsync(
+        OperationJournal journal,
+        OperationJournalService journalService,
+        IProgress<FileOperationProgress>? progress,
+        OperationPauseGate? gate,
+        FileConflictResolver? conflictResolver,
+        CancellationToken ct)
+    {
+        var resultItems = new List<FileOperationItem>();
+        var errors = new List<string>();
+        int skipped = 0;
+        bool isMove = journal.Kind == OperationJournalKind.Move;
+        string verb = isMove ? "移动" : "复制";
+        journal.Status = OperationJournalStatus.InProgress;
+        journal.Error = null;
+        journal.FinishedAtUtc = null;
+        journalService.Save(journal);
+        journalService.CleanupTempFiles(journal, scanDestinations: true);
+
+        Action<string> onTempCreated = p => journalService.RecordTempFile(journal, p);
+        Action<string> onTempRemoved = p => journalService.RemoveTempFile(journal, p);
+        int total = journal.Items.Count;
+        int completed = journal.Items.Count(i => i.Status == OperationJournalItemStatus.Completed);
+        long totalBytes = journal.TotalBytes > 0 ? journal.TotalBytes : journal.Items.Sum(i => Math.Max(0, i.Size));
+        long bytesDone = journal.Items.Where(i => i.Status == OperationJournalItemStatus.Completed).Sum(i => Math.Max(0, i.Size));
+        var tracker = new ProgressTracker(verb, total, totalBytes, progress);
+
+        try
+        {
+            foreach (var item in journal.Items)
+            {
+                Checkpoint(gate, ct);
+                if (item.Status == OperationJournalItemStatus.Completed)
+                {
+                    resultItems.Add(new FileOperationItem(item.Source, item.Destination, item.IsDirectory, item.Overwrite));
+                    continue;
+                }
+                if (item.Status != OperationJournalItemStatus.Pending) continue;
+
+                string src = item.Source;
+                string dest = item.Destination;
+                bool isDir = item.IsDirectory;
+                bool overwrite = item.Overwrite;
+                string? itemError = null;
+                try
+                {
+                    bool sourceIsDirectory = Directory.Exists(src);
+                    bool sourceExists = sourceIsDirectory || File.Exists(src);
+                    if (!sourceExists)
+                    {
+                        if (PathUtil.Exists(dest))
+                        {
+                            // Crash after the destination materialised but before the journal recorded completion.
+                            journalService.RecordItem(journal, item, OperationJournalItemStatus.Completed);
+                            completed++;
+                            bytesDone += Math.Max(0, item.Size);
+                            tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                            resultItems.Add(new FileOperationItem(src, dest, isDir, overwrite));
+                            continue;
+                        }
+                        itemError = $"找不到“{Path.GetFileName(src)}”。";
+                        journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
+                        errors.Add(itemError);
+                        completed++;
+                        tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                        continue;
+                    }
+                    if (sourceIsDirectory != isDir)
+                    {
+                        isDir = sourceIsDirectory;
+                        item.IsDirectory = isDir;
+                        journalService.Save(journal);
+                    }
+                    if (!isMove && !overwrite && PathUtil.Exists(dest) && LooksLikeCompletedCopy(src, dest, isDir))
+                    {
+                        journalService.RecordItem(journal, item, OperationJournalItemStatus.Completed);
+                        completed++;
+                        bytesDone += Math.Max(0, item.Size);
+                        tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                        resultItems.Add(new FileOperationItem(src, dest, isDir, overwrite));
+                        continue;
+                    }
+                    bool partialDirectoryResume = isDir && Directory.Exists(dest) && Directory.Exists(src) && LooksLikePartialDirectoryCopy(src, dest);
+                    if (PathUtil.Exists(dest) && !overwrite && !partialDirectoryResume)
+                    {
+                        FileConflictDecision decision = conflictResolver is null
+                            ? FileConflictDecision.Rename
+                            : await conflictResolver(new FileConflictInfo(src, dest, Path.GetFileName(Path.TrimEndingDirectorySeparator(src)), isDir, isMove), ct).ConfigureAwait(false);
+                        if (decision == FileConflictDecision.Skip)
+                        {
+                            journalService.RecordItem(journal, item, OperationJournalItemStatus.Skipped);
+                            skipped++;
+                            completed++;
+                            tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                            continue;
+                        }
+                        if (decision == FileConflictDecision.Replace)
+                        {
+                            overwrite = true;
+                            item.Overwrite = true;
+                            if (!isDir && Directory.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                            else if (isDir && File.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                        }
+                        else
+                        {
+                            string? destDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(dest));
+                            if (string.IsNullOrWhiteSpace(destDir)) destDir = journal.DestinationDirectory;
+                            string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(src));
+                            dest = PathUtil.GetUniqueDestination(destDir, name, isDir, copyStyle: !isMove);
+                            item.Destination = dest;
+                            journalService.Save(journal);
+                        }
+                    }
+
+                    if (isMove)
+                    {
+                        bool moved = false;
+                        bool fallback = false;
+                        bool mergeDirectory = (overwrite || partialDirectoryResume) && isDir && Directory.Exists(dest);
+                        if (mergeDirectory) fallback = true;
+                        else
+                        {
+                            try
+                            {
+                                if (overwrite)
+                                {
+                                    if (!isDir && Directory.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                                    else if (isDir && File.Exists(dest)) DeletePathPermanently(dest, gate, ct);
+                                }
+                                MoveRaw(src, dest, isDir, overwrite);
+                                moved = true;
+                            }
+                            catch (OperationCanceledException) { throw; }
+                            catch (IOException) { fallback = true; }
+                            catch (Exception ex) { itemError = $"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"; }
+                        }
+                        if (!moved && fallback)
+                        {
+                            try
+                            {
+                                var planErrors = new List<string>();
+                                var plan = new List<WorkItem>();
+                                BuildCopyPlan(src, dest, plan, planErrors, gate, ct);
+                                if (planErrors.Count > 0) throw new IOException(planErrors[0]);
+                                long bytes = 0;
+                                long planTotalBytes = plan.Sum(p => p.Size);
+                                foreach (var work in plan)
+                                {
+                                    Checkpoint(gate, ct);
+                                    if (work.IsDirectory) Directory.CreateDirectory(work.Destination);
+                                    else
+                                    {
+                                        string? parent = Path.GetDirectoryName(work.Destination);
+                                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                        if (overwrite || !File.Exists(work.Destination))
+                                        {
+                                            long itemBase = bytes;
+                                            CopyFilePausable(work.Source, work.Destination, gate,
+                                                copied => progress?.Report(new FileOperationProgress(verb, Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytes)),
+                                                ct, overwrite: overwrite, onTempCreated: onTempCreated, onTempRemoved: onTempRemoved);
+                                        }
+                                    }
+                                    bytes += work.Size;
+                                }
+                                Checkpoint(gate, ct);
+                                DeletePathPermanently(src, gate, ct);
+                                moved = true;
+                            }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception ex) { itemError = $"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"; }
+                        }
+                        if (!moved)
+                        {
+                            itemError ??= $"移动“{Path.GetFileName(src)}”失败。";
+                            journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
+                            errors.Add(itemError);
+                            completed++;
+                            tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        var planErrors = new List<string>();
+                        var plan = new List<WorkItem>();
+                        BuildCopyPlan(src, dest, plan, planErrors, gate, ct);
+                        if (planErrors.Count > 0)
+                        {
+                            itemError = planErrors[0];
+                            journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
+                            errors.Add(itemError);
+                            completed++;
+                            tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                            continue;
+                        }
+                        long bytes = 0;
+                        foreach (var work in plan)
+                        {
+                            Checkpoint(gate, ct);
+                            try
+                            {
+                                if (work.IsDirectory) Directory.CreateDirectory(work.Destination);
+                                else
+                                {
+                                    string? parent = Path.GetDirectoryName(work.Destination);
+                                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                    if (overwrite || !File.Exists(work.Destination))
+                                    {
+                                        long baseBytes = bytesDone + bytes;
+                                        CopyFilePausable(work.Source, work.Destination, gate,
+                                            copied => tracker.Report(Path.GetFileName(work.Source), completed, baseBytes + Math.Min(copied, work.Size)), ct, overwrite: overwrite,
+                                            onTempCreated: onTempCreated, onTempRemoved: onTempRemoved);
+                                        try { File.SetLastWriteTime(work.Destination, File.GetLastWriteTime(work.Source)); } catch { }
+                                        try
+                                        {
+                                            var attrs = File.GetAttributes(work.Source);
+                                            File.SetAttributes(work.Destination, attrs & ~(FileAttributes.ReparsePoint | FileAttributes.Offline));
+                                        }
+                                        catch { }
+                                    }
+                                }
+                            }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception ex)
+                            {
+                                itemError ??= $"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}";
+                            }
+                            bytes += work.Size;
+                            tracker.Report(Path.GetFileName(work.Source), completed, bytesDone + bytes);
+                        }
+                        if (itemError is not null)
+                        {
+                            journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
+                            errors.Add(itemError);
+                            completed++;
+                            tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                            continue;
+                        }
+                    }
+
+                    bytesDone += Math.Max(0, item.Size);
+                    journalService.RecordItem(journal, item, OperationJournalItemStatus.Completed);
+                    completed++;
+                    tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                    resultItems.Add(new FileOperationItem(src, dest, isDir, overwrite));
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    itemError = $"{verb}“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}";
+                    journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
+                    errors.Add(itemError);
+                    completed++;
+                    tracker.Report(Path.GetFileName(src), completed, bytesDone);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            journalService.SetStatus(journal, OperationJournalStatus.Cancelled, "已取消");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            journalService.SetStatus(journal, OperationJournalStatus.Failed, ex.Message);
+            throw;
+        }
+        tracker.Complete();
+        bool anyFailed = errors.Count > 0 || journal.Items.Any(i => i.Status == OperationJournalItemStatus.Failed);
+        if (anyFailed)
+        {
+            string? error = errors.FirstOrDefault() ?? journal.Items.FirstOrDefault(i => i.Status == OperationJournalItemStatus.Failed)?.Error;
+            journalService.Finish(journal, OperationJournalStatus.Failed, error);
+        }
+        else
+        {
+            journalService.Finish(journal, OperationJournalStatus.Completed);
+        }
+        return new FileOperationResult(resultItems, errors, skipped);
+    }
+
+    static bool LooksLikeCompletedCopy(string source, string destination, bool isDirectory)
+    {
+        if (isDirectory) return false;
+        try
+        {
+            if (!File.Exists(source) || !File.Exists(destination)) return false;
+            var src = new FileInfo(source);
+            var dst = new FileInfo(destination);
+            if (src.Length != dst.Length) return false;
+            // CopyFilePausable preserves the source write timestamp exactly on the destination.
+            return src.LastWriteTimeUtc.Ticks == dst.LastWriteTimeUtc.Ticks;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static bool LooksLikePartialDirectoryCopy(string source, string destination)
+    {
+        try
+        {
+            if (!Directory.Exists(source) || !Directory.Exists(destination)) return false;
+            foreach (string file in Directory.EnumerateFiles(source, "*", s_enumeration))
+            {
+                string target = Path.Combine(destination, Path.GetFileName(file));
+                if (!File.Exists(target)) continue;
+                var src = new FileInfo(file);
+                var dst = new FileInfo(target);
+                if (src.Length == dst.Length && src.LastWriteTimeUtc.Ticks == dst.LastWriteTimeUtc.Ticks)
+                    return true;
+            }
+        }
+        catch
+        {
+            // Fall through to normal conflict handling.
+        }
+        return false;
     }
 
     static void MoveRaw(string source, string destination, bool isDirectory, bool overwrite = false)

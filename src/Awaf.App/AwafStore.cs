@@ -12,7 +12,7 @@ namespace Awaf.App;
 /// </summary>
 public sealed partial class AwafStore : IDisposable
 {
-    readonly FileOperationService _ops = new();
+    readonly FileOperationService _ops;
     readonly bool _persist;
     readonly bool _autoLoadRequested;
     readonly bool _checkUpdatesOnStart;
@@ -135,9 +135,12 @@ public sealed partial class AwafStore : IDisposable
         string? indexDirectory = null,
         string? recycleBinRootOverride = null,
         string? recoveryPath = null,
-        ShellIntegrationService? shellIntegration = null)
+        ShellIntegrationService? shellIntegration = null,
+        string? operationsDirectory = null)
     {
         _persist = persist;
+        _operationJournals = CreateOperationJournalService(persist, settingsPath, operationsDirectory);
+        _ops = new FileOperationService(_operationJournals);
         // Production wires the real HKCU store from Program.Main; tests, headless UI and preview default to an
         // in-memory registry so they never touch the real registry.
         _shellIntegration = shellIntegration ?? ShellIntegrationService.CreateInMemory();
@@ -181,6 +184,8 @@ public sealed partial class AwafStore : IDisposable
             _recentFiles.AddRange(recovery.RecentFiles);
         }
 
+        LoadPendingOperationJournals();
+
         int active = Math.Clamp(recovery?.ActiveTab ?? settings.ActiveTab, 0, _tabs.Count - 1);
         if (!string.IsNullOrWhiteSpace(initialLocation))
         {
@@ -215,6 +220,7 @@ public sealed partial class AwafStore : IDisposable
     {
         if (_started || _disposed) return;
         AnnounceRecoveredSessionIfNeeded();
+        AnnouncePendingOperationJournalsIfNeeded();
         if (!_autoLoadRequested) return;
         _started = true;
         StartupTrace.Mark("store-start");
@@ -366,6 +372,7 @@ public sealed partial class AwafStore : IDisposable
         }
         FlushPendingUiActions();
         AnnounceRecoveredSessionIfNeeded();
+        AnnouncePendingOperationJournalsIfNeeded();
     }
 
     public void AttachWindow(Window window)
