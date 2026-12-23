@@ -22,9 +22,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Crash-safe operation journal / resumable copy-move**: atomic JSON journals under configurable directory (default `%LOCALAPPDATA%\Awaf\ops`) recording operation/item status, timestamps, total bytes and tracked `.part` temp files; FileOperationService optional journal hooks record per-item completion and mark failed/cancelled; corrupt/unsupported/oversized/unsafe journals ignored; store startup loads pending journals, shows warning notice with resume action, exposes snapshots + `ResumeOperationJournalAsync` (skips completed/already-materialised destinations, cleans `.part`, reuses conflict dialog) + discard cleanup; journaling disabled for `persist:false` unless explicit operations dir.
 - **Quality**: **997 / 997** tests pass (967 v0.11.1 + 3 FolderSize already included + 14 operation journal + 16 virtualization/solid/memory adjustments); Release build 0 warnings / 0 errors.
 
+## [0.13.0] - 2026-12-23
+
+**Apex milestone: smooth switching with bounded listing cache, deep runtime memory trim, and NativeAOT size reduction to 17.24 MB (-19.8%) (three parallel workstreams).**
+
+### Added / Changed
+
+- **Smooth folder/tab/back-forward switching**: bounded listing cache (16 entries, ~8 MB estimated byte cap, 30s freshness TTL, 5 min stale retention, LRU) keyed by normalized real folder path + hidden mode; fresh hits render synchronously with no Loading flicker and no second disk enumeration; stale/watcher-dirty entries show cached rows immediately and revalidate silently; virtual views bypass; invalidated on refresh/mutations/watcher/subtree changes; cleared on Dispose/TrimMemory. 15 `ListingCacheTests`.
+- **Deep runtime memory trim**: FileIndexService hot cache lowered to 3 roots / 24 MiB; `TrimMemory`/`TrimNow` clears thumbnail/pending/preview caches, archive + nested archive temp caches, folder-size cache + in-flight calculations, pending operation-journal snapshots, completed-task payloads, queued Shell icon work; `TrimNow` always trims Shell icons to active profile and clears process index cache when requested; completed tasks drop `Body` immediately; navigation clears preview-image + archive caches; minimize releases styled backdrop bitmap (lazy reload); dispose clears folder-size/journal state. Diagnostics added.
+- **NativeAOT size reduction**: safe runtime feature switches (`DebuggerSupport`, `EventSourceSupport`, `MetricsSupport`, `StartupHookSupport`, `MetadataUpdaterSupport`, `HttpActivityPropagationSupport`, `XmlResolverIsNetworkingEnabledByDefault`, unsafe serialization/UTF7/compat switches, `AutoreleasePoolSupport=false`), `OptimizationPreference=Size` for SizeOptimized publishes, embedded app icon pre-scaled 512px -> 296px (258,924 -> 100,326 bytes) with matching `tools/make_icons.py`. `Awaf.exe` **21,482,496 -> 17,262,080 bytes (-4,220,416 bytes / -19.65%)**.
+- **Quality**: **1016 / 1016** tests pass; Release build 0 warnings / 0 errors.
+
 ## [Unreleased]
 
-- v0.13 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal UI refinements and signing.
+- v0.14 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal UI refinements and signing.
 
 ## [0.11.0] - 2026-12-23
 
@@ -536,7 +547,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.13.0
 [0.12.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.12.0
 [0.11.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.1
 [0.11.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.0

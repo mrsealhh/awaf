@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.12.0 Zenith)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.4 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~20 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
+- **Latest (v0.13.0 Apex)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~16.4 MiB, ~20% smaller) for Windows 10/11 x64. Release notes: [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md).
+- **v0.12.0 Zenith**: solid mode default ON + styled memory squeeze, virtualized Icons/Photos/Columns, crash-safe operation journal. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
 - **v0.11.1 Atlas**: folder sizes in listings + wider scrollable card context menus. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
 - **v0.11.0 Atlas**: dual-pane split view, external OLE drag-out, Windows Shell integration. Release notes: [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md).
 - **v0.8.0 Surge**: virtual scrolling, content search + saved filters, archive browsing, workspace backdrop, memory squeeze. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md).
@@ -35,7 +36,16 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.12.0 · Zenith)
+## Highlights (v0.13.0 · Apex)
+
+**New in v0.13.0 — bounded listing cache for instant folder/tab switching, deep runtime memory trim, NativeAOT size down to 17.26 MB (-19.7%)**
+
+- **Smooth switching**: 16-entry / ~8 MB / 30s TTL listing cache with stale-while-revalidate; tab switch, back/forward and recent folders render cached rows with no Loading flicker, background silent revalidation; invalidated on refresh/mutations/watcher/trim/dispose; virtual views bypass.
+- **Deep memory trim**: FileIndexService hot cache 3 roots / 24 MiB; TrimMemory/TrimNow clears thumbnail/preview/archive/folder-size/operation-journal/task payload/shell-icon work; minimize releases styled backdrop bitmap; navigation clears preview/archive caches.
+- **Smaller binary**: safe NativeAOT feature switches + Size optimization + 296px embedded icon; `Awaf.exe` 21,482,496 → 17,262,080 bytes (-19.65%); installer shrinks accordingly.
+- **Quality**: **1016/1016 tests pass**; Release build 0 warnings / 0 errors.
+
+## Earlier highlights (v0.12.0 · Zenith)
 
 **New in v0.12.0 — solid mode default ON + styled-mode memory squeeze, virtualized Icons/Photos/Columns large folders, crash-safe operation journal with resumable copy/move**
 

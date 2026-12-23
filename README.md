@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.12.0%20Zenith-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.13.0%20Apex-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.12.0 Zenith** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.4 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.12.0 Zenith** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 20 MiB），无需安装、无需管理员权限；默认开启纯色模式以降低内存，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.13.0 Apex** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.13.0 Apex** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 16.4 MiB，较上版缩小约 20%），无需安装、无需管理员权限；默认开启纯色模式以降低内存；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -62,11 +62,19 @@
 | v0.10.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.10.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md)） |
 | v0.11.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md)） |
 | v0.11.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md)） |
-| v0.12.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.12.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md)） |
+| v0.12.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.12.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md)） |
+| v0.13.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.13.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.12.0 · Zenith：纯色默认与有样式内存压榨 / Icons·Photos·Columns 大目录虚拟滚动 / 崩溃安全操作日志（当前最新）
+## v0.13.0 · Apex：列表缓存丝滑切换 / 深度内存回收 / NativeAOT 体积压缩至 17.26 MB（当前最新）
+
+- **切换丝滑**：16 项 / ~8MB / 30s TTL 有界列表缓存；标签切换、后退/前进/最近目录命中缓存即时渲染无 Loading 闪烁，过期或监听变更后台静默刷新；刷新/文件操作/监听/Trim/Dispose 自动失效。
+- **深度内存回收**：FileIndexService 热缓存降至 3 roots / 24 MiB；`TrimMemory`/`TrimNow` 清理缩略图/预览、归档与嵌套归档临时缓存、文件夹大小缓存、操作日志快照、已完成任务闭包、待处理 Shell 图标；最小化释放样式背景位图，导航清理预览/归档缓存。
+- **体积压缩**：安全 NativeAOT feature switch + Size 优化 + 296px 内嵌图标，`Awaf.exe` **21.48 MB → 17.26 MB（-19.65%）**，安装包同步缩小至 7.84 MB。
+- **质量**：1016 / 1016 测试通过；Release 0 警告 0 错误。
+
+## v0.12.0 · Zenith：纯色默认与有样式内存压榨 / Icons·Photos·Columns 大目录虚拟滚动 / 崩溃安全操作日志
 
 - **纯色模式默认开启**：新用户与旧设置缺省默认纯色模式（显式关闭仍保留），重置外观恢复纯色；纯色下跳过背景图/光晕/网格与 Home OrbitArt 绘制面。
 - **有样式模式内存优化**：新增 `MemoryBudgetProfile`（Solid/Styled）动态预算；纯色与有样式均下调 Shell 图标、光栅/字形、保留图片、缩略图/预览缓存，模式切换即时收紧缓存并清理样式专属位图/字形；有样式预算较上一版明显收紧。
