@@ -31,6 +31,9 @@ public static class MemoryBudget
     /// <summary>Minimum spacing between coalesced background trims (window minimize, heavy overlays closing, ...).</summary>
     public const int TrimCoalesceMs = 4000;
 
+    /// <summary>Delay before a release-after-use background trim runs once heavy overlays/tasks/search have drained.</summary>
+    public const int PostUseTrimDelayMs = 800;
+
     /// <summary>Shell icon LRU entry cap for solid mode (the default; well below the historic 512).</summary>
     public const int ShellIconMaxEntries = 96;
 

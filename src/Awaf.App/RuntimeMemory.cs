@@ -56,6 +56,7 @@ public static class RuntimeMemory
     static int s_trimInProgress;
     static int s_trimCount;
     static int s_skippedTrims;
+    static int s_deferredTrims;
     static int s_startupTrimScheduled;
     static long s_lastTrimTick;
     static long s_lastTrimDurationMs;
@@ -69,6 +70,7 @@ public static class RuntimeMemory
 
     public static int TrimCount => Volatile.Read(ref s_trimCount);
     public static int SkippedTrimCount => Volatile.Read(ref s_skippedTrims);
+    public static int DeferredTrimCount => Volatile.Read(ref s_deferredTrims);
     public static long LastTrimDurationMs => Interlocked.Read(ref s_lastTrimDurationMs);
     public static long LastTrimManagedBefore => Interlocked.Read(ref s_lastTrimManagedBefore);
     public static long LastTrimManagedAfter => Interlocked.Read(ref s_lastTrimManagedAfter);
@@ -274,6 +276,11 @@ public static class RuntimeMemory
         }
         if (delayMs <= 0)
             return TrimNow(aggressive: true, trimSearchIndex: trimSearchIndex, coalesce: coalesce);
+        if (coalesce && ShouldDeferForAttachedStore())
+        {
+            Interlocked.Increment(ref s_deferredTrims);
+            return false;
+        }
 
         lock (s_gate)
         {
@@ -284,10 +291,27 @@ public static class RuntimeMemory
                 {
                     if (s_coalesceTimer is { } t) { try { t.Dispose(); } catch { } s_coalesceTimer = null; }
                 }
+                if (coalesce && ShouldDeferForAttachedStore())
+                {
+                    Interlocked.Increment(ref s_deferredTrims);
+                    return;
+                }
                 TrimNow(aggressive: true, trimSearchIndex: trimSearchIndex, coalesce: coalesce);
             }, null, delayMs, Timeout.Infinite);
         }
         return true;
+    }
+
+    static bool ShouldDeferForAttachedStore()
+    {
+        AwafStore? store = null;
+        lock (s_gate)
+        {
+            if (s_store is not null && !s_store.TryGetTarget(out store)) s_store = null;
+        }
+        if (store is null) return false;
+        try { return store.ShouldDeferBackgroundMemoryTrim; }
+        catch { return false; }
     }
 
     /// <summary>
@@ -311,6 +335,12 @@ public static class RuntimeMemory
         if (host?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
         {
             dispatcher.Post(() => TrimNow(aggressive, trimSearchIndex, coalesce));
+            return false;
+        }
+        if (coalesce && ShouldDeferForAttachedStore())
+        {
+            // Heavy overlay/task/search still active: skip the coalesced background trim; closing/draining re-requests it.
+            Interlocked.Increment(ref s_deferredTrims);
             return false;
         }
         if (Interlocked.CompareExchange(ref s_trimInProgress, 1, 0) != 0)
@@ -391,6 +421,7 @@ public static class RuntimeMemory
         Interlocked.Exchange(ref s_lastTrimTick, 0);
         Interlocked.Exchange(ref s_trimCount, 0);
         Interlocked.Exchange(ref s_skippedTrims, 0);
+        Interlocked.Exchange(ref s_deferredTrims, 0);
         Interlocked.Exchange(ref s_lastTrimDurationMs, 0);
         Interlocked.Exchange(ref s_trimInProgress, 0);
         lock (s_gate)
