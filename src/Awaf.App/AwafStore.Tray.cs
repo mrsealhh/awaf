@@ -247,9 +247,8 @@ public sealed partial class AwafStore
                 OpenHistory();
                 break;
             case TrayCommand.ReleaseMemory:
-                TrimMemory(trimSearchIndex: true);
-                RuntimeMemory.RequestTrim(trimSearchIndex: true, delayMs: 0, coalesce: false);
-                Notify("已释放缓存内存", NoticeKind.Success);
+                var summary = ReleaseMemoryNow();
+                Notify(summary.Trimmed ? "已释放缓存内存" : "缓存已清理", NoticeKind.Success);
                 RefreshTrayTooltip();
                 break;
             case TrayCommand.CheckUpdates:
@@ -330,10 +329,12 @@ public sealed partial class AwafStore
             }
             catch (Exception ex) { AppPaths.Log("tray-hide", ex); }
             finally { _handlingTrayHide = false; }
+            EnterTrayIdle();
             RefreshTrayTooltip();
             return;
         }
         IsHiddenToTray = true;
+        EnterTrayIdle();
         RefreshTrayTooltip();
     }
 
@@ -345,6 +346,7 @@ public sealed partial class AwafStore
         TrayShowCount++;
         bool wasHidden = IsHiddenToTray;
         IsHiddenToTray = false;
+        if (wasHidden) LeaveTrayIdle();
         var window = _window;
         if (window is null || window.IsClosed)
         {

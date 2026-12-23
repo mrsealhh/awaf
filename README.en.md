@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.13.0 Apex)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~16.4 MiB, ~20% smaller) for Windows 10/11 x64. Release notes: [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md).
+- **Latest (v0.14.0 Helix)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~16.4 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md).
+- **v0.13.0 Apex**: listing cache smooth switching, deep memory trim, NativeAOT size -19.7%. Release notes: [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md).
 - **v0.12.0 Zenith**: solid mode default ON + styled memory squeeze, virtualized Icons/Photos/Columns, crash-safe operation journal. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
 - **v0.11.1 Atlas**: folder sizes in listings + wider scrollable card context menus. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
 - **v0.11.0 Atlas**: dual-pane split view, external OLE drag-out, Windows Shell integration. Release notes: [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md).
@@ -36,7 +37,16 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.13.0 · Apex)
+## Highlights (v0.14.0 · Helix)
+
+**New in v0.14.0 — custom card tray menu + close-to-tray, release-after-use / tray-idle memory release, draggable preview pane width**
+
+- **Custom tray**: AwAUI card popup with status header (version, tab count, folder, memory), hover/keyboard/click-outside close, actions show/hide, quick search, task center, history, release memory, check updates, settings, exit; left-click toggle, double-click restore, dynamic tooltip, TaskbarCreated re-add; `CloseToTray` default on; single-instance mutex + pipe preserved.
+- **Release after use**: `ReleaseMemoryNow()` cancels background work, clears caches and runs aggressive GC/working-set trim; `EnterTrayIdle()`/`LeaveTrayIdle()` stop watchers, release backdrop/caches while hidden and restore on show; coalesced post-use trim after overlays/search/queue drain.
+- **Preview resize**: left-edge drag handle, 220–640px dynamic clamp, persisted width, Esc cancel; single-pane and dual-pane active preview.
+- **Quality**: **1043/1043 tests pass**; Release build 0 warnings / 0 errors.
+
+## Earlier highlights (v0.13.0 · Apex)
 
 **New in v0.13.0 — bounded listing cache for instant folder/tab switching, deep runtime memory trim, NativeAOT size down to 17.26 MB (-19.7%)**
 

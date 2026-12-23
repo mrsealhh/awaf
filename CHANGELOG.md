@@ -33,9 +33,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **NativeAOT size reduction**: safe runtime feature switches (`DebuggerSupport`, `EventSourceSupport`, `MetricsSupport`, `StartupHookSupport`, `MetadataUpdaterSupport`, `HttpActivityPropagationSupport`, `XmlResolverIsNetworkingEnabledByDefault`, unsafe serialization/UTF7/compat switches, `AutoreleasePoolSupport=false`), `OptimizationPreference=Size` for SizeOptimized publishes, embedded app icon pre-scaled 512px -> 296px (258,924 -> 100,326 bytes) with matching `tools/make_icons.py`. `Awaf.exe` **21,482,496 -> 17,262,080 bytes (-4,220,416 bytes / -19.65%)**.
 - **Quality**: **1016 / 1016** tests pass; Release build 0 warnings / 0 errors.
 
+## [0.14.0] - 2026-12-23
+
+**Helix milestone: Awam-inspired custom card tray menu + close-to-tray + single-instance polish, release-after-use / tray-idle aggressive memory release, and draggable preview pane width (three parallel workstreams).**
+
+### Added / Changed
+
+- **Custom card tray + close-to-tray**: new AwAUI card popup (`TrayMenuCard.cs`) with logo/version/tab count/hidden state/current folder/working-set+private memory header and actions (show/hide, quick search, task center, history, release memory, check updates, settings, exit), hover/arrow/Enter/Esc and click-outside close, work-area placement/clamping; left click toggles show/hide, double click restores; dynamic tooltip; TaskbarCreated re-add; native TrackPopupMenu fallback when no custom host. `CloseToTray` defaults true (persisted, Settings toggle); title-bar close hides to tray when tray is working, tray Exit/update/disabled-tray closes still exit; second-instance activation restores hidden window; single-instance mutex + per-user pipe preserved. 51 `TraySessionTests`.
+- **Release-after-use + tray idle**: `ReleaseMemoryNow()` cancels pending loads/previews/search/quick-search/Shell icons, clears thumbnails/preview/archive/folder-size/journal-snapshot/listing caches and runs aggressive GC + working-set trim (returns summary/counters); `EnterTrayIdle()`/`LeaveTrayIdle()` stop folder/library watchers, release decoded styled backdrop, clear caches/trim while hidden, then restore backdrop/watcher/preview on show; `HideWindowToTray`/`ShowWindowFromTray` wired to idle hooks; coalesced 800ms post-use trim after closing QuickLook/TaskCenter/History/QuickSearch/CommandPalette/Settings/context menu, search completion, queue drain and recycle operations (deferred while heavy work/overlays active, skipped when tray idle); tray Release Memory calls `ReleaseMemoryNow()`. 49 memory tests.
+- **Draggable preview pane width**: preview pane wrapped in resizable shell with left-edge drag handle (`preview-resize-handle` / `secondary-preview-resize-handle`), pointer-capture drag updates width live, clamped 220–640px and dynamically to keep file area floor, persisted `PreviewPaneWidth` in settings, `Esc` cancels and restores pre-drag width; works in single-pane and dual-pane active preview. 4 `PreviewResizeTests`.
+- **Quality**: **1043 / 1043** tests pass; Release build 0 warnings / 0 errors.
+
 ## [Unreleased]
 
-- v0.14 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal UI refinements and signing.
+- v0.15 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal UI refinements and signing.
 
 ## [0.11.0] - 2026-12-23
 
@@ -547,7 +558,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.14.0
 [0.13.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.13.0
 [0.12.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.12.0
 [0.11.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.1
