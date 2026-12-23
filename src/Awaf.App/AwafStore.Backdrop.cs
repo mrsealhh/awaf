@@ -8,6 +8,10 @@ public sealed partial class AwafStore
     // ---- Workspace backdrop ----------------------------------------------------------------------------
 
     readonly BackdropImageService _backdropService = new();
+    bool _backdropSuspendedForMinimize;
+
+    /// <summary>True while the decoded backdrop was released on minimize and will reload lazily on restore.</summary>
+    public bool BackdropSuspendedForMinimize => _backdropSuspendedForMinimize;
 
     /// <summary>Decoded backdrop image for the current file, or null when no backdrop is active.</summary>
     public ImageSource? BackdropSource => _backdropService.CurrentSource;
@@ -196,5 +200,45 @@ public sealed partial class AwafStore
         return changed;
     }
 
-    void DisposeBackdrop() => _backdropService.Dispose();
+    /// <summary>
+    /// Releases the decoded styled backdrop bitmap while the window is minimized (solid mode already keeps none).
+    /// The saved path stays intact and <see cref="RestoreBackdropAfterMinimize"/> reloads it when the window returns.
+    /// </summary>
+    internal void SuspendBackdropForMinimize()
+    {
+        if (_disposed || SolidMode.Peek()) return;
+        if (_backdropService.CurrentSource is null && !_backdropService.HasCached) return;
+        _backdropService.Clear();
+        _backdropSuspendedForMinimize = true;
+    }
+
+    /// <summary>Reloads the styled backdrop bitmap suspended by <see cref="SuspendBackdropForMinimize"/> on restore.</summary>
+    internal void RestoreBackdropAfterMinimize()
+    {
+        if (!_backdropSuspendedForMinimize) return;
+        _backdropSuspendedForMinimize = false;
+        if (_disposed || SolidMode.Peek()) return;
+        if (_backdropService.CurrentSource is not null) return;
+        string path = BackdropImagePath.Peek();
+        if (path.Length == 0) return;
+        if (_backdropService.TryLoad(path, out BackdropImageInfo? info, out _) && info is not null)
+        {
+            BackdropVersion.Value++;
+            ThemeRuntime.ApplyDynamicTheme(this);
+            return;
+        }
+        // The file vanished or became invalid while minimized: mirror RefreshBackdrop's silent fallback.
+        _backdropService.Clear();
+        BackdropImagePath.Value = "";
+        ThemeBackdropDraft.Value = "";
+        BackdropError.Value = "";
+        BackdropVersion.Value++;
+        ThemeRuntime.ApplyDynamicTheme(this);
+    }
+
+    void DisposeBackdrop()
+    {
+        _backdropSuspendedForMinimize = false;
+        _backdropService.Dispose();
+    }
 }

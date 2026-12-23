@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Text;
 using Awaf.App;
 using Awaf.Core;
 using AwAUI.UI;
@@ -60,8 +62,10 @@ public sealed class RuntimeMemoryTests
     [Fact]
     public void FileIndexService_DefaultCacheBudget_IsReduced()
     {
-        Assert.InRange(FileIndexService.DefaultMaxCachedIndexes, 1, 4);
-        Assert.InRange(FileIndexService.DefaultMaxCachedIndexBytes, 1L, 32L * 1024 * 1024);
+        Assert.InRange(FileIndexService.DefaultMaxCachedIndexes, 1, 3);
+        Assert.Equal(3, FileIndexService.DefaultMaxCachedIndexes);
+        Assert.InRange(FileIndexService.DefaultMaxCachedIndexBytes, 1L, 24L * 1024 * 1024);
+        Assert.Equal(24L * 1024 * 1024, FileIndexService.DefaultMaxCachedIndexBytes);
     }
 
     [Fact]
@@ -281,6 +285,148 @@ public sealed class RuntimeMemoryTests
         RuntimeMemory.DetachHost();
         RuntimeMemory.DetachHost();
         Assert.False(RuntimeMemory.HasActiveHost);
+    }
+
+    static string WriteZip(TempWorkspace ws, string relative, string entryName, string content)
+    {
+        string zip = ws.PathOf(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
+        using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
+        var entry = archive.CreateEntry(entryName);
+        using var stream = entry.Open();
+        byte[] bytes = Encoding.UTF8.GetBytes(content);
+        stream.Write(bytes, 0, bytes.Length);
+        return zip;
+    }
+
+    static PreviewData PreviewFor(string path) => new(
+        path, Path.GetFileName(path), PreviewKind.Image, FileKind.Image,
+        TinyPng.Length, DateTime.Now, DateTime.Now, ImageBytes: TinyPng, PixelWidth: 8, PixelHeight: 8);
+
+    [Fact]
+    public async Task RuntimeMemory_TrimNow_ReleasesArchivePreviewAndJournalPayloads()
+    {
+        using var ws = new TempWorkspace("runtime-trim-aux");
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        RuntimeMemory.DetachHost();
+        RuntimeMemory.ResetCoalesceForTests();
+        string opsDir = ws.Dir("ops");
+        string dest = ws.Dir("dest");
+        string src = ws.Write("src/a.txt", "alpha");
+        var service = new OperationJournalService(opsDir);
+        var journal = service.Begin(OperationJournalKind.Copy, dest,
+            [new OperationJournalItem { Source = src, Destination = Path.Combine(dest, "a.txt"), Size = 5 }], 5);
+        string zip = WriteZip(ws, "data/bundle.zip", "a.txt", "alpha archive");
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, operationsDirectory: opsDir);
+        RuntimeMemory.AttachStore(store);
+        try
+        {
+            Assert.Single(store.OperationJournalSnapshots);
+            Assert.Equal(1, store.OperationJournalSnapshotItemCount);
+            Assert.NotNull(store.PreviewImage(PreviewFor(ws.PathOf("virtual.png"))));
+            Assert.Equal(1, store.PreviewImageCacheCount);
+            var cached = store.ArchiveCache.GetOrExtract(zip, "a.txt", 1024 * 1024);
+            Assert.True(cached.Succeeded, cached.Error);
+            Assert.Equal(1, store.ArchiveCacheEntryCount);
+            Assert.True(File.Exists(cached.FilePath!));
+
+            Assert.True(RuntimeMemory.TrimNow(aggressive: false, trimSearchIndex: false, coalesce: false));
+            Assert.Equal(0, store.ArchiveCacheEntryCount);
+            Assert.Equal(0, store.ArchiveCacheTotalBytes);
+            Assert.False(File.Exists(cached.FilePath!));
+            Assert.Equal(0, store.PreviewImageCacheCount);
+            Assert.Empty(store.OperationJournalSnapshots);
+            Assert.Equal(0, store.OperationJournalSnapshotItemCount);
+            Assert.True(File.Exists(service.JournalPath(journal.Id)));
+
+            store.RefreshOperationJournals();
+            Assert.Single(store.OperationJournalSnapshots);
+            Assert.Equal(1, store.OperationJournalSnapshotItemCount);
+        }
+        finally
+        {
+            RuntimeMemory.DetachStore(store);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void RuntimeMemory_TrimNow_ClearsFolderSizeCache()
+    {
+        using var ws = new TempWorkspace("runtime-trim-folders");
+        string data = ws.Dir("data");
+        ws.Write("data/Folder/a.txt", new string('x', 1024));
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        RuntimeMemory.DetachHost();
+        RuntimeMemory.ResetCoalesceForTests();
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        using var app = HeadlessApp.Start(store);
+        try
+        {
+            Assert.True(app.Navigate(data));
+            app.Pump(4);
+            var folder = store.CurrentRows.First(e => e.IsDirectory && e.Name == "Folder");
+            Assert.True(app.WaitUntil(() => { _ = store.SizeDisplay(folder); return store.FolderSizeCacheCount == 1; }));
+            Assert.True(RuntimeMemory.TrimNow(aggressive: false, trimSearchIndex: false, coalesce: false));
+            Assert.Equal(0, store.FolderSizeCacheCount);
+            Assert.Equal(0, store.FolderSizeInFlightCount);
+            Assert.Equal(0, app.ErrorCount);
+        }
+        finally { RuntimeMemory.ResetCoalesceForTests(); }
+    }
+
+    [Fact]
+    public void Store_Dispose_ReleasesFolderSizeAndPendingJournalPayloads()
+    {
+        using var ws = new TempWorkspace("runtime-dispose-payloads");
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        string opsDir = ws.Dir("ops");
+        string dest = ws.Dir("dest");
+        string src = ws.Write("src/a.txt", "alpha");
+        var service = new OperationJournalService(opsDir);
+        service.Begin(OperationJournalKind.Copy, dest,
+            [new OperationJournalItem { Source = src, Destination = Path.Combine(dest, "a.txt"), Size = 5 }], 5);
+        string data = ws.Dir("data");
+        ws.Write("data/Folder/a.txt", new string('y', 512));
+        var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, operationsDirectory: opsDir);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(4);
+        var folder = store.CurrentRows.First(e => e.IsDirectory && e.Name == "Folder");
+        Assert.True(app.WaitUntil(() => { _ = store.SizeDisplay(folder); return store.FolderSizeCacheCount == 1; }));
+        Assert.Single(store.OperationJournalSnapshots);
+        store.Dispose();
+        Assert.Equal(0, store.FolderSizeCacheCount);
+        Assert.Empty(store.OperationJournalSnapshots);
+        Assert.Equal(0, store.OperationJournalSnapshotItemCount);
+        Assert.Equal(0, app.ErrorCount);
+    }
+
+    [Fact]
+    public async Task Store_Navigate_ReleasesPreviewAndArchiveCaches()
+    {
+        using var ws = new TempWorkspace("runtime-trim-nav");
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        string zip = WriteZip(ws, "data/bundle.zip", "a.txt", "alpha archive");
+        string other = ws.Dir("other");
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        Assert.NotNull(store.PreviewImage(PreviewFor(ws.PathOf("virtual.png"))));
+        Assert.Equal(1, store.PreviewImageCacheCount);
+        var cached = store.ArchiveCache.GetOrExtract(zip, "a.txt", 1024 * 1024);
+        Assert.True(cached.Succeeded, cached.Error);
+        Assert.Equal(1, store.ArchiveCacheEntryCount);
+        Assert.True(File.Exists(cached.FilePath!));
+
+        Assert.True(await store.NavigateAsync(other));
+        Assert.Equal(0, store.PreviewImageCacheCount);
+        Assert.Equal(0, store.ArchiveCacheEntryCount);
+        Assert.Equal(0, store.ArchiveCacheTotalBytes);
+        Assert.False(File.Exists(cached.FilePath!));
     }
 
     [Fact]

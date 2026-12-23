@@ -24,6 +24,24 @@ public sealed partial class AwafStore
     /// <summary>True while the Task Center overlay is visible.</summary>
     public State<bool> TaskCenterOpen { get; } = new(false);
 
+    /// <summary>History rows that still retain a retryable operation body closure (diagnostics/tests).</summary>
+    public int TaskHistoryPayloadCount
+    {
+        get { lock (_queueLock) return _taskHistory.Count(t => t.Body is not null); }
+    }
+
+    /// <summary>Releases closures retained by finished rows that can no longer be retried (completed tasks).</summary>
+    internal void TrimTaskHistoryPayloads()
+    {
+        lock (_queueLock)
+        {
+            foreach (var task in _taskHistory)
+            {
+                if (task.Status == OperationTaskStatus.Completed) task.Body = null;
+            }
+        }
+    }
+
     /// <summary>
     /// Test seam invoked after a queued task flips to Running and before its body starts. Production code
     /// leaves this null; tests use it to hold a task deterministically without large files.
@@ -207,6 +225,8 @@ public sealed partial class AwafStore
                 if (outcome.BytesTotal > 0) task.BytesTotal = outcome.BytesTotal;
                 if (task.Status == OperationTaskStatus.Cancelled && task.Summary.Length == 0) task.Summary = "已取消";
                 if (task.Status == OperationTaskStatus.Completed) task.Fraction = 1;
+                // Completed tasks can never be retried, so release the captured operation closure immediately.
+                if (task.Status == OperationTaskStatus.Completed) task.Body = null;
                 if (!_disposed) AddHistoryLocked(task);
                 changed = true;
             }

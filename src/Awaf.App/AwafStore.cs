@@ -368,6 +368,8 @@ public sealed partial class AwafStore : IDisposable
         CancelColumnLoad();
         DisposeArchiveBrowse();
         DisposeQueue();
+        DisposeFolderSizes();
+        ReleaseOperationJournalSnapshots();
         DisposeThumbnailMemory();
         DisposeBackdrop();
         DisposeExternalDropBridge();
@@ -408,7 +410,12 @@ public sealed partial class AwafStore : IDisposable
             if (w.WindowState == WindowState.Minimized)
             {
                 TrimMemory(trimSearchIndex: true);
+                SuspendBackdropForMinimize();
                 RuntimeMemory.RequestTrim(trimSearchIndex: false, delayMs: 150, coalesce: false);
+            }
+            else
+            {
+                RestoreBackdropAfterMinimize();
             }
         };
         // v0.10: external file drop bridge is desktop-window scoped; release the subclass when the window closes.
@@ -600,6 +607,7 @@ public sealed partial class AwafStore : IDisposable
         ClearSelectionInternal(updatePreview: false);
         ResetColumnPanes();
         ClearThumbnails();
+        ReleaseTransientImageCachesForNavigation();
         CancelFolderSizeRequests();
     }
 
