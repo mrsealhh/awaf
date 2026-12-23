@@ -586,25 +586,9 @@ public sealed class FileAreaView : Component
             AppendListGrid(store, card, rows, search);
             return;
         }
-        int limit = store.VisibleLimit.Value;
-        int count = Math.Min(rows.Count, limit);
-
-        if (mode == ViewMode.Icons) AppendIconGrid(store, card, rows, count, search);
-        else if (mode == ViewMode.Photos) AppendPhotoGrid(store, card, rows, count, search);
+        if (mode == ViewMode.Icons) AppendIconGrid(store, card, rows, search);
+        else if (mode == ViewMode.Photos) AppendPhotoGrid(store, card, rows, search);
         else if (mode == ViewMode.Columns) card.Children.Add(new ColumnsView());
-
-        if (rows.Count > count)
-        {
-            card.Children.Add(new Div
-            {
-                Class = (ClassValue)"load-more",
-                Children =
-                [
-                    new Text($"已显示前 {Formatting.Count(count)} 项，共 {Formatting.Count(rows.Count)} 项") { Class = (ClassValue)"load-more-text" },
-                    Ui.Button("load-more-btn", "再显示 400 项", _ => store.ShowMoreRows(), "btn sm"),
-                ],
-            });
-        }
     }
 
     static FileWindowState ResolveFileWindow(AwafStore store, IReadOnlyList<FileEntry> rows)
@@ -736,16 +720,28 @@ public sealed class FileAreaView : Component
         card.Children.Add(scroll);
     }
 
-    static void AppendIconGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    static void AppendIconGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
     {
-        var scroll = new Div { Class = (ClassValue)"file-scroll icons-scroll" };
+        var window = ResolveFileWindow(store, rows);
+        bool windowed = window.Virtualized && window.Count < rows.Count && rows.Count > 0;
+        int start = windowed ? Math.Clamp(window.Start, 0, Math.Max(0, rows.Count - 1)) : 0;
+        int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
+        var scroll = new Div
+        {
+            Key = "file-scroll",
+            Class = (ClassValue)"file-scroll icons-scroll",
+            ScrollController = store.FileScrollController,
+            OnScroll = e => store.HandleFileScroll(e.Offset.Y),
+        };
         AttachBackgroundHandlers(store, scroll);
         var grid = new Div { Class = (ClassValue)"icon-grid" };
         grid.Attributes["role"] = "listbox";
         grid.Attributes["aria-label"] = "文件图标列表";
         grid.Attributes["aria-multiselectable"] = "true";
-        for (int i = 0; i < count; i++)
+        if (windowed) grid.Children.Add(BuildWindowSpacer("file-window-top", window.TopSpacerPx, list: true));
+        for (int i = start; i < start + count; i++)
             grid.Children.Add(BuildIconCard(store, rows[i], i, search));
+        if (windowed) grid.Children.Add(BuildWindowSpacer("file-window-bottom", window.BottomSpacerPx, list: true));
         scroll.Children.Add(grid);
         card.Children.Add(scroll);
     }
@@ -776,16 +772,28 @@ public sealed class FileAreaView : Component
         card.Children.Add(scroll);
     }
 
-    static void AppendPhotoGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, int count, bool search)
+    static void AppendPhotoGrid(AwafStore store, Div card, IReadOnlyList<FileEntry> rows, bool search)
     {
-        var scroll = new Div { Class = (ClassValue)"file-scroll photos-scroll" };
+        var window = ResolveFileWindow(store, rows);
+        bool windowed = window.Virtualized && window.Count < rows.Count && rows.Count > 0;
+        int start = windowed ? Math.Clamp(window.Start, 0, Math.Max(0, rows.Count - 1)) : 0;
+        int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
+        var scroll = new Div
+        {
+            Key = "file-scroll",
+            Class = (ClassValue)"file-scroll photos-scroll",
+            ScrollController = store.FileScrollController,
+            OnScroll = e => store.HandleFileScroll(e.Offset.Y),
+        };
         AttachBackgroundHandlers(store, scroll);
         var grid = new Div { Class = (ClassValue)"photo-grid" };
         grid.Attributes["role"] = "listbox";
         grid.Attributes["aria-label"] = "照片列表";
         grid.Attributes["aria-multiselectable"] = "true";
-        for (int i = 0; i < count; i++)
+        if (windowed) grid.Children.Add(BuildWindowSpacer("file-window-top", window.TopSpacerPx, list: true));
+        for (int i = start; i < start + count; i++)
             grid.Children.Add(BuildPhotoCard(store, rows[i], i, search));
+        if (windowed) grid.Children.Add(BuildWindowSpacer("file-window-bottom", window.BottomSpacerPx, list: true));
         scroll.Children.Add(grid);
         card.Children.Add(scroll);
     }

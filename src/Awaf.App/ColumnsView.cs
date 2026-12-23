@@ -27,9 +27,15 @@ public sealed class ColumnsView : Component
         _ = store.ShowHidden.Value;
         _ = store.FoldersFirst.Value;
         _ = store.DragVersion.Value;
+        _ = store.Density.Value;
+        _ = store.ColumnWindowVersion.Value;
 
         var rows = store.CurrentRows;
-        int count = Math.Min(rows.Count, store.VisibleLimit.Value);
+        int total = rows.Count;
+        var rootWindow = store.GetColumnWindow(0);
+        bool rootWindowed = rootWindow.Virtualized && rootWindow.Count < total && total > 0;
+        int start = rootWindowed ? Math.Clamp(rootWindow.Start, 0, Math.Max(0, total - 1)) : 0;
+        int count = rootWindowed ? Math.Min(rootWindow.Count, total - start) : total;
         bool search = store.Search.Value is not null;
         var columns = store.Columns.Value;
         string? rootTrail = !search && columns.Panes.Count > 0 ? columns.Panes[0].Path : null;
@@ -41,10 +47,18 @@ public sealed class ColumnsView : Component
         root.Attributes["aria-label"] = "文件列表";
         root.Attributes["aria-multiselectable"] = "true";
         if (!string.IsNullOrEmpty(store.CurrentFolder)) root.Attributes["data-drop-path"] = store.CurrentFolder;
-        var rootScroll = new Div { Class = (ClassValue)"column-scroll" };
+        var rootScroll = new Div
+        {
+            Key = "column-scroll-0",
+            Class = (ClassValue)"column-scroll",
+            ScrollController = store.ColumnScrollController(0),
+            OnScroll = e => store.HandleColumnScroll(0, e.Offset.Y),
+        };
         rootScroll.Attributes["role"] = "presentation";
-        for (int i = 0; i < count; i++)
+        if (rootWindowed) rootScroll.Children.Add(BuildColumnSpacer("column-0-window-top", rootWindow.TopSpacerPx));
+        for (int i = start; i < start + count; i++)
             rootScroll.Children.Add(BuildRow(store, rows[i], i, columnIndex: 0, rootTrail));
+        if (rootWindowed) rootScroll.Children.Add(BuildColumnSpacer("column-0-window-bottom", rootWindow.BottomSpacerPx));
         root.Children.Add(rootScroll);
         strip.Children.Add(root);
 
@@ -129,12 +143,25 @@ public sealed class ColumnsView : Component
         }
         else
         {
-            var scroll = new Div { Class = (ClassValue)"column-scroll" };
+            int paneTotal = pane.Entries.Count;
+            var paneWindow = store.GetColumnWindow(columnIndex);
+            bool paneWindowed = paneWindow.Virtualized && paneWindow.Count < paneTotal && paneTotal > 0;
+            int paneStart = paneWindowed ? Math.Clamp(paneWindow.Start, 0, Math.Max(0, paneTotal - 1)) : 0;
+            int paneCount = paneWindowed ? Math.Min(paneWindow.Count, paneTotal - paneStart) : paneTotal;
+            var scroll = new Div
+            {
+                Key = "column-scroll-" + columnIndex + ":" + pane.Path,
+                Class = (ClassValue)"column-scroll",
+                ScrollController = store.ColumnScrollController(columnIndex),
+                OnScroll = e => store.HandleColumnScroll(columnIndex, e.Offset.Y),
+            };
             scroll.Attributes["role"] = "listbox";
             scroll.Attributes["aria-label"] = name;
             scroll.Attributes["aria-multiselectable"] = "true";
-            for (int i = 0; i < pane.Entries.Count; i++)
+            if (paneWindowed) scroll.Children.Add(BuildColumnSpacer($"column-{columnIndex}-window-top", paneWindow.TopSpacerPx));
+            for (int i = paneStart; i < paneStart + paneCount; i++)
                 scroll.Children.Add(BuildRow(store, pane.Entries[i], i, columnIndex, nextTrail));
+            if (paneWindowed) scroll.Children.Add(BuildColumnSpacer($"column-{columnIndex}-window-bottom", paneWindow.BottomSpacerPx));
             if (pane.Truncated)
             {
                 scroll.Children.Add(new Div
@@ -149,6 +176,13 @@ public sealed class ColumnsView : Component
 
         return div;
     }
+
+    static Div BuildColumnSpacer(string id, double height) => new()
+    {
+        Id = id,
+        Class = (ClassValue)"file-window-spacer column-window-spacer",
+        Style = VirtualWindowMath.PixelStyle(height),
+    };
 
     static Div BuildRow(AwafStore store, FileEntry entry, int rowIndex, int columnIndex, string? trailPath)
     {
