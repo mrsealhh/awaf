@@ -43,6 +43,46 @@ public readonly record struct IndexEntry(
 /// <summary>Progress snapshot reported while a filename index is being built.</summary>
 public sealed record IndexBuildProgress(int DirectoriesScanned, int EntriesFound, string CurrentFolder);
 
+/// <summary>Identity of an entry inside a <see cref="FilenameIndex"/>: its relative folder and file name.</summary>
+public readonly record struct IndexEntryKey(string RelativeFolder, string Name);
+
+/// <summary>
+/// Incremental change set applied to an immutable <see cref="FilenameIndex"/> snapshot.
+/// Renames are expressed as a removal of the old key plus an upsert of the new entry.
+/// </summary>
+public sealed class FilenameIndexDelta
+{
+    public List<IndexEntry> Upserts { get; } = [];
+    public List<IndexEntryKey> Removals { get; } = [];
+
+    public FilenameIndexDelta AddOrUpdate(IndexEntry entry)
+    {
+        Upserts.Add(entry);
+        return this;
+    }
+
+    public FilenameIndexDelta Remove(string relativeFolder, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        Removals.Add(new IndexEntryKey(relativeFolder ?? "", name));
+        return this;
+    }
+
+    public FilenameIndexDelta Remove(IndexEntryKey key)
+    {
+        if (key.Name is null) throw new ArgumentNullException(nameof(key));
+        Removals.Add(key);
+        return this;
+    }
+
+    public FilenameIndexDelta Rename(IndexEntryKey oldKey, IndexEntry newEntry)
+    {
+        Removals.Add(oldKey);
+        Upserts.Add(newEntry);
+        return this;
+    }
+}
+
 /// <summary>
 /// Persistent filename index for one root folder. The index is an immutable snapshot built off the UI thread,
 /// stored under <c>%LOCALAPPDATA%\Awaf\index</c> (or an injected directory) in a versioned, checksummed binary
@@ -116,6 +156,397 @@ public sealed class FilenameIndex
             if (copy[i].Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
         }
         return new FilenameIndex(root, builtAtUtc ?? DateTime.UtcNow, truncated, directoriesScanned, copy);
+    }
+
+    sealed class IndexEntryKeyComparer : IEqualityComparer<IndexEntryKey>
+    {
+        public static readonly IndexEntryKeyComparer Instance = new();
+
+        public bool Equals(IndexEntryKey x, IndexEntryKey y) =>
+            string.Equals(x.RelativeFolder, y.RelativeFolder, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(IndexEntryKey obj) => HashCode.Combine(
+            StringComparer.OrdinalIgnoreCase.GetHashCode(obj.RelativeFolder ?? ""),
+            StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name ?? ""));
+    }
+
+    static IndexEntryKey KeyOf(in IndexEntry entry) => new(entry.RelativeFolder, entry.Name);
+
+    static void ValidateEntry(in IndexEntry entry)
+    {
+        if (entry.Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entry));
+        if (entry.RelativeFolder is null) throw new ArgumentException("Index entry folders cannot be null.", nameof(entry));
+    }
+
+    /// <summary>
+    /// Applies an incremental change set (add, update, remove, rename via remove + upsert) without touching the file
+    /// system. Existing entries keep their relative order; replacements stay in place and new entries are appended.
+    /// The result is a new immutable snapshot bounded by <paramref name="maxEntries"/>.
+    /// </summary>
+    public FilenameIndex ApplyDelta(
+        FilenameIndexDelta delta,
+        DateTime? builtAtUtc = null,
+        int maxEntries = DefaultMaxEntries,
+        bool? truncated = null,
+        int? directoriesScanned = null)
+    {
+        ArgumentNullException.ThrowIfNull(delta);
+        if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
+        if (directoriesScanned is < 0) throw new ArgumentOutOfRangeException(nameof(directoriesScanned));
+
+        var removed = new HashSet<IndexEntryKey>(IndexEntryKeyComparer.Instance);
+        foreach (var key in delta.Removals)
+        {
+            if (key.Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(delta));
+            removed.Add(new IndexEntryKey(key.RelativeFolder ?? "", key.Name));
+        }
+        var upserts = new Dictionary<IndexEntryKey, IndexEntry>(IndexEntryKeyComparer.Instance);
+        foreach (var entry in delta.Upserts)
+        {
+            ValidateEntry(entry);
+            upserts[KeyOf(entry)] = entry;
+        }
+
+        var list = new List<IndexEntry>(_entries.Length + upserts.Count);
+        var applied = new HashSet<IndexEntryKey>(IndexEntryKeyComparer.Instance);
+        bool wasTruncated = truncated ?? Truncated;
+        foreach (var entry in _entries)
+        {
+            var key = KeyOf(entry);
+            if (removed.Contains(key)) continue;
+            if (upserts.TryGetValue(key, out var replacement))
+            {
+                if (list.Count >= maxEntries)
+                {
+                    wasTruncated = true;
+                    break;
+                }
+                list.Add(replacement);
+                applied.Add(key);
+            }
+            else
+            {
+                if (list.Count >= maxEntries)
+                {
+                    wasTruncated = true;
+                    break;
+                }
+                list.Add(entry);
+            }
+        }
+        foreach (var pair in upserts)
+        {
+            if (applied.Contains(pair.Key)) continue;
+            if (list.Count >= maxEntries)
+            {
+                wasTruncated = true;
+                break;
+            }
+            list.Add(pair.Value);
+        }
+
+        return new FilenameIndex(
+            Root,
+            builtAtUtc ?? DateTime.UtcNow,
+            wasTruncated,
+            directoriesScanned ?? DirectoriesScanned,
+            [.. list]);
+    }
+
+    /// <summary>Convenience wrapper over <see cref="ApplyDelta"/> for explicit add/update/remove lists.</summary>
+    public FilenameIndex ApplyChanges(
+        IEnumerable<IndexEntry>? addOrUpdate = null,
+        IEnumerable<IndexEntryKey>? remove = null,
+        DateTime? builtAtUtc = null,
+        int maxEntries = DefaultMaxEntries,
+        bool? truncated = null,
+        int? directoriesScanned = null)
+    {
+        var delta = new FilenameIndexDelta();
+        if (remove is not null) delta.Removals.AddRange(remove);
+        if (addOrUpdate is not null) delta.Upserts.AddRange(addOrUpdate);
+        return ApplyDelta(delta, builtAtUtc, maxEntries, truncated, directoriesScanned);
+    }
+
+    /// <summary>Applies a single rename (remove the old key, insert the renamed entry) without touching the file system.</summary>
+    public FilenameIndex ApplyRename(
+        IndexEntryKey oldKey,
+        IndexEntry renamedEntry,
+        DateTime? builtAtUtc = null,
+        int maxEntries = DefaultMaxEntries,
+        bool? truncated = null,
+        int? directoriesScanned = null)
+    {
+        var delta = new FilenameIndexDelta();
+        delta.Rename(oldKey, renamedEntry);
+        return ApplyDelta(delta, builtAtUtc, maxEntries, truncated, directoriesScanned);
+    }
+
+    static string NormalizeRelativeFolder(string? value)
+    {
+        string rel = (value ?? "").Trim().Replace('/', Path.DirectorySeparatorChar).Trim(Path.DirectorySeparatorChar);
+        if (rel == ".") return "";
+        if (Path.IsPathRooted(rel)) throw new ArgumentException("Relative folder cannot be rooted.", nameof(value));
+        foreach (string part in rel.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == "..") throw new ArgumentException("Relative folder cannot escape the root.", nameof(value));
+        }
+        return rel;
+    }
+
+    static string ParentRelativeFolder(string relativeFolder)
+    {
+        int slash = relativeFolder.LastIndexOf(Path.DirectorySeparatorChar);
+        return slash < 0 ? "" : relativeFolder[..slash];
+    }
+
+    static int FolderDepth(string relativeFolder)
+    {
+        if (relativeFolder.Length == 0) return 0;
+        int depth = 1;
+        for (int i = 0; i < relativeFolder.Length; i++)
+            if (relativeFolder[i] == Path.DirectorySeparatorChar) depth++;
+        return depth;
+    }
+
+    static IndexEntry CreateEntry(FileEntry entry, string relativeFolder, bool inheritedHidden)
+    {
+        bool isDir = entry.IsDirectory;
+        return new IndexEntry(
+            entry.Name,
+            relativeFolder,
+            isDir ? null : entry.Extension?.ToLowerInvariant(),
+            isDir,
+            entry.IsHidden,
+            entry.IsSystem,
+            entry.IsReparsePoint,
+            inheritedHidden,
+            isDir ? 0 : entry.Size,
+            entry.Modified.Ticks,
+            entry.Created.Ticks,
+            entry.Kind);
+    }
+
+    /// <summary>
+    /// Incrementally refreshes only the supplied relative folders (the paths reported by a file-system watcher)
+    /// instead of walking the whole tree. Each path whose directory still exists has its subtree re-enumerated;
+    /// the entry representing that path in its parent folder is refreshed by re-enumerating the parent's direct
+    /// children. Entries under vanished paths are removed. An empty or root path falls back to a full
+    /// <see cref="Build"/>. A new immutable snapshot is returned; this instance and any persisted file are never
+    /// modified, so cancellation or an inaccessible directory cannot corrupt existing data.
+    /// </summary>
+    public FilenameIndex RescanDirectories(
+        IEnumerable<string> relativeFolders,
+        int maxEntries = DefaultMaxEntries,
+        int maxDirectories = DefaultMaxDirectories,
+        int maxDepth = DefaultMaxDepth,
+        IProgress<IndexBuildProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(relativeFolders);
+        if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
+        if (maxDirectories < 1) throw new ArgumentOutOfRangeException(nameof(maxDirectories));
+        if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
+        ct.ThrowIfCancellationRequested();
+        if (!Directory.Exists(Root)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
+
+        var requested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in relativeFolders)
+            requested.Add(NormalizeRelativeFolder(folder));
+        if (requested.Count == 0) return this;
+        if (requested.Contains("")) return Build(Root, maxEntries, maxDirectories, maxDepth, progress, ct);
+
+        // Keep only top-most dirty paths: a recursive scan of a dirty folder already covers its descendants.
+        var dirtyDirectories = new List<string>();
+        foreach (string folder in requested.Where(f => f.Length > 0).OrderBy(f => f.Length).ThenBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            bool covered = false;
+            foreach (string parent in dirtyDirectories)
+            {
+                if (folder.Length > parent.Length &&
+                    folder.StartsWith(parent, StringComparison.OrdinalIgnoreCase) &&
+                    folder[parent.Length] == Path.DirectorySeparatorChar)
+                {
+                    covered = true;
+                    break;
+                }
+            }
+            if (!covered) dirtyDirectories.Add(folder);
+        }
+
+        var directFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in dirtyDirectories)
+        {
+            string parent = ParentRelativeFolder(folder);
+            if (parent.Length == 0 || requested.Contains(parent) || !dirtyDirectories.Any(d =>
+                    parent.Length > d.Length && parent.StartsWith(d, StringComparison.OrdinalIgnoreCase) && parent[d.Length] == Path.DirectorySeparatorChar))
+                directFolders.Add(parent);
+        }
+
+        var directoryEntries = new Dictionary<IndexEntryKey, IndexEntry>(IndexEntryKeyComparer.Instance);
+        foreach (var entry in _entries)
+            if (entry.IsDirectory) directoryEntries[KeyOf(entry)] = entry;
+
+        bool IsRemoved(string relativeFolder)
+        {
+            if (directFolders.Contains(relativeFolder)) return true;
+            foreach (string dirty in dirtyDirectories)
+            {
+                if (relativeFolder.Equals(dirty, StringComparison.OrdinalIgnoreCase)) return true;
+                if (relativeFolder.Length > dirty.Length &&
+                    relativeFolder.StartsWith(dirty, StringComparison.OrdinalIgnoreCase) &&
+                    relativeFolder[dirty.Length] == Path.DirectorySeparatorChar)
+                    return true;
+            }
+            return false;
+        }
+
+        bool ComputeInheritedHidden(string relativeFolder)
+        {
+            if (relativeFolder.Length == 0) return false;
+            bool inherited = false;
+            string current = "";
+            foreach (string segment in relativeFolder.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var key = new IndexEntryKey(current, segment);
+                if (directoryEntries.TryGetValue(key, out var known))
+                {
+                    inherited = inherited || known.InHiddenFolder || known.IsHidden || known.IsSystem;
+                }
+                else
+                {
+                    string full = current.Length == 0 ? Path.Combine(Root, segment) : Path.Combine(Root, current, segment);
+                    try
+                    {
+                        FileAttributes attributes = File.GetAttributes(full);
+                        inherited = inherited || (attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0;
+                    }
+                    catch
+                    {
+                        // Missing/unreadable ancestors contribute nothing.
+                    }
+                }
+                current = current.Length == 0 ? segment : current + Path.DirectorySeparatorChar + segment;
+            }
+            return inherited;
+        }
+
+        bool wasTruncated = Truncated;
+        var retained = new List<IndexEntry>(_entries.Length);
+        foreach (var entry in _entries)
+        {
+            if (IsRemoved(entry.RelativeFolder)) continue;
+            if (retained.Count >= maxEntries)
+            {
+                wasTruncated = true;
+                break;
+            }
+            retained.Add(entry);
+        }
+
+        var added = new List<IndexEntry>();
+        int scannedDirectories = 0;
+
+        bool HasCapacity() => retained.Count + added.Count < maxEntries;
+
+        void EnumerateDirect(string relativeFolder)
+        {
+            ct.ThrowIfCancellationRequested();
+            int depth = FolderDepth(relativeFolder);
+            if (depth > maxDepth) return;
+            string full = relativeFolder.Length == 0 ? Root : Path.Combine(Root, relativeFolder);
+            if (!Directory.Exists(full)) return;
+            if (scannedDirectories >= maxDirectories)
+            {
+                wasTruncated = true;
+                return;
+            }
+            scannedDirectories++;
+            bool inheritedHidden = ComputeInheritedHidden(relativeFolder);
+            try
+            {
+                foreach (var entry in DirectoryLister.EnumerateChildren(full, ct))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!HasCapacity())
+                    {
+                        wasTruncated = true;
+                        break;
+                    }
+                    added.Add(CreateEntry(entry, relativeFolder, inheritedHidden));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+                // Ignore folders that vanished or became inaccessible.
+            }
+        }
+
+        void EnumerateSubtree(string relativeFolder)
+        {
+            ct.ThrowIfCancellationRequested();
+            int startDepth = FolderDepth(relativeFolder);
+            if (startDepth > maxDepth) return;
+            string full = relativeFolder.Length == 0 ? Root : Path.Combine(Root, relativeFolder);
+            if (!Directory.Exists(full)) return;
+            var queue = new Queue<(string Path, string Relative, int Depth, bool InheritedHidden)>();
+            queue.Enqueue((full, relativeFolder, startDepth, ComputeInheritedHidden(relativeFolder)));
+            while (queue.Count > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (scannedDirectories >= maxDirectories)
+                {
+                    wasTruncated = true;
+                    break;
+                }
+                var (path, currentRelative, depth, inheritedHidden) = queue.Dequeue();
+                scannedDirectories++;
+                try
+                {
+                    foreach (var entry in DirectoryLister.EnumerateChildren(path, ct))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (!HasCapacity())
+                        {
+                            wasTruncated = true;
+                            break;
+                        }
+                        added.Add(CreateEntry(entry, currentRelative, inheritedHidden));
+                        if (entry.IsDirectory && !entry.IsReparsePoint && depth < maxDepth)
+                        {
+                            string childRelative = currentRelative.Length == 0 ? entry.Name : currentRelative + Path.DirectorySeparatorChar + entry.Name;
+                            queue.Enqueue((entry.Path, childRelative, depth + 1, inheritedHidden || entry.IsHidden || entry.IsSystem));
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+                {
+                    // Ignore folders that vanished or became inaccessible.
+                }
+                if (wasTruncated) break;
+            }
+        }
+
+        foreach (string folder in directFolders) EnumerateDirect(folder);
+        foreach (string folder in dirtyDirectories) EnumerateSubtree(folder);
+        ct.ThrowIfCancellationRequested();
+
+        var result = new IndexEntry[retained.Count + added.Count];
+        retained.CopyTo(result, 0);
+        added.CopyTo(result, retained.Count);
+        int directoriesScanned = Math.Min(maxDirectories, 1 + result.Count(e => e.IsDirectory && !e.IsReparsePoint));
+        var updated = new FilenameIndex(Root, DateTime.UtcNow, wasTruncated, Math.Max(1, directoriesScanned), result);
+        ReportProgress(progress, new IndexBuildProgress(updated.DirectoriesScanned, updated.EntryCount, Root));
+        return updated;
     }
 
     internal IndexEntry[] EntryArray => _entries;
