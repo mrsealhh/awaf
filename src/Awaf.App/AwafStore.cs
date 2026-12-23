@@ -73,6 +73,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> FoldersFirst { get; } = new(true);
     public State<bool> UseShellIcons { get; } = new(true);
     public State<bool> ShowPreview { get; } = new(true);
+    public State<double> PreviewPaneWidth { get; } = new(ThemeSettingValues.DefaultPreviewPaneWidth);
     public State<bool> ReduceMotion { get; } = new(false);
     public State<bool> SingleClickOpen { get; } = new(false);
     public State<string?> SkippedUpdateVersion { get; } = new((string?)null);
@@ -248,6 +249,7 @@ public sealed partial class AwafStore : IDisposable
         FoldersFirst.Value = s.FoldersFirst;
         UseShellIcons.Value = s.UseShellIcons;
         ShowPreview.Value = s.ShowPreview;
+        PreviewPaneWidth.Value = ThemeSettingValues.NormalizePreviewPaneWidth(s.PreviewPaneWidth);
         ReduceMotion.Value = s.ReduceMotion;
         SingleClickOpen.Value = s.SingleClickOpen;
         AutoCheckUpdates.Value = s.AutoCheckUpdates;
@@ -318,6 +320,7 @@ public sealed partial class AwafStore : IDisposable
             FoldersFirst = FoldersFirst.Peek(),
             UseShellIcons = UseShellIcons.Peek(),
             ShowPreview = ShowPreview.Peek(),
+            PreviewPaneWidth = PreviewPaneWidth.Peek(),
             ReduceMotion = ReduceMotion.Peek(),
             SingleClickOpen = SingleClickOpen.Peek(),
             AutoCheckUpdates = AutoCheckUpdates.Peek(),

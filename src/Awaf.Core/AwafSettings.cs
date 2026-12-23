@@ -13,6 +13,9 @@ public static class ThemeSettingValues
     public const double MinBackdropOpacity = 0.05;
     public const double MaxBackdropOpacity = 0.60;
     public const double DefaultBackdropOpacity = 0.28;
+    public const double MinPreviewPaneWidth = 220;
+    public const double MaxPreviewPaneWidth = 640;
+    public const double DefaultPreviewPaneWidth = 318;
     public const bool DefaultSolidMode = true;
 
     public static readonly string[] PresetIds = ["classic", "midnight", "forest", "sunset", "mono", "minimal"];
@@ -43,6 +46,12 @@ public static class ThemeSettingValues
     {
         if (double.IsNaN(opacity) || double.IsInfinity(opacity)) return DefaultBackdropOpacity;
         return Math.Round(Math.Clamp(opacity, MinBackdropOpacity, MaxBackdropOpacity), 2);
+    }
+
+    public static double NormalizePreviewPaneWidth(double width)
+    {
+        if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0) return DefaultPreviewPaneWidth;
+        return Math.Round(Math.Clamp(width, MinPreviewPaneWidth, MaxPreviewPaneWidth));
     }
 
     /// <summary>Trims quotes, expands ~ / environment variables and resolves a full path; returns empty for blank or malformed input.</summary>
@@ -126,6 +135,7 @@ public sealed partial class AwafSettings
     public bool FoldersFirst { get; set; } = true;
     public bool UseShellIcons { get; set; } = true;
     public bool ShowPreview { get; set; } = true;
+    public double PreviewPaneWidth { get; set; } = ThemeSettingValues.DefaultPreviewPaneWidth;
     public bool ReduceMotion { get; set; }
     public bool RestoreSession { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
@@ -214,6 +224,7 @@ public sealed partial class AwafSettings
         Density = ThemeSettingValues.NormalizeDensity(Density);
         BackdropImagePath = ThemeSettingValues.NormalizeBackdropPath(BackdropImagePath);
         BackdropOpacity = ThemeSettingValues.NormalizeBackdropOpacity(BackdropOpacity);
+        PreviewPaneWidth = ThemeSettingValues.NormalizePreviewPaneWidth(PreviewPaneWidth);
         if (DefaultView is not ("details" or "icons" or "list" or "photos" or "columns")) DefaultView = "details";
         if (SortColumn is not ("Name" or "Modified" or "Type" or "Size")) SortColumn = "Name";
         DualPaneSecondaryPath = (DualPaneSecondaryPath ?? "").Trim();
