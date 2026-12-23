@@ -27,6 +27,8 @@ public sealed class QuickSearchOverlay : Component
         bool indexing = store.QuickSearchIndexing.Value;
         string scope = store.QuickSearchScopeText;
         string status = store.QuickSearchStatusText;
+        string indexIndicatorText = store.QuickSearchIndexIndicator;
+        string indexIndicatorDetail = store.QuickSearchIndexIndicatorDetail;
         string? error = store.QuickSearchError.Value;
         int selected = resultCount == 0 ? 0 : Math.Clamp(store.QuickSearchSelectedIndex.Value, 0, resultCount - 1);
         IReadOnlyList<string> terms = SearchQuery.TryParse(query, out SearchQuery parsed, out _) ? parsed.Terms : Array.Empty<string>();
@@ -71,6 +73,18 @@ public sealed class QuickSearchOverlay : Component
         };
         quickSearchInput.Attributes["role"] = "searchbox";
         quickSearchInput.Attributes["aria-label"] = contentMode ? "搜索文件内容" : "全局快速搜索";
+        Button clearButton = Ui.IconButton(
+            "quick-search-clear",
+            UiIcons.Close,
+            "清空搜索内容",
+            e =>
+            {
+                e.StopPropagation();
+                store.ClearQuickSearchQuery();
+            },
+            "icon-btn search-clear quick-search-clear-btn",
+            disabled: query.Length == 0,
+            size: "13px");
         var head = new Div
         {
             Class = (ClassValue)"cmdk-head quick-search-head",
@@ -78,6 +92,7 @@ public sealed class QuickSearchOverlay : Component
             [
                 Ui.Glyph(UiIcons.Search, "18px", "cmdk-search-icon"),
                 quickSearchInput,
+                clearButton,
                 modeButton,
                 new Div { Class = (ClassValue)"search-kbd", Children = [new Text("ESC")] },
                 Ui.IconButton("quick-search-close", UiIcons.Close, "关闭快速搜索 (Esc)", e =>
@@ -93,6 +108,17 @@ public sealed class QuickSearchOverlay : Component
         {
             statusChildren.Add(new Div { Class = (ClassValue)(indexing ? "task-spinner" : "quick-search-pulse") });
         }
+        var indexIndicator = new Div
+        {
+            Id = "quick-search-index-indicator",
+            Class = (ClassValue)("quick-search-index-indicator" + (indexIndicatorText == "更新中" ? " is-updating" : indexIndicatorText == "直接扫描" ? " is-scanning" : " is-ready")),
+            Style = "display:inline-flex;align-items:center;font-size:11px;line-height:1.4;padding:1px 7px;border-radius:999px;border:1px solid var(--border);white-space:nowrap;flex:none;margin-right:8px;",
+            Children = [new Text(indexIndicatorText)],
+        };
+        indexIndicator.Attributes["title"] = indexIndicatorDetail;
+        indexIndicator.Attributes["aria-label"] = indexIndicatorDetail;
+        indexIndicator.Attributes["data-state"] = indexIndicatorText;
+        statusChildren.Add(indexIndicator);
         var statusText = new Text(status) { Class = (ClassValue)"quick-search-status-text" };
         statusChildren.Add(statusText);
         var statusBar = new Div

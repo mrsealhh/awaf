@@ -727,7 +727,8 @@ public sealed class ContentSearchTests
             Assert.False(store2.DeleteSavedSearch(savedId));
             Assert.False(store2.ApplySavedSearch("does-not-exist"));
             store2.CloseQuickSearch();
-            Assert.Equal(QuickSearchMode.FileName, store2.QuickSearchMode.Peek());
+            Assert.Equal(QuickSearchMode.Content, store2.QuickSearchMode.Peek());
+            Assert.Equal("needle", store2.QuickSearchQuery.Peek());
         }
 
         AwafSettings afterDelete = SettingsStore.Load(settingsPath);
@@ -897,18 +898,17 @@ public sealed class ContentSearchTests
         app.Pump(3);
         Assert.False(store.QuickSearchOpen.Peek());
         Assert.Equal("c.txt", store.SelectedEntries().Single().Name);
-        Assert.Equal("", store.QuickSearchQuery.Peek());
-        Assert.Empty(store.QuickSearchContentResults.Peek());
-        Assert.Equal(QuickSearchMode.FileName, store.QuickSearchMode.Peek());
+        // Closing preserves the content query, mode and results for the next open.
+        Assert.Equal("needle", store.QuickSearchQuery.Peek());
+        Assert.Equal(3, store.QuickSearchContentResults.Peek().Count);
+        Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
 
         // Truncation is reported in content mode when the result limit is reached.
         store.QuickSearchResultLimit = 1;
         store.OpenQuickSearch();
         app.Pump(2);
-        app.PressKey(PhysicalKey.Tab, KeyModifiers.Control);
-        app.Pump(2);
         Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
-        store.SetQuickSearchQuery("needle");
+        Assert.Equal("needle", store.QuickSearchQuery.Peek());
         Assert.True(WaitContentDone(app, store, "needle", 1));
         app.Pump(2);
         Assert.Single(store.QuickSearchContentResults.Peek());
@@ -916,7 +916,7 @@ public sealed class ContentSearchTests
         Assert.Contains("已截断", store.QuickSearchStatusText);
         Assert.Contains("内容", store.QuickSearchStatusText);
 
-        // Closing while a content search is pending cancels it and reopening starts clean.
+        // Closing while a content search is pending cancels it and preserves query/mode for refresh on reopen.
         store.QuickSearchResultLimit = AwafStore.DefaultQuickSearchLimit;
         store.SetQuickSearchQuery("");
         store.SetQuickSearchQuery("needle");
@@ -926,8 +926,8 @@ public sealed class ContentSearchTests
         Assert.False(store.QuickSearchOpen.Peek());
         Assert.False(store.QuickSearchLoading.Peek());
         Assert.Empty(store.QuickSearchContentResults.Peek());
-        Assert.Equal("", store.QuickSearchQuery.Peek());
-        Assert.Equal(QuickSearchMode.FileName, store.QuickSearchMode.Peek());
+        Assert.Equal("needle", store.QuickSearchQuery.Peek());
+        Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
         Thread.Sleep(350);
         app.Pump(3);
         Assert.False(store.QuickSearchOpen.Peek());
