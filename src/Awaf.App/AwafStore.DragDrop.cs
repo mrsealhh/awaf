@@ -815,6 +815,8 @@ public sealed partial class AwafStore
     async Task AfterDropRefreshAsync(string? select, string targetDir, int targetTabIndex, bool copy, string[] sources)
     {
         if (_disposed) return;
+        InvalidateListingCacheForFolder(targetDir);
+        if (!copy) InvalidateListingCacheForItems(sources);
         string? current = CurrentFolder;
         bool currentIsReal = current.Length > 0 && !IsVirtualLocation(current);
         bool targetIsCurrent = currentIsReal && SameNormalizedPath(current, targetDir);

@@ -36,8 +36,8 @@ public sealed partial class AwafStore
             watcher.Created += OnWatchedEntryChanged;
             watcher.Deleted += OnWatchedEntryChanged;
             watcher.Changed += OnWatchedEntryChanged;
-            watcher.Renamed += (_, _) => ScheduleWatchRefresh();
-            watcher.Error += (_, _) => ScheduleWatchRefresh();
+            watcher.Renamed += (_, _) => { MarkWatchedFolderDirty(); ScheduleWatchRefresh(); };
+            watcher.Error += (_, _) => { MarkWatchedFolderDirty(); ScheduleWatchRefresh(); };
             watcher.EnableRaisingEvents = true;
             _watcher = watcher;
             Watching.Value = true;
@@ -54,7 +54,13 @@ public sealed partial class AwafStore
     {
         if (_disposed) return;
         if (!ShowHidden.Peek() && IsHiddenOrSystem(e.FullPath)) return;
+        MarkWatchedFolderDirty();
         ScheduleWatchRefresh();
+    }
+
+    void MarkWatchedFolderDirty()
+    {
+        if (_watchedPath is { Length: > 0 } watched) _listingCache.MarkDirty(watched);
     }
 
     static bool IsHiddenOrSystem(string path)
@@ -176,8 +182,13 @@ public sealed partial class AwafStore
 
         if (generation != _navGeneration || _disposed || IsHome) return;
         if (!string.Equals(ActiveTabModel.Location, path, StringComparison.OrdinalIgnoreCase)) return;
-        if (!result.Success) return;
+        if (!result.Success)
+        {
+            _listingCache.Invalidate(path);
+            return;
+        }
 
+        _listingCache.Put(result.Path, result, BuildListOptions("").ShowHidden, DateTime.Now);
         bool searching = Search.Peek() is not null;
         var entries = searching ? result.AllEntries : FileSorter.Apply(result.AllEntries, BuildListOptions(Filter.Peek()));
         Listing.Value = new ListingState(result.Path, result.AllEntries, entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);

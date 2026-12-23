@@ -141,6 +141,7 @@ public sealed partial class AwafStore
             var result = await AwaitOnUiAsync(_ops.CreateFolderAsync(parent, name));
             if (!result.Succeeded) { Notify(result.Errors[0], NoticeKind.Error); return; }
             string created = result.Items[0].Destination;
+            InvalidateListingCacheForFolder(parent);
             CloseDialog();
             await RefreshSelectingAsync(created);
             PushUndo(new UndoEntry("新建文件夹", () => UndoDeleteCreatedAsync([created]))
@@ -185,6 +186,7 @@ public sealed partial class AwafStore
             var result = await AwaitOnUiAsync(_ops.CreateFileAsync(parent, name));
             if (!result.Succeeded) { Notify(result.Errors[0], NoticeKind.Error); return; }
             string created = result.Items[0].Destination;
+            InvalidateListingCacheForFolder(parent);
             CloseDialog();
             await RefreshSelectingAsync(created);
             PushUndo(new UndoEntry("新建文件", () => UndoDeleteCreatedAsync([created]))
@@ -238,6 +240,9 @@ public sealed partial class AwafStore
             var result = await AwaitOnUiAsync(_ops.RenameAsync(oldPath, newName));
             if (!result.Succeeded) { Notify(result.Errors[0], NoticeKind.Error); return; }
             string newPath = result.Items.Count > 0 ? result.Items[0].Destination : Path.Combine(parent, newName);
+            InvalidateListingCacheForItem(oldPath);
+            InvalidateListingCacheForItem(newPath);
+            InvalidateListingCacheForFolder(parent);
             CloseDialog();
             await RefreshSelectingAsync(newPath);
             PushUndo(new UndoEntry("重命名 " + oldName, () => UndoRenameAsync(newPath, oldName, oldPath))
@@ -264,6 +269,11 @@ public sealed partial class AwafStore
                 return;
             }
             var items = result.Items.ToArray();
+            foreach (var item in items)
+            {
+                InvalidateListingCacheForItem(item.Source);
+                InvalidateListingCacheForItem(item.Destination);
+            }
             CloseDialog();
             string? first = items.Length > 0 ? items[0].Destination : null;
             await RefreshSelectingAsync(first);
@@ -398,6 +408,8 @@ public sealed partial class AwafStore
             _clipboard = null;
             ClipboardVersion.Value++;
         }
+        InvalidateListingCacheForFolder(dest);
+        if (clip.Cut) InvalidateListingCacheForItems(clip.Paths);
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
         await AfterDropRefreshAsync(select, dest, TabIndexForFolder(dest), copy: !clip.Cut, clip.Paths.ToArray()).ConfigureAwait(true);
 
@@ -512,6 +524,7 @@ public sealed partial class AwafStore
         }
         catch (OperationCanceledException)
         {
+            InvalidateListingCacheForItems(paths);
             if (!IsHome) await RefreshSelectingAsync(null);
             Notify("删除已取消。", NoticeKind.Info);
             return OperationOutcome.Cancel();
@@ -521,6 +534,7 @@ public sealed partial class AwafStore
             Notify("删除失败：" + ex.Message, NoticeKind.Error);
             return OperationOutcome.Failure("删除失败：" + ex.Message, [ex.Message]);
         }
+        InvalidateListingCacheForItems(paths);
         if (!IsHome) await RefreshSelectingAsync(null);
         if (result.Errors.Count > 0)
         {

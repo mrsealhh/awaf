@@ -266,20 +266,61 @@ public sealed partial class AwafStore
         {
             _secondaryTab = new WorkspaceTab(loc);
         }
-        return await LoadSecondaryLocationAsync(loc, selectPath).ConfigureAwait(true);
+        return await LoadSecondaryLocationAsync(loc, selectPath, forceReload).ConfigureAwait(true);
     }
 
-    async Task<bool> LoadSecondaryLocationAsync(string location, string? selectPath)
+    async Task<bool> LoadSecondaryLocationAsync(string location, string? selectPath, bool forceReload = false)
     {
         if (_disposed) return false;
         int generation = ++_secondaryNavGeneration;
         CancelSecondaryLoad();
         CancelDragInternal(suppressClick: false);
         CloseContextMenu();
+        string path = location;
+        var options = new FileListOptions(ShowHidden.Peek(), Awaf.Core.SortColumn.Name, false, FoldersFirst.Peek(), "");
+        if (forceReload) _listingCache.Invalidate(path);
+
+        if (!forceReload && _listingCache.TryGet(path, options.ShowHidden, out ListingCacheEntry? cached, out bool fresh) && cached is not null)
+        {
+            DirectoryListing cachedListing = cached.Listing;
+            var cachedEntries = FileSorter.Apply(cachedListing.AllEntries, options);
+            _secondarySavedPath = cachedListing.Path;
+            SecondaryListing.Value = new ListingState(cachedListing.Path, cachedListing.AllEntries, cachedEntries, cachedListing.HiddenCount, false, null, cachedListing.Elapsed, cached.LoadedAt);
+            string? cachedSelected = null;
+            if (!string.IsNullOrEmpty(selectPath))
+            {
+                foreach (var entry in cachedEntries)
+                    if (string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase)) { cachedSelected = entry.Path; break; }
+            }
+            if (cachedSelected is null && cachedEntries.Count > 0) cachedSelected = cachedEntries[0].Path;
+            _secondarySelected.Clear();
+            if (cachedSelected is not null)
+            {
+                _secondarySelected.Add(cachedSelected);
+                _secondarySelectionAnchor = cachedSelected;
+                _secondarySelectionAnchorIndex = IndexOfRow(cachedEntries, cachedSelected);
+            }
+            else
+            {
+                _secondarySelectionAnchor = "";
+                _secondarySelectionAnchorIndex = -1;
+            }
+            SecondarySelectionVersion.Value++;
+            SplitVersion.Value++;
+            RefreshSecondaryPreviewForSelection();
+            Persist();
+            if (!fresh)
+            {
+                var revalidateCts = new CancellationTokenSource();
+                _secondaryLoadCts = revalidateCts;
+                _ = RevalidateSecondaryCachedListingAsync(cachedListing.Path, generation, options, revalidateCts);
+            }
+            return true;
+        }
+
         var cts = new CancellationTokenSource();
         _secondaryLoadCts = cts;
         var ct = cts.Token;
-        string path = location;
         SecondaryListing.Value = new ListingState(path, [], [], 0, true, null, TimeSpan.Zero, DateTime.MinValue);
         _secondarySelected.Clear();
         _secondarySelectionAnchor = "";
@@ -293,7 +334,6 @@ public sealed partial class AwafStore
         DirectoryListing result;
         try
         {
-            var options = new FileListOptions(ShowHidden.Peek(), Awaf.Core.SortColumn.Name, false, FoldersFirst.Peek(), "");
             result = await RunOnUiAsync(() => DirectoryLister.List(path, options, ct), ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException) { return false; }
@@ -313,6 +353,7 @@ public sealed partial class AwafStore
         }
 
         _secondarySavedPath = result.Path;
+        _listingCache.Put(result.Path, result, options.ShowHidden, DateTime.Now);
         SecondaryListing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
         string? selected = null;
         if (!string.IsNullOrEmpty(selectPath))

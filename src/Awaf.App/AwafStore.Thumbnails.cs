@@ -301,6 +301,7 @@ public sealed partial class AwafStore
         InvalidateFolderSizes();
         ReleaseOperationJournalSnapshots();
         TrimTaskHistoryPayloads();
+        _listingCache.Clear();
         if (trimSearchIndex) FileIndexService.TrimIndexCache(0);
     }
 

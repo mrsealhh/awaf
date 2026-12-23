@@ -357,6 +357,7 @@ public sealed partial class AwafStore : IDisposable
         DisposeWatcher();
         DisposeUpdates();
         StopRecoverySchedulerForExit();
+        _listingCache.Clear();
         Persist();
         _disposed = true;
         DeleteRecoveryOnCleanExit();
@@ -583,7 +584,7 @@ public sealed partial class AwafStore : IDisposable
         if (addToHistory) tab.History.Navigate(loc);
         tab.CustomTitle = null;
         ResetTransientForNavigation();
-        return await LoadLocationAsync(loc, selectPath).ConfigureAwait(true);
+        return await LoadLocationAsync(loc, selectPath, forceReload).ConfigureAwait(true);
     }
 
     static bool SameLocation(string a, string b) =>
@@ -620,7 +621,7 @@ public sealed partial class AwafStore : IDisposable
         return LoadLocationAsync(ActiveTabModel.Location, selectPath);
     }
 
-    async Task<bool> LoadLocationAsync(string location, string? selectPath = null)
+    async Task<bool> LoadLocationAsync(string location, string? selectPath = null, bool forceReload = false)
     {
         if (Locations.IsRecycle(location))
             return await LoadRecycleAsync(selectPath).ConfigureAwait(true);
@@ -659,10 +660,42 @@ public sealed partial class AwafStore : IDisposable
         ApplyFolderViewPreference(location);
         CancelLoad();
         UpdateWatcher(null);
+        string path = location;
+        var options = BuildListOptions("");
+        if (forceReload) _listingCache.Invalidate(path);
+
+        if (!forceReload && _listingCache.TryGet(path, options.ShowHidden, out ListingCacheEntry? cached, out bool fresh) && cached is not null)
+        {
+            // Instant cached switch: show the recent listing immediately instead of an empty loading frame.
+            DirectoryListing cachedListing = cached.Listing;
+            var cachedEntries = FileSorter.Apply(cachedListing.AllEntries, options);
+            _lastRealFolder = cachedListing.Path;
+            Preview.Value = new PreviewTargetState(null, false);
+            Listing.Value = new ListingState(cachedListing.Path, cachedListing.AllEntries, cachedEntries, cachedListing.HiddenCount, false, null, cachedListing.Elapsed, cached.LoadedAt);
+            ResetFileScrollWindow();
+            UpdateWatcher(cachedListing.Path);
+            AddRecentLocation(cachedListing.Path);
+            SelectAfterListing(cachedEntries, selectPath);
+            TabsVersion.Value++;
+            SelectionVersion.Value++;
+            if (_selectionAnchorIndex >= 0) EnsureFileRowVisible(_selectionAnchorIndex, cachedEntries.Count);
+            RefreshPreviewForSelection();
+            Persist();
+            FocusListSoon();
+            StartupTrace.MarkOnce("listing-loaded");
+            if (!fresh)
+            {
+                // Stale/dirty entry: keep the cached rows visible and revalidate silently in the background.
+                var revalidateCts = new CancellationTokenSource();
+                _loadCts = revalidateCts;
+                _ = RevalidateCachedListingAsync(cachedListing.Path, generation, options, revalidateCts);
+            }
+            return true;
+        }
+
         var cts = new CancellationTokenSource();
         _loadCts = cts;
         var ct = cts.Token;
-        string path = location;
         Listing.Value = new ListingState(path, [], [], 0, true, null, TimeSpan.Zero, DateTime.MinValue);
         ResetFileScrollWindow();
         Preview.Value = new PreviewTargetState(null, false);
@@ -671,8 +704,8 @@ public sealed partial class AwafStore : IDisposable
         DirectoryListing result;
         try
         {
-            var options = BuildListOptions("");
-            result = await RunOnUiAsync(() => DirectoryLister.List(path, options, ct), ct);
+            var listOptions = BuildListOptions("");
+            result = await RunOnUiAsync(() => DirectoryLister.List(path, listOptions, ct), ct);
         }
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
@@ -694,30 +727,13 @@ public sealed partial class AwafStore : IDisposable
         }
 
         _lastRealFolder = result.Path;
+        _listingCache.Put(result.Path, result, options.ShowHidden, DateTime.Now);
         Listing.Value = new ListingState(result.Path, result.AllEntries, result.Entries, result.HiddenCount, false, null, result.Elapsed, DateTime.Now);
         StartupTrace.MarkOnce("listing-loaded");
         ResetFileScrollWindow();
         UpdateWatcher(result.Path);
         AddRecentLocation(result.Path);
-        string? selected = null;
-        if (!string.IsNullOrEmpty(selectPath))
-        {
-            foreach (var entry in result.Entries)
-                if (string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase)) { selected = entry.Path; break; }
-        }
-        if (selected is null && result.Entries.Count > 0) selected = result.Entries[0].Path;
-        _selected.Clear();
-        if (selected is not null)
-        {
-            _selected.Add(selected);
-            _selectionAnchor = selected;
-            _selectionAnchorIndex = IndexOfRow(result.Entries, selected);
-        }
-        else
-        {
-            _selectionAnchor = "";
-            _selectionAnchorIndex = -1;
-        }
+        SelectAfterListing(result.Entries, selectPath);
         TabsVersion.Value++;
         SelectionVersion.Value++;
         if (_selectionAnchorIndex >= 0) EnsureFileRowVisible(_selectionAnchorIndex, result.Entries.Count);
