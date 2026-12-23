@@ -60,6 +60,38 @@ public static class VirtualWindowMath
     public const double ListPaddingTop = 12;
     public const double ListPaddingTopCompact = 9;
 
+    // Icons cards: width 134px + 6px gap; height 150px + 6px row gap; compact 118/4, 132/4.
+    public const double IconItemWidth = 134;
+    public const double IconItemWidthCompact = 118;
+    public const double IconItemHeight = 150;
+    public const double IconItemHeightCompact = 132;
+    public const double IconGap = 6;
+    public const double IconGapCompact = 4;
+    public const double IconPaddingX = 12;
+    public const double IconPaddingXCompact = 9;
+    public const double IconPaddingTop = 12;
+    public const double IconPaddingTopCompact = 9;
+
+    // Photo cards: width 212px + 10px gap; height 212px + 10px row gap; compact 186/7, 184/7.
+    public const double PhotoItemWidth = 212;
+    public const double PhotoItemWidthCompact = 186;
+    public const double PhotoItemHeight = 212;
+    public const double PhotoItemHeightCompact = 184;
+    public const double PhotoGap = 10;
+    public const double PhotoGapCompact = 7;
+    public const double PhotoPaddingX = 14;
+    public const double PhotoPaddingXCompact = 10;
+    public const double PhotoPaddingTop = 14;
+    public const double PhotoPaddingTopCompact = 10;
+
+    // Columns view rows: height 34px + 1px bottom margin = 35px; compact 28px + 0 = 28px.
+    public const double ColumnRowHeight = 34;
+    public const double ColumnRowHeightCompact = 28;
+    public const double ColumnRowStride = 35;
+    public const double ColumnRowStrideCompact = 28;
+    public const double ColumnPaddingTop = 5;
+    public const double ColumnPaddingBottom = 8;
+
     public static double DetailsStride(bool compact) => compact ? DetailsRowStrideCompact : DetailsRowStride;
     public static double DetailsHeight(bool compact) => compact ? DetailsRowHeightCompact : DetailsRowHeight;
     public static double DetailsTopPadding(bool compact) => compact ? DetailsPaddingTopCompact : DetailsPaddingTop;
@@ -70,16 +102,49 @@ public static class VirtualWindowMath
     public static double ListTopPadding(bool compact) => (compact ? ListPaddingTopCompact : ListPaddingTop) + (compact ? 2 : 3);
     public static double ListHorizontalPadding(bool compact) => compact ? ListPaddingXCompact : ListPaddingX;
 
-    /// <summary>Column count produced by the wrapping .list-grid CSS at the given scroll viewport width.</summary>
-    public static int ListColumnsFor(double viewportWidth, bool compact)
+    public static double IconStride(bool compact) => compact ? IconItemHeightCompact + IconGapCompact : IconItemHeight + IconGap;
+    public static double IconHeight(bool compact) => compact ? IconItemHeightCompact : IconItemHeight;
+    public static double IconGapVertical(bool compact) => compact ? IconGapCompact : IconGap;
+    public static double IconTopPadding(bool compact) => (compact ? IconPaddingTopCompact : IconPaddingTop) + (compact ? 2 : 3);
+    public static double IconHorizontalPadding(bool compact) => compact ? IconPaddingXCompact : IconPaddingX;
+
+    public static double PhotoStride(bool compact) => compact ? PhotoItemHeightCompact + PhotoGapCompact : PhotoItemHeight + PhotoGap;
+    public static double PhotoHeight(bool compact) => compact ? PhotoItemHeightCompact : PhotoItemHeight;
+    public static double PhotoGapVertical(bool compact) => compact ? PhotoGapCompact : PhotoGap;
+    public static double PhotoTopPadding(bool compact) => (compact ? PhotoPaddingTopCompact : PhotoPaddingTop) + (compact ? 2 : 3);
+    public static double PhotoHorizontalPadding(bool compact) => compact ? PhotoPaddingXCompact : PhotoPaddingX;
+
+    public static double ColumnStride(bool compact) => compact ? ColumnRowStrideCompact : ColumnRowStride;
+    public static double ColumnHeight(bool compact) => compact ? ColumnRowHeightCompact : ColumnRowHeight;
+
+    static int GridColumnsFor(double viewportWidth, double itemWidth, double gapX, double horizontalPadding)
     {
-        double itemWidth = compact ? ListItemWidthCompact : ListItemWidth;
-        double gapX = compact ? ListGapXCompact : ListGapX;
-        double padding = ListHorizontalPadding(compact) * 2;
+        double padding = horizontalPadding * 2;
         double usable = Math.Max(itemWidth, viewportWidth - padding);
         int columns = (int)Math.Floor((usable + gapX) / (itemWidth + gapX));
         return Math.Max(1, columns);
     }
+
+    /// <summary>Column count produced by the wrapping .list-grid CSS at the given scroll viewport width.</summary>
+    public static int ListColumnsFor(double viewportWidth, bool compact) =>
+        GridColumnsFor(viewportWidth,
+            compact ? ListItemWidthCompact : ListItemWidth,
+            compact ? ListGapXCompact : ListGapX,
+            ListHorizontalPadding(compact));
+
+    /// <summary>Column count produced by the wrapping .icon-grid CSS at the given scroll viewport width.</summary>
+    public static int IconColumnsFor(double viewportWidth, bool compact) =>
+        GridColumnsFor(viewportWidth,
+            compact ? IconItemWidthCompact : IconItemWidth,
+            compact ? IconGapCompact : IconGap,
+            IconHorizontalPadding(compact));
+
+    /// <summary>Column count produced by the wrapping .photo-grid CSS at the given scroll viewport width.</summary>
+    public static int PhotoColumnsFor(double viewportWidth, bool compact) =>
+        GridColumnsFor(viewportWidth,
+            compact ? PhotoItemWidthCompact : PhotoItemWidth,
+            compact ? PhotoGapCompact : PhotoGap,
+            PhotoHorizontalPadding(compact));
 
     /// <summary>
     /// Computes the visible item window plus overscan for a uniform row (Details) or wrapping item grid (List).
@@ -128,6 +193,13 @@ public static class VirtualWindowMath
             startLine = (rawStart / quantum) * quantum;
         }
         startLine = Math.Clamp(startLine, 0, maxStartLine);
+
+        // Even with a narrow window cap (many grid columns on an ultrawide viewport) the rendered
+        // lines must cover every line intersecting the viewport, not just the quantized origin.
+        int lastVisibleLine = Math.Min(totalLines - 1,
+            Math.Max(firstVisibleLine, (int)Math.Floor((adjustedOffset + vh - 0.01) / rowStride)));
+        int neededLines = lastVisibleLine + 1 - startLine;
+        if (neededLines > windowLines) windowLines = Math.Min(totalLines - startLine, neededLines);
 
         int endLine = startLine + windowLines;
         int startItem = startLine * columns;

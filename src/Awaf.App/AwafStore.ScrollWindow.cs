@@ -100,6 +100,36 @@ public sealed partial class AwafStore
                 virtualize: true);
             return ToFileWindowState(layout);
         }
+        if (mode == Awaf.App.ViewMode.Icons)
+        {
+            int columns = VirtualWindowMath.IconColumnsFor(viewport.Width, compact);
+            var layout = VirtualWindowMath.Compute(
+                totalRows,
+                offsetY,
+                viewport.Height,
+                columns,
+                rowStride: VirtualWindowMath.IconStride(compact),
+                itemHeight: VirtualWindowMath.IconHeight(compact),
+                verticalGap: VirtualWindowMath.IconGapVertical(compact),
+                paddingTop: VirtualWindowMath.IconTopPadding(compact),
+                virtualize: true);
+            return ToFileWindowState(layout);
+        }
+        if (mode == Awaf.App.ViewMode.Photos)
+        {
+            int columns = VirtualWindowMath.PhotoColumnsFor(viewport.Width, compact);
+            var layout = VirtualWindowMath.Compute(
+                totalRows,
+                offsetY,
+                viewport.Height,
+                columns,
+                rowStride: VirtualWindowMath.PhotoStride(compact),
+                itemHeight: VirtualWindowMath.PhotoHeight(compact),
+                verticalGap: VirtualWindowMath.PhotoGapVertical(compact),
+                paddingTop: VirtualWindowMath.PhotoTopPadding(compact),
+                virtualize: true);
+            return ToFileWindowState(layout);
+        }
         return new FileWindowState(0, 0, Math.Max(0, totalRows), 1, 0, 0,
             VirtualWindowMath.DetailsStride(compact), viewport.Height, false);
     }
@@ -141,9 +171,11 @@ public sealed partial class AwafStore
             }
             _fileWindowOffsetY = 0;
             RefreshFileScrollWindow(0);
+            ResetColumnScrollWindows(resetScroll: true);
             return;
         }
         RefreshFileScrollWindow(_fileScrollController.OffsetY);
+        ResetColumnScrollWindows(resetScroll: false);
     }
 
     /// <summary>Scroll event handler for the Details/List scroll container; updates the window only when it actually changes.</summary>
@@ -212,6 +244,7 @@ public sealed partial class AwafStore
         if (_disposed) return;
         // Desktop lifetime only: retry the external WM_DROPFILES bridge once the native window handle exists.
         if (_windowDropTarget is null && _window is not null) EnsureExternalDropBridge();
+        SyncColumnViewportsFromControllers();
         if (_fileScrollController.Element is null) return;
         SyncFileViewportFromController();
     }
@@ -222,7 +255,12 @@ public sealed partial class AwafStore
         if (_disposed || index < 0) return;
         var mode = ViewMode.Peek();
         if (IsLibraryView && mode == Awaf.App.ViewMode.Columns) mode = Awaf.App.ViewMode.Details;
-        if (mode is not (Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List)) return;
+        if (mode == Awaf.App.ViewMode.Columns)
+        {
+            EnsureColumnRowVisible(0, index, totalRows ?? CurrentRowCount());
+            return;
+        }
+        if (mode is not (Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Icons or Awaf.App.ViewMode.Photos)) return;
         int total = totalRows ?? CurrentRowCount();
         if (total <= 0) return;
         index = Math.Clamp(index, 0, total - 1);
@@ -233,16 +271,37 @@ public sealed partial class AwafStore
         double viewportHeight = controller.ViewportSize.Height > 0.5 ? controller.ViewportSize.Height : viewport.Height;
         if (viewportHeight <= 0.5) viewportHeight = FileViewportMetrics.Default.Height;
 
-        int columns = mode == Awaf.App.ViewMode.Details ? 1 : VirtualWindowMath.ListColumnsFor(viewport.Width, compact);
-        double stride = mode == Awaf.App.ViewMode.Details
-            ? VirtualWindowMath.DetailsStride(compact)
-            : VirtualWindowMath.ListStride(compact);
-        double height = mode == Awaf.App.ViewMode.Details
-            ? VirtualWindowMath.DetailsHeight(compact)
-            : VirtualWindowMath.ListHeight(compact);
-        double paddingTop = mode == Awaf.App.ViewMode.Details
-            ? VirtualWindowMath.DetailsTopPadding(compact)
-            : VirtualWindowMath.ListTopPadding(compact);
+        int columns;
+        double stride;
+        double height;
+        double paddingTop;
+        switch (mode)
+        {
+            case Awaf.App.ViewMode.List:
+                columns = VirtualWindowMath.ListColumnsFor(viewport.Width, compact);
+                stride = VirtualWindowMath.ListStride(compact);
+                height = VirtualWindowMath.ListHeight(compact);
+                paddingTop = VirtualWindowMath.ListTopPadding(compact);
+                break;
+            case Awaf.App.ViewMode.Icons:
+                columns = VirtualWindowMath.IconColumnsFor(viewport.Width, compact);
+                stride = VirtualWindowMath.IconStride(compact);
+                height = VirtualWindowMath.IconHeight(compact);
+                paddingTop = VirtualWindowMath.IconTopPadding(compact);
+                break;
+            case Awaf.App.ViewMode.Photos:
+                columns = VirtualWindowMath.PhotoColumnsFor(viewport.Width, compact);
+                stride = VirtualWindowMath.PhotoStride(compact);
+                height = VirtualWindowMath.PhotoHeight(compact);
+                paddingTop = VirtualWindowMath.PhotoTopPadding(compact);
+                break;
+            default:
+                columns = 1;
+                stride = VirtualWindowMath.DetailsStride(compact);
+                height = VirtualWindowMath.DetailsHeight(compact);
+                paddingTop = VirtualWindowMath.DetailsTopPadding(compact);
+                break;
+        }
 
         int line = index / columns;
         double rowTop = paddingTop + line * stride;

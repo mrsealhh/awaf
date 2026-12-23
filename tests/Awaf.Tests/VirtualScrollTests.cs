@@ -9,6 +9,10 @@ namespace Awaf.Tests;
 
 public sealed class VirtualScrollTests
 {
+    const string TinyPngBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAXElEQVR42hXKMQEDQQgAsJPyUpCCFKQgBSk4acOQLe+9+n0ESdEMy3ufQJAUzbDfhRAIkqIZNi6kQJAUzbB5oQSCpGiGrQstECRFM2xfGIEgKZph58IKBEnRDMsf+pGXwU1D2IUAAAAASUVORK5CYII=";
+    static readonly byte[] TinyPng = Convert.FromBase64String(TinyPngBase64);
+
     static AwafStore NewStore(string? indexDirectory = null)
     {
         AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
@@ -599,8 +603,10 @@ public sealed class VirtualScrollTests
         Assert.Equal(0, store.WindowStart);
         Assert.NotNull(app.FindById("icon-0"));
         Assert.Null(app.FindById("row-0"));
-        Assert.NotNull(app.FindById("load-more-btn"));
-        Assert.InRange(Rows(app, "icon-card").Count, 1, 400);
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.True(store.IsFileWindowed);
+        Assert.Equal(store.WindowCount, Rows(app, "icon-card").Count);
+        Assert.InRange(Rows(app, "icon-card").Count, 1, VirtualWindowMath.WindowCapItems + 8);
 
         store.SetViewMode(ViewMode.List);
         app.Pump(4);
@@ -623,34 +629,75 @@ public sealed class VirtualScrollTests
     }
 
     [Fact]
-    public void IconsPhotosAndColumns_KeepExistingPagingRegression()
+    public void IconsPhotosAndColumns_VirtualizeLargeFoldersWithBoundedNodes()
     {
-        using var ws = new TempWorkspace("vs-paging");
+        using var ws = new TempWorkspace("vs-grid-paging");
         var (store, app, _) = StartSynthetic(ws, 1_000);
         using var _store = store;
         using var _app = app;
 
         store.SetViewMode(ViewMode.Icons);
         app.Pump(5);
-        Assert.Equal(400, Rows(app, "icon-card").Count);
-        Assert.NotNull(app.FindById("load-more-btn"));
-        app.Click(app.RequireById("load-more-btn"));
-        app.Pump(5);
-        Assert.Equal(800, Rows(app, "icon-card").Count);
+        var iconWindow = store.FileWindow.Peek();
+        Assert.True(iconWindow.Virtualized);
+        Assert.True(iconWindow.Windowed);
+        Assert.Equal(1_000, iconWindow.Total);
+        Assert.InRange(iconWindow.Columns, 1, 12);
+        Assert.InRange(iconWindow.Count, iconWindow.Columns, VirtualWindowMath.WindowCapItems + iconWindow.Columns);
+        var iconCards = Rows(app, "icon-card");
+        Assert.Equal(iconWindow.Count, iconCards.Count);
+        Assert.NotNull(app.FindById("icon-0"));
+        Assert.Null(app.FindById("icon-" + iconWindow.Count));
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.NotNull(app.FindById("file-window-top"));
+        Assert.NotNull(app.FindById("file-window-bottom"));
+        var firstIconLine = iconCards.Take(iconWindow.Columns).ToList();
+        Assert.All(firstIconLine, e => Assert.InRange(e.BoundingRect.Y, firstIconLine[0].BoundingRect.Y - 1, firstIconLine[0].BoundingRect.Y + 1));
+        if (iconWindow.Count > iconWindow.Columns)
+            Assert.True(iconCards[iconWindow.Columns].BoundingRect.Y > firstIconLine[0].BoundingRect.Y + 10);
 
         store.SetViewMode(ViewMode.Photos);
         app.Pump(5);
-        Assert.Equal(800, Rows(app, "photo-card").Count);
-        Assert.NotNull(app.FindById("load-more-btn"));
+        var photoWindow = store.FileWindow.Peek();
+        Assert.True(photoWindow.Virtualized);
+        Assert.True(photoWindow.Windowed);
+        Assert.Equal(1_000, photoWindow.Total);
+        Assert.InRange(photoWindow.Columns, 1, 8);
+        Assert.InRange(photoWindow.Count, photoWindow.Columns, VirtualWindowMath.WindowCapItems + photoWindow.Columns);
+        Assert.Equal(photoWindow.Count, Rows(app, "photo-card").Count);
+        Assert.NotNull(app.FindById("photo-0"));
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.NotNull(app.FindById("file-window-top"));
+        Assert.NotNull(app.FindById("file-window-bottom"));
 
         store.SetViewMode(ViewMode.Columns);
         app.Pump(5);
-        Assert.NotNull(app.FindById("column-0"));
+        var rootWindow = store.GetColumnWindow(0);
+        Assert.True(rootWindow.Virtualized);
+        Assert.True(rootWindow.Windowed);
+        Assert.Equal(1_000, rootWindow.Total);
+        Assert.Equal(0, rootWindow.Start);
+        Assert.InRange(rootWindow.Count, 10, VirtualWindowMath.WindowCapItems + 8);
+        Assert.Equal(rootWindow.Count, Rows(app, "column-row").Count);
         Assert.NotNull(app.FindById("column-0-row-0"));
-        Assert.Null(app.FindById("column-0-row-800"));
-        Assert.NotNull(app.FindById("load-more-btn"));
+        Assert.NotNull(app.FindById("column-0-row-" + (rootWindow.Count - 1)));
+        Assert.Null(app.FindById("column-0-row-" + rootWindow.Count));
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.NotNull(app.FindById("column-0-window-top"));
+        Assert.NotNull(app.FindById("column-0-window-bottom"));
         Assert.Null(app.FindById("file-window-top"));
         AssertClean(app);
+    }
+
+    [Fact]
+    public void LegacyVisibleLimit_StateRemainsApiCompatible()
+    {
+        using var store = NewStore();
+        Assert.Equal(400, store.VisibleLimit.Peek());
+        store.ShowMoreRows();
+        Assert.Equal(800, store.VisibleLimit.Peek());
+        store.ShowMoreRows();
+        Assert.Equal(1_200, store.VisibleLimit.Peek());
     }
 
     [Fact]
@@ -676,6 +723,22 @@ public sealed class VirtualScrollTests
         Assert.False(store.IsFileWindowed);
         Assert.Equal(12, Rows(app, "list-item").Count);
         Assert.NotNull(app.FindById("list-item-11"));
+        Assert.Null(app.FindById("file-window-top"));
+        Assert.Null(app.FindById("file-window-bottom"));
+
+        store.SetViewMode(ViewMode.Icons);
+        app.Pump(4);
+        Assert.False(store.IsFileWindowed);
+        Assert.Equal(12, Rows(app, "icon-card").Count);
+        Assert.NotNull(app.FindById("icon-11"));
+        Assert.Null(app.FindById("file-window-top"));
+        Assert.Null(app.FindById("file-window-bottom"));
+
+        store.SetViewMode(ViewMode.Photos);
+        app.Pump(4);
+        Assert.False(store.IsFileWindowed);
+        Assert.Equal(12, Rows(app, "photo-card").Count);
+        Assert.NotNull(app.FindById("photo-11"));
         Assert.Null(app.FindById("file-window-top"));
         Assert.Null(app.FindById("file-window-bottom"));
         AssertClean(app);
@@ -753,6 +816,396 @@ public sealed class VirtualScrollTests
         store.SetDensity("comfortable");
         app.Pump(4);
         Assert.Equal(VirtualWindowMath.DetailsRowStride, store.FileWindow.Peek().RowStride, 3);
+        AssertClean(app);
+    }
+
+    // ---- Grid (Icons / Photos) and Columns virtualization ----------------------------------------------
+
+    [Fact]
+    public void WindowMath_IconAndPhotoGrids_UseCardWidthsAndGapAdjustedSpacers_PreserveExtent()
+    {
+        Assert.Equal(5, VirtualWindowMath.IconColumnsFor(800, compact: false));
+        Assert.Equal(6, VirtualWindowMath.IconColumnsFor(800, compact: true));
+        Assert.Equal(3, VirtualWindowMath.PhotoColumnsFor(800, compact: false));
+        Assert.Equal(4, VirtualWindowMath.PhotoColumnsFor(800, compact: true));
+
+        const int total = 5_000;
+        const int columns = 5;
+        double stride = VirtualWindowMath.IconStride(false);
+        double height = VirtualWindowMath.IconHeight(false);
+        double gap = VirtualWindowMath.IconGapVertical(false);
+        double padding = VirtualWindowMath.IconTopPadding(false);
+        var middle = VirtualWindowMath.Compute(total, stride * 400 + padding, 720, columns, stride, height, gap, padding, virtualize: true);
+        Assert.True(middle.Windowed);
+        Assert.Equal(0, middle.Start % columns);
+        int totalLines = (total + columns - 1) / columns;
+        int startLine = middle.Start / columns;
+        int endLine = (middle.End + columns - 1) / columns;
+        int renderedLines = endLine - startLine;
+        double fullHeight = totalLines * height + (totalLines - 1) * gap;
+        double renderedHeight = renderedLines * height + Math.Max(0, renderedLines - 1) * gap;
+        if (startLine > 0) renderedHeight += gap + middle.TopSpacerPx;
+        if (endLine < totalLines) renderedHeight += gap + middle.BottomSpacerPx;
+        Assert.Equal(fullHeight, renderedHeight, 3);
+        Assert.InRange(middle.Count, columns, VirtualWindowMath.WindowCapItems + columns);
+
+        // Many grid columns on an ultrawide viewport must still cover every visible line.
+        var wide = VirtualWindowMath.Compute(5_000, stride * 10 + padding, 720, columns: 30, stride, height, gap, padding, virtualize: true);
+        Assert.True(wide.Start <= 10 * 30);
+        Assert.True(wide.End >= 15 * 30);
+    }
+
+    [Fact]
+    public void IconsHugeFolder_RendersBoundedGrid_ScrollsMiddleAndEnd_PreservesExtent()
+    {
+        using var ws = new TempWorkspace("vs-icons-huge");
+        var (store, app, _) = StartSynthetic(ws, 5_000);
+        using var _store = store;
+        using var _app = app;
+        store.SetViewMode(ViewMode.Icons);
+        app.Pump(5);
+        AssertClean(app);
+
+        var window = store.FileWindow.Peek();
+        Assert.True(window.Virtualized);
+        Assert.True(window.Windowed);
+        Assert.Equal(5_000, window.Total);
+        Assert.Equal(0, window.Start);
+        Assert.Equal(0, window.TopSpacerPx);
+        Assert.True(window.BottomSpacerPx > 0);
+        int columns = window.Columns;
+        Assert.InRange(columns, 1, 12);
+        int totalLines = (5_000 + columns - 1) / columns;
+        double expectedHeight = 3 + 7 + 12 + 16 + totalLines * VirtualWindowMath.IconHeight(false) +
+            (totalLines - 1) * VirtualWindowMath.IconGapVertical(false);
+        var controller = store.FileScrollController;
+        Assert.InRange(Math.Abs(controller.ContentSize.Height - expectedHeight), 0, 8);
+        Assert.True(controller.MaxOffset.Y > expectedHeight - controller.ViewportSize.Height - 10);
+
+        var topCards = Rows(app, "icon-card");
+        Assert.Equal(window.Count, topCards.Count);
+        Assert.InRange(topCards.Count, columns, VirtualWindowMath.WindowCapItems + columns);
+        int topNodes = app.Descendants().Count();
+        Assert.True(topNodes < 3_000, "5000 icons rendered too many nodes: " + topNodes);
+        Assert.NotNull(app.FindById("icon-0"));
+        Assert.Null(app.FindById("icon-" + window.Count));
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.InRange(Math.Abs(app.RequireById("file-window-top").BoundingRect.Height - window.TopSpacerPx), 0, 3);
+        Assert.InRange(Math.Abs(app.RequireById("file-window-bottom").BoundingRect.Height - window.BottomSpacerPx), 0, 3);
+
+        store.ScrollFileTo(400 * VirtualWindowMath.IconStride(false));
+        app.Pump(3);
+        var mid = store.FileWindow.Peek();
+        Assert.True(mid.Windowed);
+        Assert.True(mid.Start > 0 && mid.End < 5_000);
+        Assert.Equal(mid.Count, Rows(app, "icon-card").Count);
+        Assert.NotNull(app.FindById("icon-" + mid.Start));
+        Assert.Null(app.FindById("icon-" + (mid.Start - 1)));
+        Assert.NotNull(app.FindById("icon-" + (mid.End - 1)));
+        Assert.Null(app.FindById("icon-" + mid.End));
+        Assert.InRange(Math.Abs(app.RequireById("file-window-top").BoundingRect.Height - mid.TopSpacerPx), 0, 3);
+        Assert.InRange(Math.Abs(app.RequireById("file-window-bottom").BoundingRect.Height - mid.BottomSpacerPx), 0, 3);
+
+        store.ScrollFileTo(double.MaxValue);
+        app.Pump(3);
+        var end = store.FileWindow.Peek();
+        Assert.Equal(5_000, end.End);
+        Assert.Equal(0, end.BottomSpacerPx);
+        Assert.True(end.TopSpacerPx > 0);
+        Assert.NotNull(app.FindById("icon-4999"));
+        Assert.Null(app.FindById("icon-0"));
+        Assert.Equal(end.Count, Rows(app, "icon-card").Count);
+        AssertClean(app);
+        Console.WriteLine($"virtual-scroll-metrics icons 5000: cols={columns} topCards={topCards.Count} topNodes={topNodes} midCards={mid.Count} midStart={mid.Start} midEnd={mid.End} endCards={end.Count}");
+    }
+
+    [Fact]
+    public void PhotosHugeFolder_RendersBoundedGrid_ScrollsMiddleAndKeyboardEnd()
+    {
+        using var ws = new TempWorkspace("vs-photos-huge");
+        var (store, app, _) = StartSynthetic(ws, 5_000);
+        using var _store = store;
+        using var _app = app;
+        store.SetViewMode(ViewMode.Photos);
+        app.Pump(5);
+        AssertClean(app);
+
+        var window = store.FileWindow.Peek();
+        Assert.True(window.Virtualized);
+        Assert.True(window.Windowed);
+        Assert.Equal(5_000, window.Total);
+        Assert.Equal(0, window.Start);
+        Assert.InRange(window.Count, window.Columns, VirtualWindowMath.WindowCapItems + window.Columns);
+        var topCards = Rows(app, "photo-card");
+        Assert.Equal(window.Count, topCards.Count);
+        var firstPhotoLine = topCards.Take(window.Columns).ToList();
+        Assert.All(firstPhotoLine, e => Assert.InRange(e.BoundingRect.Y, firstPhotoLine[0].BoundingRect.Y - 1, firstPhotoLine[0].BoundingRect.Y + 1));
+        if (topCards.Count > window.Columns)
+            Assert.True(topCards[window.Columns].BoundingRect.Y > firstPhotoLine[0].BoundingRect.Y + 10);
+        int topNodes = app.Descendants().Count();
+        Assert.True(topNodes < 3_000, "5000 photos rendered too many nodes: " + topNodes);
+        Assert.Null(app.FindById("load-more-btn"));
+
+        store.ScrollFileTo(400 * VirtualWindowMath.PhotoStride(false));
+        app.Pump(3);
+        var mid = store.FileWindow.Peek();
+        Assert.True(mid.Windowed);
+        Assert.True(mid.Start > 0 && mid.End < 5_000);
+        Assert.Equal(mid.Count, Rows(app, "photo-card").Count);
+        Assert.NotNull(app.FindById("photo-" + mid.Start));
+        Assert.Null(app.FindById("photo-" + (mid.Start - 1)));
+        Assert.NotNull(app.FindById("file-window-top"));
+        Assert.NotNull(app.FindById("file-window-bottom"));
+
+        var rows = store.CurrentRows;
+        app.PressKey(PhysicalKey.End);
+        app.Pump(3);
+        Assert.Equal(rows[^1].Path, store.SelectedEntries().Single().Path);
+        var end = store.FileWindow.Peek();
+        Assert.Equal(5_000, end.End);
+        Assert.NotNull(app.FindById("photo-4999"));
+        Assert.True(store.FileScrollOffsetY > 0);
+        Assert.Equal(end.Count, Rows(app, "photo-card").Count);
+        AssertClean(app);
+        Console.WriteLine($"virtual-scroll-metrics photos 5000: cols={window.Columns} topCards={window.Count} topNodes={topNodes} midCards={mid.Count} midStart={mid.Start} midEnd={mid.End} endCards={end.Count}");
+    }
+
+    [Fact]
+    public void ColumnsHugeFolder_RootColumnWindowed_ScrollsAndKeyboardEnd_UsesFullExtent()
+    {
+        using var ws = new TempWorkspace("vs-columns-huge");
+        var (store, app, _) = StartSynthetic(ws, 5_000);
+        using var _store = store;
+        using var _app = app;
+        store.SetViewMode(ViewMode.Columns);
+        app.Pump(5);
+        AssertClean(app);
+
+        var root = store.GetColumnWindow(0);
+        Assert.True(root.Virtualized);
+        Assert.True(root.Windowed);
+        Assert.Equal(5_000, root.Total);
+        Assert.Equal(0, root.Start);
+        Assert.InRange(root.Count, 10, VirtualWindowMath.WindowCapItems + 8);
+        var rendered = Rows(app, "column-row");
+        Assert.Equal(root.Count, rendered.Count);
+        Assert.NotNull(app.FindById("column-0-row-0"));
+        Assert.NotNull(app.FindById("column-0-row-" + (root.Count - 1)));
+        Assert.Null(app.FindById("column-0-row-" + root.Count));
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.Null(app.FindById("file-window-top"));
+        Assert.InRange(Math.Abs(app.RequireById("column-0-window-top").BoundingRect.Height - root.TopSpacerPx), 0, 3);
+        Assert.InRange(Math.Abs(app.RequireById("column-0-window-bottom").BoundingRect.Height - root.BottomSpacerPx), 0, 3);
+
+        var controller = store.ColumnScrollController(0);
+        double expectedHeight = 5 + 8 + 5_000 * VirtualWindowMath.ColumnRowStride;
+        Assert.InRange(Math.Abs(controller.ContentSize.Height - expectedHeight), 0, 8);
+        int topNodes = app.Descendants().Count();
+        Assert.True(topNodes < 3_000, "5000 columns rendered too many nodes: " + topNodes);
+
+        store.ScrollColumnTo(0, 2_000 * VirtualWindowMath.ColumnRowStride);
+        app.Pump(3);
+        var mid = store.GetColumnWindow(0);
+        Assert.True(mid.Windowed);
+        Assert.InRange(mid.Start, 1_900, 2_001);
+        Assert.True(mid.End > 2_000 && mid.End < 5_000);
+        Assert.Equal(mid.Count, Rows(app, "column-row").Count);
+        Assert.NotNull(app.FindById("column-0-row-" + mid.Start));
+        Assert.Null(app.FindById("column-0-row-" + (mid.Start - 1)));
+        Assert.NotNull(app.FindById("column-0-row-" + (mid.End - 1)));
+        Assert.Null(app.FindById("column-0-row-" + mid.End));
+        Assert.InRange(Math.Abs(app.RequireById("column-0-window-top").BoundingRect.Height - mid.TopSpacerPx), 0, 3);
+        Assert.InRange(Math.Abs(app.RequireById("column-0-window-bottom").BoundingRect.Height - mid.BottomSpacerPx), 0, 3);
+
+        var rows = store.CurrentRows;
+        app.PressKey(PhysicalKey.End);
+        app.Pump(3);
+        Assert.Equal(rows[^1].Path, store.SelectedEntries().Single().Path);
+        var end = store.GetColumnWindow(0);
+        Assert.Equal(5_000, end.End);
+        Assert.Equal(0, end.BottomSpacerPx);
+        Assert.NotNull(app.FindById("column-0-row-4999"));
+        Assert.Equal(end.Count, Rows(app, "column-row").Count);
+        Assert.True(store.ColumnScrollOffsetY(0) > 0);
+        AssertClean(app);
+        Console.WriteLine($"virtual-scroll-metrics columns 5000: topRows={root.Count} topNodes={topNodes} midRows={mid.Count} midStart={mid.Start} midEnd={mid.End} endRows={end.Count}");
+    }
+
+    [Fact]
+    public void ColumnsHugeFolder_HeadlessWheelScroll_UpdatesRootWindowThroughOnScroll()
+    {
+        using var ws = new TempWorkspace("vs-columns-wheel");
+        var (store, app, _) = StartSynthetic(ws, 3_000);
+        using var _store = store;
+        using var _app = app;
+        store.SetViewMode(ViewMode.Columns);
+        app.Pump(5);
+
+        var scrollElement = app.Descendants().First(e => e.HasClass("column-scroll"));
+        var center = scrollElement.BoundingRect.Center;
+        app.Window.WheelNotches(center, 30f);
+        app.Pump(8);
+
+        Assert.True(store.ColumnScrollOffsetY(0) > 0);
+        var window = store.GetColumnWindow(0);
+        Assert.True(window.Start > 0);
+        Assert.Equal(window.Count, Rows(app, "column-row").Count);
+        Assert.NotNull(app.FindById("column-0-row-" + window.Start));
+        Assert.NotNull(app.FindById("column-0-row-" + (window.End - 1)));
+        Assert.Null(app.FindById("column-0-row-0"));
+        AssertClean(app);
+    }
+
+    [Fact]
+    public void ColumnsChildPane_WindowsLargeDirectoryAndScrollsIndependently()
+    {
+        using var ws = new TempWorkspace("vs-columns-child");
+        string root = ws.Dir("cols/root");
+        ws.Write("cols/root/readme.txt", "r");
+        ws.Dir("cols/root/Big");
+        for (int i = 0; i < 180; i++) ws.Write($"cols/root/Big/f{i:D3}.txt", "x");
+        using var store = NewStore(ws.Dir("cols/index"));
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(root));
+        store.SetViewMode(ViewMode.Columns);
+        string big = Path.Combine(root, "Big");
+        Assert.True(store.SelectPath(big));
+        Assert.True(app.WaitUntil(() =>
+        {
+            var panes = store.Columns.Peek().Panes;
+            return panes.Count == 1 && !panes[0].Loading && panes[0].Path == big;
+        }));
+        app.Pump(5);
+
+        var pane = store.Columns.Peek().Panes[0];
+        Assert.Equal(180, pane.Entries.Count);
+        var window = store.GetColumnWindow(1);
+        Assert.True(window.Virtualized);
+        Assert.True(window.Windowed);
+        Assert.Equal(180, window.Total);
+        Assert.Equal(0, window.Start);
+        Assert.InRange(window.Count, 10, VirtualWindowMath.WindowCapItems + 8);
+        var childRows = Rows(app, "column-row").Where(e => (e.Id ?? "").StartsWith("column-1-row-", StringComparison.Ordinal)).ToList();
+        Assert.Equal(window.Count, childRows.Count);
+        Assert.NotNull(app.FindById("column-1-row-0"));
+        Assert.Null(app.FindById("column-1-row-" + window.Count));
+        Assert.Null(app.FindById("load-more-btn"));
+        Assert.NotNull(app.FindById("column-1-window-top"));
+        Assert.NotNull(app.FindById("column-1-window-bottom"));
+        var controller = store.ColumnScrollController(1);
+        double expectedHeight = 5 + 8 + 180 * VirtualWindowMath.ColumnRowStride;
+        Assert.InRange(Math.Abs(controller.ContentSize.Height - expectedHeight), 0, 8);
+
+        store.ScrollColumnTo(1, 80 * VirtualWindowMath.ColumnRowStride);
+        app.Pump(3);
+        var mid = store.GetColumnWindow(1);
+        Assert.True(mid.Windowed);
+        Assert.True(mid.Start > 0 && mid.End < 180);
+        var childMid = Rows(app, "column-row").Where(e => (e.Id ?? "").StartsWith("column-1-row-", StringComparison.Ordinal)).ToList();
+        Assert.Equal(mid.Count, childMid.Count);
+        Assert.NotNull(app.FindById("column-1-row-" + mid.Start));
+        Assert.Null(app.FindById("column-1-row-" + (mid.Start - 1)));
+        Assert.NotNull(app.FindById("column-1-row-" + (mid.End - 1)));
+        Assert.InRange(Math.Abs(app.RequireById("column-1-window-top").BoundingRect.Height - mid.TopSpacerPx), 0, 3);
+        Assert.InRange(Math.Abs(app.RequireById("column-1-window-bottom").BoundingRect.Height - mid.BottomSpacerPx), 0, 3);
+
+        var rootWindow = store.GetColumnWindow(0);
+        Assert.Equal(0, rootWindow.Start);
+        Assert.NotNull(app.FindById("column-0-row-0"));
+        Assert.Equal(0, store.ColumnScrollOffsetY(0), 3);
+        AssertClean(app);
+        Console.WriteLine($"virtual-scroll-metrics columns child 180: topRows={window.Count} midRows={mid.Count} midStart={mid.Start} midEnd={mid.End}");
+    }
+
+    [Fact]
+    public void IconsHugeFolder_Thumbnails_LoadOnlyForVisibleWindowCards()
+    {
+        using var ws = new TempWorkspace("vs-icons-thumbs");
+        string folder = ws.Dir("thumbs/big");
+        using var store = NewStore(ws.Dir("thumbs/index"));
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(folder));
+        using var _store = store;
+        using var _app = app;
+        store.SetViewMode(ViewMode.Icons);
+        app.Pump(4);
+
+        var gate = new object();
+        var requested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        store.ThumbnailFileReader = path =>
+        {
+            lock (gate) requested.Add(path);
+            return TinyPng;
+        };
+        DateTime now = DateTime.Now;
+        var entries = Enumerable.Range(0, 5_000).Select(i =>
+        {
+            string name = $"img-{i:D5}.png";
+            return new FileEntry(Path.Combine(folder, name), name, ".png", false, false, false, false,
+                128, now, now, FileKind.Image, null);
+        }).ToArray();
+        InjectListing(store, entries);
+        app.Pump(4);
+
+        var window = store.FileWindow.Peek();
+        Assert.True(window.Windowed);
+        Assert.True(app.WaitUntil(() =>
+        {
+            lock (gate) return requested.Count > 0;
+        }));
+        app.Pump(3);
+        int initialRequests;
+        lock (gate) initialRequests = requested.Count;
+        Assert.InRange(initialRequests, 1, window.Count + window.Columns * 4);
+        Assert.True(initialRequests < 300, "thumbnail requests were not bounded: " + initialRequests);
+        lock (gate) Assert.DoesNotContain(entries[^1].Path, requested);
+
+        store.ScrollFileTo(double.MaxValue);
+        app.Pump(4);
+        Assert.True(app.WaitUntil(() =>
+        {
+            lock (gate) return requested.Contains(entries[^1].Path);
+        }));
+        int endRequests;
+        lock (gate) endRequests = requested.Count;
+        Assert.True(endRequests < 600, "scrolling requested too many thumbnails: " + endRequests);
+        AssertClean(app);
+        Console.WriteLine($"virtual-scroll-metrics icon thumbnails 5000: initialRequests={initialRequests} endRequests={endRequests} visibleCards={window.Count}");
+    }
+
+    [Fact]
+    public void SearchResults_IconsView_VirtualizesWithoutLoadMoreAndScrollsEnd()
+    {
+        using var ws = new TempWorkspace("vs-search-icons");
+        string data = ws.Dir("profile/search-icons");
+        using var store = NewStore(ws.Dir("profile/index"));
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(2);
+        store.SetViewMode(ViewMode.Icons);
+        app.Pump(4);
+        var hits = SyntheticEntries(data, 450, "hit")
+            .Select((e, i) => new SearchHit(e, i % 2 == 0 ? "" : "sub", 0))
+            .ToArray();
+        var outcome = new SearchOutcome(data, "hit", hits, 1, false, TimeSpan.FromMilliseconds(5), null, FromIndex: true);
+        store.Search.Value = new SearchState { Root = data, Query = "hit", Running = false, Outcome = outcome };
+        store.ResetFileScrollWindow();
+        app.Pump(4);
+
+        Assert.Equal(450, store.WindowTotal);
+        Assert.True(store.IsFileWindowed);
+        var window = store.FileWindow.Peek();
+        Assert.True(window.Windowed);
+        Assert.Equal(window.Count, Rows(app, "icon-card").Count);
+        Assert.NotNull(app.FindById("search-banner"));
+        Assert.Null(app.FindById("load-more-btn"));
+
+        store.ScrollFileTo(double.MaxValue);
+        app.Pump(3);
+        Assert.Equal(450, store.WindowEnd);
+        Assert.NotNull(app.FindById("icon-449"));
+        Assert.NotNull(app.FindById("search-banner"));
+        Assert.Null(app.FindById("load-more-btn"));
         AssertClean(app);
     }
 

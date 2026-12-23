@@ -568,12 +568,12 @@ public sealed partial class AwafStore
         return text;
     }
 
-    /// <summary>Bounded auto-scroll step while an entry drag hovers the top/bottom edge of a virtualized Details/List file list.</summary>
+    /// <summary>Bounded auto-scroll step while an entry drag hovers the top/bottom edge of a virtualized Details/List/Icons/Photos file list.</summary>
     public bool AutoScrollForDrag(Point position)
     {
         if (_disposed || _entryDrag is null) return false;
         var mode = ViewMode.Peek();
-        if (mode is not (Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List)) return false;
+        if (mode is not (Awaf.App.ViewMode.Details or Awaf.App.ViewMode.List or Awaf.App.ViewMode.Icons or Awaf.App.ViewMode.Photos)) return false;
         var controller = _fileScrollController;
         var element = controller.Element;
         if (element is null) return false;
