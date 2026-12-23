@@ -138,6 +138,7 @@ public sealed partial class AwafSettings
     public double PreviewPaneWidth { get; set; } = ThemeSettingValues.DefaultPreviewPaneWidth;
     public bool ReduceMotion { get; set; }
     public bool RestoreSession { get; set; } = true;
+    public bool CloseToTray { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
     public string? SkippedUpdateVersion { get; set; }
     public string DefaultView { get; set; } = "details";

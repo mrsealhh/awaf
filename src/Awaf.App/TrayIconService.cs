@@ -3,7 +3,7 @@ using Awaf.Core;
 
 namespace Awaf.App;
 
-/// <summary>Commands exposed by the notification-area icon menu and left-click action.</summary>
+/// <summary>Commands exposed by the notification-area icon, its card menu and left-click action.</summary>
 public enum TrayCommand
 {
     ShowWindow,
@@ -12,6 +12,9 @@ public enum TrayCommand
     History,
     CheckUpdates,
     Exit,
+    ReleaseMemory,
+    Settings,
+    ToggleWindow,
 }
 
 public enum TrayNotifyAction
@@ -19,11 +22,13 @@ public enum TrayNotifyAction
     None,
     ShowWindow,
     ContextMenu,
+    ToggleWindow,
 }
 
-public sealed record TrayMenuItem(uint Id, string Label, TrayCommand Command, bool SeparatorBefore = false);
+public sealed record TrayMenuItem(uint Id, string Label, TrayCommand Command, bool SeparatorBefore = false,
+    string Icon = "", bool Danger = false, string? Hint = null);
 
-/// <summary>Pure description of the tray popup menu (shared by Win32 menu building and headless tests).</summary>
+/// <summary>Pure description of the tray popup menu (shared by the custom card menu, Win32 fallback and headless tests).</summary>
 public static class TrayMenu
 {
     public const uint IdShow = 1;
@@ -32,15 +37,19 @@ public static class TrayMenu
     public const uint IdHistory = 4;
     public const uint IdCheckUpdates = 5;
     public const uint IdExit = 6;
+    public const uint IdReleaseMemory = 7;
+    public const uint IdSettings = 8;
 
     public static readonly IReadOnlyList<TrayMenuItem> Items =
     [
-        new(IdShow, "显示 Awaf", TrayCommand.ShowWindow),
-        new(IdQuickSearch, "快速搜索 (Ctrl+Shift+S)", TrayCommand.QuickSearch),
-        new(IdTaskCenter, "任务中心 (Ctrl+Shift+J)", TrayCommand.TaskCenter),
-        new(IdHistory, "操作历史 (Ctrl+Shift+O)", TrayCommand.History),
-        new(IdCheckUpdates, "检查更新", TrayCommand.CheckUpdates),
-        new(IdExit, "退出", TrayCommand.Exit, SeparatorBefore: true),
+        new(IdShow, "显示/隐藏窗口", TrayCommand.ToggleWindow, Icon: "window"),
+        new(IdQuickSearch, "快速搜索 (Ctrl+Shift+S)", TrayCommand.QuickSearch, Icon: "search"),
+        new(IdTaskCenter, "任务中心 (Ctrl+Shift+J)", TrayCommand.TaskCenter, Icon: "tasks"),
+        new(IdHistory, "操作历史 (Ctrl+Shift+O)", TrayCommand.History, Icon: "history"),
+        new(IdReleaseMemory, "释放内存", TrayCommand.ReleaseMemory, Icon: "memory"),
+        new(IdCheckUpdates, "检查更新", TrayCommand.CheckUpdates, Icon: "update"),
+        new(IdSettings, "设置", TrayCommand.Settings, Icon: "settings"),
+        new(IdExit, "退出 Awaf", TrayCommand.Exit, SeparatorBefore: true, Icon: "power", Danger: true),
     ];
 
     public static TrayCommand? CommandForId(uint id)
@@ -48,6 +57,20 @@ public static class TrayMenu
         foreach (var item in Items)
             if (item.Id == id) return item.Command;
         return null;
+    }
+
+    /// <summary>Resolves labels that depend on live window state (the first action toggles show/hide).</summary>
+    public static IReadOnlyList<TrayMenuItem> ResolveItems(bool windowHidden)
+    {
+        var resolved = new TrayMenuItem[Items.Count];
+        for (int i = 0; i < Items.Count; i++)
+        {
+            var item = Items[i];
+            resolved[i] = item.Command == TrayCommand.ToggleWindow
+                ? item with { Label = windowHidden ? "显示 Awaf" : "隐藏到托盘", Hint = windowHidden ? "恢复并激活主窗口" : "隐藏主窗口到系统托盘" }
+                : item;
+        }
+        return resolved;
     }
 }
 
@@ -63,7 +86,11 @@ public static class TrayNotify
 
     public static TrayNotifyAction Classify(int mouseMessage)
     {
-        if (mouseMessage is NIN_SELECT or NIN_KEYSELECT or WM_LBUTTONUP or WM_LBUTTONDBLCLK)
+        // Left click toggles show/hide; double click always restores. Version 4 sends NIN_SELECT before
+        // WM_LBUTTONDBLCLK, so a double click ends with ShowWindow regardless of the intermediate toggle.
+        if (mouseMessage is NIN_SELECT or NIN_KEYSELECT or WM_LBUTTONUP)
+            return TrayNotifyAction.ToggleWindow;
+        if (mouseMessage == WM_LBUTTONDBLCLK)
             return TrayNotifyAction.ShowWindow;
         if (mouseMessage is WM_CONTEXTMENU or WM_RBUTTONUP)
             return TrayNotifyAction.ContextMenu;
@@ -81,10 +108,12 @@ public static class TrayNotify
 public sealed class TrayIconService : IDisposable
 {
     public const string Tooltip = "Awaf — Orbit through your files";
+    public const int MaxTooltipLength = 127;
     const string WindowClassName = "AwafTrayHiddenWindow";
     const uint TrayIconId = 1;
     const uint WM_TRAYICON = 0x8000 + 41;
     const uint WM_TRAY_SYNC = 0x8000 + 42;
+    const uint WM_TRAY_TIP = 0x8000 + 43;
     const uint WM_CLOSE = 0x0010;
     const uint WM_NULL = 0x0000;
 
@@ -122,6 +151,7 @@ public sealed class TrayIconService : IDisposable
     IntPtr _hicon;
     bool _ownsIcon;
     bool _iconAdded;
+    string _tooltip = Tooltip;
     WndProcDelegate? _wndProc;
 
     public TrayIconService(AwafStore store, bool native = true, Action<Action>? uiDispatch = null)
@@ -136,6 +166,26 @@ public sealed class TrayIconService : IDisposable
     public bool IsIconVisible => _iconVisible;
     public int TaskbarRebuildCount => Volatile.Read(ref _taskbarRebuildCount);
     public IntPtr MessageWindowHandle => _trayHwnd;
+    public string TooltipText => Volatile.Read(ref _tooltip) ?? Tooltip;
+
+    /// <summary>
+    /// Receives right-click screen coordinates (physical pixels). Wired by the store when a custom card menu host is
+    /// attached; when null the tray service keeps the plain Win32 TrackPopupMenu fallback.
+    /// </summary>
+    public Action<int, int>? MenuRequested { get; set; }
+
+    /// <summary>Updates the notification-area tooltip immediately (or on the tray thread when native).</summary>
+    public void UpdateTooltip(string? text)
+    {
+        if (_disposed) return;
+        string value = string.IsNullOrWhiteSpace(text) ? Tooltip : text!.Trim();
+        if (value.Length > MaxTooltipLength) value = value[..MaxTooltipLength];
+        if (string.Equals(Volatile.Read(ref _tooltip), value, StringComparison.Ordinal)) return;
+        Volatile.Write(ref _tooltip, value);
+        if (!_native || !OperatingSystem.IsWindows()) return;
+        IntPtr hwnd = _trayHwnd;
+        if (hwnd != IntPtr.Zero) PostMessageW(hwnd, WM_TRAY_TIP, IntPtr.Zero, IntPtr.Zero);
+    }
 
     public void Start(bool waitForReady = true)
     {
@@ -215,31 +265,7 @@ public sealed class TrayIconService : IDisposable
         _uiDispatch(() =>
         {
             if (_disposed) return;
-            switch (command)
-            {
-                case TrayCommand.ShowWindow:
-                    _store.ShowWindowFromTray();
-                    break;
-                case TrayCommand.QuickSearch:
-                    _store.ShowWindowFromTray();
-                    _store.OpenQuickSearch();
-                    break;
-                case TrayCommand.TaskCenter:
-                    _store.ShowWindowFromTray();
-                    _store.OpenTaskCenter();
-                    break;
-                case TrayCommand.History:
-                    _store.ShowWindowFromTray();
-                    _store.OpenHistory();
-                    break;
-                case TrayCommand.CheckUpdates:
-                    _store.ShowWindowFromTray();
-                    _store.OpenUpdateDialog();
-                    break;
-                case TrayCommand.Exit:
-                    _store.RequestExitFromTray();
-                    break;
-            }
+            _store.ExecuteTrayCommand(command);
         });
     }
 
@@ -251,6 +277,8 @@ public sealed class TrayIconService : IDisposable
             _disposed = true;
             _store.TrayEnabledChanged -= OnStoreTrayEnabledChanged;
         }
+        MenuRequested = null;
+        try { _store.CloseTrayMenu(); } catch { }
 
         if (_native && OperatingSystem.IsWindows())
         {
@@ -366,11 +394,15 @@ public sealed class TrayIconService : IDisposable
                         DeleteIconCore();
                     }
                     return IntPtr.Zero;
+                case WM_TRAY_TIP:
+                    if (_iconAdded) ModifyTooltipCore();
+                    return IntPtr.Zero;
                 case WM_TRAYICON:
                 {
                     int mouseMessage = (int)((long)lParam & 0xFFFF);
                     TrayNotifyAction action = TrayNotify.Classify(mouseMessage);
-                    if (action == TrayNotifyAction.ShowWindow) Dispatch(TrayCommand.ShowWindow);
+                    if (action == TrayNotifyAction.ToggleWindow) Dispatch(TrayCommand.ToggleWindow);
+                    else if (action == TrayNotifyAction.ShowWindow) Dispatch(TrayCommand.ShowWindow);
                     else if (action == TrayNotifyAction.ContextMenu) ShowContextMenu();
                     return IntPtr.Zero;
                 }
@@ -385,6 +417,22 @@ public sealed class TrayIconService : IDisposable
 
     void ShowContextMenu()
     {
+        if (MenuRequested is { } presenter)
+        {
+            if (GetCursorPos(out POINT cursor))
+            {
+                try
+                {
+                    presenter(cursor.X, cursor.Y);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    AppPaths.Log("tray-menu-present", ex);
+                }
+            }
+        }
+        // Fallback: plain Win32 popup (used when no custom menu host is attached, e.g. previews/headless).
         IntPtr menu = CreatePopupMenu();
         if (menu == IntPtr.Zero) return;
         try
@@ -395,7 +443,7 @@ public sealed class TrayIconService : IDisposable
                 AppendMenuW(menu, MF_STRING, (UIntPtr)item.Id, item.Label);
             }
             SetMenuDefaultItem(menu, TrayMenu.IdShow, 0);
-            GetCursorPos(out POINT pt);
+            if (!GetCursorPos(out POINT pt)) return;
             SetForegroundWindow(_trayHwnd);
             int cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.X, pt.Y, _trayHwnd, IntPtr.Zero);
             PostMessageW(_trayHwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero);
@@ -425,6 +473,13 @@ public sealed class TrayIconService : IDisposable
         _iconVisible = true;
     }
 
+    void ModifyTooltipCore()
+    {
+        if (_trayHwnd == IntPtr.Zero || !_iconAdded) return;
+        var data = NewNotifyData(NIF_TIP | NIF_SHOWTIP);
+        Shell_NotifyIconW(NIM_MODIFY, ref data);
+    }
+
     void DeleteIconCore()
     {
         if (_iconAdded && _trayHwnd != IntPtr.Zero)
@@ -444,7 +499,7 @@ public sealed class TrayIconService : IDisposable
         uFlags = flags,
         uCallbackMessage = WM_TRAYICON,
         hIcon = _hicon,
-        szTip = Tooltip,
+        szTip = TooltipText,
         szInfo = "",
         szInfoTitle = "",
     };

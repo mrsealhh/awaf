@@ -195,6 +195,8 @@ public static class UiIcons
     public static SvgDocument Cpu => s_cpu.Value;
     static readonly Lazy<SvgDocument> s_circleDot = new(static () => Stroke("<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\"/>"), isThreadSafe: true);
     public static SvgDocument CircleDot => s_circleDot.Value;
+    static readonly Lazy<SvgDocument> s_power = new(static () => Stroke("<path d=\"M12 3v9\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.8 0\"/>"), isThreadSafe: true);
+    public static SvgDocument Power => s_power.Value;
 
     public static SvgDocument ForKind(FileKind kind) => kind switch
     {

@@ -101,13 +101,18 @@ public sealed class DeferredTrayController : IDisposable
         try
         {
             tray = _factory();
+            _store.AttachTrayService(tray);
             // Never block the UI thread for tray readiness; the tray thread signals readiness on its own.
             tray.Start(waitForReady: false);
         }
         catch (Exception ex)
         {
             AppPaths.Log("tray-start", ex);
-            try { tray?.Dispose(); } catch { }
+            if (tray is not null)
+            {
+                try { _store.DetachTrayService(tray); } catch { }
+                try { tray.Dispose(); } catch { }
+            }
             lock (_gate)
             {
                 if (!_disposed) _started = false;
@@ -122,6 +127,7 @@ public sealed class DeferredTrayController : IDisposable
         }
         if (disposeNow)
         {
+            try { _store.DetachTrayService(tray); } catch { }
             try { tray?.Dispose(); } catch { }
             return;
         }
@@ -148,6 +154,7 @@ public sealed class DeferredTrayController : IDisposable
         }
         if (tray is not null)
         {
+            try { _store.DetachTrayService(tray); } catch { }
             try { tray.Dispose(); } catch { }
         }
         if (hadPendingOrStarted) _store.SetTrayAvailable(false);
