@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Awaf.Core;
 using AwAUI;
 using AwAUI.Desktop;
@@ -56,6 +57,56 @@ public static class Program
                 // Keep the default writer when the console encoding cannot be changed.
             }
             return LocalCli.RunCli(args[1..], Console.Out, Console.Error);
+        }
+
+        // Persistent background filename-index worker over stdio: no window, no single-instance pipe, no settings or
+        // update checks. Runs on a newline-delimited JSON protocol with UTF-8 (no BOM) and below-normal priority.
+        if (args.Length > 0 && string.Equals(args[0], "--index-worker", StringComparison.OrdinalIgnoreCase))
+        {
+            string[] workerArgs = args.Length > 1 ? args[1..] : [];
+            if (!IndexWorkerOptions.TryParseCommandLine(workerArgs, out IndexWorkerOptions workerOptions, out bool showHelp, out string parseError))
+            {
+                try
+                {
+                    Console.Error.WriteLine(parseError);
+                    Console.Error.WriteLine(IndexWorkerOptions.UsageText);
+                }
+                catch
+                {
+                    // No console handles available.
+                }
+                return 2;
+            }
+            if (showHelp)
+            {
+                try { Console.WriteLine(IndexWorkerOptions.UsageText); }
+                catch { }
+                return 0;
+            }
+            try
+            {
+                Console.InputEncoding = new UTF8Encoding(false);
+                Console.OutputEncoding = new UTF8Encoding(false);
+            }
+            catch
+            {
+                // No console handles (for example launched without a console): stdio redirection still works.
+            }
+            try
+            {
+                using var current = System.Diagnostics.Process.GetCurrentProcess();
+                current.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal;
+            }
+            catch
+            {
+                // Priority lowering is best-effort.
+            }
+            using var workerInput = Console.OpenStandardInput();
+            using var workerOutput = Console.OpenStandardOutput();
+            using var workerReader = new StreamReader(workerInput, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false, bufferSize: 8192, leaveOpen: true);
+            using var workerWriter = new StreamWriter(workerOutput, new UTF8Encoding(false), 8192, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+            using var workerEngine = new IndexWorkerEngine(workerOptions);
+            return IndexWorkerServer.Run(workerReader, workerWriter, Console.Error, workerEngine, CancellationToken.None);
         }
 
         RegisterErrorHandlers();

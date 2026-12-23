@@ -20,6 +20,7 @@ public static class LocalCli
           Awaf.exe --cli [--json] read <path> [--max-chars N]
           Awaf.exe --cli [--json] archive <path> [--limit N]
           Awaf.exe --mcp                        以 stdio 启动只读本地 MCP 服务器
+          Awaf.exe --index-worker [options]     以 stdio 启动后台文件名索引工作进程（JSON，按行分隔）
 
         选项：
           --json          在标准输出打印单个 JSON 文档
