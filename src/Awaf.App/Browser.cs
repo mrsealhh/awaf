@@ -59,6 +59,7 @@ public sealed class MainAreaView : Component
         }
         bool home = store.IsHome;
         bool preview = store.ShowPreview.Value;
+        _ = store.PreviewPaneWidth.Value;
 
         Node body;
         if (home)
@@ -68,7 +69,7 @@ public sealed class MainAreaView : Component
         else
         {
             var split = new Div { Class = (ClassValue)"content-split", Children = [new FileAreaView()] };
-            if (preview) split.Children.Add(new PreviewPaneView());
+            if (preview) split.Children.Add(PreviewPaneShell.Wrap(store, new PreviewPaneView(), "preview-resize-handle"));
             body = split;
         }
 

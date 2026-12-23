@@ -830,7 +830,7 @@ public static class AppStyles
         .split-breadcrumbs { height: 32px; border-radius: 10px; font-size: 11.5px; }
         .split-pane-content { gap: 8px; }
         .split-file-card { min-width: 0; }
-        .split-preview-pane { min-width: 210px; max-width: 290px; }
+        .split-preview-pane { min-width: 0; max-width: none; }
         .split-preview-tag { font-size: 9px; letter-spacing: 0.08em; color: var(--faint); text-transform: uppercase; }
         .split-close-btn:hover { color: var(--danger); }
         .density-compact .dual-pane { gap: 7px; }
@@ -1004,8 +1004,12 @@ public static class AppStyles
         .column-cap-detail { font-size: 10px; line-height: 15px; color: var(--muted); white-space: normal; }
 
         /* ---------- Preview pane ---------- */
+        .preview-shell { flex-shrink: 0; min-width: 0; display: flex; align-items: stretch; }
+        .preview-resize-handle { width: 10px; flex-shrink: 0; cursor: col-resize; display: flex; align-items: center; justify-content: center; touch-action: none; }
+        .preview-resize-handle::after { content: ""; width: 2px; height: 44px; border-radius: 999px; background-color: var(--border-soft); }
+        .preview-resize-handle:hover::after, .preview-resize-handle.is-resizing::after { background-color: var(--accent); }
         .preview-pane {
-            width: 318px; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+            width: 100%; flex: 1; min-width: 0; flex-shrink: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
             border: 1px solid var(--border); border-radius: 18px; background-color: var(--panel); box-shadow: var(--shadow);
             backdrop-filter: blur(24px) saturate(145%);
         }

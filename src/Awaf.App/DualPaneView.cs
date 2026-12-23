@@ -25,6 +25,7 @@ public sealed class DualPaneView : Component
         _ = store.ActivePane.Value;
         _ = store.SplitVersion.Value;
         _ = store.ShowPreview.Value;
+        _ = store.PreviewPaneWidth.Value;
         var root = new Div { Id = "dual-pane", Class = (ClassValue)"dual-pane" };
         root.Children.Add(BuildPane(store, PaneSide.Primary));
         root.Children.Add(BuildPane(store, PaneSide.Secondary));
@@ -59,13 +60,13 @@ public sealed class DualPaneView : Component
             else
             {
                 content.Children.Add(new FileAreaView());
-                if (store.ShowPreview.Value && active) content.Children.Add(new PreviewPaneView());
+                if (store.ShowPreview.Value && active) content.Children.Add(PreviewPaneShell.Wrap(store, new PreviewPaneView(), "preview-resize-handle"));
             }
         }
         else
         {
             content.Children.Add(new SecondaryFileAreaView());
-            if (store.ShowPreview.Value && active) content.Children.Add(new SecondaryPreviewPaneView());
+            if (store.ShowPreview.Value && active) content.Children.Add(PreviewPaneShell.Wrap(store, new SecondaryPreviewPaneView(), "secondary-preview-resize-handle"));
         }
         pane.Children.Add(content);
         return pane;
@@ -530,5 +531,35 @@ public sealed class SecondaryPreviewPaneView : Component
         }
 
         return new Div { Id = "secondary-preview-pane", Class = (ClassValue)"preview-pane split-preview-pane", Children = children };
+    }
+}
+
+/// <summary>Wraps a preview pane with its left-edge drag handle and persisted width shell.</summary>
+public static class PreviewPaneShell
+{
+    public static Node Wrap(AwafStore store, Node pane, string handleId)
+    {
+        var handle = new Div
+        {
+            Id = handleId,
+            Class = (ClassValue)("preview-resize-handle" + (store.IsResizingPreview ? " is-resizing" : "")),
+            OnPointerDown = e =>
+            {
+                if (e.Button != PointerButtons.Left) return;
+                e.PreventDefault();
+                e.StopPropagation();
+                store.BeginPreviewResize(e.Position.X, e.PointerId);
+            },
+        };
+        handle.Attributes["role"] = "separator";
+        handle.Attributes["aria-orientation"] = "vertical";
+        handle.Attributes["aria-label"] = "拖动调整预览窗格宽度";
+        handle.Attributes["title"] = "拖动调整预览窗格宽度";
+        return new Div
+        {
+            Class = (ClassValue)"preview-shell",
+            Style = $"width:{store.PreviewPaneWidth.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}px;",
+            Children = [handle, pane],
+        };
     }
 }

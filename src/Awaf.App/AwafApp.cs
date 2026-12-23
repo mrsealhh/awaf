@@ -45,6 +45,12 @@ public sealed class AwafApp : Component
 
     void OnRootKeyDown(KeyEvent e)
     {
+        if (e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase) && _store.CancelPreviewResize())
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            return;
+        }
         if (e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase) && _store.CancelDrag())
         {
             e.PreventDefault();
@@ -165,9 +171,21 @@ public sealed class AwafApp : Component
             Class = (ClassValue)ThemeRuntime.RootClass(store),
             OnKeyDown = OnRootKeyDown,
             OnPointerDownCapture = _ => store.NotePointerDownCapture(),
-            OnPointerMove = e => store.HandlePointerMove(e.Position, e.Buttons, e.Modifiers),
-            OnPointerUp = e => _ = store.HandlePointerUpAsync(e.PointerId, e.Position, e.Modifiers),
-            OnPointerCancel = _ => store.CancelDrag(),
+            OnPointerMove = e =>
+            {
+                if (_store.HandlePreviewResizeMove(e.Position)) return;
+                store.HandlePointerMove(e.Position, e.Buttons, e.Modifiers);
+            },
+            OnPointerUp = e =>
+            {
+                if (_store.HandlePreviewResizeUp(e.PointerId, e.Position)) return;
+                _ = store.HandlePointerUpAsync(e.PointerId, e.Position, e.Modifiers);
+            },
+            OnPointerCancel = _ =>
+            {
+                store.CancelPreviewResize();
+                store.CancelDrag();
+            },
             Children = rootChildren,
         };
         root.Attributes["role"] = "application";
