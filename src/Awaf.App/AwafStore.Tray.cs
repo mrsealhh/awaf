@@ -1,5 +1,6 @@
 using Awaf.Core;
 using AwAUI.Platform;
+using AwAUI.Threading;
 using AwAUI.UI;
 
 namespace Awaf.App;
@@ -12,9 +13,15 @@ public sealed partial class AwafStore
     readonly object _pendingUiLock = new();
     WindowPlacementSettings? _windowPlacement;
     bool _handlingTrayHide;
+    bool _forceClose;
+    TrayIconService? _trayService;
+    ITrayMenuHost? _trayMenuHost;
 
     public State<bool> EnableTrayIcon { get; } = new(true);
     public State<bool> MinimizeToTray { get; } = new(false);
+    public State<bool> CloseToTray { get; } = new(true);
+    public State<bool> TrayMenuOpen { get; } = new(false);
+    public State<int> TrayMenuIndex { get; } = new(0);
     public State<int> RecentVersion { get; } = new(0);
 
     /// <summary>
@@ -55,6 +62,7 @@ public sealed partial class AwafStore
     {
         EnableTrayIcon.Value = s.EnableTrayIcon;
         MinimizeToTray.Value = s.MinimizeToTray;
+        CloseToTray.Value = s.CloseToTray;
         _windowPlacement = s.WindowPlacement?.Copy();
     }
 
@@ -62,6 +70,7 @@ public sealed partial class AwafStore
     {
         s.EnableTrayIcon = EnableTrayIcon.Peek();
         s.MinimizeToTray = MinimizeToTray.Peek();
+        s.CloseToTray = CloseToTray.Peek();
         s.WindowPlacement = _windowPlacement?.Copy();
     }
 
@@ -69,7 +78,11 @@ public sealed partial class AwafStore
     {
         if (_disposed || EnableTrayIcon.Peek() == enabled) return;
         EnableTrayIcon.Value = enabled;
-        if (!enabled && IsHiddenToTray) ShowWindowFromTray();
+        if (!enabled)
+        {
+            CloseTrayMenu();
+            if (IsHiddenToTray) ShowWindowFromTray();
+        }
         Persist();
         try { TrayEnabledChanged?.Invoke(); } catch (Exception ex) { AppPaths.Log("tray-settings", ex); }
     }
@@ -86,12 +99,224 @@ public sealed partial class AwafStore
 
     public void ToggleMinimizeToTray() => SetMinimizeToTray(!MinimizeToTray.Peek());
 
+    public void SetCloseToTray(bool enabled)
+    {
+        if (_disposed || CloseToTray.Peek() == enabled) return;
+        CloseToTray.Value = enabled;
+        Persist();
+    }
+
+    public void ToggleCloseToTray() => SetCloseToTray(!CloseToTray.Peek());
+
+    /// <summary>Thread/UI dispatcher accessor used by the tray menu host to marshal onto the UI thread.</summary>
+    public IDispatcher? Dispatcher => _uiRoot?.Host?.Dispatcher;
+
+    public void AttachTrayService(TrayIconService service)
+    {
+        if (_disposed || service is null) return;
+        _trayService = service;
+        if (_trayMenuHost is not null) service.MenuRequested = ShowTrayMenuAt;
+        RefreshTrayTooltip();
+    }
+
+    public void DetachTrayService(TrayIconService service)
+    {
+        if (ReferenceEquals(_trayService, service))
+        {
+            _trayService = null;
+            service.MenuRequested = null;
+        }
+    }
+
+    public void AttachTrayMenuHost(ITrayMenuHost host)
+    {
+        if (_disposed || host is null) return;
+        _trayMenuHost = host;
+        if (_trayService is not null) _trayService.MenuRequested = ShowTrayMenuAt;
+    }
+
+    public void DetachTrayMenuHost(ITrayMenuHost host)
+    {
+        if (ReferenceEquals(_trayMenuHost, host))
+        {
+            _trayMenuHost = null;
+            if (_trayService is not null) _trayService.MenuRequested = null;
+        }
+    }
+
+    /// <summary>Pushes the current version/tab/folder/memory summary to the notification-area tooltip.</summary>
+    public void RefreshTrayTooltip()
+    {
+        var service = _trayService;
+        if (_disposed || service is null) return;
+        service.UpdateTooltip(TrayMenuText.BuildTooltip(TrayMenuStatus.FromStore(this)));
+    }
+
+    /// <summary>Shows the custom card menu at the cursor position (physical pixels); marshals to the UI thread.</summary>
+    public void ShowTrayMenuAt(int screenX, int screenY)
+    {
+        if (_disposed) return;
+        var dispatcher = Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(() => ShowTrayMenuAt(screenX, screenY));
+            return;
+        }
+        if (_disposed) return;
+        RefreshTrayTooltip();
+        TrayMenuIndex.Value = 0;
+        TrayMenuOpen.Value = true;
+        try
+        {
+            _trayMenuHost?.ShowAt(screenX, screenY);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("tray-menu-show", ex);
+            HideTrayMenuCore();
+        }
+    }
+
+    /// <summary>Closes the tray menu (Esc, keyboard activation, click-outside or app shutdown).</summary>
+    public void CloseTrayMenu()
+    {
+        if (_disposed) return;
+        var dispatcher = Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Post(CloseTrayMenu);
+            return;
+        }
+        HideTrayMenuCore();
+    }
+
+    void HideTrayMenuCore()
+    {
+        if (!TrayMenuOpen.Peek()) return;
+        TrayMenuOpen.Value = false;
+        try { _trayMenuHost?.Hide(); } catch (Exception ex) { AppPaths.Log("tray-menu-hide", ex); }
+    }
+
+    public void MoveTrayMenuSelection(int delta)
+    {
+        if (_disposed || !TrayMenuOpen.Peek()) return;
+        int count = TrayMenu.Items.Count;
+        int next = TrayMenuLayout.StepSelection(TrayMenuIndex.Peek(), delta, count);
+        if (next != TrayMenuIndex.Peek()) TrayMenuIndex.Value = next;
+    }
+
+    public void ActivateTrayMenuSelection()
+    {
+        if (_disposed || !TrayMenuOpen.Peek()) return;
+        ActivateTrayMenuItem(Math.Clamp(TrayMenuIndex.Peek(), 0, Math.Max(0, TrayMenu.Items.Count - 1)));
+    }
+
+    /// <summary>Closes the menu then dispatches the action at <paramref name="index"/> in <see cref="TrayMenu.Items"/>.</summary>
+    public void ActivateTrayMenuItem(int index)
+    {
+        if (_disposed) return;
+        var items = TrayMenu.Items;
+        if (index < 0 || index >= items.Count) return;
+        var command = items[index].Command;
+        CloseTrayMenu();
+        ExecuteTrayCommand(command);
+    }
+
+    /// <summary>Executes one tray command directly on the calling (UI) thread.</summary>
+    public void ExecuteTrayCommand(TrayCommand command)
+    {
+        if (_disposed) return;
+        switch (command)
+        {
+            case TrayCommand.ShowWindow:
+                ShowWindowFromTray();
+                break;
+            case TrayCommand.ToggleWindow:
+                ToggleWindowFromTray();
+                break;
+            case TrayCommand.QuickSearch:
+                ShowWindowFromTray();
+                OpenQuickSearch();
+                break;
+            case TrayCommand.TaskCenter:
+                ShowWindowFromTray();
+                OpenTaskCenter();
+                break;
+            case TrayCommand.History:
+                ShowWindowFromTray();
+                OpenHistory();
+                break;
+            case TrayCommand.ReleaseMemory:
+                TrimMemory(trimSearchIndex: true);
+                RuntimeMemory.RequestTrim(trimSearchIndex: true, delayMs: 0, coalesce: false);
+                Notify("已释放缓存内存", NoticeKind.Success);
+                RefreshTrayTooltip();
+                break;
+            case TrayCommand.CheckUpdates:
+                ShowWindowFromTray();
+                OpenUpdateDialog();
+                break;
+            case TrayCommand.Settings:
+                ShowWindowFromTray();
+                OpenSettings();
+                break;
+            case TrayCommand.Exit:
+                RequestExitFromTray();
+                break;
+        }
+    }
+
+    /// <summary>Left-click / menu toggle: hides a visible window to the tray, otherwise restores and activates it.</summary>
+    public void ToggleWindowFromTray()
+    {
+        if (_disposed) return;
+        if (IsHiddenToTray) { ShowWindowFromTray(); return; }
+        if (_window is null)
+        {
+            // Headless/test seam: no native window exists, so toggle the logical hidden state.
+            HideWindowToTray();
+            RefreshTrayTooltip();
+            return;
+        }
+        if (!_window.IsVisible || _window.WindowState == WindowState.Minimized) ShowWindowFromTray();
+        else HideWindowToTray();
+        RefreshTrayTooltip();
+    }
+
+    /// <summary>
+    /// Close-to-tray: called from the close button and the window's user-closing event. Returns true when the close
+    /// was cancelled and the window was hidden to a working tray icon; false lets the real close proceed.
+    /// </summary>
+    public bool TryHideToTrayOnClose()
+    {
+        if (_disposed || _forceClose || ExitRequested || !CloseToTray.Peek() || !EnableTrayIcon.Peek() || !CanHideToTray)
+            return false;
+        if (_window is { IsClosed: true }) return false;
+        CaptureWindowPlacement();
+        Persist();
+        CloseTrayMenu();
+        HideWindowToTray();
+        return IsHiddenToTray;
+    }
+
+    /// <summary>Title-bar close button entry: hides to tray when enabled, otherwise performs a real close.</summary>
+    public void RequestWindowClose()
+    {
+        if (_disposed) return;
+        if (TryHideToTrayOnClose()) return;
+        CloseWindow();
+    }
+
+    /// <summary>True while a programmatic real close (update install, tray Exit) bypasses close-to-tray.</summary>
+    public bool ForceCloseRequested => _forceClose;
+
     /// <summary>Hides the main window to the notification area without exiting.</summary>
     public void HideWindowToTray()
     {
         if (_disposed) return;
         // Deferred tray startup: never hide the window before an icon exists to restore it.
         if (!CanHideToTray) return;
+        CloseTrayMenu();
         if (_window is not null)
         {
             if (_window.IsClosed) return;
@@ -105,20 +330,27 @@ public sealed partial class AwafStore
             }
             catch (Exception ex) { AppPaths.Log("tray-hide", ex); }
             finally { _handlingTrayHide = false; }
+            RefreshTrayTooltip();
             return;
         }
         IsHiddenToTray = true;
+        RefreshTrayTooltip();
     }
 
     /// <summary>Shows, restores and activates the main window (used by tray clicks, tray menu and second-instance activation).</summary>
     public void ShowWindowFromTray()
     {
         if (_disposed) return;
+        CloseTrayMenu();
         TrayShowCount++;
         bool wasHidden = IsHiddenToTray;
         IsHiddenToTray = false;
         var window = _window;
-        if (window is null || window.IsClosed) return;
+        if (window is null || window.IsClosed)
+        {
+            RefreshTrayTooltip();
+            return;
+        }
         try
         {
             bool wasMinimized = window.WindowState == WindowState.Minimized;
@@ -131,12 +363,14 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("tray-show", ex);
         }
+        RefreshTrayTooltip();
     }
 
-    /// <summary>Real exit requested from the tray menu (the close button keeps its existing shutdown path).</summary>
+    /// <summary>Real exit requested from the tray menu (explicit exit ignores CloseToTray and really closes Awaf).</summary>
     public void RequestExitFromTray()
     {
         if (_disposed) return;
+        CloseTrayMenu();
         ExitRequested = true;
         var handler = ExitRequestedByTray;
         if (handler is not null)

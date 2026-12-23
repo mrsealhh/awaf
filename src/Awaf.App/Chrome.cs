@@ -125,7 +125,7 @@ public sealed class TitleBarView : Component
         {
             Ui.IconButton("win-min", UiIcons.Minus, "最小化", _ => store.MinimizeWindow(), "caption-btn", size: "14px"),
             Ui.IconButton("win-max", maximized ? UiIcons.Restore : UiIcons.Maximize, maximized ? "还原" : "最大化", _ => store.ToggleMaximizeWindow(), "caption-btn", size: "13px"),
-            Ui.IconButton("win-close", UiIcons.Close, "关闭", _ => store.CloseWindow(), "caption-btn close", size: "14px"),
+            Ui.IconButton("win-close", UiIcons.Close, "关闭", _ => store.RequestWindowClose(), "caption-btn close", size: "14px"),
         };
         var captions = new Div { Class = (ClassValue)"title-captions", Children = captionChildren };
 

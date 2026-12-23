@@ -128,6 +128,7 @@ public sealed partial class AwafSettings
     public bool ShowPreview { get; set; } = true;
     public bool ReduceMotion { get; set; }
     public bool RestoreSession { get; set; } = true;
+    public bool CloseToTray { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
     public string? SkippedUpdateVersion { get; set; }
     public string DefaultView { get; set; } = "details";

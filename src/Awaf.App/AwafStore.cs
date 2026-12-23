@@ -301,6 +301,7 @@ public sealed partial class AwafStore : IDisposable
 
     public void Persist()
     {
+        RefreshTrayTooltip();
         if (!_persist || _disposed) return;
         var s = new AwafSettings
         {
@@ -359,6 +360,9 @@ public sealed partial class AwafStore : IDisposable
         StopRecoverySchedulerForExit();
         _listingCache.Clear();
         Persist();
+        try { CloseTrayMenu(); } catch { }
+        _trayService = null;
+        _trayMenuHost = null;
         _disposed = true;
         DeleteRecoveryOnCleanExit();
         CancelLoad();
@@ -439,7 +443,14 @@ public sealed partial class AwafStore : IDisposable
         _window?.Minimize();
     }
     public void ToggleMaximizeWindow() { _window?.ToggleMaximize(); }
-    public void CloseWindow() { _window?.Close(); }
+    public void CloseWindow()
+    {
+        // Real close path (update install, tray Exit, CloseToTray disabled): bypass the user-close hide hook.
+        bool previous = _forceClose;
+        _forceClose = true;
+        try { _window?.Close(); }
+        finally { _forceClose = previous; }
+    }
     public void BeginResize(WindowResizeEdge edge) { _window?.BeginDragResize(edge); }
 
     // ---- Tabs & navigation -----------------------------------------------------------------------------

@@ -39,12 +39,14 @@ internal sealed class HeadlessApp : IDisposable
     public string? LastError { get; private set; }
     public string? LastWarning { get; private set; }
 
-    public static HeadlessApp Start(AwafStore store, int width = 1440, int height = 900, int frames = 3)
+    public static HeadlessApp Start(AwafStore store, int width = 1440, int height = 900, int frames = 3) =>
+        StartWithApplication(new AwafDesktopApplication(store), store, width, height, frames);
+
+    internal static HeadlessApp StartWithApplication(Application application, AwafStore store, int width, int height, int frames = 3)
     {
         // xUnit installs its own SynchronizationContext; clear it so store continuations marshal through
         // AwAUI's headless dispatcher (pumped by Pump/Tick) instead of waiting on xUnit while we pump.
         SynchronizationContext.SetSynchronizationContext(null);
-        var application = new AwafDesktopApplication(store);
         var platform = new HeadlessPlatform { DefaultScale = 1.0 };
         var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions { Title = "Awaf test", Size = new Size(width, height) });
         var renderer = new SoftwareRenderBackend();
@@ -180,7 +182,7 @@ internal sealed class HeadlessApp : IDisposable
         AwAUI.UI.Reactive.DefaultDispatcher = null;
     }
 
-    static TextEngine CreateTextEngine()
+    internal static TextEngine CreateTextEngine()
     {
         var fonts = new FontCollection { SystemFonts = SystemFonts.Default };
         string fontsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");

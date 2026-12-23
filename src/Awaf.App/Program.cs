@@ -178,6 +178,7 @@ public sealed class AwafDesktopApplication : Application
     readonly AwafStore _store;
     readonly SingleInstance? _singleInstance;
     DeferredTrayController? _trayController;
+    TrayMenuHost? _trayMenuHost;
     Timer? _instanceFallbackTimer;
     int _windowReadyHandled;
     int _firstFrameHandled;
@@ -215,6 +216,8 @@ public sealed class AwafDesktopApplication : Application
                 // minimize-to-tray must stay disabled until DeferredTrayController reports the tray as available.
                 _store.TrayHostDeferred = true;
                 _store.AttachWindow(window);
+                _trayMenuHost = new TrayMenuHost(_store);
+                _store.AttachTrayMenuHost(_trayMenuHost);
                 window.Opened += _ =>
                 {
                     StartupTrace.Mark("window-opened");
@@ -224,8 +227,16 @@ public sealed class AwafDesktopApplication : Application
                     // first presented frame below (with the long creation-time fallback covering a missing frame event).
                     OnWindowReady();
                 };
-                window.ClosingRequested += _ =>
+                window.ClosingRequested += e =>
                 {
+                    // Close-to-tray: user close (close button / Alt+F4) hides while a working tray icon exists.
+                    // Programmatic closes (self-update, tray Exit) and disabled/deferred trays fall through.
+                    if (e.Reason == WindowCloseReason.UserClosing && _store.TryHideToTrayOnClose())
+                    {
+                        e.Cancel = true;
+                        return;
+                    }
+                    _store.CloseTrayMenu();
                     _store.CaptureWindowPlacement();
                     _store.Persist();
                 };
@@ -313,6 +324,14 @@ public sealed class AwafDesktopApplication : Application
         var tray = _trayController;
         _trayController = null;
         tray?.Dispose();
+        var menu = _trayMenuHost;
+        _trayMenuHost = null;
+        if (menu is not null)
+        {
+            try { _store.CloseTrayMenu(); } catch { }
+            try { _store.DetachTrayMenuHost(menu); } catch { }
+            try { menu.CloseWindow(); } catch { }
+        }
     }
 
     public override void OnExit(int exitCode)
