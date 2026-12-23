@@ -69,6 +69,33 @@ def make_transparent(source: Image.Image, threshold: int = 26) -> Image.Image:
     return rgba.crop(bbox)
 
 
+def area_downscale(image: Image.Image, size: int) -> Image.Image:
+    """Area-average premultiplied downscale matching AppIcon.Scale in the app."""
+    src = image.convert("RGBA")
+    w, h = src.size
+    px = src.load()
+    out = Image.new("RGBA", (size, size))
+    op = out.load()
+    for y in range(size):
+        y0 = y * h // size
+        y1 = max(y0 + 1, (y + 1) * h // size)
+        for x in range(size):
+            x0 = x * w // size
+            x1 = max(x0 + 1, (x + 1) * w // size)
+            r = g = b = a = n = 0
+            for sy in range(y0, y1):
+                for sx in range(x0, x1):
+                    pr, pg, pb, pa = px[sx, sy]
+                    r += pr * pa
+                    g += pg * pa
+                    b += pb * pa
+                    a += pa
+                    n += 1
+            if a > 0:
+                op[x, y] = (r // a, g // a, b // a, a // max(1, n))
+    return out
+
+
 def main() -> None:
     APP_ASSETS.mkdir(parents=True, exist_ok=True)
     DOC_ASSETS.mkdir(parents=True, exist_ok=True)
@@ -81,8 +108,11 @@ def main() -> None:
     square.alpha_composite(icon, (8, 8))
 
     large = square.resize((512, 512), Image.Resampling.LANCZOS)
-    large.save(APP_ASSETS / "awaf-icon.png", optimize=True)
     large.save(DOC_ASSETS / "awaf-icon.png", optimize=True)
+
+    # The app only displays a 64 px window icon and a 296 px hero bitmap, so embed a
+    # pre-scaled 296 px asset (area-average matches AppIcon.Scale) to keep Awaf.exe smaller.
+    area_downscale(large, 296).save(APP_ASSETS / "awaf-icon.png", optimize=True)
 
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     frames = [square.resize((s, s), Image.Resampling.LANCZOS) for s in sizes]
