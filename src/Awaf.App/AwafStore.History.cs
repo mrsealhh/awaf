@@ -214,6 +214,7 @@ public sealed partial class AwafStore
         string[] existing = paths.Where(PathUtil.Exists).ToArray();
         if (existing.Length == 0) throw new InvalidOperationException("要撤销的项目已经不存在。");
         var result = await AwaitOnUiAsync(_ops.DeletePermanentAsync(existing));
+        InvalidateListingCacheForItems(existing);
         if (!IsHome) await RefreshSelectingAsync(null);
         if (!result.Succeeded) throw new InvalidOperationException(result.Errors[0]);
     }
@@ -228,6 +229,8 @@ public sealed partial class AwafStore
         if (!result.Succeeded)
             throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "重命名失败。");
         string restored = result.Items.Count > 0 ? result.Items[0].Destination : expectedPath;
+        InvalidateListingCacheForItem(currentPath);
+        InvalidateListingCacheForItem(restored);
         if (!IsHome) await RefreshSelectingAsync(restored);
     }
 
@@ -263,6 +266,11 @@ public sealed partial class AwafStore
                 errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "重命名失败。");
             }
         }
+        foreach (var item in items)
+        {
+            InvalidateListingCacheForItem(item.Source);
+            InvalidateListingCacheForItem(item.Destination);
+        }
         if (firstRestored is not null && !IsHome) await RefreshSelectingAsync(firstRestored);
         if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
     }
@@ -284,6 +292,8 @@ public sealed partial class AwafStore
             var result = await AwaitOnUiAsync(_ops.MoveAsync([item.Destination], originalDir));
             if (result.Succeeded && result.Items.Count > 0) lastRestored = result.Items[0].Destination;
             else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原位置失败。");
+            InvalidateListingCacheForFolder(originalDir);
+            InvalidateListingCacheForItem(item.Destination);
         }
         if (lastRestored is not null && !IsHome) await RefreshSelectingAsync(lastRestored);
         if (errors.Count > 0) throw new InvalidOperationException(errors[0]);
@@ -295,6 +305,7 @@ public sealed partial class AwafStore
         var result = await AwaitOnUiAsync(RecycleBinRestore.RestoreAsync(paths, deletedAfterUtc: startedUtc.AddSeconds(-2)));
         if (!result.Succeeded || result.Items.Count == 0)
             throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "无法从回收站还原项目。");
+        InvalidateListingCacheForItems(paths);
         if (!IsHome) await RefreshSelectingAsync(paths[^1]);
     }
 
@@ -308,6 +319,7 @@ public sealed partial class AwafStore
         if (!result.Succeeded)
             throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "创建失败。");
         string created = result.Items.Count > 0 ? result.Items[0].Destination : createdPath;
+        InvalidateListingCacheForFolder(parent);
         if (!IsHome) await RefreshSelectingAsync(created);
     }
 
@@ -350,6 +362,7 @@ public sealed partial class AwafStore
                 }
                 first ??= finalPath;
             }
+            if (created.Count > 0) InvalidateListingCacheForItems(created);
             if (first is not null && !IsHome) await RefreshSelectingAsync(first);
         }
         catch
@@ -357,6 +370,7 @@ public sealed partial class AwafStore
             if (created.Count > 0)
             {
                 try { await AwaitOnUiAsync(_ops.DeletePermanentAsync(created.ToArray())); } catch { }
+                InvalidateListingCacheForItems(created);
             }
             throw;
         }
@@ -399,6 +413,11 @@ public sealed partial class AwafStore
                 moved.Add(item with { Destination = finalPath });
                 first ??= finalPath;
             }
+            foreach (var item in moved)
+            {
+                InvalidateListingCacheForItem(item.Source);
+                InvalidateListingCacheForItem(item.Destination);
+            }
             if (first is not null && !IsHome) await RefreshSelectingAsync(first);
         }
         catch
@@ -413,6 +432,8 @@ public sealed partial class AwafStore
                     {
                         Directory.CreateDirectory(originalDir);
                         await AwaitOnUiAsync(_ops.MoveAsync([done.Destination], originalDir));
+                        InvalidateListingCacheForFolder(originalDir);
+                        InvalidateListingCacheForItem(done.Destination);
                     }
                 }
                 catch { }
@@ -429,6 +450,7 @@ public sealed partial class AwafStore
                 throw new InvalidOperationException($"找不到要删除的“{Path.GetFileName(path)}”。");
         }
         var result = await AwaitOnUiAsync(_ops.DeleteToRecycleBinAsync(paths));
+        InvalidateListingCacheForItems(paths);
         if (!IsHome) await RefreshSelectingAsync(null);
         if (!result.Succeeded || result.Items.Count != paths.Count)
             throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "移到回收站失败。");
@@ -442,6 +464,8 @@ public sealed partial class AwafStore
         if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) throw new InvalidOperationException("目标文件夹不存在。");
         var result = await AwaitOnUiAsync(ArchiveService.ExtractAsync(archivePath, destination, new ArchiveExtractOptions(Conflicts: ArchiveConflictPolicy.Rename)));
         if (!result.Succeeded) throw new InvalidOperationException(FirstError(result));
+        InvalidateListingCacheForFolder(destination);
+        InvalidateListingCacheForFolder(parent);
         if (!IsHome) await RefreshSelectingAsync(destination);
     }
 
@@ -460,6 +484,7 @@ public sealed partial class AwafStore
         if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) throw new InvalidOperationException("压缩包保存文件夹不存在。");
         var result = await AwaitOnUiAsync(ArchiveService.CreateArchiveAsync(normalized, zipPath, format));
         if (!result.Succeeded) throw new InvalidOperationException(FirstError(result));
+        InvalidateListingCacheForItem(zipPath);
         if (!IsHome) await RefreshSelectingAsync(zipPath);
     }
 }

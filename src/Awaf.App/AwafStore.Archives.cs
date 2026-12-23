@@ -177,6 +177,7 @@ public sealed partial class AwafStore
         }
 
         var result = await ExtractArchiveAsync(entry, parent, ArchiveConflictPolicy.Rename).ConfigureAwait(true);
+        InvalidateListingCacheForFolder(parent);
         bool inCurrentFolder = !IsHome && string.Equals(parent, CurrentFolder, StringComparison.OrdinalIgnoreCase);
 
         if (result.Succeeded)
@@ -674,6 +675,7 @@ public sealed partial class AwafStore
         if (IsHome) return;
         string current = CurrentFolder;
         string? parent = string.IsNullOrWhiteSpace(selectPath) ? null : Path.GetDirectoryName(selectPath);
+        if (!string.IsNullOrWhiteSpace(parent)) InvalidateListingCacheForFolder(parent);
         if (parent is null)
         {
             await RefreshSelectingAsync(selectPath).ConfigureAwait(true);

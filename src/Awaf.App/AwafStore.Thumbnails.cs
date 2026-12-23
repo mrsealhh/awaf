@@ -281,6 +281,7 @@ public sealed partial class AwafStore
             _thumbSources.Clear();
             _previewImageSources.Clear();
         }
+        _listingCache.Clear();
         if (trimSearchIndex) FileIndexService.TrimIndexCache(0);
     }
 
