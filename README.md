@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.11.1%20Atlas-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.12.0%20Zenith-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.11.1 Atlas** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.4 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.11.1 Atlas** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 20 MiB），无需安装、无需管理员权限；默认深色“深海极光”，已保存设置时沿用上次主题；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.12.0 Zenith** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器（约 8.4 MB）：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.12.0 Zenith** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 20 MiB），无需安装、无需管理员权限；默认开启纯色模式以降低内存，已保存设置时沿用上次主题；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -61,11 +61,20 @@
 | v0.9.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.9.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图（Shell 图标 / 当前界面）、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md)） |
 | v0.10.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.10.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md)） |
 | v0.11.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md)） |
-| v0.11.1 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md)） |
+| v0.11.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.11.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md)） |
+| v0.12.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.12.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.11.0 · Atlas：双栏分屏 / 外部 OLE 拖出到资源管理器 / Windows Shell 集成（当前最新）
+## v0.12.0 · Zenith：纯色默认与有样式内存压榨 / Icons·Photos·Columns 大目录虚拟滚动 / 崩溃安全操作日志（当前最新）
+
+- **纯色模式默认开启**：新用户与旧设置缺省默认纯色模式（显式关闭仍保留），重置外观恢复纯色；纯色下跳过背景图/光晕/网格与 Home OrbitArt 绘制面。
+- **有样式模式内存优化**：新增 `MemoryBudgetProfile`（Solid/Styled）动态预算；纯色与有样式均下调 Shell 图标、光栅/字形、保留图片、缩略图/预览缓存，模式切换即时收紧缓存并清理样式专属位图/字形；有样式预算较上一版明显收紧。
+- **Icons / Photos / Columns 虚拟滚动**：5000 项下 Icons 仅 105 卡片 / 867 节点，Photos 60 卡片 / 642 节点，Columns 根列 36 行 / 488 节点；缩略图只加载可见窗口。
+- **崩溃安全操作日志**：原子 JSON 日志、逐项完成记录、启动恢复提示与一键恢复/丢弃清理 `.part`；恢复复用冲突弹窗并跳过已完成项。
+- **质量**：997 / 997 测试通过；Release 0 警告 0 错误。
+
+## v0.11.1 · Atlas：文件夹大小显示 / 右键菜单加宽滚动（补丁）
 
 - **双栏分屏**：`Ctrl+\`、工具栏、命令面板与设置开关；副窗格独立路径/历史/列表/选择/预览/面包屑/刷新/上级；活动窗格路由键盘、Quick Look、属性与文件命令；副窗格专属右键菜单；跨窗格拖放文件夹行/背景/面包屑；设置持久化副窗格位置。
 - **外部拖出**：从 Awaf 拖出到桌面/资源管理器，释放于窗口外且无内部目标时触发原生 OLE `DoDragDrop`，`CF_HDROP` + `Preferred DropEffect`（默认移动，Ctrl 复制），NativeAOT 安全手写 COM vtable，虚拟/缺失/根目录/重复项过滤。

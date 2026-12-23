@@ -50,7 +50,7 @@ public sealed class HomeView : Component
                     Children =
                     [
                         new Div { Class = (ClassValue)"hero-dot" },
-                        new Text("AWAF ORBIT · v0.11.1") { Class = (ClassValue)"hero-eyebrow-text" },
+                        new Text("AWAF ORBIT · v0.12.0") { Class = (ClassValue)"hero-eyebrow-text" },
                     ],
                 },
                 new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },

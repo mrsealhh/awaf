@@ -18,9 +18,9 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.11.1 Atlas)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.4 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~20 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
-- **v0.10.0 Nova**: Explorer-style context menus, cross-partition/multi-view drag-drop with overwrite prompts, solid mode, recovery, startup/memory trim. Release notes: [docs/releases/v0.10.0.md](docs/releases/v0.10.0.md).
-- **v0.9.0 Flux**: drag & drop + tab reorder, nested archives + 7z/RAR + PDF/Office previews, Shell icons/recycle bin, tray/single-instance/window session, remappable shortcuts & accessibility. Release notes: [docs/releases/v0.9.0.md](docs/releases/v0.9.0.md).
+- **Latest (v0.12.0 Zenith)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer (~8.4 MB, per-user install, Start Menu, optional desktop icon, uninstall, built-in updater) or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~20 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
+- **v0.11.1 Atlas**: folder sizes in listings + wider scrollable card context menus. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
+- **v0.11.0 Atlas**: dual-pane split view, external OLE drag-out, Windows Shell integration. Release notes: [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md).
 - **v0.8.0 Surge**: virtual scrolling, content search + saved filters, archive browsing, workspace backdrop, memory squeeze. Release notes: [docs/releases/v0.8.0.md](docs/releases/v0.8.0.md).
 - **v0.7.0 Focus**: Minimal theme, Everything-style search cache, global Quick Search + MCP/CLI search, aggregated libraries, Quick Look find. Release notes: [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md).
 - **v0.6.0 Prism**: Theme Studio, operation history/redo, TAR/TAR.GZ creation, Ogg/Opus/MKV/WebM metadata and local read-only MCP/CLI. Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
@@ -35,7 +35,16 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.11.0 · Atlas)
+## Highlights (v0.12.0 · Zenith)
+
+**New in v0.12.0 — solid mode default ON + styled-mode memory squeeze, virtualized Icons/Photos/Columns large folders, crash-safe operation journal with resumable copy/move**
+
+- **Solid default & memory**: fresh/legacy settings default solid ON (explicit false preserved); `MemoryBudgetProfile` Solid/Styled budgets lower shell icon, raster/glyph, retained image, thumbnail/preview caches; mode switches trim caches and clear styled-only assets; solid skips backdrop/glow/grid and Home OrbitArt drawing surface.
+- **Large-folder virtualization**: Icons/Photos grids and Columns root/child panes render bounded windows with spacers/overscan; 5000-item metrics: Icons 105 cards / 867 nodes, Photos 60 cards / 642 nodes, Columns 36 rows / 488 nodes; thumbnails only for visible cards; keyboard/drag auto-scroll preserved.
+- **Crash-safe operation journal**: atomic JSON journals, per-item status, startup pending-journal detection/notice, resume remaining items (skips completed/already-materialised, cleans `.part`, reuses conflict dialog) or discard cleanup; corrupt/unsafe journals ignored.
+- **Quality**: **997/997 tests pass**; Release build 0 warnings / 0 errors.
+
+## Earlier highlights (v0.11.0 · Atlas)
 
 **New in v0.11.0 — dual-pane split view, external OLE drag-out to Explorer, and per-user Windows Shell integration**
 

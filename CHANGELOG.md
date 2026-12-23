@@ -11,9 +11,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Context menu readability**: widened context menus to 336px card style (`max-width: calc(100vw - 16px)`), explicit thin scrollbar with stable gutter, max-height/vertical scrolling, larger item hit targets and labels; overlay clamping updated for the new width.
 - **Tests**: 3 new `FolderSizeTests`; full suite **967 / 967** pass, Release build 0 warnings / 0 errors.
 
+## [0.12.0] - 2026-12-23
+
+**Zenith milestone: solid mode default ON with styled-mode memory squeeze, virtualized Icons/Photos/Columns large-folder rendering, and crash-safe operation journal with resumable copy/move (three parallel workstreams).**
+
+### Added / Changed
+
+- **Solid mode default + styled memory optimization**: `ThemeSettingValues.DefaultSolidMode = true`; fresh/legacy settings default solid mode ON while explicit `SolidMode=false` still restores styled mode; `ResetAppearance` restores solid ON. Added `MemoryBudgetProfile` / `MemoryBudget.Solid` / `MemoryBudget.Styled` / `For(bool)` with lower solid budgets (Shell icons 96/2MB, raster 4MB, glyph 2MB, retained 8/4MB, shape 512, thumbnails 36/12MB, pending 16/4MB, preview 4/8MB) and tighter styled budgets (Shell icons 128/3MB, raster/glyph 6/3MB, retained 12/8MB, shape 768, thumbnails 48/18MB, pending 24/6MB, preview 6/12MB); dynamic `ThumbnailMemoryCache.SetBudget` evicts on shrink; mode switches apply budgets, trim caches and clear retained styled images/text/glyph caches; solid mode skips styled-only backdrop/glow/grid and Home `OrbitArt` drawing surface; Details stride aligned with solid CSS rows.
+- **Large-folder virtualization for Icons / Photos / Columns**: Icons/Photos grids and Columns root/child panes render bounded windows with overscan and top/bottom spacers; grid-aware column math, shared scroll controllers, per-pane Columns controllers/windows, keyboard/selection auto-scroll, drag edge auto-scroll, thumbnail requests only for visible cards. 5000-item metrics: Icons 105 cards / 867 nodes, Photos 60 cards / 642 nodes, Columns 36 rows / 488 nodes; Columns child pane 35 rows for 180 entries.
+- **Crash-safe operation journal / resumable copy-move**: atomic JSON journals under configurable directory (default `%LOCALAPPDATA%\Awaf\ops`) recording operation/item status, timestamps, total bytes and tracked `.part` temp files; FileOperationService optional journal hooks record per-item completion and mark failed/cancelled; corrupt/unsupported/oversized/unsafe journals ignored; store startup loads pending journals, shows warning notice with resume action, exposes snapshots + `ResumeOperationJournalAsync` (skips completed/already-materialised destinations, cleans `.part`, reuses conflict dialog) + discard cleanup; journaling disabled for `persist:false` unless explicit operations dir.
+- **Quality**: **997 / 997** tests pass (967 v0.11.1 + 3 FolderSize already included + 14 operation journal + 16 virtualization/solid/memory adjustments); Release build 0 warnings / 0 errors.
+
 ## [Unreleased]
 
-- v0.12 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal and signing.
+- v0.13 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal UI refinements and signing.
 
 ## [0.11.0] - 2026-12-23
 
@@ -525,7 +536,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.12.0
 [0.11.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.1
 [0.11.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.10.0
