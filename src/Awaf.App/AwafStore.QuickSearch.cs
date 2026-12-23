@@ -40,6 +40,7 @@ public sealed partial class AwafStore
     public State<bool> QuickSearchOpen { get; } = new(false);
     public State<QuickSearchMode> QuickSearchMode { get; } = new(QuickSearchModeValue.FileName);
     public State<string> QuickSearchQuery { get; } = new("");
+    public State<string> QuickSearchLastQuery { get; } = new("");
     public State<IReadOnlyList<QuickSearchHit>> QuickSearchResults { get; } = new(Array.Empty<QuickSearchHit>());
     public State<IReadOnlyList<ContentSearchHit>> QuickSearchContentResults { get; } = new(Array.Empty<ContentSearchHit>());
     public State<int> QuickSearchContentScannedFiles { get; } = new(0);
@@ -76,6 +77,59 @@ public sealed partial class AwafStore
 
     /// <summary>Maximum number of merged quick search results (clamped to 1..500).</summary>
     public int QuickSearchResultLimit { get; set; } = DefaultQuickSearchLimit;
+
+    /// <summary>True when the last query/mode/results snapshot is retained and will be restored on reopen.</summary>
+    public bool QuickSearchHasPreservedState =>
+        QuickSearchQuery.Peek().Length > 0 ||
+        QuickSearchMode.Peek() != QuickSearchModeValue.FileName ||
+        QuickSearchResults.Peek().Count > 0 ||
+        QuickSearchContentResults.Peek().Count > 0 ||
+        QuickSearchRootStatuses.Peek().Count > 0 ||
+        QuickSearchError.Peek() is not null;
+
+    /// <summary>Concise index readiness indicator for the quick search overlay: 索引就绪 / 更新中 / 直接扫描.</summary>
+    public string QuickSearchIndexIndicator
+    {
+        get
+        {
+            if (QuickSearchMode.Peek() == QuickSearchModeValue.Content) return "直接扫描";
+            bool loading = QuickSearchLoading.Peek();
+            bool indexing = QuickSearchIndexing.Peek();
+            if (loading && indexing) return "更新中";
+            var statuses = QuickSearchRootStatuses.Peek();
+            int indexed = 0;
+            foreach (var status in statuses) if (status.Indexed) indexed++;
+            if (loading)
+            {
+                if (statuses.Count > 0 && indexed == statuses.Count) return "索引就绪";
+                return "更新中";
+            }
+            if (statuses.Count == 0) return "索引就绪";
+            return indexed > 0 ? "索引就绪" : "直接扫描";
+        }
+    }
+
+    /// <summary>Short detail (root readiness / entries) shown as the indicator tooltip.</summary>
+    public string QuickSearchIndexIndicatorDetail
+    {
+        get
+        {
+            string state = QuickSearchIndexIndicator;
+            if (QuickSearchMode.Peek() == QuickSearchModeValue.Content)
+            {
+                int scanned = QuickSearchContentScannedFiles.Peek();
+                return scanned > 0 ? $"{state} · 已扫描 {scanned} 个文件" : state;
+            }
+            var statuses = QuickSearchRootStatuses.Peek();
+            int indexed = 0;
+            foreach (var status in statuses) if (status.Indexed) indexed++;
+            int entries = QuickSearchProgressEntries.Peek();
+            var sb = new StringBuilder(state);
+            if (statuses.Count > 0) sb.Append(" · 索引根 ").Append(indexed).Append('/').Append(statuses.Count);
+            if (entries > 0) sb.Append(" · ").Append(entries).Append(" 个条目");
+            return sb.ToString();
+        }
+    }
 
     CancellationTokenSource? _quickSearchCts;
     int _quickSearchGeneration;
@@ -254,12 +308,21 @@ public sealed partial class AwafStore
         if (HistoryOpen.Peek()) CloseHistory();
         if (!QuickSearchOpen.Peek())
         {
+            bool hadPreservedState = QuickSearchHasPreservedState;
             QuickSearchOpen.Value = true;
-            QuickSearchMode.Value = QuickSearchModeValue.FileName;
-            ResetQuickSearchState();
-            QuickSearchQuery.Value = "";
+            CloseQuickSearchSaveBarInternal();
             RefreshQuickSearchScope();
+            if (!hadPreservedState)
+            {
+                QuickSearchMode.Value = QuickSearchModeValue.FileName;
+                QuickSearchQuery.Value = "";
+                QuickSearchLastQuery.Value = "";
+                ResetQuickSearchState();
+            }
             QuickSearchVersion.Value++;
+            string query = QuickSearchQuery.Peek();
+            if (!string.IsNullOrWhiteSpace(query))
+                ScheduleQuickSearch(query, preserveResults: true);
         }
         FocusLater(QuickSearchInputRef);
     }
@@ -270,11 +333,42 @@ public sealed partial class AwafStore
         bool hadActivity = wasOpen || _quickSearchCts is not null || QuickSearchLoading.Peek() || QuickSearchIndexing.Peek();
         CancelQuickSearchInternal();
         if (wasOpen) QuickSearchOpen.Value = false;
-        ResetQuickSearchState();
-        if (QuickSearchQuery.Peek().Length > 0) QuickSearchQuery.Value = "";
-        QuickSearchMode.Value = QuickSearchModeValue.FileName;
+        CloseQuickSearchSaveBarInternal();
+        QuickSearchLoading.Value = false;
+        QuickSearchIndexing.Value = false;
+        QuickSearchActiveRoot.Value = "";
+        QuickSearchVersion.Value++;
         if (wasOpen) FocusListSoon();
         if (hadActivity) SchedulePostUseMemoryTrim();
+    }
+
+    /// <summary>
+    /// Explicitly clears the current query and results while keeping the overlay open and preserving the selected mode.
+    /// </summary>
+    public void ClearQuickSearchQuery()
+    {
+        if (_disposed) return;
+        CancelQuickSearchInternal();
+        QuickSearchQuery.Value = "";
+        QuickSearchLastQuery.Value = "";
+        ResetQuickSearchState();
+        RefreshQuickSearchScope();
+        if (QuickSearchOpen.Peek()) FocusLater(QuickSearchInputRef);
+    }
+
+    /// <summary>
+    /// Explicitly resets all quick search state (query, mode, results and status) back to a clean blank filename search.
+    /// </summary>
+    public void ClearQuickSearchState()
+    {
+        if (_disposed) return;
+        CancelQuickSearchInternal();
+        QuickSearchQuery.Value = "";
+        QuickSearchLastQuery.Value = "";
+        QuickSearchMode.Value = QuickSearchModeValue.FileName;
+        ResetQuickSearchState();
+        RefreshQuickSearchScope();
+        if (QuickSearchOpen.Peek()) FocusLater(QuickSearchInputRef);
     }
 
     public void ToggleQuickSearch()
@@ -448,6 +542,7 @@ public sealed partial class AwafStore
         CloseQuickSearchSaveBarInternal();
         QuickSearchMode.Value = mode;
         QuickSearchQuery.Value = saved.Query;
+        QuickSearchLastQuery.Value = saved.Query;
         QuickSearchSelectedIndex.Value = 0;
         QuickSearchVersion.Value++;
         RefreshQuickSearchScope();
@@ -497,33 +592,51 @@ public sealed partial class AwafStore
         string query = value ?? "";
         if (string.Equals(QuickSearchQuery.Peek(), query, StringComparison.Ordinal)) return;
         QuickSearchQuery.Value = query;
+        QuickSearchLastQuery.Value = query;
         QuickSearchSelectedIndex.Value = 0;
         QuickSearchVersion.Value++;
         if (!QuickSearchOpen.Peek()) return;
         ScheduleQuickSearch(query);
     }
 
-    void ScheduleQuickSearch(string query)
+    void ScheduleQuickSearch(string query, bool preserveResults = false)
     {
         CancelQuickSearchInternal();
         int generation = _quickSearchGeneration;
         var mode = QuickSearchMode.Peek();
-        QuickSearchSelectedIndex.Value = 0;
-        QuickSearchError.Value = null;
-        QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
-        QuickSearchContentResults.Value = Array.Empty<ContentSearchHit>();
-        QuickSearchContentScannedFiles.Value = 0;
-        QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
-        QuickSearchWarnings.Value = Array.Empty<string>();
-        QuickSearchTruncated.Value = false;
-        QuickSearchElapsedMs.Value = 0;
-        QuickSearchSearchedRoots.Value = 0;
-        QuickSearchIndexedRoots.Value = 0;
-        QuickSearchActiveRoot.Value = "";
-        QuickSearchIndexing.Value = false;
-        QuickSearchProgressEntries.Value = 0;
-        QuickSearchProgressDirectories.Value = 0;
-        QuickSearchProgressFolder.Value = "";
+        if (preserveResults)
+        {
+            // Silent refresh (e.g. reopening a preserved query): keep the visible results/status snapshot
+            // in place while the background search updates it, and keep the selected index.
+            QuickSearchError.Value = null;
+            QuickSearchSearchedRoots.Value = 0;
+            QuickSearchIndexedRoots.Value = 0;
+            QuickSearchActiveRoot.Value = "";
+            QuickSearchIndexing.Value = false;
+            QuickSearchProgressEntries.Value = 0;
+            QuickSearchProgressDirectories.Value = 0;
+            QuickSearchProgressFolder.Value = "";
+            QuickSearchContentScannedFiles.Value = 0;
+        }
+        else
+        {
+            QuickSearchSelectedIndex.Value = 0;
+            QuickSearchError.Value = null;
+            QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
+            QuickSearchContentResults.Value = Array.Empty<ContentSearchHit>();
+            QuickSearchContentScannedFiles.Value = 0;
+            QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
+            QuickSearchWarnings.Value = Array.Empty<string>();
+            QuickSearchTruncated.Value = false;
+            QuickSearchElapsedMs.Value = 0;
+            QuickSearchSearchedRoots.Value = 0;
+            QuickSearchIndexedRoots.Value = 0;
+            QuickSearchActiveRoot.Value = "";
+            QuickSearchIndexing.Value = false;
+            QuickSearchProgressEntries.Value = 0;
+            QuickSearchProgressDirectories.Value = 0;
+            QuickSearchProgressFolder.Value = "";
+        }
         RefreshQuickSearchScope();
 
         if (string.IsNullOrWhiteSpace(query))
