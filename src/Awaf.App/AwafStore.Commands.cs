@@ -92,7 +92,9 @@ public sealed partial class AwafStore
     public void CloseSettings()
     {
         if (KeymapCapturingAction.Peek() is not null) CancelShortcutCapture();
+        if (!SettingsOpen.Peek()) return;
         SettingsOpen.Value = false;
+        SchedulePostUseMemoryTrim();
     }
 
     // ---- File mutations --------------------------------------------------------------------------------
@@ -668,7 +670,9 @@ public sealed partial class AwafStore
 
     public void CloseContextMenu()
     {
-        if (ContextMenu.Peek() is not null) ContextMenu.Value = null;
+        if (ContextMenu.Peek() is null) return;
+        ContextMenu.Value = null;
+        SchedulePostUseMemoryTrim();
     }
 
 }

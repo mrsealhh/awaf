@@ -72,6 +72,7 @@ public sealed partial class AwafStore
         if (!HistoryOpen.Peek()) return;
         HistoryOpen.Value = false;
         FocusListSoon();
+        SchedulePostUseMemoryTrim();
     }
 
     public void ToggleHistory()

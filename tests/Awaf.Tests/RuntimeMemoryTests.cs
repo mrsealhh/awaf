@@ -48,6 +48,7 @@ public sealed class RuntimeMemoryTests
         Assert.InRange(MemoryBudget.RetainedImageBytes, 1L, 32L * 1024 * 1024);
         Assert.InRange(MemoryBudget.StartupTrimDelayMs, 200, 5000);
         Assert.InRange(MemoryBudget.TrimCoalesceMs, 500, 30000);
+        Assert.InRange(MemoryBudget.PostUseTrimDelayMs, 100, 4000);
     }
 
     [Fact]
@@ -241,6 +242,39 @@ public sealed class RuntimeMemoryTests
             Assert.False(RuntimeMemory.StartupTrimScheduled);
         }
         finally { RuntimeMemory.ResetCoalesceForTests(); }
+    }
+
+    [Fact]
+    public void RuntimeMemory_TrimNow_Coalesced_DefersWhileStoreHasHeavyWork()
+    {
+        RuntimeMemory.DetachHost();
+        RuntimeMemory.ResetCoalesceForTests();
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        RuntimeMemory.AttachStore(store);
+        try
+        {
+            store.OpenTaskCenter();
+            Assert.True(store.ShouldDeferBackgroundMemoryTrim);
+            Assert.False(RuntimeMemory.TrimNow(aggressive: false, coalesce: true));
+            Assert.Equal(0, RuntimeMemory.TrimCount);
+            Assert.Equal(1, RuntimeMemory.DeferredTrimCount);
+
+            // Explicit release ignores the background gate.
+            Assert.True(RuntimeMemory.TrimNow(aggressive: false, coalesce: false));
+            Assert.Equal(1, RuntimeMemory.TrimCount);
+
+            store.CloseTaskCenter();
+            RuntimeMemory.ResetCoalesceForTests();
+            Assert.Equal(0, RuntimeMemory.DeferredTrimCount);
+            Assert.False(store.ShouldDeferBackgroundMemoryTrim);
+            Assert.True(RuntimeMemory.TrimNow(aggressive: false, coalesce: true));
+            Assert.Equal(1, RuntimeMemory.TrimCount);
+        }
+        finally
+        {
+            RuntimeMemory.DetachStore(store);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
     }
 
     [Fact]

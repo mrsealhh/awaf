@@ -1466,6 +1466,7 @@ public sealed partial class AwafStore : IDisposable
         CancelQuick();
         QuickLook.Value = new PreviewTargetState(null, false);
         if (wasOpen) RestoreAppFocusSoon();
+        SchedulePostUseMemoryTrim();
     }
 
     void CancelQuick()
@@ -1886,6 +1887,7 @@ public sealed partial class AwafStore : IDisposable
         Search.Value = state;
         ResetFileScrollWindow();
         if (outcome.Error is not null) Notify("搜索未完成：" + outcome.Error, NoticeKind.Error);
+        SchedulePostUseMemoryTrim();
     }
 
     void OnSearchIndexProgress(SearchState state, int generation, IndexBuildProgress progress)
@@ -1924,9 +1926,11 @@ public sealed partial class AwafStore : IDisposable
 
     void CancelSearchInternal(bool clearState)
     {
+        bool hadSearch = _searchCts is not null || Search.Peek() is not null;
         CancelSearchCts();
         _searchGeneration++;
         if (clearState) Search.Value = null;
+        if (hadSearch) SchedulePostUseMemoryTrim();
     }
 
     void CancelSearchCts()

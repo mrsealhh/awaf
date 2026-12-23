@@ -237,6 +237,9 @@ public sealed partial class AwafStore
         {
             TasksVersion.Value++;
             PumpQueue();
+            bool drained;
+            lock (_queueLock) drained = _tasks.Count == 0;
+            if (drained) SchedulePostUseMemoryTrim();
         }
     }
 
@@ -396,7 +399,13 @@ public sealed partial class AwafStore
         if (queuedEntry is not null)
             queuedEntry.Completion.TrySetResult();
         if (changed) TasksVersion.Value++;
-        if (queuedEntry is not null) PumpQueue();
+        if (queuedEntry is not null)
+        {
+            PumpQueue();
+            bool drained;
+            lock (_queueLock) drained = _tasks.Count == 0;
+            if (drained) SchedulePostUseMemoryTrim();
+        }
         return changed;
     }
 
@@ -470,7 +479,11 @@ public sealed partial class AwafStore
             foreach (var task in _taskHistory) task.Body = null;
             _taskHistory.Clear();
         }
-        if (removed > 0) TasksVersion.Value++;
+        if (removed > 0)
+        {
+            TasksVersion.Value++;
+            SchedulePostUseMemoryTrim();
+        }
         return removed;
     }
 
@@ -492,6 +505,7 @@ public sealed partial class AwafStore
         if (!TaskCenterOpen.Peek()) return;
         TaskCenterOpen.Value = false;
         FocusListSoon();
+        SchedulePostUseMemoryTrim();
     }
 
     public void ToggleTaskCenter()

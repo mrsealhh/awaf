@@ -23,6 +23,7 @@ public sealed partial class AwafStore
         CommandQuery.Value = "";
         CommandVersion.Value++;
         FocusLater(AppRootRef);
+        SchedulePostUseMemoryTrim();
     }
 
     public void SetCommandQuery(string value)

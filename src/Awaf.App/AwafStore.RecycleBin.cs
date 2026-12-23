@@ -262,6 +262,7 @@ public sealed partial class AwafStore
             return false;
         }
         if (IsRecycleView) await LoadRecycleAsync().ConfigureAwait(true);
+        if (result.Items.Count > 0) SchedulePostUseMemoryTrim();
         if (result.Errors.Count > 0)
         {
             string prefix = result.Items.Count > 0 ? $"已还原 {result.Items.Count} 项，" : "";
@@ -312,6 +313,7 @@ public sealed partial class AwafStore
             return false;
         }
         if (IsRecycleView) await LoadRecycleAsync().ConfigureAwait(true);
+        if (result.Items.Count > 0) SchedulePostUseMemoryTrim();
         if (result.Errors.Count > 0)
         {
             string prefix = result.Items.Count > 0 ? $"已永久删除 {result.Items.Count} 项，" : "";
@@ -365,6 +367,7 @@ public sealed partial class AwafStore
             return false;
         }
         if (IsRecycleView) await LoadRecycleAsync().ConfigureAwait(true);
+        if (result.Items.Count > 0) SchedulePostUseMemoryTrim();
         if (result.Errors.Count > 0)
         {
             Notify($"已清空 {result.Items.Count} 项，{result.Errors.Count} 项删除失败：{result.Errors[0]}", NoticeKind.Warning);

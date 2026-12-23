@@ -441,6 +441,48 @@ public sealed class MemoryFootprintTests
         }
     }
 
+    // ---- Release-after-use / tray idle policy ----------------------------------------------------------
+
+    [Fact]
+    public void Store_MemoryReleaseAndTrayIdle_AreSafeHeadlessAndTrackDiagnostics()
+    {
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        RuntimeMemory.DetachHost();
+        RuntimeMemory.ResetCoalesceForTests();
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        try
+        {
+            Assert.False(store.IsTrayIdle);
+            var summary = store.ReleaseMemoryNow();
+            Assert.True(summary.Trimmed);
+            Assert.Equal(1, store.MemoryReleaseCount);
+            Assert.Equal(0, store.ThumbnailCacheCount);
+            Assert.Equal(0, store.PreviewImageCacheCount);
+            Assert.Equal(0, store.ListingCacheCount);
+            Assert.Equal(0, store.ArchiveCacheEntryCount);
+            Assert.Equal(0, store.FolderSizeCacheCount);
+            Assert.Equal(0, store.OperationJournalSnapshotItemCount);
+
+            store.EnterTrayIdle();
+            Assert.True(store.IsTrayIdle);
+            store.EnterTrayIdle();
+            Assert.Equal(1, store.TrayIdleEnterCount);
+            store.LeaveTrayIdle();
+            Assert.False(store.IsTrayIdle);
+            store.LeaveTrayIdle();
+            Assert.Equal(1, store.TrayIdleLeaveCount);
+            Assert.False(store.HasActiveWatcher);
+            Assert.False(store.HasActiveLibraryWatchers);
+        }
+        finally
+        {
+            store.Dispose();
+            RuntimeMemory.DetachStore(store);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
+    }
+
     // ---- Watcher / library cleanup ----------------------------------------------------------------------
 
     [Fact]

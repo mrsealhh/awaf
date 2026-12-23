@@ -267,12 +267,14 @@ public sealed partial class AwafStore
     public void CloseQuickSearch()
     {
         bool wasOpen = QuickSearchOpen.Peek();
+        bool hadActivity = wasOpen || _quickSearchCts is not null || QuickSearchLoading.Peek() || QuickSearchIndexing.Peek();
         CancelQuickSearchInternal();
         if (wasOpen) QuickSearchOpen.Value = false;
         ResetQuickSearchState();
         if (QuickSearchQuery.Peek().Length > 0) QuickSearchQuery.Value = "";
         QuickSearchMode.Value = QuickSearchModeValue.FileName;
         if (wasOpen) FocusListSoon();
+        if (hadActivity) SchedulePostUseMemoryTrim();
     }
 
     public void ToggleQuickSearch()
