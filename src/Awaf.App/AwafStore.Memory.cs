@@ -147,6 +147,7 @@ public sealed partial class AwafStore
         long heapBefore = SafeManagedHeapBytes();
 
         try { ClearThumbnails(); } catch { }
+        try { TrimIndexWorkerMemory(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
         bool trimmed = false;
         try { trimmed = RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false); } catch { }
@@ -199,6 +200,7 @@ public sealed partial class AwafStore
         try { CancelPendingShellIcons(); } catch { }
         try { SuspendBackdropForTrayIdleCore(); } catch { }
         try { ClearThumbnails(); } catch { }
+        try { TrimIndexWorkerMemory(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
         try { RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false); } catch { }
     }

@@ -154,7 +154,8 @@ public static class Program
         try
         {
             var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
-                checkUpdatesOnStart: !noUpdateCheck, shellIntegration: ShellIntegrationService.CreateForCurrentProcess());
+                checkUpdatesOnStart: !noUpdateCheck, shellIntegration: ShellIntegrationService.CreateForCurrentProcess(),
+                indexWorkerOptions: new FileIndexWorkerClientOptions());
             StartupTrace.Mark("store-created");
             if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
             if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;
@@ -344,6 +345,7 @@ public sealed class AwafDesktopApplication : Application
         // First frame is on screen: ensure the single-instance listener is up and start the tray shortly after paint.
         StartSingleInstanceServer();
         _trayController?.Schedule(120);
+        _store.PrewarmIndexWorker();
     }
 
     void OnWindowReady()

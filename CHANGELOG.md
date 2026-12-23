@@ -44,9 +44,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Draggable preview pane width**: preview pane wrapped in resizable shell with left-edge drag handle (`preview-resize-handle` / `secondary-preview-resize-handle`), pointer-capture drag updates width live, clamped 220–640px and dynamically to keep file area floor, persisted `PreviewPaneWidth` in settings, `Esc` cancels and restores pre-drag width; works in single-pane and dual-pane active preview. 4 `PreviewResizeTests`.
 - **Quality**: **1043 / 1043** tests pass; Release build 0 warnings / 0 errors.
 
+## [0.15.0] - 2026-12-23
+
+**Echo milestone: isolated background filename-index worker process (`Awaf.exe --index-worker`) with stale-while-revalidate incremental refresh, persistent index served immediately, and Everything-like Quick Search state preservation/index readiness.**
+
+### Added / Changed
+
+- **Isolated index worker**: early `--index-worker` mode runs a low-priority hidden worker process over stdin/stdout newline JSON (`ping` / `status` / `search` / `refresh` / `trim` / `shutdown`), no ports/network/UI; main process uses `FileIndexWorkerClient` (lazy spawn, request ID matching, cancellation/timeouts, crash restart, in-process fallback, dispose kills worker) so persistent index memory/watchers live outside the UI process. `AwafStore` wiring + deferred post-first-frame fixed-drive prewarm; tray idle/release memory forwards `trim` to worker; index worker process id/fallback diagnostics; `--index-worker` help. 11 `IndexWorkerTests` + 2 integration tests.
+- **Incremental / stale-while-revalidate index**: existing persisted snapshot for a root is served immediately even when TTL-stale (`FromIndex=true`) while a single low-priority background refresh runs; only missing index waits for initial build. `FilenameIndexDelta` add/update/remove/rename + `ApplyDelta`/`ApplyChanges`/`ApplyRename`; `RescanDirectories` dirty-folder/subtree rescan with parent refresh, caps, immutable replacement; worker FileSystemWatcher dirty-directory incremental background refresh (debounce 250ms, 4096 dirty cap, overflow/missing-root full fallback, canceled/failed dirty restoration); bounded 8 roots / 128 MB worker cache, idle trim 300s, explicit trim GC+working set. No NTFS USN Journal delta yet (watcher dirty-dir fallback is current incremental path).
+- **Quick Search UX**: closing preserves last query/mode/results/status/selection, reopening restores immediately and silently refreshes non-empty queries; explicit clear button + `ClearQuickSearchQuery`/`ClearQuickSearchState`; `quick-search-clear`; index readiness indicator (`索引就绪` / `更新中` / `直接扫描`) with indexed-root/entry tooltip. 21 `QuickSearchTests` + 30 content tests.
+- **Quality**: **1060 / 1060** tests pass; Release build 0 warnings / 0 errors.
+
 ## [Unreleased]
 
-- v0.15 / v1.0 follow-ups: bilingual runtime switch, plugin providers, persistent full-text/NTFS USN index, crash journal UI refinements and signing.
+- v0.16 / v1.0 follow-ups: NTFS USN Journal incremental index, bilingual runtime switch, plugin providers and signing.
 
 ## [0.11.0] - 2026-12-23
 
@@ -558,7 +569,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.0
 [0.14.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.14.0
 [0.13.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.13.0
 [0.12.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.12.0

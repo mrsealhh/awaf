@@ -777,8 +777,26 @@ public sealed partial class AwafStore
                 try
                 {
                     var progress = new QuickSearchProgress(this, generation, root);
-                    outcome = await FileIndexService.SearchUsingIndexAsync(
-                        root, queryText, includeHidden, limit, progress, _searchIndexDirectory, ct: ct).ConfigureAwait(false);
+                    if (_indexWorkerOptions is not null)
+                    {
+                        var client = GetIndexWorkerClient();
+                        if (client is not null)
+                        {
+                            IndexWorkerSearchResult detailed = await client.SearchDetailedAsync(
+                                root, queryText, includeHidden, limit, progress, ct).ConfigureAwait(false);
+                            outcome = detailed.Outcome;
+                        }
+                        else
+                        {
+                            outcome = await FileIndexService.SearchUsingIndexAsync(
+                                root, queryText, includeHidden, limit, progress, _searchIndexDirectory, ct: ct).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        outcome = await FileIndexService.SearchUsingIndexAsync(
+                            root, queryText, includeHidden, limit, progress, _searchIndexDirectory, ct: ct).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException)
                 {

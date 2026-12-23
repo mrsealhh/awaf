@@ -137,9 +137,11 @@ public sealed partial class AwafStore : IDisposable
         string? recycleBinRootOverride = null,
         string? recoveryPath = null,
         ShellIntegrationService? shellIntegration = null,
-        string? operationsDirectory = null)
+        string? operationsDirectory = null,
+        FileIndexWorkerClientOptions? indexWorkerOptions = null)
     {
         _persist = persist;
+        _indexWorkerOptions = indexWorkerOptions;
         _operationJournals = CreateOperationJournalService(persist, settingsPath, operationsDirectory);
         _ops = new FileOperationService(_operationJournals);
         // Production wires the real HKCU store from Program.Main; tests, headless UI and preview default to an
@@ -372,6 +374,7 @@ public sealed partial class AwafStore : IDisposable
         CancelPreview();
         CancelQuick();
         DisposeQuickSearch();
+        DisposeIndexWorker();
         CancelSearchCts();
         CancelColumnLoad();
         DisposeArchiveBrowse();

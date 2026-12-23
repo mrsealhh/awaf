@@ -18,8 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.14.0 Helix)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~16.4 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md).
-- **v0.13.0 Apex**: listing cache smooth switching, deep memory trim, NativeAOT size -19.7%. Release notes: [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md).
+- **Latest (v0.15.0 Echo)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~17 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md).
+- **v0.14.0 Helix**: custom card tray + close-to-tray, release-after-use/tray-idle memory policy, resizable preview pane. Release notes: [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md).
 - **v0.12.0 Zenith**: solid mode default ON + styled memory squeeze, virtualized Icons/Photos/Columns, crash-safe operation journal. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
 - **v0.11.1 Atlas**: folder sizes in listings + wider scrollable card context menus. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
 - **v0.11.0 Atlas**: dual-pane split view, external OLE drag-out, Windows Shell integration. Release notes: [docs/releases/v0.11.0.md](docs/releases/v0.11.0.md).
@@ -37,7 +37,16 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.14.0 · Helix)
+## Highlights (v0.15.0 · Echo)
+
+**New in v0.15.0 — isolated background file-index worker process, stale-while-revalidate incremental index, Quick Search state preservation**
+
+- **Index worker process**: `Awaf.exe --index-worker` low-priority hidden process over stdin/stdout JSON (ping/status/search/refresh/trim/shutdown), no ports/network/UI; main process uses `FileIndexWorkerClient` with lazy spawn/cancellation/timeouts/crash restart/in-process fallback so index memory stays out of the UI process; deferred post-first-frame prewarm; release memory / tray idle send trim.
+- **Always-ready index**: stale persisted snapshot answers immediately while a low-priority background refresh runs; only missing index waits for build; delta add/update/remove/rename + dirty-directory rescan; FileSystemWatcher debounced incremental refresh with overflow full fallback and dirty restoration; bounded 8 roots / 128 MB worker cache + idle trim.
+- **Quick Search UX**: closing preserves last query/mode/results/selection and reopens with silent refresh; explicit clear button/APIs; index readiness indicator (`索引就绪`/`更新中`/`直接扫描`).
+- **Quality**: **1060/1060 tests pass**; Release build 0 warnings / 0 errors.
+
+## Earlier highlights (v0.14.0 · Helix)
 
 **New in v0.14.0 — custom card tray menu + close-to-tray, release-after-use / tray-idle memory release, draggable preview pane width**
 
