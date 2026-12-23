@@ -13,7 +13,8 @@ public static class AppIcon
     /// <summary>Window/taskbar icon edge: 64 px covers 100–200% DPI caption and taskbar slots without keeping a 512 px bitmap resident.</summary>
     public const int WindowIconSize = 64;
 
-    /// <summary>Hero/in-app icon edge: 296 px covers the 148 CSS px hero at 200% DPI without retaining the full 512 px decode.</summary>
+    /// <summary>Hero/in-app icon edge: the embedded PNG is pre-scaled to 296 px (148 CSS px at 200% DPI)
+    /// so startup decodes only the size the UI needs instead of a full 512 px bitmap.</summary>
     public const int SourceIconSize = 296;
 
     sealed class IconBitmaps(Bitmap window, Bitmap source)

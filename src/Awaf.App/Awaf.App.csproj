@@ -38,6 +38,21 @@
     <InternalsVisibleTo Include="Awaf.Tests" />
     <InternalsVisibleTo Include="Awaf.Preview" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <StartupHookSupport>false</StartupHookSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+    <EnableUnsafeCompatibilitySwitches>false</EnableUnsafeCompatibilitySwitches>
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+    <!-- -SizeOptimized opts into size-first NativeAOT codegen and data dehydration. -->
+    <OptimizationPreference Condition="'$(SizeOptimized)' == 'true'">Size</OptimizationPreference>
+  </PropertyGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
     <RuntimeHostConfigurationOption Include="AwAUI.Diagnostics.Enabled" Value="false" Trim="true" />
     <RuntimeHostConfigurationOption Include="AwAUI.UI.DesignMode.Enabled" Value="false" Trim="true" />
