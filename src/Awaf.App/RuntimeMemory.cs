@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Text;
+using Awaf.Core;
 using AwAUI.Graphics;
 using AwAUI.Render;
 using AwAUI.Text;
@@ -331,15 +332,20 @@ public static class RuntimeMemory
         try
         {
             long before = SafeManagedHeap();
-            // 1) Release cached image/thumbnail/index references before collecting so they are actually reclaimable.
+            // 1) Release cached image/thumbnail/index/archive/journal references before collecting so they are actually reclaimable.
             try { store?.TrimMemory(trimSearchIndex); } catch { }
             try { if (host is not null) host.TrimMemory(aggressive); } catch { }
             try { root?.Images.ClearRetained(); } catch { }
+            MemoryBudgetProfile profile = MemoryBudget.Solid;
+            try { if (store is not null) profile = MemoryBudget.For(store.SolidMode.Peek()); } catch { }
+            try { ShellIconService.TrimCache(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
+            if (trimSearchIndex)
+            {
+                // Also release the process-wide hot index cache when no store is attached (or TrimMemory was skipped).
+                try { FileIndexService.TrimIndexCache(0); } catch { }
+            }
             if (aggressive)
             {
-                MemoryBudgetProfile profile = MemoryBudget.Solid;
-                try { if (store is not null) profile = MemoryBudget.For(store.SolidMode.Peek()); } catch { }
-                try { ShellIconService.TrimCache(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
                 try { if (root?.TextEngine is { } textEngine) textEngine.ClearCaches(); } catch { }
             }
             // 2) Reclaim managed heap; compaction returns freed segments and shrinks private commit.

@@ -255,12 +255,23 @@ public sealed partial class AwafStore
             _thumbCts = null;
             _thumbBytes.Clear();
             _thumbSources.Clear();
+            _previewImageSources.Clear();
             _thumbLoading.Clear();
             _thumbFailed.Clear();
             _thumbFailedOrder.Clear();
         }
         CancelAndDispose(previous);
         ThumbnailVersion.Value++;
+    }
+
+    /// <summary>Drops cached decoded preview images (visible nodes keep their own ImageSource references).</summary>
+    internal void ClearPreviewImageCache()
+    {
+        lock (_thumbGate)
+        {
+            if (_disposed) return;
+            _previewImageSources.Clear();
+        }
     }
 
     /// <summary>
@@ -270,7 +281,11 @@ public sealed partial class AwafStore
     /// </summary>
     public void TrimMemory() => TrimMemory(trimSearchIndex: false);
 
-    /// <summary>Releases image/preview caches and optionally the process-wide filename index cache.</summary>
+    /// <summary>
+    /// Releases image/preview caches, archive temp caches, folder-size values, pending operation-journal snapshots and
+    /// completed task payloads; optionally the process-wide filename index cache and pending Shell icon work too.
+    /// Visible UI nodes keep their own references; everything refills lazily on demand.
+    /// </summary>
     public void TrimMemory(bool trimSearchIndex)
     {
         if (_disposed) return;
@@ -281,7 +296,19 @@ public sealed partial class AwafStore
             _thumbSources.Clear();
             _previewImageSources.Clear();
         }
+        CancelPendingShellIcons();
+        ReleaseArchiveCaches();
+        InvalidateFolderSizes();
+        ReleaseOperationJournalSnapshots();
+        TrimTaskHistoryPayloads();
         if (trimSearchIndex) FileIndexService.TrimIndexCache(0);
+    }
+
+    /// <summary>Clears cached preview images and archive temp cache entries when navigating away from a folder.</summary>
+    internal void ReleaseTransientImageCachesForNavigation()
+    {
+        ClearPreviewImageCache();
+        ReleaseArchiveCaches();
     }
 
     /// <summary>

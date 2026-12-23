@@ -19,6 +19,28 @@ public sealed partial class AwafStore
 
     public bool HasPendingOperationJournals => PendingOperationJournals.Peek().Count > 0;
 
+    /// <summary>Total journal item payloads currently retained in memory for pending snapshots (diagnostics/tests).</summary>
+    public int OperationJournalSnapshotItemCount
+    {
+        get
+        {
+            var snapshots = PendingOperationJournals.Peek();
+            int count = 0;
+            for (int i = 0; i < snapshots.Count; i++) count += snapshots[i].Items?.Count ?? 0;
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Drops in-memory pending journal snapshots (including their item/temp-file payloads). The journal files stay on
+    /// disk and are reloaded on demand by <see cref="RefreshOperationJournals"/> or by resume/discard by id.
+    /// </summary>
+    internal void ReleaseOperationJournalSnapshots()
+    {
+        if (PendingOperationJournals.Peek().Count == 0) return;
+        PendingOperationJournals.Value = Array.Empty<OperationJournal>();
+    }
+
     internal OperationJournalService? OperationJournalsForTests => _operationJournals;
 
     internal string? OperationJournalDirectory => _operationJournals?.DirectoryPath;

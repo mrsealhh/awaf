@@ -25,6 +25,12 @@ public sealed partial class AwafStore
     /// <summary>Bumped when a folder-size calculation completes or the cache is cleared so file rows rebuild.</summary>
     public State<int> FolderSizeVersion { get; } = new(0);
 
+    /// <summary>Number of folder total sizes currently cached (diagnostics/tests).</summary>
+    public int FolderSizeCacheCount { get { lock (_folderSizeGate) return _folderSizeCache.Count; } }
+
+    /// <summary>Number of folder total-size calculations queued or running (diagnostics/tests).</summary>
+    public int FolderSizeInFlightCount { get { lock (_folderSizeGate) return _folderSizeInFlight.Count; } }
+
     /// <summary>Display text for the size column: file size directly, folder total size asynchronously.</summary>
     public string SizeDisplay(FileEntry entry)
     {
@@ -170,5 +176,25 @@ public sealed partial class AwafStore
         CancelFolderSizeRequests();
         lock (_folderSizeGate) _folderSizeCache.Clear();
         if (hadCache) FolderSizeVersion.Value++;
+    }
+
+    /// <summary>Releases folder-size caches and in-flight work on store disposal.</summary>
+    void DisposeFolderSizes()
+    {
+        CancellationTokenSource? old;
+        lock (_folderSizeGate)
+        {
+            _folderSizeGeneration++;
+            _folderSizeCache.Clear();
+            _folderSizeInFlight.Clear();
+            old = _folderSizeCts;
+            _folderSizeCts = new CancellationTokenSource();
+        }
+        if (old is not null)
+        {
+            try { old.Cancel(); } catch { }
+            try { old.Dispose(); } catch { }
+        }
+        try { _folderSizeSemaphore.Dispose(); } catch { }
     }
 }

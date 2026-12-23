@@ -583,6 +583,8 @@ public sealed class OperationQueueTests
         var failed = store.TaskHistory[0];
         Assert.Equal(OperationTaskStatus.Failed, failed.Status);
         Assert.True(failed.CanRetry);
+        Assert.NotNull(failed.Body);
+        Assert.Equal(1, store.TaskHistoryPayloadCount);
         Assert.Equal(2, failed.Errors.Count);
         Assert.Contains("找不到", failed.Error);
         Assert.NotEmpty(failed.Summary);
@@ -602,6 +604,8 @@ public sealed class OperationQueueTests
         var completed = store.TaskHistory.Single();
         Assert.Equal(1, completed.RetryCount);
         Assert.Equal(OperationTaskStatus.Completed, completed.Status);
+        Assert.Null(completed.Body);
+        Assert.Equal(0, store.TaskHistoryPayloadCount);
         Assert.Empty(completed.Errors);
         Assert.Equal(2, completed.Completed);
         Assert.Equal("alpha retried", File.ReadAllText(Path.Combine(dest, "a.txt")));

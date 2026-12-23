@@ -14,6 +14,17 @@ public sealed partial class AwafStore
     readonly ArchiveBrowserCache _archiveCache = new();
     readonly ArchiveNestedCache _nestedCache = new();
 
+    public int ArchiveCacheEntryCount => _archiveCache.Count;
+    public long ArchiveCacheTotalBytes => _archiveCache.TotalBytes;
+    public int NestedArchiveCacheEntryCount => _nestedCache.Count;
+
+    /// <summary>Deletes temp files tracked by the archive and nested-archive caches; they refill lazily on demand.</summary>
+    internal void ReleaseArchiveCaches()
+    {
+        try { _archiveCache.Clear(); } catch { }
+        try { _nestedCache.Clear(); } catch { }
+    }
+
     /// <summary>Snapshot of the currently open virtual archive directory (null outside archive views).</summary>
     public State<ArchiveBrowseResult?> ArchiveListing { get; } = new((ArchiveBrowseResult?)null);
 
