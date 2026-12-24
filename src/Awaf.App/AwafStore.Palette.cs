@@ -183,6 +183,7 @@ public sealed partial class AwafStore
         Add("cmd-terminal", "在终端中打开", IsHome ? "需要先打开一个文件夹" : CurrentFolder, "terminal", "工具", "", "terminal powershell 终端 命令行", () => OpenInTerminal());
         Add("cmd-theme", IsLight.Peek() ? "切换到深色主题" : "切换到浅色主题", "在深海极光与晨雾白之间切换", "theme", "外观", "", "theme dark light 主题 深色 浅色", ToggleTheme);
         Add("cmd-settings", "设置", "外观、浏览、预览、更新与关于", "settings", "应用", EffectiveShortcut("settings"), "settings preferences 设置 偏好", OpenSettings);
+        Add("cmd-ai-integration", "AI 集成与 MCP", "一键为 Claude Code、Codex CLI、Cursor、Gemini CLI 配置 Awaf 本地 MCP 与 Skill", "command", "应用", "", "ai mcp skill claude codex cursor gemini 集成 配置 设置", () => { RefreshAgentIntegrations(); OpenSettings(); });
         Add("cmd-check-update", "检查更新", $"当前 v{CurrentVersionText} · 从 GitHub Releases 获取最新版本并校验 SHA-256", "download", "应用", "", "update upgrade github release 更新 升级 自动更新", OpenUpdateDialog);
         Add("cmd-github-releases", "打开发布页面（GitHub Releases）", "查看全部版本、便携版 / 安装版、更新日志与 SHA256SUMS", "github", "帮助", "", "github release download update 发布 下载 校验", OpenGitHubReleases);
         Add("cmd-github-pages", "打开项目主页（GitHub Pages）", UpdateService.PagesUrl, "globe", "帮助", "", "github pages homepage 主页 引导 下载 安装", OpenGitHubPage);
