@@ -65,6 +65,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **True popup context/tab menus**: right-click menus (file/background/place entries and sidebar tab menus) are hosted in a separate owned topmost AwAUI window (`ContextMenuHost` / `ContextMenuWindowRoot`, `Awaf.exe` `AwafStore.ContextMenuHost.cs`) instead of an in-tree portal clipped by the main window. Menu height is measured from the actual items and density (compact/comfortable) with work-area flip/clamp placement, opaque card layout, scrolling for long menus, Escape and click-outside dismissal; opening one menu clears the other; headless preview/tests without a popup host keep the inline overlay.
 - **Quality**: **1068 / 1068** tests pass (7 `MenuPopupTests` + 1 hosted-menu overlay test added); Release build 0 warnings / 0 errors; live Windows smoke verified titled-bar hit codes, double-click maximize, custom maximize button, native shadow, popup placement/sizing/actions/Escape/deactivate and no duplicate inline overlay.
 
+## [0.15.2] - 2026-12-24
+
+**Echo patch: stable tray icon clicks and repeatable tray right-click menu (fixes #2, #3), edge-to-edge main window without the outer native frame, and AwAUI 0.3.16.**
+
+### Fixed / Changed
+
+- **Tray left click/double click** (#2): `TrayNotify.Classify` now maps `NIN_SELECT`, `NIN_KEYSELECT`, `WM_LBUTTONUP` and `WM_LBUTTONDBLCLK` to the idempotent `ShowWindow` action instead of toggling; `ShowWindowFromTray` restores/shows and activates/brings-to-front on every repeated version-4 notification without ever hiding or flickering. The tray menu's explicit "显示/隐藏窗口 / 隐藏到托盘" action keeps its toggle behavior.
+- **Tray right-click menu reopen** (#3): `AwafStore.RegisterHost` now accepts only the primary main-window `UIRoot` and returns whether it was accepted; popup windows run the same `ConfigureHost` hook, and previously their short-lived root replaced the store's primary root. Closing the popup then cleared `Root.Host` and left `Dispatcher` null, so subsequent tray menu opens ran on the tray thread and failed with `Windows must be created on the UI thread`. Popup roots are now ignored and `RuntimeMemory.AttachHost` also only attaches to the primary host; tray menu display/reopen always marshals through the primary UI dispatcher.
+- **No outer native frame around restored windows**: `WindowDecorations.ExtendClientArea` still keeps native `WS_OVERLAPPEDWINDOW` behavior (DWM shadow, native resize, Aero Snap/Shake, `WM_NCHITTEST` caption/caption-button/resize codes and Snap Layouts), but AwAUI's client calculation left the standard resize-frame thickness visible as a desktop strip around the custom chrome. New `MainWindowFrameFix` subclasses the primary window's `WM_NCCALCSIZE` for normal (non-maximized) state and makes the client rect cover the entire window rectangle; maximized windows keep AwAUI's work-area inset calculation. `EnsureMainWindowFrameFix` attaches before the first frame and normalizes the initial outer size to the saved logical placement so repeated launches do not grow the window; on Windows 11 DWM corner rounding is requested explicitly, and the DWM shadow remains.
+- **AwAUI 0.3.16**: upgraded package references from 0.2.26 (removed obsolete `UsePlatformDetect()` / `UseDefaultTextEngine()` calls, added a `AppPaths` alias for the new `AwAUI.Platform.AppPaths`). About/settings/footer/home/sidebar version labels now read the live assembly versions (`CurrentVersionText` / `CurrentAwAuiVersionText`) instead of hardcoded `v0.15.0` / `AwAUI 0.2.26` strings.
+- **Tests**: 2 new `WindowFrameFixTests` (full-window client rect while attached, native frame restored after dispose, duplicate-attach rejection, headless safety) plus the 3 tray/session regression groups; full suite **1073 / 1073** pass; Release 0 warnings / 0 errors; live smoke verified edge-to-edge chrome with no outer frame, preserved DWM shadow, native hit-test codes (caption / resize / min / max / close), stable maximize/restore sizing and dynamic v0.15.2 version labels.
+
 ## [Unreleased]
 
 - v0.16 / v1.0 follow-ups: NTFS USN Journal incremental index, bilingual runtime switch, plugin providers and signing.
@@ -579,7 +591,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.2
 [0.15.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.1
 [0.15.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.0
 [0.14.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.14.0

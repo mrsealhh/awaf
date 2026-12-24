@@ -8,7 +8,7 @@
 ```text
 Awaf.App (WinExe, net10.0-windows) ──► Awaf.Core (net10.0)
    │
-   ├─ AwAUI.UI / CSS / Graphics / Text / Render / Win32 / RHI.D3D11 / Themes.Fluent / Icons.Lucide   (NuGet 0.2.26)
+   ├─ AwAUI.UI / CSS / Graphics / Text / Render / Win32 / RHI.D3D11 / Themes.Fluent / Icons.Lucide   (NuGet 0.3.16)
 
 Awaf.Preview (Exe) ──► Awaf.App ──► AwAUI.Headless + SoftwareRenderBackend
 Awaf.Tests   (xUnit) ─► Awaf.Core + Awaf.App + AwAUI.Headless + SoftwareRenderBackend

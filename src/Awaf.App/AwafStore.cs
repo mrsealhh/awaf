@@ -384,6 +384,7 @@ public sealed partial class AwafStore : IDisposable
         DisposeThumbnailMemory();
         DisposeBackdrop();
         DisposeExternalDropBridge();
+        DisposeMainWindowFrameFix();
         DisposeSplit();
         _pendingTabSelect.Clear();
         RuntimeMemory.DetachStore(this);

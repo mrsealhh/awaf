@@ -21,6 +21,11 @@ public sealed partial class AwafStore
 
     public static string CurrentVersionText => CurrentAppVersion.ToString(3);
 
+    public static Version CurrentAwAuiVersion =>
+        UpdateService.Normalize(typeof(AwAUI.Platform.WindowDecorations).Assembly.GetName().Version ?? new Version(0, 3, 0));
+
+    public static string CurrentAwAuiVersionText => CurrentAwAuiVersion.ToString(3);
+
     bool? _selfUpdateOverride;
 
     public bool CanSelfUpdate => _selfUpdateOverride ?? UpdateInstaller.ResolveSelfUpdateTarget() is not null;

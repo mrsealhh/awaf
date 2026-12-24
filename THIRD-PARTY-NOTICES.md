@@ -10,8 +10,8 @@ dispatcher-aware stores, verification scripts) informed the project structure.
 
 | Component | Version | License | Usage |
 | --- | --- | --- | --- |
-| [AwAUI](https://github.com/AwAUI/AwAUI) | 0.2.26 | MIT | UI engine, layout, CSS, rendering, Win32/D3D11 backend, headless platform, Fluent theme |
-| [Lucide Icons](https://lucide.dev/) (`AwAUI.Icons.Lucide`) | 0.2.26 | ISC | A small subset of shared vector icons; remaining glyphs are original Awaf vectors in the same 24px grid |
+| [AwAUI](https://github.com/AwAUI/AwAUI) | 0.3.16 | MIT | UI engine, layout, CSS, rendering, Win32/D3D11 backend, headless platform, Fluent theme |
+| [Lucide Icons](https://lucide.dev/) (`AwAUI.Icons.Lucide`) | 0.3.16 | ISC | A small subset of shared vector icons; remaining glyphs are original Awaf vectors in the same 24px grid |
 | [xUnit.net](https://xunit.net/) | 2.9.3 | Apache-2.0 | Automated tests |
 | [.NET](https://dotnet.microsoft.com/) | 10 (built with .NET 11 SDK) | MIT | Runtime, BCL, NativeAOT toolchain |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | 6 | Inno Setup License | Build-time installer compiler only; not bundled as source or runtime dependency |

@@ -5,7 +5,7 @@
 <h1 align="center">Awaf · Orbit through your files</h1>
 
 <p align="center">
-  <b>A native Windows file explorer built with C# 15, .NET 10 and AwAUI 0.2.26.</b><br/>
+  <b>A native Windows file explorer built with C# 15, .NET 10 and AwAUI 0.3.16.</b><br/>
   Product benchmark: <a href="https://github.com/Koimsurai/Arke">Koimsurai/Arke</a>. Engineering route informed by
   <a href="https://github.com/mrsealhh/awam">Awam</a>. Independent implementation — no Arke/Awam source or assets.
 </p>
@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.15.1 Echo)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~17 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.15.1.md](docs/releases/v0.15.1.md).
+- **Latest (v0.15.2 Echo)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~17 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.15.2.md](docs/releases/v0.15.2.md).
+- **v0.15.1 Echo**: native extended-client-area main window and real top-level popup context/tab menus. Release notes: [docs/releases/v0.15.1.md](docs/releases/v0.15.1.md).
 - **v0.15.0 Echo**: isolated background file-index worker process, stale-while-revalidate incremental index, Quick Search state preservation. Release notes: [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md).
 - **v0.14.0 Helix**: custom card tray + close-to-tray, release-after-use/tray-idle memory policy, resizable preview pane. Release notes: [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md).
 - **v0.12.0 Zenith**: solid mode default ON + styled memory squeeze, virtualized Icons/Photos/Columns, crash-safe operation journal. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
@@ -38,7 +39,17 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.15.1 · Echo)
+## Highlights (v0.15.2 · Echo)
+
+**New in v0.15.2 — stable tray icon clicks, repeatable tray right-click menu, edge-to-edge main window without the outer native frame, and AwAUI upgraded to 0.3.16**
+
+- **Tray left click/double click**: `NIN_SELECT`, `NIN_KEYSELECT`, `WM_LBUTTONUP` and `WM_LBUTTONDBLCLK` all map to the idempotent show/activate action, so duplicate version-4 notifications no longer toggle/flicker/hide; the explicit tray-menu show/hide toggle remains unchanged.
+- **Tray right-click menu**: `AwafStore.RegisterHost` now accepts only the primary main-window `UIRoot`; short-lived popup roots no longer replace it (which had cleared `Root.Host` and left `Dispatcher` null after closing a menu, causing reopen to create a window on the tray thread). RuntimeMemory host attachment is also primary-only; repeated open/click-outside/reopen cycles work reliably.
+- **No outer frame when restored**: the main window still uses native extended client-area chrome (DWM shadow, native resize, Aero Snap, title-bar hit codes), but normal-state `WM_NCCALCSIZE` now lets the custom chrome fill the entire window rectangle instead of leaving the native resize-frame strip visible around the outside; maximized sizing stays on its work-area calculation and the saved logical window size is stable across restarts.
+- **AwAUI 0.3.16**: upgraded from 0.2.26; About/settings version labels now read the live assembly versions instead of hardcoded strings.
+- **Tests**: full suite **1073/1073 pass** (added `WindowFrameFixTests`); Release build 0 warnings / 0 errors; live smoke verified edge-to-edge chrome, preserved DWM shadow, native hit-test codes and stable maximize/restore sizing.
+
+## Earlier highlights (v0.15.1 · Echo)
 
 **New in v0.15.1 — native extended-client-area main window and real top-level popup context/tab menus (fixes issue #1)**
 

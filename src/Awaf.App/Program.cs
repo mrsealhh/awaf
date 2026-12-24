@@ -176,7 +176,7 @@ public static class Program
             if (hadQueuedActivation)
                 store.PostToUi(() => store.HandleSecondInstanceActivation(queuedActivation));
 
-            var builder = AwAppBuilder.Create().UsePlatformDetect();
+            var builder = AwAppBuilder.Create();
             RenderBackend? renderer = null;
             if (preferGpu)
             {
@@ -194,7 +194,7 @@ public static class Program
                 options.MaxRasterImageCacheBytes = memoryProfile.RenderImageCacheBytes;
                 options.MaxGlyphCacheBytes = memoryProfile.RenderGlyphCacheBytes;
             });
-            builder.UseDefaultTextEngine().ConfigureHost((host, ctx) =>
+            builder.ConfigureHost((host, ctx) =>
             {
                 host.UseFluentTheme();
                 // ConfigureHost runs for every UIHost (including short-lived popup windows); only the primary host
@@ -251,6 +251,7 @@ public sealed class AwafDesktopApplication : Application
                 desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
                 StartupTrace.Mark("window-create-start");
                 var savedPlacement = _store.ResolveStartupWindowPlacement();
+                _store.SetInitialWindowOuterSize(savedPlacement?.Width ?? 1440, savedPlacement?.Height ?? 900);
                 var windowBitmap = AppIcon.WindowBitmap;
                 StartupTrace.Mark("window-icon-decoded");
                 var window = new Window(new WindowOptions

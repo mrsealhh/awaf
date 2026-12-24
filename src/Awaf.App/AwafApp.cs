@@ -32,7 +32,8 @@ public sealed class AwafApp : Component
         StartupTrace.Mark("theme-applied");
         _rootRef.Current?.Focus();
         _store.Start();
-        // v0.10: desktop lifetime only; silently no-ops when no native HWND exists (headless/preview).
+        // v0.15.2: desktop lifetime only; silently no-ops when no native HWND exists (headless/preview).
+        _store.EnsureMainWindowFrameFix();
         _store.EnsureExternalDropBridge();
     }
 

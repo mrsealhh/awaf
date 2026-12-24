@@ -5,15 +5,15 @@
 <h1 align="center">Awaf · Orbit through your files</h1>
 
 <p align="center">
-  <b>用 C# 15、.NET 10 与 AwAUI 0.2.26 打造的原生 Windows 文件资源管理器。</b><br/>
+  <b>用 C# 15、.NET 10 与 AwAUI 0.3.16 打造的原生 Windows 文件资源管理器。</b><br/>
   以 <a href="https://github.com/Koimsurai/Arke">Koimsurai/Arke</a> 为产品对标，以本地 <a href="https://github.com/mrsealhh/awam">Awam</a> 的 AwAUI 工程路线为参考，从零实现。
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.15.1%20Echo-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.15.2%20Echo-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
-  <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
+  <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.16-1b6fc9?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/%E9%A1%B9%E7%9B%AE%E4%B8%BB%E9%A1%B5-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
 </p>
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.1 Echo** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.1 Echo** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 17 MiB），无需安装、无需管理员权限；默认开启纯色模式；全局文件索引由独立低优先级 `--index-worker` 进程承载；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.2 Echo** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.2 Echo** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 17 MiB），无需安装、无需管理员权限；默认开启纯色模式；全局文件索引由独立低优先级 `--index-worker` 进程承载；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -66,9 +66,18 @@
 | v0.13.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.13.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md)） |
 | v0.14.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.14.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md)） |
 | v0.15.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md)） |
-| v0.15.1 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.1.md](docs/releases/v0.15.1.md)） |
+| v0.15.1 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.1.md](docs/releases/v0.15.1.md)） |
+| v0.15.2 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.2) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.2.md](docs/releases/v0.15.2.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
+
+## v0.15.2 · Echo：托盘点击稳定 / 托盘右键菜单可重复打开 / 去外层窗体边框（补丁）
+
+- **托盘左键与双击**：`NIN_SELECT` / `NIN_KEYSELECT` / `WM_LBUTTONUP` / `WM_LBUTTONDBLCLK` 统一走幂等的显示并激活动作，重复通知不再 toggle 导致闪烁或误隐藏；托盘菜单中的显式“显示/隐藏窗口”仍保留切换行为。
+- **托盘右键菜单**：修复弹窗 root 覆盖主 `UIRoot` 导致关闭菜单后主 Dispatcher 丢失、再次右键只在托盘线程创建窗口抛异常的问题；`RegisterHost` 仅接受主 root，弹窗 root 被忽略，RuntimeMemory 也只绑定主 host，多次打开/点外关闭/重开稳定。
+- **主窗体去外层边框**：修复非最大化时扩展客户区仍保留原生缩放边框留白、看起来像“套了一层外框”的问题；`WM_NCCALCSIZE` 在普通态让客户区铺满整个窗口，保留 DWM 阴影/原生缩放/Aero Snap/标题栏原生命中测试与最大化工作区修正；启动时同步保存的逻辑尺寸，避免窗口越开越大。
+- **AwAUI 升级至 0.3.16**：`Directory.Packages.props`、About/设置页版本信息与文档同步升级；侧边栏、首页、关于对话框版本号改为读取程序集动态显示，不再写死旧版本。
+- **质量**：1073 / 1073 测试通过（新增 `WindowFrameFixTests` 与托盘回归）；Release 0 警告 0 错误；实测无外层边框、DWM 阴影保留、标题栏/按钮/边缘原生命中码与最大化/还原尺寸稳定。
 
 ## v0.15.1 · Echo：原生扩展客户区主窗体 / 独立顶层弹出右键菜单（补丁）
 
@@ -443,7 +452,7 @@ Arke 是一个成熟度很高的 Rust + GPUI 项目。Awaf v0.1.0 先做出一�
 
 | 能力 | Arke | Awaf v0.3.0 | 后续版本 |
 | --- | --- | --- | --- |
-| 原生自绘界面、无边框窗口 | Rust + GPUI | C# 15 + AwAUI 0.2.26 | 持续跟随 AwAUI 最新版 |
+| 原生自绘界面、无边框窗口 | Rust + GPUI | C# 15 + AwAUI 0.3.16 | 持续跟随 AwAUI 最新版 |
 | 侧边栏垂直标签页 | ✅ 固定 / 命名 / 工作区 / 拆分 | ✅ 新建 / 切换 / 关闭 / 固定 / 会话恢复 | v0.3.x 重命名 / 复制 / 分栏与工作区 |
 | 详细信息 / 图标视图 | ✅ 含 List、Columns、Photos、分组 | ✅ 详细信息 / 图标（图片真实缩略图）+ **按文件夹视图 / 排序记忆** | v0.3.x 虚拟滚动、List / 分栏 / 照片视图 |
 | 右侧预览与 Quick Look | ✅ 图片、RAW、PDF、Office、音视频、压缩包、Markdown 渲染 | ✅ 图片、**富 Markdown**、**16 类语法高亮**、文件夹、**ZIP 摘要**、元数据 | v0.3.x PDF / 媒体 / 归档解压 |
@@ -529,7 +538,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps
 
 ## 技术栈与项目结构
 
-`C# 15` · `.NET 10`（SDK 11.0.101）· `AwAUI 0.2.26` · `xUnit 2.9.3` · `NativeAOT` · `System.Text.Json` 源生成
+`C# 15` · `.NET 10`（SDK 11.0.101）· `AwAUI 0.3.16` · `xUnit 2.9.3` · `NativeAOT` · `System.Text.Json` 源生成
 
 ```text
 awaf/

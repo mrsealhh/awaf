@@ -756,7 +756,7 @@ public sealed class DialogOverlay : Component
     static Node BuildAbout(AwafStore store, DialogState dialog)
     {
         var chips = new Div { Class = (ClassValue)"about-chips" };
-        foreach (string chip in new[] { "C# 15", ".NET 10", "AwAUI 0.2.26", "Windows", "xUnit", "NativeAOT ready" })
+        foreach (string chip in new[] { "C# 15", ".NET 10", "AwAUI " + AwafStore.CurrentAwAuiVersionText, "Windows", "xUnit", "NativeAOT ready" })
             chips.Children.Add(new Div { Class = (ClassValue)"about-chip", Children = [new Text(chip)] });
 
         var features = new Div { Class = (ClassValue)"about-features" };
@@ -811,7 +811,7 @@ public sealed class DialogOverlay : Component
                                     Children =
                                     [
                                         new Text("Awaf") { Class = (ClassValue)"about-title" },
-                                        new Text("v0.15.0 · Echo") { Class = (ClassValue)"about-version" },
+                                        new Text("v" + AwafStore.CurrentVersionText + " · Echo") { Class = (ClassValue)"about-version" },
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
@@ -1293,7 +1293,7 @@ public sealed partial class SettingsOverlay : Component
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text("版本 0.15.0 · C# 15 · .NET 10 · AwAUI 0.2.26") { Class = (ClassValue)"settings-about-sub" },
+                        new Text($"版本 {AwafStore.CurrentVersionText} · C# 15 · .NET 10 · AwAUI {AwafStore.CurrentAwAuiVersionText}") { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },

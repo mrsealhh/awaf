@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <AwAUIVersion>0.2.26</AwAUIVersion>
+    <AwAUIVersion>0.3.16</AwAUIVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="AwAUI.Desktop.Windows" Version="$(AwAUIVersion)" />
