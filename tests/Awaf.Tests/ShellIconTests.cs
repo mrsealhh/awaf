@@ -24,6 +24,7 @@ public sealed class ShellIconTests
     static void ResetIconService()
     {
         ShellIconService.ResolverOverride = null;
+        ShellIconService.ConfigureBudget(ShellIconService.MaxEntries, ShellIconService.MaxEstimatedBytes);
         ShellIconService.ClearCache();
     }
 
@@ -61,7 +62,7 @@ public sealed class ShellIconTests
     [Fact]
     public void Cache_HitsByExtensionAndKind_AndCachesFailures()
     {
-        ShellIconService.ClearCache();
+        ResetIconService();
         int calls = 0;
         ShellIconService.ResolverOverride = request =>
         {
@@ -109,7 +110,7 @@ public sealed class ShellIconTests
     [Fact]
     public void Cache_EvictsLeastRecentlyUsedAtEntryLimit()
     {
-        ShellIconService.ClearCache();
+        ResetIconService();
         int calls = 0;
         ShellIconService.ResolverOverride = request =>
         {
@@ -141,7 +142,7 @@ public sealed class ShellIconTests
     [Fact]
     public void Cache_EvictsByEstimatedByteBudgetAndReusesExistingKeys()
     {
-        ShellIconService.ClearCache();
+        ResetIconService();
         long entryBytes = ShellIconService.MaxEstimatedBytes * 2 / 5; // two fit, the third evicts the oldest.
         ShellIconService.ResolverOverride = request => MakePixels(1, 1, estimatedBytes: entryBytes);
         try
@@ -238,7 +239,7 @@ public sealed class ShellIconTests
         string data = ws.Dir("profile/data");
         ws.Write("profile/data/alpha.txt", "alpha");
         ws.Write("profile/data/beta.txt", "beta");
-        ShellIconService.ClearCache();
+        ResetIconService();
         ShellIconService.ResolverOverride = _ => MakePixels(16, 16);
         try
         {

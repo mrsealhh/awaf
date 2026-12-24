@@ -341,9 +341,18 @@ public sealed class SystemClipboardTests
         var backend = new WindowsClipboardBackend();
         try
         {
-            Assert.True(backend.TryWrite([file, dir], cut: true, out long sequence, out string error), error);
-            Assert.True(sequence > 0);
-            ClipboardReadResult read = backend.Read();
+            // Clipboard managers/sync tools can transiently clear or reclaim the OS clipboard; retry the write/read pair.
+            ClipboardReadResult read = ClipboardReadResult.Failed();
+            long sequence = 0;
+            string error = "";
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                Assert.True(backend.TryWrite([file, dir], cut: true, out sequence, out error), error);
+                Assert.True(sequence > 0);
+                read = backend.Read();
+                if (read.Success && read.Cut && SystemClipboard.SamePaths(read.Paths, [file, dir])) break;
+                Thread.Sleep(40);
+            }
             Assert.True(read.Success);
             Assert.Equal([file, dir], read.Paths);
             Assert.True(read.Cut);

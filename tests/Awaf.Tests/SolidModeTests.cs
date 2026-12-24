@@ -539,6 +539,28 @@ public sealed class SolidModeTests
         Assert.Contains("background-color: var(--accent); background-image: none;", solid);
     }
 
+    [Fact]
+    public void SolidMode_Css_DangerSolidButtonsStayRedWithWhiteText()
+    {
+        string baseRule = CssRule(".btn.danger-solid {");
+        Assert.Contains("background-color: #c53030;", baseRule);
+        Assert.Contains("border-color: #c53030;", baseRule);
+        Assert.Contains("color: #ffffff;", baseRule);
+
+        string solid = SolidBlock();
+        string solidRule = CssRule(".app.solid-mode .btn.danger-solid, .app-scope.solid-mode .btn.danger-solid,");
+        Assert.Contains("background-color: #c53030;", solidRule);
+        Assert.Contains("border-color: #c53030;", solidRule);
+        Assert.Contains("color: #ffffff;", solidRule);
+        Assert.Contains(".app.solid-mode .btn.danger-solid:hover, .app-scope.solid-mode .btn.danger-solid:hover", solid);
+        Assert.Contains(".app.solid-mode .btn.danger-solid.disabled:hover, .app-scope.solid-mode .btn.danger-solid.disabled:hover", solid);
+
+        // The solid-mode override must come after the generic .btn reset that otherwise makes it white-on-white.
+        int generic = solid.IndexOf(".app.solid-mode .btn, .app-scope.solid-mode .btn {", StringComparison.Ordinal);
+        int dangerSolid = solid.IndexOf(".app.solid-mode .btn.danger-solid, .app-scope.solid-mode .btn.danger-solid,", StringComparison.Ordinal);
+        Assert.True(generic >= 0 && dangerSolid > generic);
+    }
+
     // ---- Calm selection CSS ----------------------------------------------------------------------------
 
     [Fact]

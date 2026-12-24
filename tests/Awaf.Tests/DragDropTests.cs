@@ -910,7 +910,7 @@ public sealed class DragDropTests
         Assert.False(store.IsDraggingTabs);
 
         PointerUp(app, to);
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(projects, "Alpha.txt")) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(projects, "Alpha.txt")) && !File.Exists(ws.PathOf("root/Data/Alpha.txt")) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.False(File.Exists(ws.PathOf("root/Data/Alpha.txt")));
         Assert.Equal("alpha", File.ReadAllText(Path.Combine(projects, "Alpha.txt")));
@@ -1101,7 +1101,7 @@ public sealed class DragDropTests
         app.Pump(2);
         Assert.Equal("Alpha.txt", store.SelectedEntries().Single().Name);
         DragBetween(app, Center(app, listAlpha), Center(app, listProjects));
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(projects, "Alpha.txt")) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(projects, "Alpha.txt")) && !File.Exists(ws.PathOf("root/Data/Alpha.txt")) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.False(File.Exists(ws.PathOf("root/Data/Alpha.txt")));
 
@@ -1115,7 +1115,7 @@ public sealed class DragDropTests
         app.Pump(2);
         Assert.Equal("Beta.txt", store.SelectedEntries().Single().Name);
         DragBetween(app, Center(app, iconBeta), Center(app, iconProjects));
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(projects, "Beta.txt")) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(projects, "Beta.txt")) && !File.Exists(ws.PathOf("root/Data/Beta.txt")) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.False(File.Exists(ws.PathOf("root/Data/Beta.txt")));
 
@@ -1173,7 +1173,7 @@ public sealed class DragDropTests
             $"window start={store.WindowStart} count={store.WindowCount} end={store.WindowEnd} offset={store.FileScrollOffsetY:0.#} targetIndex={targetIndex} targetRect={targetEl!.BoundingRect} from={fromVirtual.X:0.#},{fromVirtual.Y:0.#} to={toVirtual.X:0.#},{toVirtual.Y:0.#} hover={store.DragHoverPath ?? "<null>"} block={store.DragBlock} hint={store.DragHint}");
         PointerUp(app, toVirtual);
         string targetFolder = Path.Combine(big, "zzz-target");
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(targetFolder, chosenEntry!.Name)) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(targetFolder, chosenEntry!.Name)) && !File.Exists(Path.Combine(big, chosenEntry!.Name)) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.False(File.Exists(Path.Combine(big, chosenEntry!.Name)));
         Assert.Null(app.FindById("drag-ghost"));

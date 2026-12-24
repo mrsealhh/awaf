@@ -376,7 +376,7 @@ public sealed class DualPaneTests
         var from = Center(app, alphaRowId);
         var to = Center(app, dropRowId);
         DragBetween(app, from, to);
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(dropFolder, "Alpha.txt")) && !store.IsDraggingEntries, 10000));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(dropFolder, "Alpha.txt")) && !File.Exists(ws.PathOf("root/left/Alpha.txt")) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0, 10000));
         app.Pump(4);
         Assert.False(File.Exists(ws.PathOf("root/left/Alpha.txt")));
         Assert.Equal("alpha", File.ReadAllText(Path.Combine(dropFolder, "Alpha.txt")));

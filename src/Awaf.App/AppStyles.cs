@@ -632,8 +632,9 @@ public static class AppStyles
         .btn.primary { background-image: linear-gradient(135deg, var(--accent), var(--accent-2)); background-color: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 700; box-shadow: 0 6px 18px var(--accent-shadow); }
         .btn.primary:hover { background-color: var(--accent-hover); background-image: none; color: var(--accent-ink); border-color: transparent; }
         .btn.danger { color: var(--danger); border-color: var(--accent-border); background-color: var(--accent-soft); }
-        .btn.danger-solid { background-color: #d94848; border-color: #d94848; color: #ffffff; font-weight: 700; }
-        .btn.danger-solid:hover { background-color: #e75a5a; border-color: #e75a5a; color: #ffffff; }
+        .btn.danger-solid { background-color: #c53030; border-color: #c53030; color: #ffffff; font-weight: 700; }
+        .btn.danger-solid:hover { background-color: #cf3c3c; border-color: #cf3c3c; color: #ffffff; }
+        .btn.danger-solid.disabled:hover { background-color: #c53030; border-color: #c53030; color: #ffffff; }
         .btn.ghost { border-color: transparent; background-color: transparent; }
         .btn.sm { height: 28px; padding: 0 10px; font-size: 11px; border-radius: 8px; }
         .btn.disabled { opacity: 0.42; cursor: default; }
@@ -1326,16 +1327,16 @@ public static class AppStyles
 
         /* ---------- Overlay shared + toast ---------- */
         .cmdk-backdrop, .ql-backdrop, .ctx-backdrop, .modal-backdrop, .settings-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
-        .toast-layer { position: fixed; left: 0; right: 0; bottom: 46px; display: flex; justify-content: center; pointer-events: none; }
-        .toast { pointer-events: auto; max-width: 680px; min-height: 42px; display: flex; align-items: center; gap: 9px; padding: 7px 8px 7px 13px; border-radius: 14px; border: 1px solid var(--border-strong); background-color: var(--toast-bg); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42); color: var(--text); }
-        .toast-icon { flex-shrink: 0; }
+        .toast-layer { position: fixed; left: 0; right: 0; bottom: 46px; padding: 0 16px; display: flex; justify-content: center; pointer-events: none; }
+        .toast { pointer-events: auto; max-width: calc(100vw - 32px); min-height: 44px; display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 14px; border: 1px solid var(--border-strong); background-color: var(--toast-bg); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42); color: var(--text); }
+        .toast-icon { flex-shrink: 0; margin-top: 2px; }
         .toast.tone-success .toast-icon { color: var(--success); }
         .toast.tone-warning .toast-icon { color: var(--warning); }
         .toast.tone-error .toast-icon { color: var(--danger); }
         .toast.tone-info .toast-icon { color: var(--accent); }
-        .toast-text { font-size: 12px; font-weight: 500; line-height: 17px; color: var(--text); white-space: normal; word-break: break-all; }
-        .toast-action-btn { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
-        .toast-close { width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0; }
+        .toast-text { flex: 1 1 auto; min-width: 0; max-width: 640px; padding: 0 2px; font-size: 12.5px; font-weight: 500; line-height: 19px; color: var(--text); white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+        .toast-action-btn { align-self: center; color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .toast-close { width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0; align-self: flex-start; margin-top: 1px; }
 
         /* ---------- Command palette ---------- */
         .cmdk-backdrop { display: flex; align-items: flex-start; justify-content: center; padding-top: 9vh; background-color: rgba(2, 8, 12, 0.58); backdrop-filter: blur(12px); }
@@ -2329,6 +2330,13 @@ public static class AppStyles
             background-color: var(--accent); background-image: none; border-color: var(--accent); color: var(--accent-ink);
         }
         .app.solid-mode .btn.primary:hover, .app-scope.solid-mode .btn.primary:hover { background-color: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink); }
+        .app.solid-mode .btn.danger-solid, .app-scope.solid-mode .btn.danger-solid,
+        .app.solid-mode .btn.danger-solid.disabled:hover, .app-scope.solid-mode .btn.danger-solid.disabled:hover {
+            background-color: #c53030; background-image: none; border-color: #c53030; color: #ffffff; border-radius: 4px;
+        }
+        .app.solid-mode .btn.danger-solid:hover, .app-scope.solid-mode .btn.danger-solid:hover {
+            background-color: #cf3c3c; border-color: #cf3c3c; color: #ffffff;
+        }
         .app.solid-mode .btn.ghost, .app-scope.solid-mode .btn.ghost { background-color: transparent; border-color: transparent; }
         .app.solid-mode .btn.danger, .app-scope.solid-mode .btn.danger { background-color: var(--solid-control); border-color: var(--solid-border); color: var(--danger); }
         .app.solid-mode .seg, .app-scope.solid-mode .seg,

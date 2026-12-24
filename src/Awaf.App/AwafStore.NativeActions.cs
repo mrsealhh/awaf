@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Awaf.Core;
 using AwAUI.UI;
 
@@ -20,6 +19,9 @@ public sealed partial class AwafStore
         ShowContextMenuPopup();
     }
 
+    /// <summary>Test seam overriding the native "Open with" launcher; return an error message or null on success.</summary>
+    internal Func<string, IntPtr, string?>? OpenWithDialogHandler { get; set; }
+
     /// <summary>Shows the Windows "Open with" picker for a real file.</summary>
     public void OpenWithDialog(string path)
     {
@@ -28,19 +30,33 @@ public sealed partial class AwafStore
             Notify("找不到要打开的文件。", NoticeKind.Warning);
             return;
         }
+        IntPtr owner = IntPtr.Zero;
         try
         {
-            var psi = new ProcessStartInfo(path)
-            {
-                UseShellExecute = true,
-                Verb = "openas",
-            };
-            Process.Start(psi);
+            var handle = _window?.TryGetPlatformHandle();
+            if (handle is { } platform && platform.IsValid && platform.Handle != IntPtr.Zero) owner = platform.Handle;
         }
         catch (Exception ex)
         {
-            Notify("无法打开“打开方式”对话框：" + ex.Message, NoticeKind.Error);
+            AppPaths.Log("open-with-handle", ex);
         }
+        if (OpenWithDialogHandler is { } handler)
+        {
+            string? failure;
+            try { failure = handler(path, owner); }
+            catch (Exception ex) { failure = ex.Message; }
+            if (!string.IsNullOrEmpty(failure))
+            {
+                AppPaths.Log("open-with", failure);
+                Notify("无法打开“打开方式”对话框，请稍后重试。", NoticeKind.Error);
+            }
+            return;
+        }
+        NativeOpenWith.ShowAsync(path, owner, message =>
+            PostToUi(() =>
+            {
+                if (!_disposed) Notify(message, NoticeKind.Error);
+            }));
     }
 
     public void CopyQuotedPathToClipboard(string path)

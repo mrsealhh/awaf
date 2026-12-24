@@ -77,6 +77,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **AwAUI 0.3.16**: upgraded package references from 0.2.26 (removed obsolete `UsePlatformDetect()` / `UseDefaultTextEngine()` calls, added a `AppPaths` alias for the new `AwAUI.Platform.AppPaths`). About/settings/footer/home/sidebar version labels now read the live assembly versions (`CurrentVersionText` / `CurrentAwAuiVersionText`) instead of hardcoded `v0.15.0` / `AwAUI 0.2.26` strings.
 - **Tests**: 2 new `WindowFrameFixTests` (full-window client rect while attached, native frame restored after dispose, duplicate-attach rejection, headless safety) plus the 3 tray/session regression groups; full suite **1073 / 1073** pass; Release 0 warnings / 0 errors; live smoke verified edge-to-edge chrome with no outer frame, preserved DWM shadow, native hit-test codes (caption / resize / min / max / close), stable maximize/restore sizing and dynamic v0.15.2 version labels.
 
+## [0.16.1] - 2026-12-24
+
+**Orion patch: readable danger/confirm buttons and long toast messages, native working "Open with" picker.**
+
+### Fixed
+
+- **Danger-solid buttons white-on-white in solid/light mode**: the generic `.app.solid-mode .btn` rule overrode `.btn.danger-solid`'s background with `--solid-control` while keeping white text. Added higher-specificity solid-mode/hover/disabled-hover rules restoring a red background with white text, and darkened the base red for proper contrast. Covers permanent-delete confirmation, conflict "replace file" and every other `.btn.danger-solid` action.
+- **Long toast text readability**: toast now wraps long file paths/messages with flexible text sizing (`flex: 1 1 auto; min-width: 0`), `overflow-wrap: anywhere`, larger line height (`19px`), roomier padding, and top-aligned icon/close button so multi-line errors no longer overlap or feel cramped.
+- **"Open with" picker did nothing / showed raw error**: replaced `Process.Start` verb `openas` (fails with `ERROR_NO_ASSOCIATION` for files without a default handler) with native `SHOpenWithDialog` (`OAIF_ALLOW_REGISTRATION | OAIF_EXEC`) on a dedicated STA thread, with owner window, cancellation handling, logging and a short Chinese error message instead of raw `Error StartingProcess...` paths.
+- **Tests**: added `SolidMode_Css_DangerSolidButtonsStayRedWithWhiteText` and 4 `OpenWithAndToastTests` (missing file, valid launch, concise failure, long-toast bounds) plus clipboard roundtrip retry; full suite **1103 / 1103** pass; Release 0 warnings / 0 errors.
+
 ## [0.16.0] - 2026-12-24
 
 **Orion milestone: real system clipboard interop, native Explorer operation parity, and aggressive resident-memory release.**
@@ -602,7 +613,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.1
 [0.16.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.0
 [0.15.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.2
 [0.15.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.1

@@ -311,7 +311,7 @@ public sealed class DragDropExpansionTests
 
         string moved = Path.Combine(expectedTarget, "inside.txt");
         PointerUp(app, to);
-        Assert.True(app.WaitUntil(() => File.Exists(moved) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(moved) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.Equal(projects, store.ActiveTabModel.Location);
         Assert.DoesNotContain(store.Listing.Peek().Entries, e => e.Name == "inside.txt");
@@ -590,7 +590,7 @@ public sealed class DragDropExpansionTests
         Assert.NotNull(app.FindById("drag-ghost"));
 
         PointerUp(app, to);
-        Assert.True(app.WaitUntil(() => File.Exists(dest) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(dest) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         // Drop behavior: stays on the source tab; the target tab is refreshed/selected lazily when clicked.
         Assert.Equal(0, store.ActiveTab.Peek());
@@ -732,7 +732,7 @@ public sealed class DragDropExpansionTests
         Assert.Contains("复制 1 项", store.DragHint);
 
         PointerUp(app, blank, KeyModifiers.Control);
-        Assert.True(app.WaitUntil(() => File.Exists(copy) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(copy) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.True(File.Exists(ws.PathOf("root/Data/Alpha.txt")));
         Assert.Equal("alpha", File.ReadAllText(copy));
@@ -832,7 +832,7 @@ public sealed class DragDropExpansionTests
         Assert.True(targetEl.HasClass("is-drop-target"));
 
         PointerUp(app, targetCenter);
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(targetFolder, "file-000.txt")) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(targetFolder, "file-000.txt")) && !File.Exists(Path.Combine(big, "file-000.txt")) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.False(File.Exists(Path.Combine(big, "file-000.txt")));
         Assert.Null(app.FindById("drag-ghost"));
