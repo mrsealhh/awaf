@@ -155,7 +155,7 @@ public static class Program
         {
             var store = new AwafStore(persist: true, restoreSession: !noRestore, initialLocation: initialLocation, autoLoad: true,
                 checkUpdatesOnStart: !noUpdateCheck, shellIntegration: ShellIntegrationService.CreateForCurrentProcess(),
-                indexWorkerOptions: new FileIndexWorkerClientOptions());
+                indexWorkerOptions: new FileIndexWorkerClientOptions(), clipboardBackend: new WindowsClipboardBackend());
             StartupTrace.Mark("store-created");
             if (Array.IndexOf(args, "--light") >= 0) store.IsLight.Value = true;
             if (Array.IndexOf(args, "--dark") >= 0) store.IsLight.Value = false;

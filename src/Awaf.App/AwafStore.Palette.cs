@@ -143,9 +143,9 @@ public sealed partial class AwafStore
         Add("cmd-undo", CanUndo ? "撤销：" + UndoLabel : "撤销", CanUndo ? "撤销上一步文件操作" : "没有可撤销的操作", "undo", "文件", EffectiveShortcut("undo"), "undo 撤销 上一步", () => { if (CanUndo) _ = UndoAsync(); });
         Add("cmd-redo", CanRedo ? "重做：" + RedoLabel : "重做", CanRedo ? "重做上一步已撤销的文件操作" : "没有可重做的操作", "redo", "文件", EffectiveShortcut("redo"), "redo 重做 已撤销", () => { if (CanRedo) _ = RedoAsync(); });
         Add("cmd-history", "操作历史", $"{_undoStack.Count} 项可撤销 · {_redoStack.Count} 项可重做 · 时间线", "history", "文件", EffectiveShortcut("history"), "history 操作历史 撤销 重做 记录 时间线", OpenHistory);
-        Add("cmd-copy", "复制所选项目", "复制到 Awaf 剪贴板", "copy", "文件", EffectiveShortcut("copy"), "copy 复制", () => CopySelection(false));
-        Add("cmd-cut", "剪切所选项目", "移动到 Awaf 剪贴板", "scissors", "文件", EffectiveShortcut("cut"), "cut 剪切 移动", () => CopySelection(true));
-        Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", EffectiveShortcut("paste"), "paste 粘贴", () => _ = PasteAsync());
+        Add("cmd-copy", "复制所选项目", "复制到系统剪贴板", "copy", "文件", EffectiveShortcut("copy"), "copy 复制", () => CopySelection(false));
+        Add("cmd-cut", "剪切所选项目", "移动到系统剪贴板", "scissors", "文件", EffectiveShortcut("cut"), "cut 剪切 移动", () => CopySelection(true));
+        Add("cmd-paste", "粘贴", "从系统剪贴板粘贴到当前文件夹", "clipboard", "文件", EffectiveShortcut("paste"), "paste 粘贴", () => _ = PasteAsync());
         Add("cmd-paste-shortcut", "粘贴快捷方式", "为剪贴板中的项目在当前文件夹创建 Windows .lnk 快捷方式", "link", "文件", "", "paste shortcut lnk 粘贴 快捷方式 链接", () => _ = PasteShortcutsHereAsync());
         Add("cmd-invert-selection", "反向选择", "选中当前列表中尚未选中的项目", "layers", "文件", EffectiveShortcut("invert-selection"), "invert selection 反向选择 反选", InvertSelection);
         Add("cmd-select-none", "取消选择", "清除当前列表中的全部选择", "close", "文件", "", "select none clear 取消选择 清除选择", SelectNone);

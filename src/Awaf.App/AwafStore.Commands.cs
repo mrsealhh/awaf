@@ -316,17 +316,16 @@ public sealed partial class AwafStore
             Notify("请先选择要" + (cut ? "剪切" : "复制") + "的项目。", NoticeKind.Info);
             return;
         }
-        _clipboard = new ClipboardState(selected.Select(e => e.Path).ToArray(), cut);
-        ClipboardVersion.Value++;
-        Notify(cut ? $"已剪切 {selected.Count} 项，按 Ctrl+V 粘贴到目标文件夹" : $"已复制 {selected.Count} 项，按 Ctrl+V 粘贴到目标文件夹", NoticeKind.Info);
+        string[] paths = DragOutData.SelectPaths(selected);
+        if (paths.Length == 0)
+        {
+            Notify("所选项目不是可复制或剪切的本地文件。", NoticeKind.Info);
+            return;
+        }
+        CopyPathsToClipboard(paths, cut);
     }
 
-    public void ClearClipboard()
-    {
-        if (_clipboard is null) return;
-        _clipboard = null;
-        ClipboardVersion.Value++;
-    }
+    public void ClearClipboard() => ClearClipboardInternal();
 
     public void ShowMoreRows() => VisibleLimit.Value = Math.Min(VisibleLimit.Peek() + 400, 100000);
 
@@ -363,11 +362,11 @@ public sealed partial class AwafStore
         return PasteIntoFolderAsync(CurrentFolder);
     }
 
-    /// <summary>Pastes the internal clipboard into any real destination folder (used by folder/drive context menus and drag-drop).</summary>
+    /// <summary>Pastes the system clipboard (falling back to the internal clipboard) into a real destination folder.</summary>
     public Task PasteIntoFolderAsync(string destinationFolder)
     {
-        var clip = _clipboard;
-        if (clip is null) { Notify("剪贴板为空，请先复制或剪切文件。", NoticeKind.Info); return Task.CompletedTask; }
+        var clip = ResolveClipboardForPaste(out long clipSequence);
+        if (clip is null) { Notify("剪贴板为空或没有可粘贴的文件，请先复制或剪切文件。", NoticeKind.Info); return Task.CompletedTask; }
         if (string.IsNullOrWhiteSpace(destinationFolder) || IsVirtualLocation(destinationFolder) || !Directory.Exists(destinationFolder))
         {
             Notify("目标文件夹不存在或不可用，无法粘贴。", NoticeKind.Info);
@@ -378,12 +377,12 @@ public sealed partial class AwafStore
             clip.Cut ? "正在移动" : "正在复制",
             clip.Label,
             clip.Cut ? "移动" : "复制",
-            (task, ct, progress) => RunPasteAsync(clip, dest, task, ct, progress),
+            (task, ct, progress) => RunPasteAsync(clip, clipSequence, dest, task, ct, progress),
             indeterminate: true);
     }
 
     async Task<OperationOutcome> RunPasteAsync(
-        ClipboardState clip, string dest, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
+        ClipboardState clip, long clipSequence, string dest, TaskState task, CancellationToken ct, IProgress<FileOperationProgress> progress)
     {
         FileOperationResult result;
         var session = new ConflictSession();
@@ -406,10 +405,7 @@ public sealed partial class AwafStore
         }
 
         if (clip.Cut && result.Items.Count > 0)
-        {
-            _clipboard = null;
-            ClipboardVersion.Value++;
-        }
+            CompleteCutPasteClipboardClear(clip, clipSequence);
         InvalidateListingCacheForFolder(dest);
         if (clip.Cut) InvalidateListingCacheForItems(clip.Paths);
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;

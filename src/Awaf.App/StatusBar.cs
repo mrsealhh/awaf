@@ -97,7 +97,7 @@ public sealed class StatusBarView : Component
                 [
                     Ui.Glyph(clip.Cut ? UiIcons.Scissors : UiIcons.Copy, "12px"),
                     new Text(clip.Label) { Class = (ClassValue)"clip-text" },
-                    Ui.IconButton("clip-clear", UiIcons.Close, "清空 Awaf 剪贴板", _ => store.ClearClipboard(), "icon-btn clip-clear-btn", size: "11px"),
+                    Ui.IconButton("clip-clear", UiIcons.Close, "清空剪贴板", _ => store.ClearClipboard(), "icon-btn clip-clear-btn", size: "11px"),
                 ],
             });
         }

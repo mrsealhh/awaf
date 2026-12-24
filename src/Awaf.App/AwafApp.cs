@@ -35,6 +35,7 @@ public sealed class AwafApp : Component
         // v0.15.2: desktop lifetime only; silently no-ops when no native HWND exists (headless/preview).
         _store.EnsureMainWindowFrameFix();
         _store.EnsureExternalDropBridge();
+        _store.EnsureClipboardMonitor();
     }
 
     protected override void OnUnmount()
@@ -42,6 +43,7 @@ public sealed class AwafApp : Component
         // The desktop application owns the store lifetime; preview/tests dispose explicitly.
         // Release the window drop subclass as soon as the root unmounts so closing cannot dispatch into disposed UI.
         _store.DisposeExternalDropBridge();
+        _store.DisposeClipboardMonitor();
     }
 
     void OnRootKeyDown(KeyEvent e)
