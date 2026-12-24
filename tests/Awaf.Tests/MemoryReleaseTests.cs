@@ -57,6 +57,23 @@ public sealed class MemoryReleaseTests
         path, Path.GetFileName(path), ".png", false, false, false, false,
         TinyPng.Length, DateTime.Now, DateTime.Now, FileKind.Image);
 
+    static string? FindAwafExecutable()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 12 && dir is not null; i++, dir = dir.Parent)
+        {
+            if (!File.Exists(Path.Combine(dir.FullName, "src", "Awaf.Core", "LocalTools.cs"))) continue;
+            string config = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Parent?.Name ?? "Debug";
+            foreach (string candidate in new[] { config, "Debug", "Release" })
+            {
+                string path = Path.Combine(dir.FullName, "src", "Awaf.App", "bin", candidate, "net10.0-windows", "Awaf.exe");
+                if (File.Exists(path)) return path;
+            }
+            return null;
+        }
+        return null;
+    }
+
     static void ResetRuntime()
     {
         RuntimeMemory.DetachHost();
@@ -155,6 +172,101 @@ public sealed class MemoryReleaseTests
             Assert.False(afterDispose.Trimmed);
             Assert.Equal(2, store.MemoryReleaseCount);
             Assert.Equal(0, app.ErrorCount);
+        }
+        finally
+        {
+            RuntimeMemory.DetachStore(store);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseMemoryNow_ClearsTransientPreviewPayloads_AndNavigationRequestsPostUseTrim()
+    {
+        using var ws = new TempWorkspace("mem-release-preview");
+        ResetRuntime();
+        string data = ws.Dir("data");
+        ws.Write("data/note.txt", "hello");
+        using var store = NewStore();
+        try
+        {
+            int before = store.PostUseTrimRequestCount;
+            Assert.True(await store.NavigateAsync(data));
+            Assert.True(store.PostUseTrimRequestCount > before);
+
+            string previewPath = ws.PathOf("virtual.png");
+            store.Preview.Value = new PreviewTargetState(PreviewFor(previewPath), false, previewPath);
+            store.QuickLook.Value = new PreviewTargetState(PreviewFor(previewPath), false, previewPath);
+            Assert.NotNull(store.Preview.Value.Data);
+            Assert.NotNull(store.QuickLook.Value.Data);
+
+            store.ReleaseMemoryNow();
+            Assert.Null(store.Preview.Value.Data);
+            Assert.Null(store.QuickLook.Value.Data);
+        }
+        finally
+        {
+            RuntimeMemory.DetachStore(store);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseMemoryNow_AndTrayIdle_SuspendIndexWorker_AndNextRequestRespawns()
+    {
+        string? exe = FindAwafExecutable();
+        if (exe is null) return;
+
+        using var ws = new TempWorkspace("mem-release-worker");
+        ResetRuntime();
+        string indexDir = ws.Dir("index");
+        var options = new FileIndexWorkerClientOptions
+        {
+            Worker = new IndexWorkerOptions
+            {
+                IndexDirectory = indexDir,
+                Ttl = TimeSpan.FromMinutes(10),
+                EnableWatchers = false,
+                IdleTrim = TimeSpan.Zero,
+            },
+            WorkerPath = exe,
+            RequestTimeout = TimeSpan.FromSeconds(10),
+            SearchTimeout = TimeSpan.FromSeconds(30),
+            WorkerIdleTimeout = TimeSpan.FromSeconds(30),
+        };
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
+            indexDirectory: indexDir, indexWorkerOptions: options);
+        try
+        {
+            var client = store.GetIndexWorkerClient();
+            Assert.NotNull(client);
+            await client!.StatusAsync();
+            Assert.True(store.IsIndexWorkerProcessActive);
+            int firstPid = store.IndexWorkerProcessId!.Value;
+            int suspended = client.SuspendedCount;
+
+            store.ReleaseMemoryNow();
+            Assert.False(store.IsIndexWorkerProcessActive);
+            Assert.Equal(suspended + 1, client.SuspendedCount);
+
+            await client.StatusAsync();
+            Assert.True(store.IsIndexWorkerProcessActive);
+            int secondPid = store.IndexWorkerProcessId!.Value;
+            Assert.NotEqual(firstPid, secondPid);
+
+            store.EnterTrayIdle();
+            Assert.True(store.IsTrayIdle);
+            Assert.False(store.IsIndexWorkerProcessActive);
+            Assert.Equal(suspended + 2, client.SuspendedCount);
+
+            // Leaving tray idle keeps the worker lazy: no process is spawned until the next request/search.
+            store.LeaveTrayIdle();
+            Assert.False(store.IsTrayIdle);
+            Assert.False(store.IsIndexWorkerProcessActive);
+
+            await client.StatusAsync();
+            Assert.True(store.IsIndexWorkerProcessActive);
+            Assert.NotEqual(secondPid, store.IndexWorkerProcessId);
         }
         finally
         {

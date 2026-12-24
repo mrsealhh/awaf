@@ -758,6 +758,7 @@ public sealed class IndexWorkerEngine : IDisposable
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            CompactNativeHeap();
         }
         catch { }
         if (trimWorkingSet) TrimWorkingSetNative();
@@ -998,6 +999,12 @@ public sealed class IndexWorkerEngine : IDisposable
         }
     }
 
+    static void CompactNativeHeap()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try { _ = HeapCompact(GetProcessHeap(), 0); } catch { }
+    }
+
     internal static bool TrimWorkingSetNative()
     {
         if (!OperatingSystem.IsWindows()) return false;
@@ -1065,4 +1072,10 @@ public sealed class IndexWorkerEngine : IDisposable
 
     [DllImport("psapi.dll", SetLastError = true)]
     static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GetProcessHeap();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern UIntPtr HeapCompact(IntPtr hHeap, uint flags);
 }

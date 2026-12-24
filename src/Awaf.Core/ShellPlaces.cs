@@ -262,6 +262,16 @@ public static partial class ShellPlaces
         }
     }
 
+    /// <summary>
+    /// Drops every process-wide Shell place snapshot (Windows Quick Access pins, quick places, resolved Downloads
+    /// path and drives) so explicit memory release/tray idle can reclaim them; each refills lazily on next access.
+    /// </summary>
+    public static void ReleaseCaches()
+    {
+        InvalidateWindowsQuickAccessCache();
+        InvalidateDrivesCache();
+    }
+
     static string SafeFormat(DriveInfo drive) { try { return drive.DriveFormat; } catch { return ""; } }
     static long SafeTotal(DriveInfo drive) { try { return drive.TotalSize; } catch { return 0; } }
     static long SafeFree(DriveInfo drive) { try { return drive.AvailableFreeSpace; } catch { return 0; } }

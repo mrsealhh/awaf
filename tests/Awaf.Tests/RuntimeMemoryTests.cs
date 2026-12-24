@@ -52,6 +52,67 @@ public sealed class RuntimeMemoryTests
     }
 
     [Fact]
+    public void MemoryBudget_AggressiveProfiles_SolidStaysTightestAndBounded()
+    {
+        var solid = MemoryBudget.Solid;
+        var styled = MemoryBudget.Styled;
+        Assert.InRange(MemoryBudget.StartupTrimDelayMs, 200, 1200);
+        Assert.InRange(MemoryBudget.TrimCoalesceMs, 500, 2500);
+        Assert.InRange(MemoryBudget.PostUseTrimDelayMs, 100, 600);
+        Assert.True(solid.ShellIconMaxEntries <= 48);
+        Assert.True(solid.ShellIconMaxBytes <= 1L * 1024 * 1024);
+        Assert.True(solid.RenderImageCacheBytes <= 2L * 1024 * 1024);
+        Assert.True(solid.RenderGlyphCacheBytes <= 1L * 1024 * 1024);
+        Assert.True(solid.RetainedImageBytes <= 4L * 1024 * 1024);
+        Assert.True(solid.RetainedEncodedBytes <= 2L * 1024 * 1024);
+        Assert.True(solid.TextShapeCacheEntries <= 256);
+        Assert.True(solid.ThumbnailCacheMaxEntries <= 24);
+        Assert.True(solid.ThumbnailCacheMaxBytes <= 8L * 1024 * 1024);
+        Assert.True(solid.PendingThumbnailMaxEntries <= 8);
+        Assert.True(solid.PendingThumbnailMaxBytes <= 2L * 1024 * 1024);
+        Assert.True(solid.PreviewImageMaxEntries <= 3);
+        Assert.True(solid.PreviewImageMaxBytes <= 6L * 1024 * 1024);
+        Assert.True(styled.ShellIconMaxEntries > solid.ShellIconMaxEntries);
+        Assert.True(styled.RenderImageCacheBytes > solid.RenderImageCacheBytes);
+        Assert.True(styled.RetainedImageBytes > solid.RetainedImageBytes);
+        Assert.True(styled.ThumbnailCacheMaxEntries > solid.ThumbnailCacheMaxEntries);
+        Assert.True(styled.ThumbnailCacheMaxBytes > solid.ThumbnailCacheMaxBytes);
+        Assert.True(styled.PreviewImageMaxBytes > solid.PreviewImageMaxBytes);
+    }
+
+    [Fact]
+    public void RuntimeMemory_TrimNow_ReleaseAll_ClearsShellIconsAndPlacesCaches()
+    {
+        ResetIcons();
+        RuntimeMemory.DetachHost();
+        RuntimeMemory.ResetCoalesceForTests();
+        ShellIconService.ConfigureBudget(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes);
+        ShellIconService.ResolverOverride = _ => Pixels(16, estimated: 512);
+        try
+        {
+            for (int i = 0; i < 6; i++) Assert.NotNull(ShellIconService.GetIconForExtension(".releaseall" + i));
+            Assert.True(ShellIconService.Stats.Count > 0);
+            var quickBefore = ShellPlaces.GetQuickPlaces();
+            int fullBefore = RuntimeMemory.FullReleaseTrimCount;
+
+            Assert.True(RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false, releaseAll: true));
+            Assert.Equal(0, ShellIconService.Stats.Count);
+            Assert.True(RuntimeMemory.FullReleaseTrimCount > fullBefore);
+            Assert.NotSame(quickBefore, ShellPlaces.GetQuickPlaces());
+
+            // Caches stay usable and refill within the active budget after release.
+            Assert.NotNull(ShellIconService.GetIconForExtension(".releaseall-after"));
+            Assert.True(ShellIconService.Stats.Count <= MemoryBudget.ShellIconMaxEntries);
+        }
+        finally
+        {
+            ResetIcons();
+            ShellIconService.ConfigureBudget(MemoryBudget.ShellIconMaxEntries, MemoryBudget.ShellIconMaxBytes);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
+    }
+
+    [Fact]
     public void ShellIconService_Defaults_UseMemoryBudget()
     {
         Assert.Equal(MemoryBudget.ShellIconMaxEntries, ShellIconService.MaxEntries);

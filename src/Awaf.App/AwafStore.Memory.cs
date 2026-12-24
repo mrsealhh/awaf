@@ -135,6 +135,7 @@ public sealed partial class AwafStore
             }
         }
         catch { }
+        try { ReleasePreviewPayloads(); } catch { }
         try { CancelPendingShellIcons(); } catch { }
         if (ThumbnailLoadsInFlight > 0) backgroundWorkCancelled = true;
 
@@ -147,10 +148,10 @@ public sealed partial class AwafStore
         long heapBefore = SafeManagedHeapBytes();
 
         try { ClearThumbnails(); } catch { }
-        try { TrimIndexWorkerMemory(); } catch { }
+        try { SuspendIndexWorker(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
         bool trimmed = false;
-        try { trimmed = RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false); } catch { }
+        try { trimmed = RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false, releaseAll: true); } catch { }
 
         long heapAfter = SafeManagedHeapBytes();
         var summary = new MemoryReleaseSummary(
@@ -197,12 +198,13 @@ public sealed partial class AwafStore
             }
         }
         catch { }
+        try { ReleasePreviewPayloads(); } catch { }
         try { CancelPendingShellIcons(); } catch { }
         try { SuspendBackdropForTrayIdleCore(); } catch { }
         try { ClearThumbnails(); } catch { }
-        try { TrimIndexWorkerMemory(); } catch { }
+        try { SuspendIndexWorker(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
-        try { RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false); } catch { }
+        try { RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false, releaseAll: true); } catch { }
     }
 
     /// <summary>
@@ -263,6 +265,19 @@ public sealed partial class AwafStore
         if (_backdropService.CurrentSource is null && !_backdropService.HasCached) return;
         _backdropService.Clear();
         _trayIdleBackdropSuspended = true;
+    }
+
+    /// <summary>
+    /// Drops transient preview/Quick Look payloads (file bytes, document summaries, highlighted text) while preserving
+    /// tabs, selection, listing rows and view preferences. Visible panes reload lazily on the next selection change.
+    /// </summary>
+    void ReleasePreviewPayloads()
+    {
+        if (QuickLookOpen.Peek()) CloseQuickLook();
+        else if (QuickLook.Value.Data is not null || QuickLook.Value.Loading)
+            QuickLook.Value = new PreviewTargetState(null, false);
+        if (Preview.Value.Data is not null || Preview.Value.Loading)
+            Preview.Value = new PreviewTargetState(null, false);
     }
 
     void RestoreBackdropForTrayIdleCore()

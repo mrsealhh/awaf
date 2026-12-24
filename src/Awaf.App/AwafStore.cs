@@ -430,6 +430,7 @@ public sealed partial class AwafStore : IDisposable
     {
         _window = window;
         IsMaximized.Value = window.WindowState == WindowState.Maximized;
+        window.Deactivated += _ => SchedulePostUseMemoryTrim();
         window.StateChanged += w =>
         {
             IsMaximized.Value = w.WindowState == WindowState.Maximized;
@@ -689,6 +690,7 @@ public sealed partial class AwafStore : IDisposable
                 Preview.Value = new PreviewTargetState(null, false);
                 TabsVersion.Value++;
                 ScheduleRecoverySnapshot();
+                SchedulePostUseMemoryTrim();
                 return true;
             }
             return false;
@@ -721,6 +723,7 @@ public sealed partial class AwafStore : IDisposable
             Persist();
             FocusListSoon();
             StartupTrace.MarkOnce("listing-loaded");
+            SchedulePostUseMemoryTrim();
             if (!fresh)
             {
                 // Stale/dirty entry: keep the cached rows visible and revalidate silently in the background.
@@ -778,6 +781,7 @@ public sealed partial class AwafStore : IDisposable
         RefreshPreviewForSelection();
         Persist();
         FocusListSoon();
+        SchedulePostUseMemoryTrim();
         return true;
     }
 
@@ -1464,12 +1468,14 @@ public sealed partial class AwafStore : IDisposable
 
     public void TogglePreview()
     {
-        ShowPreview.Value = !ShowPreview.Peek();
+        bool wasPreview = ShowPreview.Peek();
+        ShowPreview.Value = !wasPreview;
         if (ShowPreview.Peek()) RefreshPreviewForSelection();
         else
         {
             CancelPreview();
             Preview.Value = new PreviewTargetState(null, false);
+            SchedulePostUseMemoryTrim();
         }
         SyncSecondaryPreviewVisibility();
         Persist();
