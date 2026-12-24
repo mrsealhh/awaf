@@ -22,8 +22,52 @@ public static class Program
         if (args.Length >= 3 && string.Equals(args[0], UpdateInstaller.ApplyArgument, StringComparison.OrdinalIgnoreCase))
             return UpdateInstaller.RunApplyUpdate(args[1], args[2]);
 
+        // Resident per-user Agent Broker over a current-user-only named pipe. Spawned on demand by --mcp;
+        // never initializes the store, UI, single-instance mutex, index worker or settings writes.
+        if (args.Length > 0 && string.Equals(args[0], "--agent-broker", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var current = System.Diagnostics.Process.GetCurrentProcess();
+                current.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal;
+            }
+            catch
+            {
+                // Priority lowering is best-effort.
+            }
+            AwafSettings brokerSettings = SettingsStore.LoadReadOnly(AppPaths.SettingsFile);
+            McpServerOptions brokerMcpOptions = BuildMcpOptions(brokerSettings, args);
+            var brokerOptions = new AgentBrokerOptions
+            {
+                McpOptions = brokerMcpOptions,
+                IdleTimeout = AgentBroker.ResolveIdleTimeout(AgentBroker.ParseIdleSecondsArgument(args)),
+            };
+            using var brokerCts = new CancellationTokenSource();
+            ConsoleCancelEventHandler brokerCancelHandler = (_, e) =>
+            {
+                e.Cancel = true;
+                try { brokerCts.Cancel(); } catch { }
+            };
+            try { Console.CancelKeyPress += brokerCancelHandler; } catch { }
+            try
+            {
+                return AgentBrokerServer.RunAsync(brokerOptions, brokerOptions.IdleTimeout, brokerCts.Token).GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // Broker exits quietly; --mcp clients fall back to direct in-process serving.
+                return 0;
+            }
+            finally
+            {
+                try { Console.CancelKeyPress -= brokerCancelHandler; } catch { }
+            }
+        }
+
         // Local MCP server over stdio: no store, no window, no settings writes, no update checks.
         // Read-only by default; write operations and the audit ledger are driven by persisted settings + CLI flags.
+        // By default the session is proxied to the resident per-user Agent Broker, with transparent fallback
+        // to a direct in-process session when the broker cannot be reached or spawned.
         if (args.Length > 0 && string.Equals(args[0], "--mcp", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length > 1 && (args[1] is "--help" or "-h"))
@@ -36,21 +80,13 @@ public static class Program
                 return 0;
             }
             AwafSettings mcpSettings = SettingsStore.LoadReadOnly(AppPaths.SettingsFile);
-            bool allowWrite = mcpSettings.McpAllowWrite;
-            bool auditEnabled = mcpSettings.McpAuditEnabled;
+            McpServerOptions mcpOptions = BuildMcpOptions(mcpSettings, args);
+            bool noBroker = false;
             for (int i = 1; i < args.Length; i++)
             {
-                if (string.Equals(args[i], "--allow-write", StringComparison.OrdinalIgnoreCase)) allowWrite = true;
-                else if (string.Equals(args[i], "--no-audit", StringComparison.OrdinalIgnoreCase)) auditEnabled = false;
+                if (string.Equals(args[i], "--no-broker", StringComparison.OrdinalIgnoreCase)) noBroker = true;
             }
-            var mcpOptions = new McpServerOptions
-            {
-                AllowWrite = allowWrite,
-                AllowedRoots = mcpSettings.McpAllowedRoots,
-                AllowPermanentDelete = mcpSettings.McpAllowPermanentDelete,
-                AuditEnabled = auditEnabled,
-                LedgerPath = AppPaths.AgentLedgerFile,
-            };
+            double? idleSecondsArg = AgentBroker.ParseIdleSecondsArgument(args);
             try
             {
                 Console.InputEncoding = new System.Text.UTF8Encoding(false);
@@ -64,6 +100,36 @@ public static class Program
             using var stdout = Console.OpenStandardOutput();
             using var reader = new StreamReader(stdin, new System.Text.UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
             using var writer = new StreamWriter(stdout, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+            bool brokerDisabled = noBroker || AgentBroker.IsBrokerDisabledByEnvironment() || !OperatingSystem.IsWindows();
+            if (!brokerDisabled)
+            {
+                var spawnArgs = new List<string>();
+                for (int i = 1; i < args.Length; i++)
+                {
+                    if (string.Equals(args[i], "--allow-write", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(args[i], "--no-audit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        spawnArgs.Add(args[i]);
+                    }
+                    else if (string.Equals(args[i], "--idle-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        if (AgentBroker.TryParseSeconds(args[i + 1], out double parsedIdle))
+                        {
+                            spawnArgs.Add("--idle-seconds");
+                            spawnArgs.Add(parsedIdle.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                        i++;
+                    }
+                }
+                var brokerOptions = new AgentBrokerOptions
+                {
+                    PipeName = AgentBroker.ResolvePipeName(),
+                    IdleTimeout = AgentBroker.ResolveIdleTimeout(idleSecondsArg),
+                    SpawnArguments = spawnArgs,
+                };
+                if (AgentBrokerClient.TryRunProxy(reader, writer, Console.Error, brokerOptions, CancellationToken.None, out int proxyExit))
+                    return proxyExit;
+            }
             return LocalMcpServer.Run(reader, writer, Console.Error, mcpOptions, CancellationToken.None);
         }
 
@@ -228,6 +294,25 @@ public static class Program
         {
             singleInstance?.Dispose();
         }
+    }
+
+    static McpServerOptions BuildMcpOptions(AwafSettings settings, string[] args)
+    {
+        bool allowWrite = settings.McpAllowWrite;
+        bool auditEnabled = settings.McpAuditEnabled;
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--allow-write", StringComparison.OrdinalIgnoreCase)) allowWrite = true;
+            else if (string.Equals(args[i], "--no-audit", StringComparison.OrdinalIgnoreCase)) auditEnabled = false;
+        }
+        return new McpServerOptions
+        {
+            AllowWrite = allowWrite,
+            AllowedRoots = settings.McpAllowedRoots,
+            AllowPermanentDelete = settings.McpAllowPermanentDelete,
+            AuditEnabled = auditEnabled,
+            LedgerPath = AppPaths.AgentLedgerFile,
+        };
     }
 
     static void RegisterErrorHandlers()
