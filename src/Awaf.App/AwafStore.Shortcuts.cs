@@ -224,6 +224,7 @@ public sealed partial class AwafStore
             case "delete": DeleteSelection(false); return true;
             case "delete-permanent": DeleteSelection(true); return true;
             case "select-all": if (IsSecondaryActive) SelectSecondaryAll(); else SelectAll(); return true;
+            case "invert-selection": InvertSelection(); return true;
             case "toggle-hidden": ToggleHidden(); return true;
             case "quick-look": OpenQuickLook(); return true;
             case "view-details": SetViewMode(Awaf.App.ViewMode.Details); return true;
