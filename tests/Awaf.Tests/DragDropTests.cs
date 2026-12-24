@@ -953,7 +953,7 @@ public sealed class DragDropTests
         Assert.Contains("复制", store.DragHint);
 
         PointerUp(app, to, KeyModifiers.Control);
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(archive, "Beta.txt")) && !store.IsDraggingEntries));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(archive, "Beta.txt")) && !store.IsDraggingEntries && store.HistoryEntries.Count > 0));
         app.Pump(3);
         Assert.True(File.Exists(ws.PathOf("root/Data/Beta.txt")));
         Assert.Equal("beta", File.ReadAllText(Path.Combine(archive, "Beta.txt")));

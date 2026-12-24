@@ -77,9 +77,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **AwAUI 0.3.16**: upgraded package references from 0.2.26 (removed obsolete `UsePlatformDetect()` / `UseDefaultTextEngine()` calls, added a `AppPaths` alias for the new `AwAUI.Platform.AppPaths`). About/settings/footer/home/sidebar version labels now read the live assembly versions (`CurrentVersionText` / `CurrentAwAuiVersionText`) instead of hardcoded `v0.15.0` / `AwAUI 0.2.26` strings.
 - **Tests**: 2 new `WindowFrameFixTests` (full-window client rect while attached, native frame restored after dispose, duplicate-attach rejection, headless safety) plus the 3 tray/session regression groups; full suite **1073 / 1073** pass; Release 0 warnings / 0 errors; live smoke verified edge-to-edge chrome with no outer frame, preserved DWM shadow, native hit-test codes (caption / resize / min / max / close), stable maximize/restore sizing and dynamic v0.15.2 version labels.
 
+## [0.16.0] - 2026-12-24
+
+**Orion milestone: real system clipboard interop, native Explorer operation parity, and aggressive resident-memory release.**
+
+### Added / Changed
+
+- **System clipboard**: copy/cut/paste writes and reads the real Windows clipboard (`CF_HDROP` + `Preferred DropEffect` + `CF_UNICODETEXT`), interoperating with Explorer and other apps; `WM_CLIPBOARDUPDATE` monitor syncs external file clips and cut visuals; cut paste clears only the matching clipboard snapshot; internal fallback remains on write failure.
+- **Native operations**: invert selection / select none across primary, secondary, search and virtual views (`Ctrl+Shift+I`); native "paste shortcut" creating `.lnk` files via manual `IShellLinkW`/`IPersistFile` COM vtables with unique non-overwriting names; grouped background "New" menu.
+- **Memory squeeze**: `ConserveMemory=7`, `RetainVM=false`, non-concurrent workstation GC; tighter solid/styled cache budgets; faster startup, coalesced and post-use trims plus release-all path (Shell icons, Shell places, preview payloads, text caches); post-navigation/deactivate trims; index worker idle shutdown (60 s), 4 roots / 64 MB cache, suspended on release/tray idle and lazily respawned.
+- **Quality**: **1098 / 1098** tests pass (25 new); Release 0 warnings / 0 errors; 28 headless screenshots zero diagnostics; real clipboard payloads, `WM_CLIPBOARDUPDATE` listener, worker protocol, CLI/MCP and silent installer checks verified.
+
 ## [Unreleased]
 
-- v0.16 / v1.0 follow-ups: NTFS USN Journal incremental index, bilingual runtime switch, plugin providers and signing.
+- v0.17 / v1.0 follow-ups: NTFS USN Journal incremental index, bilingual runtime switch, plugin providers and signing.
 
 ## [0.11.0] - 2026-12-23
 
@@ -591,7 +602,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.0
 [0.15.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.2
 [0.15.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.1
 [0.15.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.0
