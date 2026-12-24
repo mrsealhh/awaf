@@ -83,6 +83,7 @@ public sealed partial class AwafStore
 
     public void OpenSettings()
     {
+        if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CommandOpen.Value = false;
         RefreshBackdrop();
         SettingsOpen.Value = true;

@@ -300,6 +300,7 @@ public sealed partial class AwafStore
     public void OpenQuickSearch()
     {
         if (_disposed) return;
+        if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CloseContextMenu();
         CloseTabMenu();
         if (CommandOpen.Peek()) CloseCommandPalette();

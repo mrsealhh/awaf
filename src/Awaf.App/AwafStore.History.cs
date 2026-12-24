@@ -58,6 +58,7 @@ public sealed partial class AwafStore
     public void OpenHistory()
     {
         if (_disposed) return;
+        if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CloseContextMenu();
         CloseTabMenu();
         CommandOpen.Value = false;

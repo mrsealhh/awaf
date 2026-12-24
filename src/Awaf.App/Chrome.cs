@@ -563,6 +563,7 @@ public sealed class SidebarView : Component
             Children =
             [
                 Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", tooltip: $"设置 ({store.EffectiveShortcutDisplay("settings")})", iconSize: "15px"),
+                Ui.IconButton("side-agent-activity", UiIcons.Sparkles, "AI 活动", _ => store.OpenAgentActivity(), "icon-btn side-agent-activity", size: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
                 new Text("v" + AwafStore.CurrentVersionText) { Class = (ClassValue)"side-version" },
             ],

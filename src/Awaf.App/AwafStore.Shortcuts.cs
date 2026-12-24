@@ -69,6 +69,17 @@ public sealed partial class AwafStore
         string lower = key.ToLowerInvariant();
 
         // Overlays get first refusal so their keys never leak into the file list.
+        if (AgentActivityOpen.Peek())
+        {
+            if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseAgentActivity();
+                return true;
+            }
+            // The modal AI activity view keeps focused buttons working and swallows other shortcuts.
+            if (IsButtonTarget(e) && (key == " " || key.Equals("Enter", StringComparison.OrdinalIgnoreCase))) return false;
+            return true;
+        }
         if (HistoryOpen.Peek())
         {
             if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
