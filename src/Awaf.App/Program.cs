@@ -197,9 +197,10 @@ public static class Program
             builder.UseDefaultTextEngine().ConfigureHost((host, ctx) =>
             {
                 host.UseFluentTheme();
-                store.RegisterHost(host.Root);
+                // ConfigureHost runs for every UIHost (including short-lived popup windows); only the primary host
+                // may become the store's root and the runtime memory host.
+                if (store.RegisterHost(host.Root)) RuntimeMemory.AttachHost(host, renderer);
                 RuntimeMemory.AttachStore(store);
-                RuntimeMemory.AttachHost(host, renderer);
             });
             StartupTrace.Mark("run-application");
             return builder.RunApplication(new AwafDesktopApplication(store, singleInstance), args);

@@ -22,6 +22,7 @@ public enum TrayNotifyAction
     None,
     ShowWindow,
     ContextMenu,
+    /// <summary>Legacy value; tray icon notifications never toggle/hide anymore (explicit menu commands still do).</summary>
     ToggleWindow,
 }
 
@@ -86,11 +87,10 @@ public static class TrayNotify
 
     public static TrayNotifyAction Classify(int mouseMessage)
     {
-        // Left click toggles show/hide; double click always restores. Version 4 sends NIN_SELECT before
-        // WM_LBUTTONDBLCLK, so a double click ends with ShowWindow regardless of the intermediate toggle.
-        if (mouseMessage is NIN_SELECT or NIN_KEYSELECT or WM_LBUTTONUP)
-            return TrayNotifyAction.ToggleWindow;
-        if (mouseMessage == WM_LBUTTONDBLCLK)
+        // Left click / keyboard select / double click only restore and activate the window. NOTIFYICON_VERSION_4
+        // can deliver several of these for one gesture (NIN_SELECT, WM_LBUTTONUP, WM_LBUTTONDBLCLK); every one maps
+        // to the idempotent show action so repeated notifications can never hide or flicker the window.
+        if (mouseMessage is NIN_SELECT or NIN_KEYSELECT or WM_LBUTTONUP or WM_LBUTTONDBLCLK)
             return TrayNotifyAction.ShowWindow;
         if (mouseMessage is WM_CONTEXTMENU or WM_RBUTTONUP)
             return TrayNotifyAction.ContextMenu;
@@ -400,10 +400,7 @@ public sealed class TrayIconService : IDisposable
                 case WM_TRAYICON:
                 {
                     int mouseMessage = (int)((long)lParam & 0xFFFF);
-                    TrayNotifyAction action = TrayNotify.Classify(mouseMessage);
-                    if (action == TrayNotifyAction.ToggleWindow) Dispatch(TrayCommand.ToggleWindow);
-                    else if (action == TrayNotifyAction.ShowWindow) Dispatch(TrayCommand.ShowWindow);
-                    else if (action == TrayNotifyAction.ContextMenu) ShowContextMenu();
+                    HandleNotifyMessage(mouseMessage);
                     return IntPtr.Zero;
                 }
             }
@@ -413,6 +410,18 @@ public sealed class TrayIconService : IDisposable
             AppPaths.Log("tray-wndproc", ex);
         }
         return DefWindowProcW(hWnd, msg, wParam, lParam);
+    }
+
+    /// <summary>
+    /// Test seam mirroring the WM_TRAYICON WindowProc branch: classifies one notification mouse message and dispatches
+    /// the show/context-menu action. Left clicks never reach the window toggle command.
+    /// </summary>
+    internal void HandleNotifyMessage(int mouseMessage)
+    {
+        if (_disposed) return;
+        TrayNotifyAction action = TrayNotify.Classify(mouseMessage);
+        if (action == TrayNotifyAction.ShowWindow) Dispatch(TrayCommand.ShowWindow);
+        else if (action == TrayNotifyAction.ContextMenu) ShowContextMenu();
     }
 
     void ShowContextMenu()

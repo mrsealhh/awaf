@@ -3,6 +3,7 @@ using Awaf.App;
 using Awaf.Core;
 using AwAUI;
 using AwAUI.Platform;
+using AwAUI.Threading;
 using AwAUI.UI;
 
 namespace Awaf.Tests;
@@ -56,11 +57,11 @@ public sealed class TraySessionTests
     }
 
     [Fact]
-    public void TrayNotify_Classify_LeftTogglesDoubleClickShowsRightOpensMenu()
+    public void TrayNotify_Classify_LeftClicksAndKeyboardSelectShowRightOpensMenu()
     {
-        Assert.Equal(TrayNotifyAction.ToggleWindow, TrayNotify.Classify(TrayNotify.NIN_SELECT));
-        Assert.Equal(TrayNotifyAction.ToggleWindow, TrayNotify.Classify(TrayNotify.NIN_KEYSELECT));
-        Assert.Equal(TrayNotifyAction.ToggleWindow, TrayNotify.Classify(TrayNotify.WM_LBUTTONUP));
+        Assert.Equal(TrayNotifyAction.ShowWindow, TrayNotify.Classify(TrayNotify.NIN_SELECT));
+        Assert.Equal(TrayNotifyAction.ShowWindow, TrayNotify.Classify(TrayNotify.NIN_KEYSELECT));
+        Assert.Equal(TrayNotifyAction.ShowWindow, TrayNotify.Classify(TrayNotify.WM_LBUTTONUP));
         Assert.Equal(TrayNotifyAction.ShowWindow, TrayNotify.Classify(TrayNotify.WM_LBUTTONDBLCLK));
         Assert.Equal(TrayNotifyAction.ContextMenu, TrayNotify.Classify(TrayNotify.WM_CONTEXTMENU));
         Assert.Equal(TrayNotifyAction.ContextMenu, TrayNotify.Classify(TrayNotify.WM_RBUTTONUP));
@@ -210,31 +211,52 @@ public sealed class TraySessionTests
     }
 
     [Fact]
-    public void TrayService_ToggleWindow_LeftClickTogglesAndDoubleClickAlwaysShows()
+    public void TrayService_MenuToggleWindow_StillTogglesExplicitly()
     {
         using var store = NewStore();
         using var service = NewHeadlessTray(store);
         service.Start();
         Assert.False(store.IsHiddenToTray);
 
+        // The tray menu's explicit "hide/show" item keeps toggle semantics.
         service.Dispatch(TrayCommand.ToggleWindow);
         Assert.True(store.IsHiddenToTray);
 
         service.Dispatch(TrayCommand.ToggleWindow);
         Assert.False(store.IsHiddenToTray);
         Assert.Equal(1, store.TrayShowCount);
+    }
 
-        // Double click: NIN_SELECT toggles first, then WM_LBUTTONDBLCLK forces ShowWindow.
+    [Fact]
+    public void TrayService_LeftClickNotificationBurst_ShowsNeverHidesAndIsIdempotent()
+    {
+        using var store = NewStore();
+        using var service = NewHeadlessTray(store);
+        service.Start();
+
+        // Hidden -> version 4 single/double-click burst restores once and stays visible through duplicates.
         store.HideWindowToTray();
-        service.Dispatch(TrayCommand.ToggleWindow);
-        service.Dispatch(TrayCommand.ShowWindow);
+        Assert.True(store.IsHiddenToTray);
+        service.HandleNotifyMessage(TrayNotify.NIN_SELECT);
         Assert.False(store.IsHiddenToTray);
-        Assert.Equal(3, store.TrayShowCount);
+        int shows = store.TrayShowCount;
+        service.HandleNotifyMessage(TrayNotify.WM_LBUTTONUP);
+        service.HandleNotifyMessage(TrayNotify.WM_LBUTTONDBLCLK);
+        Assert.False(store.IsHiddenToTray);
+        Assert.Equal(shows + 2, store.TrayShowCount);
 
-        // While visible, ShowWindow (double click) keeps the window visible.
-        service.Dispatch(TrayCommand.ShowWindow);
+        // Visible + single click / keyboard select never hides or flickers to tray.
+        shows = store.TrayShowCount;
+        service.HandleNotifyMessage(TrayNotify.NIN_SELECT);
+        service.HandleNotifyMessage(TrayNotify.WM_LBUTTONUP);
+        service.HandleNotifyMessage(TrayNotify.NIN_KEYSELECT);
         Assert.False(store.IsHiddenToTray);
-        Assert.Equal(4, store.TrayShowCount);
+        Assert.Equal(shows + 3, store.TrayShowCount);
+
+        // Hidden + keyboard selection also restores.
+        store.HideWindowToTray();
+        service.HandleNotifyMessage(TrayNotify.NIN_KEYSELECT);
+        Assert.False(store.IsHiddenToTray);
     }
 
     [Fact]
@@ -588,6 +610,90 @@ public sealed class TraySessionTests
         store.ShowTrayMenuAt(10, 10);
         Assert.Equal(2, windows.Count);
         store.DetachTrayMenuHost(host);
+    }
+
+    [Fact]
+    public void TrayMenu_BackgroundThreadShow_AlwaysMarshalsToUiDispatcher_AndReopensAfterDeactivate()
+    {
+        using var store = NewStore();
+        var dispatcher = new FakeUiDispatcher();
+        store.DispatcherOverride = dispatcher;
+        var windows = new List<FakeTrayMenuWindow>();
+        var host = new TrayMenuHost(store, (s, p) =>
+        {
+            var fake = new FakeTrayMenuWindow();
+            windows.Add(fake);
+            return fake;
+        }, (_, _) => new TrayMenuPlacementContext(1.0, new TrayWorkArea(0, 0, 1920, 1080)));
+        store.AttachTrayMenuHost(host);
+
+        for (int cycle = 0; cycle < 3; cycle++)
+        {
+            int postsBefore = dispatcher.PostCount;
+            store.ShowTrayMenuAt(100 + cycle * 10, 120);
+            // Never creates or opens a window on the calling (tray) thread.
+            Assert.Equal(postsBefore + 1, dispatcher.PostCount);
+            Assert.False(store.TrayMenuOpen.Peek());
+            Assert.False(host.IsVisible);
+            Assert.Equal(cycle, windows.Count);
+
+            dispatcher.RunOnUiThread(() => { });
+            Assert.True(store.TrayMenuOpen.Peek());
+            Assert.True(host.IsVisible);
+            Assert.Equal(cycle + 1, windows.Count);
+            var current = windows[cycle];
+            Assert.True(current.IsVisible);
+            Assert.Equal(1, current.ShowCount);
+            Assert.Equal(1, current.ActivateCount);
+
+            // A stale deactivation from an older popup must not close the new popup.
+            if (cycle > 0)
+            {
+                var stale = windows[cycle - 1];
+                dispatcher.RunOnUiThread(stale.RaiseDeactivated);
+                Assert.True(store.TrayMenuOpen.Peek());
+                Assert.True(host.IsVisible);
+                Assert.True(current.IsVisible);
+            }
+
+            // Click outside (deactivation on UI thread) closes the menu; next cycle reopens a fresh popup.
+            dispatcher.RunOnUiThread(current.RaiseDeactivated);
+            Assert.False(store.TrayMenuOpen.Peek());
+            Assert.False(host.IsVisible);
+            Assert.True(current.IsClosed);
+            Assert.Equal(1, current.CloseCount);
+        }
+
+        // Calling the host directly from the background thread also marshals.
+        int directPosts = dispatcher.PostCount;
+        host.ShowAt(50, 60);
+        Assert.Equal(directPosts + 1, dispatcher.PostCount);
+        Assert.False(host.IsVisible);
+        dispatcher.RunOnUiThread(() => { });
+        Assert.True(host.IsVisible);
+        Assert.Equal(4, windows.Count);
+
+        store.DetachTrayMenuHost(host);
+        host.CloseWindow();
+        store.DispatcherOverride = null;
+    }
+
+    [Fact]
+    public void Store_RegisterHost_IgnoresSecondaryPopupRoot_SoDispatcherSurvivesPopupClose()
+    {
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        var primary = store.UiRoot;
+        Assert.NotNull(primary);
+        var primaryDispatcher = store.Dispatcher;
+        Assert.NotNull(primaryDispatcher);
+
+        // Popup windows run the same ConfigureHost hook; their root must not replace the store's primary root.
+        var popupRoot = new UIRoot(primaryDispatcher);
+        Assert.False(store.RegisterHost(popupRoot));
+        Assert.Same(primary, store.UiRoot);
+        Assert.Same(primaryDispatcher, store.Dispatcher);
+        Assert.True(store.RegisterHost(primary!));
     }
 
     [Fact]
@@ -1139,6 +1245,38 @@ internal sealed class TrayMenuTestApplication : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (Lifetime is SingleViewApplicationLifetime single) single.MainView = _root;
+    }
+}
+
+/// <summary>Test dispatcher that only treats code run inside <see cref="RunOnUiThread"/> as UI-thread work.</summary>
+internal sealed class FakeUiDispatcher : IDispatcher
+{
+    readonly Queue<Action> _queue = new();
+    bool _onUiThread;
+
+    public int PostCount { get; private set; }
+
+    public bool CheckAccess() => _onUiThread;
+
+    public void Post(Action action)
+    {
+        PostCount++;
+        _queue.Enqueue(action);
+    }
+
+    public void RunOnUiThread(Action action)
+    {
+        Assert.False(_onUiThread);
+        _onUiThread = true;
+        try
+        {
+            action();
+            while (_queue.Count > 0) _queue.Dequeue()();
+        }
+        finally
+        {
+            _onUiThread = false;
+        }
     }
 }
 

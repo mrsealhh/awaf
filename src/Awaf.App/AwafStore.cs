@@ -392,8 +392,16 @@ public sealed partial class AwafStore : IDisposable
 
     // ---- Host wiring -----------------------------------------------------------------------------------
 
-    public void RegisterHost(UIRoot root)
+    /// <summary>
+    /// Registers the primary (main window) UI root. Popup windows created later by AwAUI go through the same host
+    /// configuration hook, so their short-lived roots must never replace the store's primary root: otherwise closing a
+    /// popup clears its Root.Host and leaves <see cref="Dispatcher"/> null, forcing tray/menu work onto the caller thread.
+    /// Returns true when <paramref name="root"/> is the primary root.
+    /// </summary>
+    public bool RegisterHost(UIRoot root)
     {
+        if (_disposed || root is null) return false;
+        if (_uiRoot is not null && !ReferenceEquals(_uiRoot, root)) return false;
         HookRootLayout(root);
         _uiRoot = root;
         RuntimeMemory.TryApplyHostCacheBudgets(root, CurrentMemoryBudget);
@@ -409,6 +417,7 @@ public sealed partial class AwafStore : IDisposable
         FlushPendingUiActions();
         AnnounceRecoveredSessionIfNeeded();
         AnnouncePendingOperationJournalsIfNeeded();
+        return true;
     }
 
     public void AttachWindow(Window window)
