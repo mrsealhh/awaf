@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -5,8 +6,10 @@ using System.Text.Json;
 namespace Awaf.Core;
 
 /// <summary>
-/// Local, read-only MCP server speaking JSON-RPC 2.0 over newline-delimited stdio.
+/// Local MCP server speaking JSON-RPC 2.0 over newline-delimited stdio.
+/// Read tools are always available; write tools are gated by <see cref="McpServerOptions"/> and <see cref="McpPolicy"/>.
 /// No sockets, no listening ports, no UI, no settings writes and no stdout output other than JSON-RPC responses.
+/// Direct <c>Run(reader, writer, error, ct)</c> calls use read-only options with audit disabled.
 /// </summary>
 public static class LocalMcpServer
 {
@@ -20,12 +23,16 @@ public static class LocalMcpServer
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    sealed class ToolArgumentException(string message) : Exception(message);
+    internal sealed class ToolArgumentException(string message) : Exception(message);
 
-    public static int Run(TextReader input, TextWriter output, TextWriter? error = null, CancellationToken ct = default)
+    public static int Run(TextReader input, TextWriter output, TextWriter? error = null, CancellationToken ct = default) =>
+        Run(input, output, error, new McpServerOptions(), ct);
+
+    public static int Run(TextReader input, TextWriter output, TextWriter? error, McpServerOptions options, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
+        var context = new McpToolContext(options ?? new McpServerOptions());
         try
         {
             while (true)
@@ -42,7 +49,7 @@ public static class LocalMcpServer
 
                 try
                 {
-                    ProcessLine(line, output);
+                    ProcessLine(line, output, context);
                 }
                 catch (OperationCanceledException)
                 {
@@ -108,7 +115,7 @@ public static class LocalMcpServer
         return tooLong ? "" : sb.ToString();
     }
 
-    static void ProcessLine(string line, TextWriter output)
+    static void ProcessLine(string line, TextWriter output, McpToolContext context)
     {
         JsonDocument doc;
         try
@@ -122,11 +129,11 @@ public static class LocalMcpServer
         }
         using (doc)
         {
-            HandleRoot(doc.RootElement, output);
+            HandleRoot(doc.RootElement, output, context);
         }
     }
 
-    static void HandleRoot(JsonElement root, TextWriter output)
+    static void HandleRoot(JsonElement root, TextWriter output, McpToolContext context)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
@@ -185,7 +192,7 @@ public static class LocalMcpServer
         switch (method)
         {
             case "initialize":
-                HandleInitialize(root, id, output);
+                HandleInitialize(root, id, output, context);
                 return;
             case "ping":
                 WriteResult(output, id, static w => { w.WriteStartObject(); w.WriteEndObject(); });
@@ -194,7 +201,7 @@ public static class LocalMcpServer
                 WriteResult(output, id, WriteToolsList);
                 return;
             case "tools/call":
-                HandleToolsCall(root, id, output);
+                HandleToolsCall(root, id, output, context);
                 return;
             default:
                 WriteError(output, id, -32601, $"未知方法：{method}");
@@ -202,7 +209,7 @@ public static class LocalMcpServer
         }
     }
 
-    static void HandleInitialize(JsonElement root, JsonElement id, TextWriter output)
+    static void HandleInitialize(JsonElement root, JsonElement id, TextWriter output, McpToolContext context)
     {
         string? requested = null;
         if (root.TryGetProperty("params", out JsonElement parameters) && parameters.ValueKind != JsonValueKind.Null)
@@ -220,6 +227,13 @@ public static class LocalMcpServer
                     return;
                 }
                 requested = pv.GetString();
+            }
+            if (parameters.TryGetProperty("clientInfo", out JsonElement clientInfo) && clientInfo.ValueKind == JsonValueKind.Object)
+            {
+                if (clientInfo.TryGetProperty("name", out JsonElement clientName) && clientName.ValueKind == JsonValueKind.String)
+                    context.Session.ClientName = CleanIdentity(clientName.GetString()) ?? context.Session.ClientName;
+                if (clientInfo.TryGetProperty("version", out JsonElement clientVersion) && clientVersion.ValueKind == JsonValueKind.String)
+                    context.Session.ClientVersion = CleanIdentity(clientVersion.GetString()) ?? context.Session.ClientVersion;
             }
         }
 
@@ -242,7 +256,7 @@ public static class LocalMcpServer
         });
     }
 
-    static void HandleToolsCall(JsonElement root, JsonElement id, TextWriter output)
+    static void HandleToolsCall(JsonElement root, JsonElement id, TextWriter output, McpToolContext context)
     {
         if (!root.TryGetProperty("params", out JsonElement parameters) || parameters.ValueKind != JsonValueKind.Object)
         {
@@ -274,15 +288,25 @@ public static class LocalMcpServer
         string toolName = nameElement.GetString()!;
         string text;
         bool isError;
+        var audit = new McpToolAuditInfo();
+        long startTimestamp = Stopwatch.GetTimestamp();
         try
         {
-            (text, isError) = CallTool(toolName, arguments);
+            (text, isError) = CallTool(toolName, arguments, context, audit);
         }
         catch (ToolArgumentException ex)
         {
             text = LocalJson.Error(ex.Message);
             isError = true;
+            audit.Error = ex.Message;
         }
+        catch (Exception ex)
+        {
+            text = LocalJson.Error("操作失败：" + DirectoryLister.FriendlyError(ex));
+            isError = true;
+            audit.Error = DirectoryLister.FriendlyError(ex);
+        }
+        double durationMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
 
         WriteResult(output, id, w =>
         {
@@ -296,72 +320,207 @@ public static class LocalMcpServer
             w.WriteBoolean("isError", isError);
             w.WriteEndObject();
         });
+
+        if (context.Options.AuditEnabled && !string.IsNullOrWhiteSpace(context.Options.LedgerPath))
+        {
+            string? error = AgentLedger.ShortError(audit.Error);
+            var record = new AgentAuditRecord
+            {
+                TimestampUtc = DateTime.UtcNow,
+                SessionId = context.Session.SessionId,
+                Client = context.Session.EffectiveClient,
+                ClientVersion = context.Session.ClientVersion,
+                ParentProcess = context.Session.ParentProcessName,
+                ProcessId = context.Session.ProcessId,
+                Tool = toolName,
+                Category = audit.Category,
+                Operation = audit.Operation,
+                Query = audit.Query,
+                Paths = NormalizeAuditPaths(audit.Paths),
+                Count = audit.Count,
+                Bytes = audit.Bytes,
+                DurationMs = durationMs,
+                Success = !isError && !audit.Blocked,
+                Blocked = audit.Blocked,
+                DryRun = audit.DryRun,
+                Error = error,
+            };
+            AgentLedger.Append(context.Options.LedgerPath, record);
+        }
     }
 
-    static (string Text, bool IsError) CallTool(string name, JsonElement args)
+    static IReadOnlyList<string> NormalizeAuditPaths(IEnumerable<string>? raw)
+    {
+        var result = new List<string>();
+        if (raw is null) return result;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string item in raw)
+        {
+            if (string.IsNullOrWhiteSpace(item)) continue;
+            string normalized = item.Trim();
+            if (PathUtil.TryNormalize(normalized, null, out string full, out _)) normalized = full;
+            normalized = AgentLedger.Truncate(normalized, AgentLedger.MaxPathLength) ?? "";
+            if (normalized.Length == 0) continue;
+            if (!seen.Add(normalized)) continue;
+            result.Add(normalized);
+            if (result.Count >= AgentLedger.MaxPaths) break;
+        }
+        return result;
+    }
+
+    static string? CleanIdentity(string? value)
+    {
+        string text = (value ?? "").Trim();
+        if (text.Length == 0) return null;
+        return text.Length > 128 ? text[..128] : text;
+    }
+
+    static string? TryGetAuditString(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value)) return null;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    static List<string> TryGetAuditStringList(JsonElement args, string name)
+    {
+        var list = new List<string>();
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+            return list;
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                string? text = item.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) list.Add(text);
+            }
+        }
+        return list;
+    }
+
+    static void AuditReadError(McpToolAuditInfo audit, string? error)
+    {
+        if (!string.IsNullOrEmpty(error)) audit.Error = error;
+    }
+
+    static (string Text, bool IsError) CallTool(string name, JsonElement args, McpToolContext context, McpToolAuditInfo audit)
     {
         switch (name)
         {
             case "awaf_list_directory":
             {
+                audit.Category = "list";
+                audit.Operation = "read";
+                string? auditPath = TryGetAuditString(args, "path");
+                if (auditPath is not null) audit.Paths.Add(auditPath);
                 string path = RequireString(args, "path");
                 int? limit = OptionalInt(args, "limit");
                 bool showHidden = OptionalBool(args, "show_hidden") ?? false;
                 LocalListDirectoryResult result = LocalTools.ListDirectory(path, limit ?? LocalTools.DefaultListLimit, showHidden);
+                audit.Count = result.Shown;
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_search_files":
             {
+                audit.Category = "search";
+                audit.Operation = "search";
+                audit.Query = TryGetAuditString(args, "query");
+                string? auditRoot = TryGetAuditString(args, "root");
+                if (auditRoot is not null) audit.Paths.Add(auditRoot);
                 string root = RequireString(args, "root");
                 string query = RequireString(args, "query");
                 int? max = OptionalInt(args, "max_results");
                 bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
                 bool useIndex = OptionalBool(args, "use_index") ?? false;
                 LocalSearchResult result = LocalTools.SearchFiles(root, query, max ?? LocalTools.DefaultSearchMaxResults, includeHidden, useIndex: useIndex);
+                audit.Count = result.Hits.Count;
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_global_search":
             {
+                audit.Category = "search";
+                audit.Operation = "search";
+                audit.Query = TryGetAuditString(args, "query");
+                audit.Paths.AddRange(TryGetAuditStringList(args, "roots"));
                 string query = RequireString(args, "query");
                 IReadOnlyList<string>? roots = OptionalStringList(args, "roots");
                 int? max = OptionalInt(args, "max_results");
                 bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
                 bool useIndex = OptionalBool(args, "use_index") ?? true;
                 LocalGlobalSearchResult result = LocalTools.SearchGlobal(query, roots, max ?? LocalTools.DefaultSearchMaxResults, includeHidden, useIndex);
+                audit.Count = result.Hits.Count;
+                audit.Paths.AddRange(result.Roots.Where(r => !string.IsNullOrWhiteSpace(r)));
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_search_content":
             {
+                audit.Category = "search";
+                audit.Operation = "search";
+                audit.Query = TryGetAuditString(args, "query");
+                audit.Paths.AddRange(TryGetAuditStringList(args, "roots"));
                 string query = RequireString(args, "query");
                 IReadOnlyList<string>? roots = OptionalStringList(args, "roots");
                 int? max = OptionalInt(args, "max_results");
                 bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
                 LocalContentSearchResult result = LocalTools.SearchContent(
                     query, roots, max ?? LocalTools.DefaultContentMaxResults, includeHidden);
+                audit.Count = result.Hits.Count;
+                audit.Paths.AddRange(result.Roots.Where(r => !string.IsNullOrWhiteSpace(r)));
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_file_info":
             {
+                audit.Category = "read";
+                audit.Operation = "read";
+                string? auditPath = TryGetAuditString(args, "path");
+                if (auditPath is not null) audit.Paths.Add(auditPath);
                 string path = RequireString(args, "path");
                 bool hash = OptionalBool(args, "hash") ?? false;
                 LocalFileInfoResult result = LocalTools.FileInfo(path, hash);
+                audit.Count = 1;
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_read_text":
             {
+                audit.Category = "read";
+                audit.Operation = "read";
+                string? auditPath = TryGetAuditString(args, "path");
+                if (auditPath is not null) audit.Paths.Add(auditPath);
                 string path = RequireString(args, "path");
                 int? maxChars = OptionalInt(args, "max_chars");
                 LocalReadTextResult result = LocalTools.ReadText(path, maxChars ?? LocalTools.DefaultReadTextChars);
+                audit.Count = 1;
+                audit.Bytes = result.BytesRead;
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
             case "awaf_list_archive":
             {
+                audit.Category = "read";
+                audit.Operation = "read";
+                string? auditPath = TryGetAuditString(args, "path");
+                if (auditPath is not null) audit.Paths.Add(auditPath);
                 string path = RequireString(args, "path");
                 int? limit = OptionalInt(args, "limit");
                 LocalArchiveResult result = LocalTools.ListArchive(path, limit ?? LocalTools.DefaultArchiveLimit);
+                audit.Count = result.Entries.Count;
+                AuditReadError(audit, result.Error);
                 return (LocalJson.Serialize(result), !result.Succeeded);
             }
+            case "awaf_create_folder":
+            case "awaf_create_file":
+            case "awaf_write_text":
+            case "awaf_copy":
+            case "awaf_move":
+            case "awaf_rename":
+            case "awaf_delete":
+                return LocalAgentFileTools.Handle(name, args, context, audit);
             default:
+                audit.Error = $"未知工具：{name}";
                 return (LocalJson.Error($"未知工具：{name}"), true);
         }
     }
@@ -474,7 +633,79 @@ public static class LocalMcpServer
         WriteIntProperty(w, "limit", "最多返回的条目数量。", 1, LocalTools.MaxArchiveLimit, LocalTools.DefaultArchiveLimit);
         WriteSchemaEnd(w, ["path"]);
 
+        WriteToolStart(w, "awaf_create_folder", "写入工具：在绝对本地路径创建单个新文件夹（父文件夹必须存在，目标已存在时报错，不覆盖）。需要开启 MCP 写入权限（设置 McpAllowWrite 或 --allow-write），并受受保护路径与允许根目录限制；dry_run=true 仅预览不修改文件系统。");
+        WriteProperty(w, "path", "string", "要创建的文件夹绝对路径。");
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际创建。", false);
+        WriteSchemaEnd(w, ["path"]);
+
+        WriteToolStart(w, "awaf_create_file", "写入工具：创建新的 UTF-8 文本文件（不覆盖，目标已存在时报错；内容可选，最大 8 MiB；父文件夹必须存在）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。");
+        WriteProperty(w, "path", "string", "要创建的文件的绝对路径。");
+        WriteProperty(w, "content", "string", "可选的 UTF-8 文本内容，省略则创建空文件。");
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际创建。", false);
+        WriteSchemaEnd(w, ["path"]);
+
+        WriteToolStart(w, "awaf_write_text", "写入工具：以 UTF-8 原子写入/覆盖或追加文本文件（同目录临时文件后替换，最大 8 MiB；append=true 追加到现有文件，否则覆盖/新建）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。");
+        WriteProperty(w, "path", "string", "要写入的文本文件绝对路径。");
+        WriteProperty(w, "content", "string", "要写入的 UTF-8 文本内容。");
+        WriteBoolProperty(w, "append", "是否追加到现有文件末尾（默认 false 覆盖/新建）。", false);
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际写入。", false);
+        WriteSchemaEnd(w, ["path", "content"]);
+
+        WriteToolStart(w, "awaf_copy", "写入/复制工具：把一个或多个源项目复制到已存在的目标文件夹。需要开启 MCP 写入权限且目标文件夹在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不复制。");
+        WriteStringArrayProperty(w, "sources", "源文件或文件夹绝对路径列表。", 1, LocalAgentFileTools.MaxBatchItems);
+        WriteProperty(w, "destination", "string", "已存在的目标文件夹绝对路径。");
+        WriteEnumProperty(w, "conflict", "同名冲突处理策略。", ["fail", "rename", "overwrite", "skip"], "fail");
+        WriteBoolProperty(w, "confirm", "conflict=overwrite 时必须为 true 以确认覆盖。", false);
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际复制。", false);
+        WriteSchemaEnd(w, ["sources", "destination"]);
+
+        WriteToolStart(w, "awaf_move", "写入/移动工具：把一个或多个源项目移动到已存在的目标文件夹（同文件夹移动为无操作，禁止移动到自身或子文件夹）。需要开启 MCP 写入权限且源与目标都在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不移动。");
+        WriteStringArrayProperty(w, "sources", "源文件或文件夹绝对路径列表。", 1, LocalAgentFileTools.MaxBatchItems);
+        WriteProperty(w, "destination", "string", "已存在的目标文件夹绝对路径。");
+        WriteEnumProperty(w, "conflict", "同名冲突处理策略。", ["fail", "rename", "overwrite", "skip"], "fail");
+        WriteBoolProperty(w, "confirm", "conflict=overwrite 时必须为 true 以确认覆盖。", false);
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际移动。", false);
+        WriteSchemaEnd(w, ["sources", "destination"]);
+
+        WriteToolStart(w, "awaf_rename", "写入工具：在同一文件夹内重命名文件或文件夹（new_name 必须是合法单段名称，不能包含路径分隔符；禁止重命名驱动器根目录）。需要开启 MCP 写入权限且路径在允许根目录内；dry_run=true 仅预览不重命名。");
+        WriteProperty(w, "path", "string", "要重命名的项目绝对路径。");
+        WriteProperty(w, "new_name", "string", "新的文件或文件夹名称（不含路径分隔符）。");
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际重命名。", false);
+        WriteSchemaEnd(w, ["path", "new_name"]);
+
+        WriteToolStart(w, "awaf_delete", "写入/删除工具：删除一个或多个项目。默认移到回收站；permanent=true 永久删除需要开启 McpAllowPermanentDelete。实际删除必须 confirm=true（dry_run=true 预览时除外）；禁止删除驱动器根目录与受保护位置。需要开启 MCP 写入权限且路径在允许根目录内。");
+        WriteStringArrayProperty(w, "paths", "要删除的项目绝对路径列表。", 1, LocalAgentFileTools.MaxBatchItems);
+        WriteBoolProperty(w, "permanent", "是否永久删除（需要 McpAllowPermanentDelete，默认 false 移到回收站）。", false);
+        WriteBoolProperty(w, "confirm", "实际删除必须为 true 以确认操作。", false);
+        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际删除。", false);
+        WriteSchemaEnd(w, ["paths"]);
+
         w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    static void WriteStringArrayProperty(Utf8JsonWriter w, string name, string description, int minItems, int maxItems)
+    {
+        w.WriteStartObject(name);
+        w.WriteString("type", "array");
+        w.WriteString("description", description);
+        w.WriteStartObject("items");
+        w.WriteString("type", "string");
+        w.WriteEndObject();
+        w.WriteNumber("minItems", minItems);
+        w.WriteNumber("maxItems", maxItems);
+        w.WriteEndObject();
+    }
+
+    static void WriteEnumProperty(Utf8JsonWriter w, string name, string description, string[] values, string defaultValue)
+    {
+        w.WriteStartObject(name);
+        w.WriteString("type", "string");
+        w.WriteString("description", description);
+        w.WriteStartArray("enum");
+        foreach (string value in values) w.WriteStringValue(value);
+        w.WriteEndArray();
+        w.WriteString("default", defaultValue);
         w.WriteEndObject();
     }
 

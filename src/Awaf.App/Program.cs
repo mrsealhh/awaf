@@ -22,16 +22,35 @@ public static class Program
         if (args.Length >= 3 && string.Equals(args[0], UpdateInstaller.ApplyArgument, StringComparison.OrdinalIgnoreCase))
             return UpdateInstaller.RunApplyUpdate(args[1], args[2]);
 
-        // Local read-only MCP server over stdio: no store, no window, no settings writes, no update checks.
+        // Local MCP server over stdio: no store, no window, no settings writes, no update checks.
+        // Read-only by default; write operations and the audit ledger are driven by persisted settings + CLI flags.
         if (args.Length > 0 && string.Equals(args[0], "--mcp", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length > 1 && (args[1] is "--help" or "-h"))
             {
-                Console.WriteLine("Awaf 本地只读 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。");
-                Console.WriteLine("用法：Awaf.exe --mcp");
-                Console.WriteLine("工具：awaf_list_directory、awaf_search_files、awaf_file_info、awaf_read_text、awaf_list_archive");
+                Console.WriteLine("Awaf 本地 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。");
+                Console.WriteLine("用法：Awaf.exe --mcp [--allow-write] [--no-audit]");
+                Console.WriteLine("只读工具：awaf_list_directory、awaf_search_files、awaf_global_search、awaf_search_content、awaf_file_info、awaf_read_text、awaf_list_archive");
+                Console.WriteLine("写入工具（需要设置 McpAllowWrite 或 --allow-write）：awaf_create_folder、awaf_create_file、awaf_write_text、awaf_copy、awaf_move、awaf_rename、awaf_delete");
+                Console.WriteLine("写入范围由 McpAllowedRoots 限制；永久删除需要 McpAllowPermanentDelete；审计记录写入本地 ledger.jsonl（--no-audit 可关闭）。");
                 return 0;
             }
+            AwafSettings mcpSettings = SettingsStore.LoadReadOnly(AppPaths.SettingsFile);
+            bool allowWrite = mcpSettings.McpAllowWrite;
+            bool auditEnabled = mcpSettings.McpAuditEnabled;
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--allow-write", StringComparison.OrdinalIgnoreCase)) allowWrite = true;
+                else if (string.Equals(args[i], "--no-audit", StringComparison.OrdinalIgnoreCase)) auditEnabled = false;
+            }
+            var mcpOptions = new McpServerOptions
+            {
+                AllowWrite = allowWrite,
+                AllowedRoots = mcpSettings.McpAllowedRoots,
+                AllowPermanentDelete = mcpSettings.McpAllowPermanentDelete,
+                AuditEnabled = auditEnabled,
+                LedgerPath = AppPaths.AgentLedgerFile,
+            };
             try
             {
                 Console.InputEncoding = new System.Text.UTF8Encoding(false);
@@ -45,7 +64,7 @@ public static class Program
             using var stdout = Console.OpenStandardOutput();
             using var reader = new StreamReader(stdin, new System.Text.UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
             using var writer = new StreamWriter(stdout, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
-            return LocalMcpServer.Run(reader, writer, Console.Error, CancellationToken.None);
+            return LocalMcpServer.Run(reader, writer, Console.Error, mcpOptions, CancellationToken.None);
         }
 
         // Local read-only CLI: no store, no window, no settings writes, no update checks.
