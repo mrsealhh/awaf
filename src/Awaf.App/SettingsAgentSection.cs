@@ -8,6 +8,9 @@ public sealed partial class SettingsOverlay
     static Node BuildAgentIntegrationSection(AwafStore store)
     {
         _ = store.AgentIntegrationVersion.Value;
+        _ = store.McpSettingsVersion.Value;
+        _ = store.McpRootDraftVersion.Value;
+        _ = store.McpRootError.Value;
         var targets = store.GetAgentIntegrationTargets();
         bool anyDetected = false;
         foreach (var target in targets)
@@ -54,6 +57,7 @@ public sealed partial class SettingsOverlay
         {
             Class = (ClassValue)"set-desc agent-section-desc",
         });
+        section.Children.Add(BuildMcpPolicyCard(store));
 
         foreach (var target in targets)
             section.Children.Add(BuildAgentCard(store, target));
