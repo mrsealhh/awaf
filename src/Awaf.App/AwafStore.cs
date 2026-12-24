@@ -29,6 +29,7 @@ public sealed partial class AwafStore : IDisposable
     readonly List<UndoEntry> _undoStack = [];
     readonly List<TaskState> _tasks = [];
     readonly List<string> _pinnedFavorites = [];
+    readonly HashSet<string> _collapsedSidebarSections = new(StringComparer.OrdinalIgnoreCase);
     readonly List<string> _recentLocations = [];
     readonly List<string> _recentFiles = [];
     readonly Dictionary<string, FolderViewPreference> _folderViews = new(StringComparer.OrdinalIgnoreCase);
@@ -266,6 +267,9 @@ public sealed partial class AwafStore : IDisposable
         _pinnedFavorites.Clear();
         foreach (string path in s.PinnedFavorites)
             if (!string.IsNullOrWhiteSpace(path)) _pinnedFavorites.Add(path);
+        _collapsedSidebarSections.Clear();
+        foreach (string sectionId in AwafSettings.NormalizeCollapsedSidebarSections(s.CollapsedSidebarSections))
+            _collapsedSidebarSections.Add(sectionId);
         _recentLocations.Clear();
         _recentLocations.AddRange(s.RecentLocations);
         _recentFiles.Clear();
@@ -337,6 +341,7 @@ public sealed partial class AwafStore : IDisposable
             SortColumn = SortColumn.Peek().ToString(),
             SortDescending = SortDescending.Peek(),
             PinnedFavorites = [.. _pinnedFavorites],
+            CollapsedSidebarSections = [.. AwafSettings.SidebarSectionIds.Where(_collapsedSidebarSections.Contains)],
             RecentLocations = [.. _recentLocations],
             RecentFiles = [.. _recentFiles],
             SavedSearches = [.. _savedSearches.Select(saved => saved.Copy())],

@@ -149,6 +149,37 @@ public sealed class SidebarView : Component
         catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     }
 
+    static Div BuildSideHeading(AwafStore store, string sectionId, string title, string? tag = null, string? count = null, Node? trailing = null)
+    {
+        bool collapsed = store.IsSidebarSectionCollapsed(sectionId);
+        var toggleChildren = new NodeList
+        {
+            Ui.Glyph(collapsed ? UiIcons.ChevronRight : UiIcons.ChevronDown, "12px", "side-heading-chevron"),
+            new Text(title) { Class = (ClassValue)"side-heading-title" },
+        };
+        if (!string.IsNullOrEmpty(count))
+            toggleChildren.Add(new Text(count!) { Class = (ClassValue)"side-heading-count" });
+        else if (!string.IsNullOrEmpty(tag))
+            toggleChildren.Add(new Text(tag!) { Class = (ClassValue)"side-heading-tag" });
+        string action = (collapsed ? "展开" : "收起") + title;
+        var toggle = new AwAUI.UI.Button
+        {
+            Id = "side-toggle-" + sectionId,
+            Class = (ClassValue)"side-heading-toggle",
+            OnClick = _ => store.ToggleSidebarSection(sectionId),
+            Children = toggleChildren,
+        };
+        toggle.Attributes["aria-expanded"] = collapsed ? "false" : "true";
+        toggle.Attributes["aria-label"] = action;
+        toggle.Attributes["title"] = action;
+        toggle.Attributes["data-side-section"] = sectionId;
+        toggle.Attributes["data-side-collapsed"] = collapsed ? "true" : "false";
+        var row = new Div { Class = (ClassValue)"side-heading-row" };
+        row.Children.Add(toggle);
+        if (trailing is not null) row.Children.Add(trailing);
+        return row;
+    }
+
     protected override Node Build()
     {
         var store = Use<AwafStore>();
@@ -231,62 +262,66 @@ public sealed class SidebarView : Component
         scroll.Children.Add(recycle);
 
         // Favorites
-        var favGrid = new Div { Class = (ClassValue)"fav-grid" };
-        foreach (var place in ShellPlaces.GetQuickPlaces())
+        bool favoritesCollapsed = store.IsSidebarSectionCollapsed(AwafStore.SidebarFavoritesSection);
+        var favoritesSection = new Div
         {
-            bool active = !isHome && SamePath(current, place.Path);
-            var tile = new AwAUI.UI.Button
+            Id = "side-section-favorites",
+            Class = (ClassValue)("side-section side-favorites" + (favoritesCollapsed ? " is-collapsed" : "")),
+        };
+        favoritesSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarFavoritesSection, "收藏", tag: "QUICK ACCESS"));
+        if (!favoritesCollapsed)
+        {
+            var favGrid = new Div { Class = (ClassValue)"fav-grid" };
+            foreach (var place in ShellPlaces.GetQuickPlaces())
             {
-                Id = "fav-" + place.Id,
-                Class = (ClassValue)("fav-tile" + (active ? " is-active" : "") + store.DropZoneClass(place.Path)),
-                OnClick = __ =>
+                bool active = !isHome && SamePath(current, place.Path);
+                var tile = new AwAUI.UI.Button
                 {
-                    if (store.ConsumeDragClickSuppression()) return;
-                    _ = store.NavigateAsync(place.Path);
-                },
-                OnPointerDown = e =>
-                {
-                    if (e.Button != PointerButtons.Right) return;
-                    e.PreventDefault();
-                    e.StopPropagation();
-                    store.OpenPlaceContextMenu(place.Path, e.Position.X, e.Position.Y);
-                },
-                Children =
-                [
-                    new Div
+                    Id = "fav-" + place.Id,
+                    Class = (ClassValue)("fav-tile" + (active ? " is-active" : "") + store.DropZoneClass(place.Path)),
+                    OnClick = __ =>
                     {
-                        Class = (ClassValue)("fav-icon tone-" + place.AccentKey),
-                        Children = [ShellIconUi.ForPath(store, place.Path, 18, UiIcons.ForKey(place.IconKey), alt: place.Label)],
+                        if (store.ConsumeDragClickSuppression()) return;
+                        _ = store.NavigateAsync(place.Path);
                     },
-                    new Text(place.Label) { Class = (ClassValue)"fav-label" },
-                ],
-            };
-            tile.Attributes["title"] = place.Label + "\n" + place.Path;
-            tile.Attributes["aria-label"] = place.Label;
-            tile.Attributes["aria-pressed"] = active ? "true" : "false";
-            tile.Attributes["data-drop-path"] = place.Path;
-            favGrid.Children.Add(tile);
+                    OnPointerDown = e =>
+                    {
+                        if (e.Button != PointerButtons.Right) return;
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        store.OpenPlaceContextMenu(place.Path, e.Position.X, e.Position.Y);
+                    },
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = (ClassValue)("fav-icon tone-" + place.AccentKey),
+                            Children = [ShellIconUi.ForPath(store, place.Path, 18, UiIcons.ForKey(place.IconKey), alt: place.Label)],
+                        },
+                        new Text(place.Label) { Class = (ClassValue)"fav-label" },
+                    ],
+                };
+                tile.Attributes["title"] = place.Label + "\n" + place.Path;
+                tile.Attributes["aria-label"] = place.Label;
+                tile.Attributes["aria-pressed"] = active ? "true" : "false";
+                tile.Attributes["data-drop-path"] = place.Path;
+                favGrid.Children.Add(tile);
+            }
+            favoritesSection.Children.Add(favGrid);
         }
-        scroll.Children.Add(new Div
-        {
-            Class = (ClassValue)"side-section",
-            Children =
-            [
-                new Div { Class = (ClassValue)"side-heading", Children = [new Text("收藏") { Class = (ClassValue)"side-heading-title" }, new Text("QUICK ACCESS") { Class = (ClassValue)"side-heading-tag" }] },
-                favGrid,
-            ],
-        });
+        scroll.Children.Add(favoritesSection);
 
         // Aggregated libraries (enabled categories only; editable in Settings -> 聚合目录)
         var enabledLibraries = store.LibraryCollections.Where(l => l.Enabled).ToArray();
         if (enabledLibraries.Length > 0)
         {
-            var librarySection = new Div { Class = (ClassValue)"side-section side-libraries" };
-            librarySection.Children.Add(new Div
+            bool librariesCollapsed = store.IsSidebarSectionCollapsed(AwafStore.SidebarLibrariesSection);
+            var librarySection = new Div
             {
-                Class = (ClassValue)"side-heading",
-                Children = [new Text("聚合") { Class = (ClassValue)"side-heading-title" }, new Text("LIBRARIES") { Class = (ClassValue)"side-heading-tag" }],
-            });
+                Id = "side-section-libraries",
+                Class = (ClassValue)("side-section side-libraries" + (librariesCollapsed ? " is-collapsed" : "")),
+            };
+            librarySection.Children.Add(BuildSideHeading(store, AwafStore.SidebarLibrariesSection, "聚合", tag: "LIBRARIES"));
             var libraryList = new Div { Class = (ClassValue)"library-nav-list" };
             foreach (var library in enabledLibraries)
             {
@@ -321,135 +356,139 @@ public sealed class SidebarView : Component
                 libraryRow.Attributes["aria-pressed"] = activeLibrary ? "true" : "false";
                 libraryList.Children.Add(libraryRow);
             }
-            librarySection.Children.Add(libraryList);
+            if (!librariesCollapsed) librarySection.Children.Add(libraryList);
             scroll.Children.Add(librarySection);
         }
 
         if (store.PinnedFavorites.Count > 0)
         {
-            var pinned = new Div { Class = (ClassValue)"side-section side-pinned" };
-            pinned.Children.Add(new Div { Class = (ClassValue)"side-heading", Children = [new Text("已固定") { Class = (ClassValue)"side-heading-title" }, new Text(store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" }] });
-            foreach (string path in store.PinnedFavorites.ToArray())
+            bool pinnedCollapsed = store.IsSidebarSectionCollapsed(AwafStore.SidebarPinnedSection);
+            var pinned = new Div
             {
-                bool active = !isHome && SamePath(current, path);
-                var unpin = Ui.IconButton("unpin:" + path, UiIcons.Close, "取消固定", e =>
+                Id = "side-section-pinned",
+                Class = (ClassValue)("side-section side-pinned" + (pinnedCollapsed ? " is-collapsed" : "")),
+            };
+            pinned.Children.Add(BuildSideHeading(store, AwafStore.SidebarPinnedSection, "已固定", count: store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture)));
+            if (!pinnedCollapsed)
+            {
+                foreach (string path in store.PinnedFavorites.ToArray())
                 {
-                    e.StopPropagation();
-                    store.UnpinFavorite(path);
-                }, "icon-btn unpin-btn", size: "12px");
+                    bool active = !isHome && SamePath(current, path);
+                    var unpin = Ui.IconButton("unpin:" + path, UiIcons.Close, "取消固定", e =>
+                    {
+                        e.StopPropagation();
+                        store.UnpinFavorite(path);
+                    }, "icon-btn unpin-btn", size: "12px");
+                    var row = new Div
+                    {
+                        Class = (ClassValue)("pinned-row" + (active ? " is-active" : "") + store.DropZoneClass(path)),
+                        OnClick = __ =>
+                        {
+                            if (store.ConsumeDragClickSuppression()) return;
+                            _ = store.NavigateAsync(path);
+                        },
+                        OnPointerDown = e =>
+                        {
+                            if (e.Button != PointerButtons.Right) return;
+                            e.PreventDefault();
+                            e.StopPropagation();
+                            store.OpenPlaceContextMenu(path, e.Position.X, e.Position.Y);
+                        },
+                        Children =
+                        [
+                            Ui.Glyph(UiIcons.StarFilled, "13px", "pinned-icon"),
+                            new Text(PathUtil.GetDisplayName(path)) { Class = (ClassValue)"pinned-name" },
+                            unpin,
+                        ],
+                    };
+                    row.Attributes["title"] = path;
+                    row.Attributes["data-drop-path"] = path;
+                    pinned.Children.Add(row);
+                }
+            }
+            scroll.Children.Add(pinned);
+        }
+
+        // Drives
+        bool drivesCollapsed = store.IsSidebarSectionCollapsed(AwafStore.SidebarDrivesSection);
+        var drives = new Div
+        {
+            Id = "side-section-drives",
+            Class = (ClassValue)("side-section side-drives" + (drivesCollapsed ? " is-collapsed" : "")),
+        };
+        var driveList = ShellPlaces.GetDrives();
+        drives.Children.Add(BuildSideHeading(store, AwafStore.SidebarDrivesSection, "驱动器", count: driveList.Count.ToString(CultureInfo.InvariantCulture)));
+        if (!drivesCollapsed)
+        {
+            if (driveList.Count == 0)
+            {
+                drives.Children.Add(new Text("未检测到就绪的驱动器") { Class = (ClassValue)"side-empty" });
+            }
+            foreach (var drive in driveList)
+            {
+                bool active = !isHome && SamePath(current, drive.RootPath);
+                int pct = (int)Math.Round(drive.UsedFraction * 100);
                 var row = new Div
                 {
-                    Class = (ClassValue)("pinned-row" + (active ? " is-active" : "") + store.DropZoneClass(path)),
+                    Class = (ClassValue)("drive-row" + (active ? " is-active" : "") + store.DropZoneClass(drive.RootPath)),
                     OnClick = __ =>
                     {
                         if (store.ConsumeDragClickSuppression()) return;
-                        _ = store.NavigateAsync(path);
+                        _ = store.NavigateAsync(drive.RootPath);
                     },
                     OnPointerDown = e =>
                     {
                         if (e.Button != PointerButtons.Right) return;
                         e.PreventDefault();
                         e.StopPropagation();
-                        store.OpenPlaceContextMenu(path, e.Position.X, e.Position.Y);
+                        store.OpenPlaceContextMenu(drive.RootPath, e.Position.X, e.Position.Y);
                     },
                     Children =
                     [
-                        Ui.Glyph(UiIcons.StarFilled, "13px", "pinned-icon"),
-                        new Text(PathUtil.GetDisplayName(path)) { Class = (ClassValue)"pinned-name" },
-                        unpin,
+                        new Div { Class = (ClassValue)"drive-icon", Children = [ShellIconUi.ForPath(store, drive.RootPath, 16, UiIcons.HardDrive, alt: drive.DisplayName)] },
+                        new Div
+                        {
+                            Class = (ClassValue)"drive-body",
+                            Children =
+                            [
+                                new Div
+                                {
+                                    Class = (ClassValue)"drive-top",
+                                    Children =
+                                    [
+                                        new Text(drive.DisplayName) { Class = (ClassValue)"drive-name" },
+                                        new Text(drive.IsRemovable ? "USB" : drive.Format) { Class = (ClassValue)"drive-tag" },
+                                    ],
+                                },
+                                new Div
+                                {
+                                    Class = (ClassValue)"drive-meter",
+                                    Children = [new Div { Class = (ClassValue)("drive-fill" + (pct >= 88 ? " is-full" : "")), Style = $"width:{Math.Clamp(pct, 2, 100)}%;" }],
+                                },
+                                new Text(drive.CapacityText) { Class = (ClassValue)"drive-meta" },
+                            ],
+                        },
                     ],
                 };
-                row.Attributes["title"] = path;
-                row.Attributes["data-drop-path"] = path;
-                pinned.Children.Add(row);
+                row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
+                row.Attributes["role"] = "button";
+                row.Attributes["aria-label"] = drive.DisplayName + "，" + drive.CapacityText;
+                row.Attributes["data-drop-path"] = drive.RootPath;
+                if (active) row.Attributes["aria-current"] = "page";
+                drives.Children.Add(row);
             }
-            scroll.Children.Add(pinned);
-        }
-
-        // Drives
-        var drives = new Div { Class = (ClassValue)"side-section side-drives" };
-        var driveList = ShellPlaces.GetDrives();
-        drives.Children.Add(new Div
-        {
-            Class = (ClassValue)"side-heading",
-            Children =
-            [
-                new Text("驱动器") { Class = (ClassValue)"side-heading-title" },
-                new Text(driveList.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" },
-            ],
-        });
-        if (driveList.Count == 0)
-        {
-            drives.Children.Add(new Text("未检测到就绪的驱动器") { Class = (ClassValue)"side-empty" });
-        }
-        foreach (var drive in driveList)
-        {
-            bool active = !isHome && SamePath(current, drive.RootPath);
-            int pct = (int)Math.Round(drive.UsedFraction * 100);
-            var row = new Div
-            {
-                Class = (ClassValue)("drive-row" + (active ? " is-active" : "") + store.DropZoneClass(drive.RootPath)),
-                OnClick = __ =>
-                {
-                    if (store.ConsumeDragClickSuppression()) return;
-                    _ = store.NavigateAsync(drive.RootPath);
-                },
-                OnPointerDown = e =>
-                {
-                    if (e.Button != PointerButtons.Right) return;
-                    e.PreventDefault();
-                    e.StopPropagation();
-                    store.OpenPlaceContextMenu(drive.RootPath, e.Position.X, e.Position.Y);
-                },
-                Children =
-                [
-                    new Div { Class = (ClassValue)"drive-icon", Children = [ShellIconUi.ForPath(store, drive.RootPath, 16, UiIcons.HardDrive, alt: drive.DisplayName)] },
-                    new Div
-                    {
-                        Class = (ClassValue)"drive-body",
-                        Children =
-                        [
-                            new Div
-                            {
-                                Class = (ClassValue)"drive-top",
-                                Children =
-                                [
-                                    new Text(drive.DisplayName) { Class = (ClassValue)"drive-name" },
-                                    new Text(drive.IsRemovable ? "USB" : drive.Format) { Class = (ClassValue)"drive-tag" },
-                                ],
-                            },
-                            new Div
-                            {
-                                Class = (ClassValue)"drive-meter",
-                                Children = [new Div { Class = (ClassValue)("drive-fill" + (pct >= 88 ? " is-full" : "")), Style = $"width:{Math.Clamp(pct, 2, 100)}%;" }],
-                            },
-                            new Text(drive.CapacityText) { Class = (ClassValue)"drive-meta" },
-                        ],
-                    },
-                ],
-            };
-            row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
-            row.Attributes["role"] = "button";
-            row.Attributes["aria-label"] = drive.DisplayName + "，" + drive.CapacityText;
-            row.Attributes["data-drop-path"] = drive.RootPath;
-            if (active) row.Attributes["aria-current"] = "page";
-            drives.Children.Add(row);
         }
         scroll.Children.Add(drives);
 
         // Tabs
-        var tabsSection = new Div { Class = (ClassValue)"side-section side-tabs" };
-        tabsSection.Children.Add(new Div
+        bool tabsCollapsed = store.IsSidebarSectionCollapsed(AwafStore.SidebarTabsSection);
+        var tabsSection = new Div
         {
-            Class = (ClassValue)"side-heading",
-            Children =
-            [
-                new Text("标签页") { Class = (ClassValue)"side-heading-title" },
-                new Text(store.Tabs.Count.ToString(CultureInfo.InvariantCulture)) { Class = (ClassValue)"side-heading-count" },
-                new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconButton("tab-add", UiIcons.Plus, $"新建标签页 ({store.EffectiveShortcutDisplay("new-tab")})", __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px"),
-            ],
-        });
+            Id = "side-section-tabs",
+            Class = (ClassValue)("side-section side-tabs" + (tabsCollapsed ? " is-collapsed" : "")),
+        };
+        var tabAddButton = Ui.IconButton("tab-add", UiIcons.Plus, $"新建标签页 ({store.EffectiveShortcutDisplay("new-tab")})", __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px");
+        tabsSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarTabsSection, "标签页", count: store.Tabs.Count.ToString(CultureInfo.InvariantCulture), trailing: tabAddButton));
         var tabList = new Div { Class = (ClassValue)"tabs-list" };
         tabList.Attributes["role"] = "tablist";
         tabList.Attributes["aria-label"] = "标签页";
@@ -515,7 +554,7 @@ public sealed class SidebarView : Component
             row.TabIndex = 0;
             tabList.Children.Add(row);
         }
-        tabsSection.Children.Add(tabList);
+        if (!tabsCollapsed) tabsSection.Children.Add(tabList);
         scroll.Children.Add(tabsSection);
 
         var footer = new Div

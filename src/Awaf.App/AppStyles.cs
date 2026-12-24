@@ -753,8 +753,21 @@ public static class AppStyles
         .side-home-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .side-home-arrow { color: var(--faint); flex-shrink: 0; }
         .side-section { flex-shrink: 0; display: flex; flex-direction: column; gap: 7px; }
+        .side-section.is-collapsed { gap: 0; }
         .side-heading { min-height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px; }
-        .side-heading-title { font-size: 11px; font-weight: 700; color: var(--text-2); letter-spacing: 0.3px; }
+        .side-heading-row { min-height: 24px; display: flex; align-items: center; gap: 4px; }
+        .side-heading-toggle {
+            flex: 1; min-width: 0; height: 24px; padding: 0 6px;
+            display: flex; align-items: center; gap: 6px;
+            border: 1px solid transparent; border-radius: 7px;
+            background-color: transparent; color: var(--text-2);
+            font-family: inherit; cursor: pointer; text-align: left; box-sizing: border-box;
+        }
+        .side-heading-toggle:hover { background-color: var(--hover); border-color: var(--border-soft); color: var(--text); }
+        .side-heading-chevron { flex-shrink: 0; color: var(--faint); }
+        .side-heading-toggle:hover .side-heading-chevron { color: var(--text-2); }
+        .side-heading-title { font-size: 11px; font-weight: 700; color: var(--text-2); letter-spacing: 0.3px; white-space: nowrap; }
+        .side-heading-toggle:hover .side-heading-title { color: var(--text); }
         .side-heading-tag { margin-left: auto; font-size: 8px; font-weight: 800; color: var(--faint); letter-spacing: 1px; }
         .side-heading-count { margin-left: auto; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--muted); font-size: 9.5px; font-weight: 700; }
         .side-add { width: 24px; height: 24px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-1); flex-shrink: 0; }

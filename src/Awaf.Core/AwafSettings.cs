@@ -148,6 +148,7 @@ public sealed partial class AwafSettings
     public bool DualPane { get; set; }
     public string DualPaneSecondaryPath { get; set; } = "";
     public List<string> PinnedFavorites { get; set; } = [];
+    public List<string> CollapsedSidebarSections { get; set; } = [];
     public List<string> RecentLocations { get; set; } = [];
     public List<string> RecentFiles { get; set; } = [];
     public List<SavedSearch> SavedSearches { get; set; } = [];
@@ -164,6 +165,32 @@ public sealed partial class AwafSettings
     public const int MaxSavedSearches = 20;
     public const int MaxSavedSearchNameLength = 40;
     public const int MaxSavedSearchQueryLength = 200;
+
+    /// <summary>Known collapsible sidebar section ids in display order.</summary>
+    public static readonly string[] SidebarSectionIds = ["favorites", "libraries", "pinned", "drives", "tabs"];
+
+    /// <summary>Returns the canonical lower-case section id, or null when unknown.</summary>
+    public static string? NormalizeSidebarSectionId(string? sectionId)
+    {
+        string key = (sectionId ?? "").Trim().ToLowerInvariant();
+        return Array.IndexOf(SidebarSectionIds, key) >= 0 ? key : null;
+    }
+
+    /// <summary>Normalizes persisted collapsed sidebar section ids: whitelisted, lower-case, de-duplicated and ordered.</summary>
+    public static List<string> NormalizeCollapsedSidebarSections(IEnumerable<string?>? raw)
+    {
+        var result = new List<string>();
+        if (raw is null) return result;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string? item in raw)
+        {
+            string? key = NormalizeSidebarSectionId(item);
+            if (key is not null) seen.Add(key);
+        }
+        foreach (string key in SidebarSectionIds)
+            if (seen.Contains(key)) result.Add(key);
+        return result;
+    }
 
     public static string NormalizeSavedSearchMode(string? mode) =>
         string.Equals((mode ?? "").Trim(), "content", StringComparison.OrdinalIgnoreCase) ? "content" : "name";
@@ -230,6 +257,7 @@ public sealed partial class AwafSettings
         if (SortColumn is not ("Name" or "Modified" or "Type" or "Size")) SortColumn = "Name";
         DualPaneSecondaryPath = (DualPaneSecondaryPath ?? "").Trim();
         PinnedFavorites ??= [];
+        CollapsedSidebarSections = NormalizeCollapsedSidebarSections(CollapsedSidebarSections);
         RecentLocations ??= [];
         RecentFiles ??= [];
         SavedSearches = NormalizeSavedSearches(SavedSearches);
@@ -277,6 +305,7 @@ public sealed partial class AwafSettings
     {
         var copy = (AwafSettings)MemberwiseClone();
         copy.PinnedFavorites = [.. PinnedFavorites];
+        copy.CollapsedSidebarSections = CollapsedSidebarSections is null ? [] : [.. CollapsedSidebarSections];
         copy.RecentLocations = [.. RecentLocations];
         copy.RecentFiles = [.. RecentFiles];
         copy.SavedSearches = SavedSearches is null ? [] : [.. SavedSearches.Select(s => s.Copy())];

@@ -77,6 +77,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **AwAUI 0.3.16**: upgraded package references from 0.2.26 (removed obsolete `UsePlatformDetect()` / `UseDefaultTextEngine()` calls, added a `AppPaths` alias for the new `AwAUI.Platform.AppPaths`). About/settings/footer/home/sidebar version labels now read the live assembly versions (`CurrentVersionText` / `CurrentAwAuiVersionText`) instead of hardcoded `v0.15.0` / `AwAUI 0.2.26` strings.
 - **Tests**: 2 new `WindowFrameFixTests` (full-window client rect while attached, native frame restored after dispose, duplicate-attach rejection, headless safety) plus the 3 tray/session regression groups; full suite **1073 / 1073** pass; Release 0 warnings / 0 errors; live smoke verified edge-to-edge chrome with no outer frame, preserved DWM shadow, native hit-test codes (caption / resize / min / max / close), stable maximize/restore sizing and dynamic v0.15.2 version labels.
 
+## [0.16.3] - 2026-12-24
+
+**Orion patch: collapsible sidebar sections with persisted state.**
+
+### Added / Changed
+
+- **Collapsible sidebar sections**: favorites, aggregated libraries, pinned folders, drives and tabs headings are now clickable buttons with chevron indicators (`aria-expanded`, tooltips "收起/展开…"). Clicking collapses/expands the body; collapsed favorites skip building the Quick Access tile grid entirely.
+- **Persisted state**: new `CollapsedSidebarSections` setting (whitelisted/ordered/normalized, cloned), store APIs `IsSidebarSectionCollapsed` / `ToggleSidebarSection` / `SetSidebarSectionCollapsed` / `ExpandAllSidebarSections`, `SidebarVersion` bumps and settings persistence across restarts.
+- **Tests**: added `SidebarCollapseTests` (settings normalization/clone, store toggle + reload persistence, headless clicks for all five sections with aria/class assertions); full suite **1109 / 1109** pass; Release 0 warnings / 0 errors.
+
 ## [0.16.2] - 2026-12-24
 
 **Orion patch: Task Center and Operation History now cover the full window as true modal backdrops and can never stack.**
@@ -624,7 +634,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.16.3...HEAD
+[0.16.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.3
 [0.16.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.2
 [0.16.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.1
 [0.16.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.0
