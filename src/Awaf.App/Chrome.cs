@@ -103,6 +103,7 @@ public sealed class TitleBarView : Component
 
         var center = new Div
         {
+            Id = "title-center",
             Class = (ClassValue)"title-center",
             Children = [nav, search, paletteButton],
         };
@@ -119,7 +120,7 @@ public sealed class TitleBarView : Component
         actionChildren.Add(Ui.IconButton("title-theme", store.IsLight.Value ? UiIcons.Moon : UiIcons.Sun,
             store.IsLight.Value ? "切换到深色主题" : "切换到浅色主题", _ => store.ToggleTheme(), "icon-btn title-icon"));
         actionChildren.Add(Ui.IconButton("title-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "icon-btn title-icon"));
-        var actions = new Div { Class = (ClassValue)"title-actions", Children = actionChildren };
+        var actions = new Div { Id = "title-actions", Class = (ClassValue)"title-actions", Children = actionChildren };
 
         var captionChildren = new NodeList
         {
@@ -127,7 +128,7 @@ public sealed class TitleBarView : Component
             Ui.IconButton("win-max", maximized ? UiIcons.Restore : UiIcons.Maximize, maximized ? "还原" : "最大化", _ => store.ToggleMaximizeWindow(), "caption-btn", size: "13px"),
             Ui.IconButton("win-close", UiIcons.Close, "关闭", _ => store.RequestWindowClose(), "caption-btn close", size: "14px"),
         };
-        var captions = new Div { Class = (ClassValue)"title-captions", Children = captionChildren };
+        var captions = new Div { Id = "title-captions", Class = (ClassValue)"title-captions", Children = captionChildren };
 
         return new Div
         {

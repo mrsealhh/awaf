@@ -659,19 +659,28 @@ public sealed partial class AwafStore
         }
         var targets = SelectedEntries();
         if (targets.Count == 0) targets = [entry];
+        if (TabMenu.Peek() is not null) TabMenu.Value = null;
         ContextMenu.Value = new ContextMenuState(x, y, entry, targets, false);
+        ShowContextMenuPopup();
     }
 
     public void OpenBackgroundContextMenu(double x, double y)
     {
         if (DualPaneEnabled.Peek() && ActivePane.Peek() != PaneSide.Primary) ActivatePane(PaneSide.Primary);
+        if (TabMenu.Peek() is not null) TabMenu.Value = null;
         ContextMenu.Value = new ContextMenuState(x, y, null, [], true);
+        ShowContextMenuPopup();
     }
 
     public void CloseContextMenu()
     {
-        if (ContextMenu.Peek() is null) return;
+        if (ContextMenu.Peek() is null)
+        {
+            if (TabMenu.Peek() is null) HideContextMenuPopup();
+            return;
+        }
         ContextMenu.Value = null;
+        if (TabMenu.Peek() is null) HideContextMenuPopup();
         SchedulePostUseMemoryTrim();
     }
 

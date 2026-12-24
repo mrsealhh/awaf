@@ -18,7 +18,8 @@
 
 Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 
-- **Latest (v0.15.0 Echo)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~17 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md).
+- **Latest (v0.15.1 Echo)**: [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) installer or [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) portable NativeAOT single file (~17 MiB) for Windows 10/11 x64. Release notes: [docs/releases/v0.15.1.md](docs/releases/v0.15.1.md).
+- **v0.15.0 Echo**: isolated background file-index worker process, stale-while-revalidate incremental index, Quick Search state preservation. Release notes: [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md).
 - **v0.14.0 Helix**: custom card tray + close-to-tray, release-after-use/tray-idle memory policy, resizable preview pane. Release notes: [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md).
 - **v0.12.0 Zenith**: solid mode default ON + styled memory squeeze, virtualized Icons/Photos/Columns, crash-safe operation journal. Release notes: [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md).
 - **v0.11.1 Atlas**: folder sizes in listings + wider scrollable card context menus. Release notes: [docs/releases/v0.11.1.md](docs/releases/v0.11.1.md).
@@ -37,7 +38,15 @@ Go to **[Releases](https://github.com/mrsealhh/awaf/releases/latest)**:
 - **First release (v0.1.0 Orbit)**: [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) — initial foundation build. Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 - Release assets follow the Awam convention: canonical `Awaf.exe` + `Awaf-Setup.exe`, 28 screenshots, `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SHA256SUMS.txt` on the latest release; the first release ships a single portable `Awaf.exe`.
 
-## Highlights (v0.15.0 · Echo)
+## Highlights (v0.15.1 · Echo)
+
+**New in v0.15.1 — native extended-client-area main window and real top-level popup context/tab menus (fixes issue #1)**
+
+- **Native window capabilities**: main window now uses `ExtendClientArea` (`WS_OVERLAPPEDWINDOW` with extended client area) plus native `NonClientHitTest`, restoring DWM shadow, resize borders, Aero Snap, Aero Shake, title-bar drag, double-click maximize and the system menu; interactive title-bar clusters stay client while caption buttons map to native hit codes (Snap Layouts on maximize hover, existing click handlers preserved).
+- **True popup menus**: file/background/place/tab context menus now open in a separate owned topmost AwAUI window sized to the measured card (compact/comfortable density aware), with work-area flip/clamp placement, scrolling, Escape/click-outside dismissal and no clipping by the main window; headless preview/tests keep the inline overlay when no popup host is attached.
+- **Tests**: 8 new `MenuPopupTests`; full suite **1068/1068 pass**; Release build 0 warnings / 0 errors; live Windows smoke verified shadow, hit codes, double-click/custom maximize, popup actions, Escape and deactivation.
+
+## Earlier highlights (v0.15.0 · Echo)
 
 **New in v0.15.0 — isolated background file-index worker process, stale-while-revalidate incremental index, Quick Search state preservation**
 

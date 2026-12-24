@@ -437,8 +437,23 @@ public sealed partial class ContextMenuOverlay : Component
         if (menu is null) return new Div();
         var viewport = Root?.ViewportSize ?? new Size(1440, 900);
 
+        var items = BuildMenuItems(store, menu, out int estimatedHeight);
+        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 344));
+        double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - estimatedHeight));
+
+        var menuPanel = BuildMenuPanel(store, menu, popup: false, items, x, y);
+        return new Div
+        {
+            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ctx-backdrop"),
+            OnPointerDown = _ => store.CloseContextMenu(),
+            OnClick = _ => store.CloseContextMenu(),
+            Children = [menuPanel],
+        };
+    }
+
+    internal static NodeList BuildMenuItems(AwafStore store, ContextMenuState menu, out int estimatedHeight)
+    {
         var items = new NodeList();
-        int estimatedHeight;
         if (menu.IsPlace)
         {
             BuildPlaceMenu(store, menu, items);
@@ -460,27 +475,49 @@ public sealed partial class ContextMenuOverlay : Component
             BuildEntryMenu(store, menu, items);
             estimatedHeight = 640;
         }
+        return items;
+    }
 
-        double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 344));
-        double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - estimatedHeight));
-
+    internal static Div BuildMenuPanel(AwafStore store, ContextMenuState menu, bool popup, NodeList items, double x = 0, double y = 0)
+    {
         var menuPanel = new Div
         {
-            Class = (ClassValue)"ctx-menu",
-            Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
+            Class = (ClassValue)(popup ? "ctx-menu ctx-menu-popup" : "ctx-menu"),
+            Style = popup ? "" : $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
             OnPointerDown = e => e.StopPropagation(),
             OnClick = e => e.StopPropagation(),
             Children = items,
         };
         menuPanel.Attributes["role"] = "menu";
         menuPanel.Attributes["aria-label"] = menu.OnEmpty ? "背景菜单" : "文件菜单";
-        return new Div
+        return menuPanel;
+    }
+
+    internal static double MeasureMenuHeight(AwafStore store, NodeList items)
+    {
+        bool compact = string.Equals(store.Density.Peek(), "compact", StringComparison.OrdinalIgnoreCase);
+        double itemHeight = compact ? 28 : 34;
+        double height = 18; // 8px container padding on both sides + 1px border
+        int count = 0;
+        foreach (var node in items)
         {
-            Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer ctx-backdrop"),
-            OnPointerDown = _ => store.CloseContextMenu(),
-            OnClick = _ => store.CloseContextMenu(),
-            Children = [menuPanel],
-        };
+            if (node is Div div)
+            {
+                string cls = div.Class.Text ?? "";
+                if (cls.Contains("ctx-head", StringComparison.Ordinal)) height += 60;
+                else if (cls.Contains("ctx-quick", StringComparison.Ordinal)) height += compact ? 84 : 88;
+                else if (cls.Contains("ctx-sep", StringComparison.Ordinal)) height += 9;
+                else if (cls.Contains("ctx-item", StringComparison.Ordinal)) height += itemHeight;
+                else height += 34;
+            }
+            else
+            {
+                height += 28;
+            }
+            count++;
+        }
+        if (count > 1) height += (count - 1) * 2;
+        return Math.Ceiling(height);
     }
 
     static void BuildPlaceMenu(AwafStore store, ContextMenuState menu, NodeList items)
@@ -933,30 +970,11 @@ public sealed class TabContextMenuOverlay : Component
         if (menu is null) return new Div();
         int index = menu.TabIndex;
         if (index < 0 || index >= store.Tabs.Count) return new Div();
-        var tab = store.Tabs[index];
         var viewport = Root?.ViewportSize ?? new Size(1440, 900);
         double x = Math.Clamp(menu.X, 8, Math.Max(8, viewport.Width - 344));
         double y = Math.Clamp(menu.Y, 8, Math.Max(8, viewport.Height - 248));
-        var items = new NodeList
-        {
-            new Text(tab.Title) { Class = (ClassValue)"ctx-section" },
-            TabItem(store, "tab-menu-rename", "重命名标签页…", UiIcons.Pencil, () => store.PromptRenameTab(index)),
-            TabItem(store, "tab-menu-duplicate", "复制标签页", UiIcons.Copy, () => _ = store.DuplicateTabAsync(index)),
-            TabItem(store, "tab-menu-pin", tab.Pinned ? "取消固定标签页" : "固定标签页", tab.Pinned ? UiIcons.Pin : UiIcons.PinFilled, () => store.TogglePinTab(index)),
-            Separator(),
-            TabItem(store, "tab-menu-close-others", "关闭其他标签页", UiIcons.Close, () => _ = store.CloseOtherTabsAsync(index), disabled: store.Tabs.Count <= 1),
-            TabItem(store, "tab-menu-close", "关闭标签页", UiIcons.Trash, () => _ = store.CloseTabAsync(index), danger: true),
-        };
-        var tabMenuPanel = new Div
-        {
-            Class = (ClassValue)"ctx-menu ctx-tab-menu",
-            Style = $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
-            OnPointerDown = e => e.StopPropagation(),
-            OnClick = e => e.StopPropagation(),
-            Children = items,
-        };
-        tabMenuPanel.Attributes["role"] = "menu";
-        tabMenuPanel.Attributes["aria-label"] = "标签页菜单";
+        var items = BuildTabMenuItems(store, menu);
+        var tabMenuPanel = BuildTabMenuPanel(store, menu, popup: false, items, x, y);
         return new Div
         {
             Ref = _rootRef,
@@ -973,6 +991,37 @@ public sealed class TabContextMenuOverlay : Component
             },
             Children = [tabMenuPanel],
         };
+    }
+
+    internal static NodeList BuildTabMenuItems(AwafStore store, TabMenuState menu)
+    {
+        var items = new NodeList();
+        int index = menu.TabIndex;
+        if (index < 0 || index >= store.Tabs.Count) return items;
+        var tab = store.Tabs[index];
+        items.Add(new Text(tab.Title) { Class = (ClassValue)"ctx-section" });
+        items.Add(TabItem(store, "tab-menu-rename", "重命名标签页…", UiIcons.Pencil, () => store.PromptRenameTab(index)));
+        items.Add(TabItem(store, "tab-menu-duplicate", "复制标签页", UiIcons.Copy, () => _ = store.DuplicateTabAsync(index)));
+        items.Add(TabItem(store, "tab-menu-pin", tab.Pinned ? "取消固定标签页" : "固定标签页", tab.Pinned ? UiIcons.Pin : UiIcons.PinFilled, () => store.TogglePinTab(index)));
+        items.Add(Separator());
+        items.Add(TabItem(store, "tab-menu-close-others", "关闭其他标签页", UiIcons.Close, () => _ = store.CloseOtherTabsAsync(index), disabled: store.Tabs.Count <= 1));
+        items.Add(TabItem(store, "tab-menu-close", "关闭标签页", UiIcons.Trash, () => _ = store.CloseTabAsync(index), danger: true));
+        return items;
+    }
+
+    internal static Div BuildTabMenuPanel(AwafStore store, TabMenuState menu, bool popup, NodeList items, double x = 0, double y = 0)
+    {
+        var tabMenuPanel = new Div
+        {
+            Class = (ClassValue)("ctx-menu ctx-tab-menu" + (popup ? " ctx-menu-popup" : "")),
+            Style = popup ? "" : $"left:{x.ToString("0", CultureInfo.InvariantCulture)}px;top:{y.ToString("0", CultureInfo.InvariantCulture)}px;",
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e => e.StopPropagation(),
+            Children = items,
+        };
+        tabMenuPanel.Attributes["role"] = "menu";
+        tabMenuPanel.Attributes["aria-label"] = "标签页菜单";
+        return tabMenuPanel;
     }
 
     static Node TabItem(AwafStore store, string id, string label, SvgDocument icon, Action action, bool danger = false, bool disabled = false)

@@ -711,14 +711,18 @@ public sealed partial class AwafStore
         }
         var targets = SecondarySelectedEntries();
         if (targets.Count == 0) targets = [entry];
+        if (TabMenu.Peek() is not null) TabMenu.Value = null;
         ContextMenu.Value = new ContextMenuState(x, y, entry, targets, false, Pane: PaneSide.Secondary);
+        ShowContextMenuPopup();
     }
 
     public void OpenSecondaryBackgroundContextMenu(double x, double y)
     {
         if (_disposed) return;
         ActivatePane(PaneSide.Secondary);
+        if (TabMenu.Peek() is not null) TabMenu.Value = null;
         ContextMenu.Value = new ContextMenuState(x, y, null, [], true, Pane: PaneSide.Secondary);
+        ShowContextMenuPopup();
     }
 
     // ---- Secondary-pane command routing -----------------------------------------------------------------------

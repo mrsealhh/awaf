@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.15.0%20Echo-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.15.1%20Echo-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2315-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.2.26-1b6fc9?style=flat-square" />
@@ -42,8 +42,8 @@
 
 | 平台 / 版本 | 发布文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.0 Echo** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
-| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.0 Echo** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 17 MiB），无需安装、无需管理员权限；默认开启纯色模式；全局文件索引由独立低优先级 `--index-worker` 进程承载；支持应用内自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.1 Echo** · 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载；默认目录 `%LocalAppData%\Programs\Awaf`，内置自动更新 |
+| Windows 10 22H2+ / 11 (x64) · 最新 **v0.15.1 Echo** · 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件便携版（约 17 MiB），无需安装、无需管理员权限；默认开启纯色模式；全局文件索引由独立低优先级 `--index-worker` 进程承载；支持应用内自动更新 |
 | 校验与引导 | [GitHub Pages 主页](https://mrsealhh.github.io/awaf/) · [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 下载 / 安装 / 自动更新 / 校验 FAQ；每个 Release 附带 `SHA256SUMS.txt`（也可用页面下载） |
 | Windows x64 · 首个版本 v0.1.0 Orbit | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/download/v0.1.0/Awaf.exe) | 首个公开基础版（初版发布说明见 [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md)） |
 | v0.2.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.2.0) | `Awaf.exe` + 11 张截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（说明见 [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md)） |
@@ -65,11 +65,18 @@
 | v0.12.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.12.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.12.0.md](docs/releases/v0.12.0.md)） |
 | v0.13.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.13.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.13.0.md](docs/releases/v0.13.0.md)） |
 | v0.14.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.14.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.14.0.md](docs/releases/v0.14.0.md)） |
-| v0.15.0 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md)） |
+| v0.15.0 历史版本 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.0) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.0.md](docs/releases/v0.15.0.md)） |
+| v0.15.1 发布资产 | [Release 页面](https://github.com/mrsealhh/awaf/releases/tag/v0.15.1) | `Awaf.exe`、`Awaf-Setup.exe`、28 张截图、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`（说明见 [docs/releases/v0.15.1.md](docs/releases/v0.15.1.md)） |
 
 > `Awaf.exe` / `Awaf-Setup.exe` 为未签名构建，Windows SmartScreen 首次运行时可能提示确认；校验值见 Release 页面与 `SHA256SUMS.txt`。
 
-## v0.15.0 · Echo：独立文件索引进程（--index-worker）/ 增量与 stale-while-revalidate / Quick Search 保留状态（当前最新）
+## v0.15.1 · Echo：原生扩展客户区主窗体 / 独立顶层弹出右键菜单（补丁）
+
+- **原生主窗体能力**：主窗体改用 `ExtendClientArea` 原生扩展客户区，恢复 WS_OVERLAPPEDWINDOW 边框、DWM 窗口阴影、Aero Snap、Aero Shake、标题栏拖动、双击最大化与系统菜单；标题栏交互区（导航/搜索/命令/操作按钮/按钮组）保持可点击，最小化/最大化/关闭按钮走原生命中码，最大化按钮悬停支持 Windows 11 Snap Layouts。
+- **独立弹出菜单**：文件/空白/位置/标签页右键菜单改为独立顶层弹窗 HWND，不再内嵌主窗体或被裁剪；按实际条目与紧凑/舒适密度计算高度，支持滚动、工作区翻转与边界夹取、Esc/点外关闭、打开后清除另一菜单状态；菜单位置和归属窗口焦点互不干扰。
+- **质量**：1068 / 1068 测试通过（新增 8 项 `MenuPopupTests`）；Release 0 警告 0 错误；实测原生阴影、标题栏命中码、双击/按钮最大化、弹窗尺寸/位置/属性动作/Esc/失活关闭通过。
+
+## v0.15.0 · Echo：独立文件索引进程（--index-worker）/ 增量与 stale-while-revalidate / Quick Search 保留状态
 
 - **独立索引进程**：`Awaf.exe --index-worker` 低优先级后台进程，stdin/stdout JSON 协议（ping/status/search/refresh/trim/shutdown），无端口无网络无 UI；主进程通过 `FileIndexWorkerClient` 懒启动、超时/取消、崩溃重启与自动回退，索引内存不占主进程；启动后延迟预热固定盘；释放内存/托盘 idle 通知 worker trim。
 - **随查随用**：已有索引即使超过 TTL 也立即返回快照（后台低优先级增量刷新），只有完全无索引时才等待构建；新增 delta 增删改/重命名与脏目录重扫，FileSystemWatcher 去抖增量刷新、溢出回退全量、失败恢复脏目录；worker 缓存 8 roots / 128MB、300s idle trim。

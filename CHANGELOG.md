@@ -55,6 +55,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Quick Search UX**: closing preserves last query/mode/results/status/selection, reopening restores immediately and silently refreshes non-empty queries; explicit clear button + `ClearQuickSearchQuery`/`ClearQuickSearchState`; `quick-search-clear`; index readiness indicator (`索引就绪` / `更新中` / `直接扫描`) with indexed-root/entry tooltip. 21 `QuickSearchTests` + 30 content tests.
 - **Quality**: **1060 / 1060** tests pass; Release build 0 warnings / 0 errors.
 
+## [0.15.1] - 2026-12-24
+
+**Echo patch: native extended-client-area main window and real top-level popup context/tab menus (fixes issue #1).**
+
+### Fixed / Changed
+
+- **Native main window capabilities**: main window now uses `WindowDecorations.ExtendClientArea` (`WS_OVERLAPPEDWINDOW` with extended client area) plus native `NonClientHitTest`, restoring the DWM window shadow, native resize borders, Aero Snap, Aero Shake, native title-bar drag, double-click maximize and the title-bar system menu. Interactive title-bar clusters (`title-center`, `title-actions`, `title-captions`) stay client; caption buttons map to native minimize/maximize/close hit codes, so the maximize button also gets the Windows 11 Snap Layouts flyout while clicks still route to the existing handlers.
+- **True popup context/tab menus**: right-click menus (file/background/place entries and sidebar tab menus) are hosted in a separate owned topmost AwAUI window (`ContextMenuHost` / `ContextMenuWindowRoot`, `Awaf.exe` `AwafStore.ContextMenuHost.cs`) instead of an in-tree portal clipped by the main window. Menu height is measured from the actual items and density (compact/comfortable) with work-area flip/clamp placement, opaque card layout, scrolling for long menus, Escape and click-outside dismissal; opening one menu clears the other; headless preview/tests without a popup host keep the inline overlay.
+- **Quality**: **1068 / 1068** tests pass (7 `MenuPopupTests` + 1 hosted-menu overlay test added); Release build 0 warnings / 0 errors; live Windows smoke verified titled-bar hit codes, double-click maximize, custom maximize button, native shadow, popup placement/sizing/actions/Escape/deactivate and no duplicate inline overlay.
+
 ## [Unreleased]
 
 - v0.16 / v1.0 follow-ups: NTFS USN Journal incremental index, bilingual runtime switch, plugin providers and signing.
@@ -569,7 +579,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.1
 [0.15.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.15.0
 [0.14.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.14.0
 [0.13.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.13.0

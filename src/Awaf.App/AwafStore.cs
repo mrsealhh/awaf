@@ -918,14 +918,17 @@ public sealed partial class AwafStore : IDisposable
         if (_disposed || index < 0 || index >= _tabs.Count) return;
         CloseContextMenu();
         CommandOpen.Value = false;
+        if (index < 0 || index >= _tabs.Count) return;
         TabMenu.Value = new TabMenuState(index, x, y);
-        AppRootRef.Current?.Focus();
+        ShowContextMenuPopup();
+        if (!HasContextMenuPopupHost) AppRootRef.Current?.Focus();
     }
 
     public void CloseTabMenu()
     {
         if (TabMenu.Peek() is null) return;
         TabMenu.Value = null;
+        if (ContextMenu.Peek() is null) HideContextMenuPopup();
         FocusListSoon();
     }
 

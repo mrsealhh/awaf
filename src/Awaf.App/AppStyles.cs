@@ -1395,6 +1395,14 @@ public static class AppStyles
 
         /* ---------- Context menu ---------- */
         .ctx-backdrop { background-color: transparent; }
+        .ctx-popup-root {
+            width: 100%; height: 100%; box-sizing: border-box; overflow: hidden;
+            border-radius: 8px; border: 1px solid var(--border-strong); background-color: var(--panel-solid);
+        }
+        .ctx-popup-root .ctx-menu-popup {
+            position: static; width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+            border-radius: 0; border: none; background-color: transparent; box-shadow: none;
+        }
         .ctx-menu {
             position: fixed; width: 336px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; overflow-x: hidden;
             display: flex; flex-direction: column; gap: 2px; padding: 8px;

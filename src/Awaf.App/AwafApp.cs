@@ -142,9 +142,9 @@ public sealed class AwafApp : Component
         };
         rootChildren.Add(new DragLayerView());
 
-        if (store.ContextMenu.Value is not null)
+        if (store.ContextMenu.Value is not null && !store.HasContextMenuPopupHost)
             rootChildren.Add(new Portal { ZOrder = 10, Children = [new ContextMenuOverlay()] });
-        if (store.TabMenu.Value is not null)
+        if (store.TabMenu.Value is not null && !store.HasContextMenuPopupHost)
             rootChildren.Add(new Portal { ZOrder = 11, Children = [new TabContextMenuOverlay()] });
         if (store.SettingsOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 20, Children = [new SettingsOverlay()] });

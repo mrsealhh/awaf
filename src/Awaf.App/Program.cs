@@ -231,6 +231,7 @@ public sealed class AwafDesktopApplication : Application
     readonly SingleInstance? _singleInstance;
     DeferredTrayController? _trayController;
     TrayMenuHost? _trayMenuHost;
+    ContextMenuHost? _contextMenuHost;
     Timer? _instanceFallbackTimer;
     int _windowReadyHandled;
     int _firstFrameHandled;
@@ -260,16 +261,19 @@ public sealed class AwafDesktopApplication : Application
                     MinWidth = 1120,
                     MinHeight = 700,
                     Icon = windowBitmap,
-                    Decorations = WindowDecorations.None,
+                    Decorations = WindowDecorations.ExtendClientArea,
                     StartupLocation = WindowStartupLocation.Manual,
                     TextAntialiasing = TextAntialiasingMode.Auto,
                 });
+                window.NonClientHitTest = _store.ResolveMainWindowHitTest;
                 // v0.10 startup: the tray is created only after the first frame (or a long creation-time fallback), so
                 // minimize-to-tray must stay disabled until DeferredTrayController reports the tray as available.
                 _store.TrayHostDeferred = true;
                 _store.AttachWindow(window);
                 _trayMenuHost = new TrayMenuHost(_store);
                 _store.AttachTrayMenuHost(_trayMenuHost);
+                _contextMenuHost = new ContextMenuHost(_store);
+                _store.AttachContextMenuHost(_contextMenuHost);
                 window.Opened += _ =>
                 {
                     StartupTrace.Mark("window-opened");
@@ -289,6 +293,8 @@ public sealed class AwafDesktopApplication : Application
                         return;
                     }
                     _store.CloseTrayMenu();
+                    _store.CloseTabMenu();
+                    _store.CloseContextMenu();
                     _store.CaptureWindowPlacement();
                     _store.Persist();
                 };
@@ -384,6 +390,13 @@ public sealed class AwafDesktopApplication : Application
             try { _store.CloseTrayMenu(); } catch { }
             try { _store.DetachTrayMenuHost(menu); } catch { }
             try { menu.CloseWindow(); } catch { }
+        }
+        var contextMenu = _contextMenuHost;
+        _contextMenuHost = null;
+        if (contextMenu is not null)
+        {
+            try { _store.DetachContextMenuHost(contextMenu); } catch { }
+            try { contextMenu.CloseWindow(); } catch { }
         }
     }
 

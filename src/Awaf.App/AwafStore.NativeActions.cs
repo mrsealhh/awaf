@@ -14,9 +14,10 @@ public sealed partial class AwafStore
     {
         if (_disposed || string.IsNullOrWhiteSpace(path)) return;
         CloseContextMenu();
-        CloseTabMenu();
+        if (TabMenu.Peek() is not null) TabMenu.Value = null;
         CommandOpen.Value = false;
         ContextMenu.Value = new ContextMenuState(x, y, null, [], false, path, ContextMenuScope.Place);
+        ShowContextMenuPopup();
     }
 
     /// <summary>Shows the Windows "Open with" picker for a real file.</summary>
