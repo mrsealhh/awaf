@@ -2444,5 +2444,36 @@ public static class AppStyles
         .app.solid-mode .library-nav-row.is-active, .app-scope.solid-mode .library-nav-row.is-active {
             background-color: var(--sel-bg); border-color: var(--sel-border); box-shadow: inset 2px 0 0 var(--accent);
         }
+
+        /* ---------- AI integration & MCP settings ---------- */
+        .agent-section { gap: 9px; padding-bottom: 12px; }
+        .agent-section-head { align-items: center; padding-bottom: 0; flex-wrap: wrap; gap: 7px; }
+        .agent-section-desc { padding: 0 2px 2px 2px; }
+        .agent-apply-all { margin-left: auto; white-space: nowrap; }
+        .agent-section-head .btn { white-space: nowrap; }
+        .agent-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px 10px 10px; border-radius: 13px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .agent-card.is-error { border-color: rgba(255, 117, 117, 0.28); }
+        .agent-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+        .agent-card-icon { width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
+        .agent-card-title-wrap { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .agent-card-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+        .agent-card-title { font-size: 12px; font-weight: 800; color: var(--text); white-space: nowrap; }
+        .agent-card-desc { font-size: 10px; line-height: 15px; color: var(--muted); }
+        .agent-card-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+        .agent-card-actions .btn { height: 26px; padding: 0 9px; white-space: nowrap; }
+        .agent-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--muted); font-size: 9px; font-weight: 700; white-space: nowrap; }
+        .agent-badge.is-configured { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .agent-badge.is-needsupdate { color: #f5b45a; border-color: rgba(245, 180, 90, 0.34); background-color: rgba(245, 180, 90, 0.12); }
+        .agent-badge.is-error { color: var(--danger); border-color: rgba(255, 117, 117, 0.34); background-color: rgba(255, 117, 117, 0.10); }
+        .agent-badge.is-notinstalled { color: var(--faint); }
+        .agent-status-text { padding: 0 2px; }
+        .agent-paths { display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .agent-path { font-family: "Cascadia Mono", Consolas, monospace; font-size: 9.5px; line-height: 14px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; }
+        .agent-snippet-wrap { display: flex; flex-direction: column; gap: 4px; }
+        .agent-snippet-hint { padding: 0 2px; }
+        .agent-snippet { display: block; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--text-2); font-family: "Cascadia Mono", Consolas, monospace; font-size: 9.5px; line-height: 14px; white-space: pre-wrap; word-break: break-all; }
+        .density-compact .agent-card { padding: 7px 8px 8px 8px; gap: 5px; }
+        .solid-mode .agent-card, .solid-mode .agent-paths, .solid-mode .agent-snippet { border-radius: 4px; }
+        .solid-mode .agent-card { background-color: var(--solid-control); border-color: var(--solid-border); }
         """;
 }

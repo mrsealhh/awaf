@@ -1237,6 +1237,7 @@ public sealed partial class SettingsOverlay : Component
         // Aggregated library directories (自定义聚合下载/文档/图片/音乐/视频来源)
         body.Children.Add(BuildLibrarySection(store));
         body.Children.Add(BuildShellIntegrationSection(store));
+        body.Children.Add(BuildAgentIntegrationSection(store));
 
         // Remappable keyboard shortcuts
         body.Children.Add(BuildShortcutsSection(store));

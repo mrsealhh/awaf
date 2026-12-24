@@ -140,7 +140,8 @@ public sealed partial class AwafStore : IDisposable
         ShellIntegrationService? shellIntegration = null,
         string? operationsDirectory = null,
         FileIndexWorkerClientOptions? indexWorkerOptions = null,
-        ISystemClipboardBackend? clipboardBackend = null)
+        ISystemClipboardBackend? clipboardBackend = null,
+        AgentIntegrationService? agentIntegration = null)
     {
         _persist = persist;
         _indexWorkerOptions = indexWorkerOptions;
@@ -153,6 +154,9 @@ public sealed partial class AwafStore : IDisposable
         // in-memory registry so they never touch the real registry.
         _shellIntegration = shellIntegration ?? ShellIntegrationService.CreateInMemory();
         ShellIntegrationStatus.Value = _shellIntegration.GetStatus();
+        _agentIntegration = agentIntegration ?? ((persist && settingsPath is null)
+            ? AgentIntegrationService.CreateDefault()
+            : CreateIsolatedAgentIntegrationService());
         _autoLoadRequested = autoLoad;
         _checkUpdatesOnStart = checkUpdatesOnStart;
         _injectedUpdateHttp = updateHttp;
