@@ -109,7 +109,10 @@ public sealed partial class AwafStore
     public void ToggleCloseToTray() => SetCloseToTray(!CloseToTray.Peek());
 
     /// <summary>Thread/UI dispatcher accessor used by the tray menu host to marshal onto the UI thread.</summary>
-    public IDispatcher? Dispatcher => _uiRoot?.Host?.Dispatcher;
+    public IDispatcher? Dispatcher => DispatcherOverride ?? _uiRoot?.Host?.Dispatcher;
+
+    /// <summary>Test seam: overrides the UI dispatcher used to marshal tray/menu work.</summary>
+    internal IDispatcher? DispatcherOverride { get; set; }
 
     public void AttachTrayService(TrayIconService service)
     {
@@ -357,8 +360,11 @@ public sealed partial class AwafStore
         {
             bool wasMinimized = window.WindowState == WindowState.Minimized;
             if (wasMinimized) window.WindowState = WindowState.Normal;
-            if (wasHidden || wasMinimized || !window.IsVisible) window.Show();
-            else window.Activate();
+            bool needsShow = wasHidden || wasMinimized || !window.IsVisible;
+            if (needsShow) window.Show();
+            // Repeated tray notifications (single/double click sequences) are idempotent here: the window is only
+            // restored/kept visible and activated, never hidden.
+            window.Activate();
             window.BringToFront();
         }
         catch (Exception ex)
