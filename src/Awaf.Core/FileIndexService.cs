@@ -86,13 +86,58 @@ public static class FileIndexService
                 else
                 {
                     ct.ThrowIfCancellationRequested();
-                    FilenameIndex built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
+                    FilenameIndex built;
+                    UsnState? usnState = null;
+                    bool usnCandidate = OperatingSystem.IsWindows() && PathUtil.IsDriveRoot(fullRoot) &&
+                        NtfsUsnIndex.IsCandidateRoot(fullRoot, out _);
+                    if (usnCandidate)
+                    {
+                        UsnState? existingState = existing is not null ? UsnState.TryLoad(fullRoot, directory, out _) : null;
+                        UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
+                            fullRoot,
+                            existing,
+                            existingState,
+                            maxEntries,
+                            maxDirectories,
+                            maxDepth,
+                            progress,
+                            allowIncremental: existingState is not null,
+                            ct);
+                        if (usnResult.Success)
+                        {
+                            built = usnResult.Index!;
+                            usnState = usnResult.State;
+                        }
+                        else
+                        {
+                            built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
+                        }
+                    }
+                    else
+                    {
+                        built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
+                    }
                     ct.ThrowIfCancellationRequested();
                     bool saved = false;
                     try
                     {
                         built.Save(directory);
                         saved = true;
+                        if (usnState is not null)
+                        {
+                            try
+                            {
+                                usnState.Save(directory);
+                            }
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                            {
+                                UsnState.DeleteSidecar(fullRoot, directory);
+                            }
+                        }
+                        else
+                        {
+                            UsnState.DeleteSidecar(fullRoot, directory);
+                        }
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException)
                     {

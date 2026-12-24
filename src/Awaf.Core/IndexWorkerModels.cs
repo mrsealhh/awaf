@@ -21,6 +21,7 @@ public sealed class IndexWorkerOptions
     public TimeSpan IdleTrim { get; set; } = TimeSpan.FromSeconds(DefaultIdleTrimSeconds);
     public bool EnableWatchers { get; set; } = true;
     public int WatchDebounceMs { get; set; } = DefaultWatchDebounceMs;
+    public bool EnableUsn { get; set; } = true;
 
     public IndexWorkerOptions Clone() => new()
     {
@@ -34,6 +35,7 @@ public sealed class IndexWorkerOptions
         IdleTrim = IdleTrim,
         EnableWatchers = EnableWatchers,
         WatchDebounceMs = WatchDebounceMs,
+        EnableUsn = EnableUsn,
     };
 
     public void Validate()
@@ -66,6 +68,7 @@ public sealed class IndexWorkerOptions
             "--watch-debounce-ms", WatchDebounceMs.ToString(CultureInfo.InvariantCulture),
         };
         if (!EnableWatchers) args.Add("--no-watch");
+        if (!EnableUsn) args.Add("--no-usn");
         return [.. args];
     }
 
@@ -89,6 +92,7 @@ public sealed class IndexWorkerOptions
           --idle-trim-seconds <n>       空闲回收秒数（0 禁用，默认 60）
           --watch-debounce-ms <n>       FileSystemWatcher 增量合并延迟（毫秒，默认 250）
           --no-watch                    禁用 FileSystemWatcher 增量刷新
+          --no-usn                      禁用 NTFS USN/MFT 快速索引，改用常规目录扫描
           -h, --help                    显示此帮助
         """;
 
@@ -129,6 +133,9 @@ public sealed class IndexWorkerOptions
             {
                 case "--no-watch":
                     options.EnableWatchers = false;
+                    break;
+                case "--no-usn":
+                    options.EnableUsn = false;
                     break;
                 case "--index-dir":
                 {
@@ -223,9 +230,16 @@ public sealed record IndexRootState(
     bool Persisted,
     bool WatcherActive,
     int DirtyFolderCount,
-    string? LastError)
+    string? LastError,
+    string EngineMode = "scan",
+    bool UsnAvailable = false,
+    string? UsnUnavailableReason = null,
+    long LastUsn = 0,
+    ulong JournalId = 0,
+    long LastSyncUtcTicks = 0)
 {
     public DateTime? BuiltAtUtc => BuiltAtUtcTicks <= 0 ? null : new DateTime(BuiltAtUtcTicks, DateTimeKind.Utc);
+    public DateTime? LastSyncUtc => LastSyncUtcTicks <= 0 ? null : new DateTime(LastSyncUtcTicks, DateTimeKind.Utc);
 }
 
 public sealed record IndexWorkerStatus(
@@ -240,7 +254,9 @@ public sealed record IndexWorkerStatus(
     int CachedRoots,
     long CachedBytes,
     long WorkingSetBytes,
-    IReadOnlyList<IndexRootState> Roots);
+    IReadOnlyList<IndexRootState> Roots,
+    bool UsnEnabled = false,
+    long LastUsnSyncUtcTicks = 0);
 
 public sealed record IndexTrimResult(
     long BeforeWorkingSetBytes,
