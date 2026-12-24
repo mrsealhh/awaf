@@ -125,6 +125,9 @@ public sealed record LocalContentSearchResult(
     string? Error)
 {
     public bool Succeeded => Error is null;
+
+    /// <summary>Backing engine used for this search: <c>rg</c> or <c>scan</c>.</summary>
+    public string Engine { get; init; } = "scan";
 }
 
 public sealed record LocalFileInfoResult(
@@ -579,8 +582,25 @@ public static class LocalTools
         IReadOnlyList<string>? roots = null,
         int maxResults = DefaultContentMaxResults,
         bool includeHidden = false,
+        CancellationToken ct = default) =>
+        SearchContent(query, roots, maxResults, includeHidden, options: null, ct);
+
+    /// <summary>
+    /// Structured-options overload of <see cref="SearchContent(string?, IReadOnlyList{string}?, int, bool, CancellationToken)"/>.
+    /// Advanced options (regex, fixed strings, case sensitivity, globs, context, timeout, rg override) are honored by
+    /// the ripgrep engine and by the managed scan fallback where supported.
+    /// </summary>
+    public static LocalContentSearchResult SearchContent(
+        string? query,
+        IReadOnlyList<string>? roots,
+        int maxResults,
+        bool includeHidden,
+        ContentSearchOptions? options,
         CancellationToken ct = default)
     {
+        if (options is not null && options.MaxResults != new ContentSearchOptions().MaxResults)
+            maxResults = options.MaxResults;
+        if (options?.IncludeHidden == true) includeHidden = true;
         maxResults = Math.Clamp(maxResults, 1, MaxContentMaxResults);
         string rawQuery = query ?? "";
         if (string.IsNullOrWhiteSpace(rawQuery))
@@ -633,12 +653,14 @@ public static class LocalTools
             }
         }
 
-        var options = new ContentSearchOptions
-        {
-            IncludeHidden = includeHidden,
-            MaxResults = maxResults,
-        };
-        ContentSearchOutcome outcome = ContentSearchService.Search(pending, rawQuery, options, progress: null, ct: ct);
+        var searchOptions = options is null
+            ? new ContentSearchOptions
+            {
+                IncludeHidden = includeHidden,
+                MaxResults = maxResults,
+            }
+            : CloneContentSearchOptions(options, maxResults, includeHidden);
+        ContentSearchOutcome outcome = RipgrepSearchService.Search(pending, rawQuery, searchOptions, progress: null, ct);
 
         var statuses = new List<LocalGlobalSearchRoot>(presetStatuses.Count + outcome.RootStatuses.Count);
         statuses.AddRange(presetStatuses);
@@ -684,8 +706,37 @@ public static class LocalTools
             outcome.Truncated,
             outcome.FilterSummary,
             warnings,
-            outcome.Error);
+            outcome.Error)
+        {
+            Engine = outcome.Engine,
+        };
     }
+
+    static ContentSearchOptions CloneContentSearchOptions(ContentSearchOptions source, int maxResults, bool includeHidden) => new()
+    {
+        IncludeHidden = includeHidden,
+        MaxResults = maxResults,
+        MaxFileBytes = source.MaxFileBytes,
+        MaxScanBytesPerFile = source.MaxScanBytesPerFile,
+        MaxTotalScannedBytes = source.MaxTotalScannedBytes,
+        MaxEntries = source.MaxEntries,
+        MaxDepth = source.MaxDepth,
+        Parallelism = source.Parallelism,
+        MaxWarnings = source.MaxWarnings,
+        SnippetLength = source.SnippetLength,
+        Now = source.Now,
+        Regex = source.Regex,
+        FixedStrings = source.FixedStrings,
+        CaseSensitive = source.CaseSensitive,
+        Globs = source.Globs,
+        ContextLines = source.ContextLines,
+        TimeoutMs = source.TimeoutMs,
+        MaxFileSizeBytes = source.MaxFileSizeBytes,
+        RipgrepPath = source.RipgrepPath,
+        Query = source.Query,
+        Roots = source.Roots,
+        CancellationToken = source.CancellationToken,
+    };
 
     static LocalContentSearchResult ContentSearchError(
         string query,

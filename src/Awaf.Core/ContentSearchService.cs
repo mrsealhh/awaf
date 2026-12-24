@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.IO.Enumeration;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Awaf.Core;
 
@@ -56,6 +58,9 @@ public sealed record ContentSearchOutcome(
     string? Error = null)
 {
     public bool Succeeded => Error is null;
+
+    /// <summary>Backing engine used for this search: <c>rg</c> or <c>scan</c>.</summary>
+    public string Engine { get; init; } = "scan";
 }
 
 /// <summary>Bounds and decoding switches for <see cref="ContentSearchService"/>.</summary>
@@ -93,6 +98,39 @@ public sealed class ContentSearchOptions
 
     /// <summary>Reference local time for modified: filters (null = DateTime.Now).</summary>
     public DateTime? Now { get; init; }
+
+    /// <summary>Treat the query as a regular expression instead of smart-filtered literal terms.</summary>
+    public bool Regex { get; init; }
+
+    /// <summary>Force literal string matching even if <see cref="Regex"/> is also set.</summary>
+    public bool FixedStrings { get; init; }
+
+    /// <summary>Match case-sensitively (default false, matching classic content search).</summary>
+    public bool CaseSensitive { get; init; }
+
+    /// <summary>Optional include/exclude glob patterns (for example <c>*.cs</c> or <c>!bin/**</c>).</summary>
+    public IReadOnlyList<string>? Globs { get; init; }
+
+    /// <summary>Optional number of context lines requested from the backing engine (0 = none).</summary>
+    public int ContextLines { get; init; }
+
+    /// <summary>Optional overall timeout in milliseconds (0 or less = no timeout).</summary>
+    public int TimeoutMs { get; init; }
+
+    /// <summary>Optional explicit per-file size bound in bytes (overrides <see cref="MaxFileBytes"/> when positive).</summary>
+    public long? MaxFileSizeBytes { get; init; }
+
+    /// <summary>Optional explicit ripgrep executable path/candidate for diagnostics and tests.</summary>
+    public string? RipgrepPath { get; init; }
+
+    /// <summary>Optional query carried by options when using the options-only search entry points.</summary>
+    public string? Query { get; init; }
+
+    /// <summary>Optional search roots carried by options when using the options-only search entry points.</summary>
+    public IReadOnlyList<string>? Roots { get; init; }
+
+    /// <summary>Optional cancellation token carried by options when using the options-only search entry points.</summary>
+    public CancellationToken CancellationToken { get; init; }
 }
 
 /// <summary>
@@ -148,18 +186,45 @@ public static class ContentSearchService
         if (string.IsNullOrWhiteSpace(rawQuery))
             return Failed(rawQuery, [], [], maxResults, sw.Elapsed, EmptyQueryError);
 
-        SearchQuery parsed;
-        string parseError;
-        bool ok = options.Now is { } now
-            ? SearchQuery.TryParse(rawQuery, now, out parsed, out parseError)
-            : SearchQuery.TryParse(rawQuery, out parsed, out parseError);
-        if (!ok)
-            return Failed(rawQuery, [], [], maxResults, sw.Elapsed, parseError);
+        bool fixedMode = options.FixedStrings;
+        bool regexMode = options.Regex && !fixedMode;
+        Regex? regex = null;
+        SearchQuery parsed = SearchQuery.Empty;
+        string[] terms;
+        string filterSummary = "";
+        if (fixedMode)
+        {
+            terms = [rawQuery];
+        }
+        else if (regexMode)
+        {
+            try
+            {
+                regex = new Regex(
+                    rawQuery,
+                    (options.CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(5));
+            }
+            catch (ArgumentException ex)
+            {
+                return Failed(rawQuery, [], [], maxResults, sw.Elapsed, "正则表达式无效：" + ex.Message);
+            }
+            terms = [rawQuery];
+        }
+        else
+        {
+            string parseError;
+            bool ok = options.Now is { } now
+                ? SearchQuery.TryParse(rawQuery, now, out parsed, out parseError)
+                : SearchQuery.TryParse(rawQuery, out parsed, out parseError);
+            if (!ok)
+                return Failed(rawQuery, [], [], maxResults, sw.Elapsed, parseError);
 
-        var terms = parsed.Terms.ToArray();
-        string filterSummary = parsed.HasFilters ? parsed.FilterSummary : "";
-        if (terms.Length == 0)
-            return Failed(rawQuery, terms, [filterSummary], maxResults, sw.Elapsed, NoContentTermsError, [.. parsed.Warnings]);
+            terms = parsed.Terms.ToArray();
+            filterSummary = parsed.HasFilters ? parsed.FilterSummary : "";
+            if (terms.Length == 0)
+                return Failed(rawQuery, terms, [filterSummary], maxResults, sw.Elapsed, NoContentTermsError, [.. parsed.Warnings]);
+        }
 
         var warnings = new List<string>();
         int maxWarnings = Math.Max(1, options.MaxWarnings);
@@ -172,7 +237,8 @@ public static class ContentSearchService
         bool includeHidden = options.IncludeHidden;
         int maxEntries = options.MaxEntries > 0 ? options.MaxEntries : int.MaxValue;
         int maxDepth = options.MaxDepth >= 0 ? options.MaxDepth : int.MaxValue;
-        int maxFileBytes = options.MaxFileBytes > 0 ? options.MaxFileBytes : int.MaxValue;
+        long configuredMaxFileBytes = options.MaxFileSizeBytes is > 0 ? options.MaxFileSizeBytes.Value : options.MaxFileBytes;
+        int maxFileBytes = configuredMaxFileBytes > 0 ? (int)Math.Min(configuredMaxFileBytes, int.MaxValue) : int.MaxValue;
         int maxScanBytes = options.MaxScanBytesPerFile > 0 ? options.MaxScanBytesPerFile : maxFileBytes;
         long maxTotalBytes = options.MaxTotalScannedBytes > 0 ? options.MaxTotalScannedBytes : long.MaxValue;
         int snippetLength = Math.Clamp(options.SnippetLength, 20, 1000);
@@ -296,7 +362,8 @@ public static class ContentSearchService
                             continue;
                         }
                         if (entry.Size <= 0) continue;
-                        if (!parsed.Matches(entry)) continue;
+                        if (!fixedMode && !regexMode && !parsed.Matches(entry)) continue;
+                        if (!MatchesGlobs(entry, relative, options.Globs)) continue;
                         if (!seenPaths.Add(entry.Path)) continue;
                         candidates.Add(new Candidate(entry, fullRoot, relative, rootWork));
                     }
@@ -414,19 +481,45 @@ public static class ContentSearchService
                     Interlocked.Increment(ref scannedFiles);
                     lock (scanLock) candidate.RootWork.FilesScanned++;
 
-                    if (!TryFindTerms(text, terms, out int matchIndex, out int termIndex)) return;
-                    string matchedTerm = terms[termIndex];
+                    int matchIndex, termIndex, matchLength;
+                    string matchedTerm;
+                    if (regex is not null)
+                    {
+                        Match match;
+                        try { match = regex.Match(text); }
+                        catch (RegexMatchTimeoutException) { return; }
+                        if (!match.Success) return;
+                        matchIndex = match.Index;
+                        termIndex = 0;
+                        matchLength = Math.Max(1, Math.Min(match.Length, text.Length - matchIndex));
+                        matchedTerm = rawQuery;
+                    }
+                    else
+                    {
+                        if (!TryFindTerms(text, terms, options.CaseSensitive, out matchIndex, out termIndex)) return;
+                        matchedTerm = terms[termIndex];
+                        matchLength = Math.Min(matchedTerm.Length, text.Length - matchIndex);
+                    }
                     ComputeLineAndColumn(text, matchIndex, out int lineNumber, out int lineStart, out int lineEnd);
                     int column = matchIndex - lineStart + 1;
                     int trimmedStart = lineStart;
                     int trimmedEnd = lineEnd;
                     while (trimmedStart < lineEnd && char.IsWhiteSpace(text[trimmedStart])) trimmedStart++;
                     while (trimmedEnd > trimmedStart && char.IsWhiteSpace(text[trimmedEnd - 1])) trimmedEnd--;
-                    BuildSnippet(text, trimmedStart, trimmedEnd, matchIndex, Math.Min(matchedTerm.Length, text.Length - matchIndex), snippetLength,
+                    BuildSnippet(text, trimmedStart, trimmedEnd, matchIndex, matchLength, snippetLength,
                         out string snippet, out int snippetMatchStart, out int snippetMatchLength);
                     int nameHits = 0;
-                    foreach (string term in terms)
-                        if (entry.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) nameHits++;
+                    if (regex is not null)
+                    {
+                        string matchText = text.Substring(matchIndex, Math.Min(matchLength, text.Length - matchIndex));
+                        if (entry.Name.IndexOf(matchText, StringComparison.OrdinalIgnoreCase) >= 0) nameHits = 1;
+                    }
+                    else
+                    {
+                        StringComparison nameComparison = options.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+                        foreach (string term in terms)
+                            if (entry.Name.IndexOf(term, nameComparison) >= 0) nameHits++;
+                    }
                     int score = nameHits > 0 ? 0 : lineNumber == 1 ? 1 : 2;
 
                     bool hitWarn = false;
@@ -510,7 +603,7 @@ public static class ContentSearchService
         IReadOnlyList<string>? warnings = null) =>
         new(query, terms, filterLabels.Count > 0 ? string.Join(" · ", filterLabels) : "", [], [], 0, 0, 0, false, elapsed, warnings ?? [], error);
 
-    static bool IsCandidate(FileEntry entry)
+    internal static bool IsCandidate(FileEntry entry)
     {
         if (entry.IsDirectory || entry.IsReparsePoint) return false;
         string name = entry.Name;
@@ -520,16 +613,17 @@ public static class ContentSearchService
         return entry.Kind is FileKind.Text or FileKind.Markdown or FileKind.Code or FileKind.Config or FileKind.Other;
     }
 
-    /// <summary>Case-insensitive ordinal AND over all terms; picks the earliest occurrence (ties: earlier term).</summary>
-    static bool TryFindTerms(string text, string[] terms, out int matchIndex, out int termIndex)
+    /// <summary>Case-insensitive (or case-sensitive) ordinal AND over all terms; picks the earliest occurrence (ties: earlier term).</summary>
+    internal static bool TryFindTerms(string text, string[] terms, bool caseSensitive, out int matchIndex, out int termIndex)
     {
         matchIndex = int.MaxValue;
         termIndex = -1;
+        StringComparison comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         for (int i = 0; i < terms.Length; i++)
         {
             string term = terms[i];
             if (term.Length == 0) continue;
-            int found = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+            int found = text.IndexOf(term, comparison);
             if (found < 0) return false;
             if (found < matchIndex)
             {
@@ -540,7 +634,44 @@ public static class ContentSearchService
         return termIndex >= 0;
     }
 
-    static void ComputeLineAndColumn(string text, int index, out int lineNumber, out int lineStart, out int lineEnd)
+    internal static bool MatchesGlobs(FileEntry entry, string relativeFolder, IReadOnlyList<string>? globs)
+    {
+        if (globs is null || globs.Count == 0) return true;
+        string relativePath = relativeFolder.Length == 0
+            ? entry.Name
+            : relativeFolder.Replace('\\', '/') + "/" + entry.Name;
+        bool hasPositive = false;
+        bool matched = false;
+        bool included = false;
+        foreach (string? raw in globs)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string pattern = raw.Trim();
+            bool negate = pattern.StartsWith('!');
+            if (negate) pattern = pattern[1..];
+            if (pattern.StartsWith("./", StringComparison.Ordinal)) pattern = pattern[2..];
+            if (pattern.Length == 0) continue;
+            bool match;
+            if (pattern.Contains('/') || pattern.Contains('\\'))
+            {
+                string normalizedPattern = pattern.Replace('\\', '/');
+                match = FileSystemName.MatchesSimpleExpression(normalizedPattern, relativePath, ignoreCase: true);
+            }
+            else
+            {
+                match = FileSystemName.MatchesSimpleExpression(pattern, entry.Name, ignoreCase: true);
+            }
+            if (!negate) hasPositive = true;
+            if (match)
+            {
+                matched = true;
+                included = !negate;
+            }
+        }
+        return matched ? included : !hasPositive;
+    }
+
+    internal static void ComputeLineAndColumn(string text, int index, out int lineNumber, out int lineStart, out int lineEnd)
     {
         lineNumber = 1;
         lineStart = 0;
@@ -562,7 +693,7 @@ public static class ContentSearchService
         while (lineEnd < text.Length && text[lineEnd] != '\r' && text[lineEnd] != '\n') lineEnd++;
     }
 
-    static void BuildSnippet(
+    internal static void BuildSnippet(
         string text, int lineStart, int lineEnd, int matchIndex, int matchLength, int maxLength,
         out string snippet, out int snippetMatchStart, out int snippetMatchLength)
     {
@@ -605,7 +736,7 @@ public static class ContentSearchService
         snippetMatchLength = Math.Clamp(termLength, 0, Math.Max(0, Math.Min(end - Math.Max(start, relative), snippet.Length - snippetMatchStart)));
     }
 
-    static bool TryDecodeText(byte[] bytes, int count, string name, out string text)
+    internal static bool TryDecodeText(byte[] bytes, int count, string name, out string text)
     {
         text = "";
         if (count <= 0) return false;
@@ -659,7 +790,7 @@ public static class ContentSearchService
         }
     }
 
-    static bool ContainsNul(byte[] bytes, int offset, int end)
+    internal static bool ContainsNul(byte[] bytes, int offset, int end)
     {
         for (int i = offset; i < end; i++)
             if (bytes[i] == 0) return true;
@@ -679,7 +810,7 @@ public static class ContentSearchService
         return true;
     }
 
-    static int CompareHits(ContentSearchHit a, ContentSearchHit b)
+    internal static int CompareHits(ContentSearchHit a, ContentSearchHit b)
     {
         int c = a.Score.CompareTo(b.Score);
         if (c != 0) return c;
@@ -694,7 +825,7 @@ public static class ContentSearchService
         return string.Compare(a.Entry.Path, b.Entry.Path, StringComparison.OrdinalIgnoreCase);
     }
 
-    static int RelativeDepth(string relativeFolder) =>
+    internal static int RelativeDepth(string relativeFolder) =>
         relativeFolder.Length == 0 ? 0 : relativeFolder.Count(ch => ch == Path.DirectorySeparatorChar) + 1;
 
     sealed class RootWork
