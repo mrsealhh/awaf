@@ -6,9 +6,9 @@ namespace Awaf.Core;
 public sealed class IndexWorkerOptions
 {
     public const int ProtocolVersion = 1;
-    public const int DefaultMaxCachedRoots = 8;
-    public const long DefaultMaxCachedBytes = 128L * 1024 * 1024;
-    public const int DefaultIdleTrimSeconds = 300;
+    public const int DefaultMaxCachedRoots = 4;
+    public const long DefaultMaxCachedBytes = 64L * 1024 * 1024;
+    public const int DefaultIdleTrimSeconds = 60;
     public const int DefaultWatchDebounceMs = 250;
 
     public string IndexDirectory { get; set; } = FilenameIndex.DefaultDirectory;
@@ -84,9 +84,9 @@ public sealed class IndexWorkerOptions
           --max-entries <n>             条目上限（默认 200000）
           --max-directories <n>         目录上限（默认 50000）
           --max-depth <n>               最大递归深度（默认 64）
-          --max-cached-roots <n>        内存中最多保留的根索引数（默认 8）
-          --max-cached-bytes <n>        内存中根索引字节上限（默认 134217728）
-          --idle-trim-seconds <n>       空闲回收秒数（0 禁用，默认 300）
+          --max-cached-roots <n>        内存中最多保留的根索引数（默认 4）
+          --max-cached-bytes <n>        内存中根索引字节上限（默认 67108864）
+          --idle-trim-seconds <n>       空闲回收秒数（0 禁用，默认 60）
           --watch-debounce-ms <n>       FileSystemWatcher 增量合并延迟（毫秒，默认 250）
           --no-watch                    禁用 FileSystemWatcher 增量刷新
           -h, --help                    显示此帮助

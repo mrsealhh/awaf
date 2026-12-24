@@ -666,4 +666,130 @@ public sealed class IndexWorkerTests
         }
         await Assert.ThrowsAnyAsync<ObjectDisposedException>(() => client.SearchAsync(root, "txt"));
     }
+
+    [Fact]
+    public async Task SpawnedWorkerClient_IdleTimeoutShutsDownWorker_AndNextRequestRespawns()
+    {
+        string? exe = FindAwafExecutable();
+        if (exe is null) return;
+
+        using var ws = new TempWorkspace("idx-idle-shutdown");
+        MakeTree(ws);
+        string root = ws.Dir("data");
+        string indexDir = ws.Dir("index");
+        await using var client = new FileIndexWorkerClient(new FileIndexWorkerClientOptions
+        {
+            Worker = new IndexWorkerOptions
+            {
+                IndexDirectory = indexDir,
+                Ttl = TimeSpan.FromMinutes(10),
+                EnableWatchers = false,
+                IdleTrim = TimeSpan.Zero,
+            },
+            WorkerPath = exe,
+            RequestTimeout = TimeSpan.FromSeconds(10),
+            SearchTimeout = TimeSpan.FromSeconds(30),
+            WorkerIdleTimeout = TimeSpan.FromMilliseconds(180),
+        });
+
+        var first = await client.SearchAsync(root, "type:text");
+        Assert.True(first.FromIndex);
+        Assert.Contains(first.Hits, h => h.Entry.Name == "keep.txt");
+        Assert.True(client.IsWorkerProcessRunning);
+        int firstPid = client.WorkerProcessId!.Value;
+        int suspendedBefore = client.SuspendedCount;
+
+        // No active request: the lightweight idle timer kills the worker session after the timeout.
+        await WaitUntilAsync(() => !client.IsWorkerProcessRunning, 6000);
+        Assert.Null(client.WorkerProcessId);
+        Assert.True(client.SuspendedCount > suspendedBefore);
+        await WaitUntilAsync(() =>
+        {
+            try { using var process = Process.GetProcessById(firstPid); return process.HasExited; }
+            catch (ArgumentException) { return true; }
+            catch (InvalidOperationException) { return true; }
+        }, 5000);
+
+        // The process is respawned lazily on the next request from the persisted index files.
+        var status = await client.StatusAsync();
+        Assert.True(client.IsWorkerProcessRunning);
+        Assert.NotEqual(firstPid, client.WorkerProcessId);
+        Assert.Equal(indexDir, status.IndexDirectory);
+        var second = await client.SearchAsync(root, "keep");
+        Assert.True(second.FromIndex);
+        Assert.Contains(second.Hits, h => h.Entry.Name == "keep.txt");
+    }
+
+    [Fact]
+    public async Task SpawnedWorkerClient_SuspendForMemoryKillsIdleWorker_AndRespawnsLazily()
+    {
+        string? exe = FindAwafExecutable();
+        if (exe is null) return;
+
+        using var ws = new TempWorkspace("idx-suspend");
+        MakeTree(ws);
+        string root = ws.Dir("data");
+        string indexDir = ws.Dir("index");
+        await using var client = new FileIndexWorkerClient(new FileIndexWorkerClientOptions
+        {
+            Worker = new IndexWorkerOptions
+            {
+                IndexDirectory = indexDir,
+                Ttl = TimeSpan.FromMinutes(10),
+                EnableWatchers = false,
+                IdleTrim = TimeSpan.Zero,
+            },
+            WorkerPath = exe,
+            RequestTimeout = TimeSpan.FromSeconds(10),
+            SearchTimeout = TimeSpan.FromSeconds(30),
+            WorkerIdleTimeout = TimeSpan.FromSeconds(30),
+        });
+
+        _ = await client.StatusAsync();
+        Assert.True(client.IsWorkerProcessRunning);
+        int firstPid = client.WorkerProcessId!.Value;
+        Assert.True(client.SuspendForMemory());
+        Assert.False(client.IsWorkerProcessRunning);
+        Assert.Null(client.WorkerProcessId);
+        Assert.Equal(1, client.SuspendedCount);
+        Assert.False(client.SuspendForMemory()); // idempotent when no session exists
+
+        await WaitUntilAsync(() =>
+        {
+            try { using var process = Process.GetProcessById(firstPid); return process.HasExited; }
+            catch (ArgumentException) { return true; }
+            catch (InvalidOperationException) { return true; }
+        }, 5000);
+
+        _ = await client.StatusAsync();
+        Assert.True(client.IsWorkerProcessRunning);
+        Assert.NotEqual(firstPid, client.WorkerProcessId);
+        var search = await client.SearchAsync(root, "keep");
+        Assert.True(search.FromIndex);
+        Assert.Contains(search.Hits, h => h.Entry.Name == "keep.txt");
+    }
+
+    [Fact]
+    public async Task SpawnedWorkerClient_IdleTimeoutZero_KeepsWorkerAlive()
+    {
+        string? exe = FindAwafExecutable();
+        if (exe is null) return;
+
+        using var ws = new TempWorkspace("idx-idle-disabled");
+        MakeTree(ws);
+        string indexDir = ws.Dir("index");
+        await using var client = new FileIndexWorkerClient(new FileIndexWorkerClientOptions
+        {
+            Worker = new IndexWorkerOptions { IndexDirectory = indexDir, EnableWatchers = false, IdleTrim = TimeSpan.Zero },
+            WorkerPath = exe,
+            RequestTimeout = TimeSpan.FromSeconds(10),
+            SearchTimeout = TimeSpan.FromSeconds(30),
+            WorkerIdleTimeout = TimeSpan.Zero,
+        });
+        _ = await client.StatusAsync();
+        Assert.True(client.IsWorkerProcessRunning);
+        await Task.Delay(350);
+        Assert.True(client.IsWorkerProcessRunning);
+        Assert.Equal(0, client.SuspendedCount);
+    }
 }

@@ -142,6 +142,7 @@ public sealed partial class AwafStore
         if (!searching) RefreshFileScrollWindow(_fileScrollController.OffsetY);
         ReconcileSelectionAfterSilentRefresh(entries, searching);
         TabsVersion.Value++;
+        SchedulePostUseMemoryTrim();
     }
 
     void CleanupRevalidationCts(CancellationTokenSource cts)
@@ -198,6 +199,7 @@ public sealed partial class AwafStore
             RefreshSecondaryPreviewForSelection();
         }
         SplitVersion.Value++;
+        SchedulePostUseMemoryTrim();
     }
 
     void CleanupSecondaryRevalidationCts(CancellationTokenSource cts)

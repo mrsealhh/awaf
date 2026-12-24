@@ -55,6 +55,7 @@ public static class RuntimeMemory
     static Timer? s_diagnosticTimer;
     static int s_trimInProgress;
     static int s_trimCount;
+    static int s_fullReleaseCount;
     static int s_skippedTrims;
     static int s_deferredTrims;
     static int s_startupTrimScheduled;
@@ -69,6 +70,7 @@ public static class RuntimeMemory
     static long s_lastAppliedEncodedBudget;
 
     public static int TrimCount => Volatile.Read(ref s_trimCount);
+    public static int FullReleaseTrimCount => Volatile.Read(ref s_fullReleaseCount);
     public static int SkippedTrimCount => Volatile.Read(ref s_skippedTrims);
     public static int DeferredTrimCount => Volatile.Read(ref s_deferredTrims);
     public static long LastTrimDurationMs => Interlocked.Read(ref s_lastTrimDurationMs);
@@ -285,11 +287,38 @@ public static class RuntimeMemory
         lock (s_gate)
         {
             if (s_coalesceTimer is not null) return false;
-            s_coalesceTimer = new Timer(_ =>
+            Timer? timer = null;
+            timer = new Timer(_ =>
             {
                 lock (s_gate)
                 {
-                    if (s_coalesceTimer is { } t) { try { t.Dispose(); } catch { } s_coalesceTimer = null; }
+                    if (!ReferenceEquals(s_coalesceTimer, timer)) return;
+                }
+                // Wait out the remaining coalesce spacing instead of dropping the trim: a request right after the
+                // startup trim (for example the post-navigation release) must still run once the quiet window elapses.
+                if (coalesce)
+                {
+                    long last = Interlocked.Read(ref s_lastTrimTick);
+                    long waitMs = last == 0 ? 0 : MemoryBudget.TrimCoalesceMs - (Environment.TickCount64 - last);
+                    if (waitMs > 0)
+                    {
+                        lock (s_gate)
+                        {
+                            if (ReferenceEquals(s_coalesceTimer, timer))
+                            {
+                                try { timer?.Change(waitMs, Timeout.Infinite); } catch { }
+                            }
+                        }
+                        return;
+                    }
+                }
+                lock (s_gate)
+                {
+                    if (ReferenceEquals(s_coalesceTimer, timer) && s_coalesceTimer is { } t)
+                    {
+                        try { t.Dispose(); } catch { }
+                        s_coalesceTimer = null;
+                    }
                 }
                 if (coalesce && ShouldDeferForAttachedStore())
                 {
@@ -298,6 +327,7 @@ public static class RuntimeMemory
                 }
                 TrimNow(aggressive: true, trimSearchIndex: trimSearchIndex, coalesce: coalesce);
             }, null, delayMs, Timeout.Infinite);
+            s_coalesceTimer = timer;
         }
         return true;
     }
@@ -319,7 +349,7 @@ public static class RuntimeMemory
     /// the managed heap (aggressive full blocking compacting GC + LOH compaction), and trims the OS working set.
     /// When a desktop host is attached from another thread the call is marshalled to its dispatcher and returns false.
     /// </summary>
-    public static bool TrimNow(bool aggressive = true, bool trimSearchIndex = false, bool coalesce = false)
+    public static bool TrimNow(bool aggressive = true, bool trimSearchIndex = false, bool coalesce = false, bool releaseAll = false)
     {
         UIHost? host;
         UIRoot? root;
@@ -334,7 +364,7 @@ public static class RuntimeMemory
         }
         if (host?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
         {
-            dispatcher.Post(() => TrimNow(aggressive, trimSearchIndex, coalesce));
+            dispatcher.Post(() => TrimNow(aggressive, trimSearchIndex, coalesce, releaseAll));
             return false;
         }
         if (coalesce && ShouldDeferForAttachedStore())
@@ -368,13 +398,23 @@ public static class RuntimeMemory
             try { root?.Images.ClearRetained(); } catch { }
             MemoryBudgetProfile profile = MemoryBudget.Solid;
             try { if (store is not null) profile = MemoryBudget.For(store.SolidMode.Peek()); } catch { }
-            try { ShellIconService.TrimCache(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
+            if (releaseAll)
+            {
+                // Explicit release / tray idle: detach every cached Shell icon (visible UI keeps its own references)
+                // and drop process-wide Shell place caches; the next navigation/rebuild refills them lazily.
+                try { ShellIconService.TrimCache(0, 0); } catch { }
+                try { ShellPlaces.ReleaseCaches(); } catch { }
+            }
+            else
+            {
+                try { ShellIconService.TrimCache(profile.ShellIconMaxEntries, profile.ShellIconMaxBytes); } catch { }
+            }
             if (trimSearchIndex)
             {
                 // Also release the process-wide hot index cache when no store is attached (or TrimMemory was skipped).
                 try { FileIndexService.TrimIndexCache(0); } catch { }
             }
-            if (aggressive)
+            if (aggressive || releaseAll)
             {
                 try { if (root?.TextEngine is { } textEngine) textEngine.ClearCaches(); } catch { }
             }
@@ -405,8 +445,9 @@ public static class RuntimeMemory
             Interlocked.Add(ref s_trimTotalDurationMs, Math.Max(0, finished - started));
             Interlocked.Exchange(ref s_lastTrimTick, finished);
             int count = Interlocked.Increment(ref s_trimCount);
+            if (releaseAll) Interlocked.Increment(ref s_fullReleaseCount);
             if (s_diagnosticTimer is not null)
-                AppendDiagnostic($"after-trim#{count} aggressive={aggressive} durationMs={finished - started} managedBefore={before} managedAfter={after}");
+                AppendDiagnostic($"after-trim#{count} aggressive={aggressive} releaseAll={releaseAll} durationMs={finished - started} managedBefore={before} managedAfter={after}");
             return true;
         }
         finally
@@ -420,6 +461,7 @@ public static class RuntimeMemory
     {
         Interlocked.Exchange(ref s_lastTrimTick, 0);
         Interlocked.Exchange(ref s_trimCount, 0);
+        Interlocked.Exchange(ref s_fullReleaseCount, 0);
         Interlocked.Exchange(ref s_skippedTrims, 0);
         Interlocked.Exchange(ref s_deferredTrims, 0);
         Interlocked.Exchange(ref s_lastTrimDurationMs, 0);

@@ -220,5 +220,6 @@ public sealed partial class AwafStore
             }
         }
         TabsVersion.Value++;
+        SchedulePostUseMemoryTrim();
     }
 }

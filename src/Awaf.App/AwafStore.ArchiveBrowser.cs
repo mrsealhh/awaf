@@ -187,6 +187,7 @@ public sealed partial class AwafStore
         RefreshPreviewForSelection();
         Persist();
         FocusListSoon();
+        SchedulePostUseMemoryTrim();
         return true;
     }
 

@@ -30,6 +30,12 @@ public sealed class FileIndexWorkerClientOptions
     public TimeSpan RestartDelay { get; set; } = TimeSpan.FromMilliseconds(100);
     public int MaxStderrLines { get; set; } = 64;
 
+    /// <summary>
+    /// Idle time with no active request before the worker session is shut down and its process released.
+    /// Zero disables idle shutdown. The next request lazily respawns a worker from the persisted index files.
+    /// </summary>
+    public TimeSpan WorkerIdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
     public void Validate()
     {
         Worker ??= new IndexWorkerOptions();
@@ -39,6 +45,7 @@ public sealed class FileIndexWorkerClientOptions
         if (MaxRestartAttempts < 0) throw new ArgumentOutOfRangeException(nameof(MaxRestartAttempts));
         if (RestartDelay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(RestartDelay));
         if (MaxStderrLines < 1) throw new ArgumentOutOfRangeException(nameof(MaxStderrLines));
+        if (WorkerIdleTimeout < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(WorkerIdleTimeout));
     }
 }
 
@@ -69,8 +76,14 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
     readonly SemaphoreSlim _writeGate = new(1, 1);
     WorkerSession? _session;
     IndexWorkerEngine? _inProcessEngine;
+    Timer? _idleTimer;
+    long _idleArmedEpoch;
+    long _requestEpoch;
     long _nextId;
     int _inProcessActive;
+    int _activeRequests;
+    int _suspendPending;
+    int _suspendedCount;
     int _disposed;
 
     public FileIndexWorkerClient(FileIndexWorkerClientOptions? options = null)
@@ -84,6 +97,12 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
 
     /// <summary>True when requests are currently served by the in-process fallback engine.</summary>
     public bool IsUsingInProcessFallback => Volatile.Read(ref _inProcessActive) != 0;
+
+    /// <summary>Number of worker requests currently in flight across all sessions.</summary>
+    public int ActiveRequestCount => Volatile.Read(ref _activeRequests);
+
+    /// <summary>Number of worker process shutdowns triggered by idle timeout, explicit memory release or tray idle.</summary>
+    public int SuspendedCount => Volatile.Read(ref _suspendedCount);
 
     public bool IsWorkerProcessRunning
     {
@@ -303,6 +322,54 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         }
     }
 
+    /// <summary>
+    /// Stops the running worker process immediately to release its memory. When no request is in flight the process
+    /// is killed synchronously and pending work is failed; when a request is still active, shutdown is deferred until it
+    /// completes so in-flight callers are never disrupted or forced onto the in-process fallback. The next request
+    /// lazily respawns a worker that reloads the persisted index files. Safe to call repeatedly and when no worker exists.
+    /// </summary>
+    public bool SuspendForMemory()
+    {
+        if (Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _inProcessActive) != 0) return false;
+        if (!_lifecycleGate.Wait(0))
+        {
+            if (Volatile.Read(ref _activeRequests) > 0 || IsWorkerProcessRunning)
+                Volatile.Write(ref _suspendPending, 1);
+            return false;
+        }
+        try
+        {
+            if (Volatile.Read(ref _disposed) != 0) return false;
+            WorkerSession? session;
+            lock (_sessionGate)
+            {
+                session = _session;
+                if (session is null)
+                {
+                    Volatile.Write(ref _suspendPending, 0);
+                    DisposeIdleTimerLocked();
+                    return false;
+                }
+                if (Volatile.Read(ref _activeRequests) > 0)
+                {
+                    // Let the in-flight request finish normally; ExecuteOnWorkerAsync suspends right after draining.
+                    Volatile.Write(ref _suspendPending, 1);
+                    return false;
+                }
+                _session = null;
+                DisposeIdleTimerLocked();
+                Volatile.Write(ref _suspendPending, 0);
+            }
+            EndSession(session, kill: true, "索引工作进程已因内存回收到终止。");
+            Interlocked.Increment(ref _suspendedCount);
+            return true;
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     // ---- In-process route ------------------------------------------------------------------------------
 
     IndexWorkerEngine GetInProcessEngine()
@@ -339,6 +406,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         {
             session = _session;
             _session = null;
+            DisposeIdleTimerLocked();
         }
         if (session is not null) EndSession(session, kill: true, "已切换到进程内索引回退。");
     }
@@ -431,36 +499,53 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
 
     async Task<IndexWorkerIncoming> ExecuteOnWorkerAsync(Func<long, string> buildRequest, TimeSpan timeout, CancellationToken ct)
     {
-        int attempt = 0;
-        while (true)
+        Interlocked.Increment(ref _activeRequests);
+        Interlocked.Increment(ref _requestEpoch);
+        DisarmIdleTimer();
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            ThrowIfDisposed();
-            WorkerSession session = await EnsureSessionAsync(ct).ConfigureAwait(false);
-            try
+            int attempt = 0;
+            while (true)
             {
-                return await SendToSessionAsync(session, buildRequest, timeout, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                ThrowIfDisposed();
+                WorkerSession session = await EnsureSessionAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    return await SendToSessionAsync(session, buildRequest, timeout, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    EndSession(session, kill: true, "请求已取消。");
+                    throw;
+                }
+                catch (TimeoutException)
+                {
+                    EndSession(session, kill: true, "工作进程响应超时。");
+                    attempt++;
+                    if (attempt > _options.MaxRestartAttempts) throw;
+                    if (_options.RestartDelay > TimeSpan.Zero)
+                        await Task.Delay(_options.RestartDelay, ct).ConfigureAwait(false);
+                }
+                catch (FileIndexWorkerUnavailableException)
+                {
+                    EndSession(session, kill: true, "索引工作进程已退出。");
+                    attempt++;
+                    if (attempt > _options.MaxRestartAttempts) throw;
+                    if (_options.RestartDelay > TimeSpan.Zero)
+                        await Task.Delay(_options.RestartDelay, ct).ConfigureAwait(false);
+                }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        }
+        finally
+        {
+            Interlocked.Increment(ref _requestEpoch);
+            if (Interlocked.Decrement(ref _activeRequests) == 0)
             {
-                EndSession(session, kill: true, "请求已取消。");
-                throw;
-            }
-            catch (TimeoutException)
-            {
-                EndSession(session, kill: true, "工作进程响应超时。");
-                attempt++;
-                if (attempt > _options.MaxRestartAttempts) throw;
-                if (_options.RestartDelay > TimeSpan.Zero)
-                    await Task.Delay(_options.RestartDelay, ct).ConfigureAwait(false);
-            }
-            catch (FileIndexWorkerUnavailableException)
-            {
-                EndSession(session, kill: true, "索引工作进程已退出。");
-                attempt++;
-                if (attempt > _options.MaxRestartAttempts) throw;
-                if (_options.RestartDelay > TimeSpan.Zero)
-                    await Task.Delay(_options.RestartDelay, ct).ConfigureAwait(false);
+                if (Interlocked.Exchange(ref _suspendPending, 0) != 0)
+                    _ = Task.Run(() => { try { SuspendForMemory(); } catch { } }, CancellationToken.None);
+                else
+                    ArmIdleTimerForCurrentSession();
             }
         }
     }
@@ -666,12 +751,95 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         else pending.Completion.TrySetException(new FileIndexWorkerException(incoming.Error ?? "索引工作进程返回错误。", incoming.Code));
     }
 
+    // ---- Idle shutdown / timer lifecycle ---------------------------------------------------------------
+
+    void DisarmIdleTimer()
+    {
+        lock (_sessionGate)
+        {
+            if (_idleTimer is not null)
+            {
+                try { _idleTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); } catch { }
+            }
+        }
+    }
+
+    void ArmIdleTimerForCurrentSession()
+    {
+        if (_options.WorkerIdleTimeout <= TimeSpan.Zero || Volatile.Read(ref _disposed) != 0) return;
+        lock (_sessionGate)
+        {
+            if (Volatile.Read(ref _disposed) != 0 || _session is null || _session.Ended != 0 || _options.WorkerIdleTimeout <= TimeSpan.Zero)
+            {
+                if (_session is null || _session.Ended != 0) DisposeIdleTimerLocked();
+                return;
+            }
+            _idleTimer ??= new Timer(static state => ((FileIndexWorkerClient)state!).OnIdleTimer(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _idleArmedEpoch = Volatile.Read(ref _requestEpoch);
+            try { _idleTimer.Change(_options.WorkerIdleTimeout, Timeout.InfiniteTimeSpan); } catch { }
+        }
+    }
+
+    void DisposeIdleTimerLocked()
+    {
+        if (_idleTimer is null) return;
+        try { _idleTimer.Dispose(); } catch { }
+        _idleTimer = null;
+    }
+
+    void OnIdleTimer()
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        WorkerSession? session;
+        long epoch;
+        lock (_sessionGate)
+        {
+            session = _session;
+            epoch = _idleArmedEpoch;
+            if (session is null || session.Ended != 0) return;
+        }
+        if (Volatile.Read(ref _activeRequests) != 0) return;
+        _ = Task.Run(() => TryIdleShutdownAsync(session, epoch));
+    }
+
+    async Task TryIdleShutdownAsync(WorkerSession session, long epoch)
+    {
+        try
+        {
+            await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref _disposed) != 0 || _options.WorkerIdleTimeout <= TimeSpan.Zero) return;
+                lock (_sessionGate)
+                {
+                    if (!ReferenceEquals(_session, session) || session.Ended != 0) return;
+                    if (Volatile.Read(ref _activeRequests) != 0 || Volatile.Read(ref _requestEpoch) != epoch)
+                        return;
+                    _session = null;
+                    Volatile.Write(ref _suspendPending, 0);
+                    DisposeIdleTimerLocked();
+                    Interlocked.Increment(ref _suspendedCount);
+                }
+                EndSession(session, kill: true, "索引工作进程空闲超时已回收。");
+            }
+            finally
+            {
+                _lifecycleGate.Release();
+            }
+        }
+        catch { }
+    }
+
     void EndSession(WorkerSession session, bool kill, string reason)
     {
         if (Interlocked.Exchange(ref session.Ended, 1) != 0) return;
         lock (_sessionGate)
         {
-            if (ReferenceEquals(_session, session)) _session = null;
+            if (ReferenceEquals(_session, session))
+            {
+                _session = null;
+                DisposeIdleTimerLocked();
+            }
         }
         if (kill)
         {
@@ -798,6 +966,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         {
             session = _session;
             _session = null;
+            DisposeIdleTimerLocked();
         }
         if (session is not null)
         {

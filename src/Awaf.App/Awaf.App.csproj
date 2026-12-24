@@ -18,7 +18,6 @@
     <IsAotCompatible>true</IsAotCompatible>
     <TieredPGO>true</TieredPGO>
     <ServerGarbageCollection>false</ServerGarbageCollection>
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ApplicationIcon>Assets\awaf.ico</ApplicationIcon>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
@@ -27,6 +26,15 @@
     <PackageReference Include="AwAUI.Controls" />
     <PackageReference Include="AwAUI.Themes.Fluent" />
     <PackageReference Include="AwAUI.Icons.Lucide" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Aggressive resident-memory GC policy for both the UI process and the isolated index-worker child (same exe).
+         ConserveMemory 7 (valid range 0-9) makes the workstation GC shrink segments/generations aggressively;
+         RetainVM=false releases virtual address ranges back to the OS instead of caching them; Concurrent=false
+         keeps the single foreground workstation collector (no background GC thread). -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+    <RuntimeHostConfigurationOption Include="System.GC.Concurrent" Value="false" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\awaf-icon.png" LogicalName="Awaf.App.Assets.awaf-icon.png" />

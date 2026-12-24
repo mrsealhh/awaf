@@ -84,6 +84,23 @@ public sealed partial class AwafStore
         });
     }
 
+    /// <summary>
+    /// Stops the index worker process immediately (or right after any in-flight request completes) so its resident
+    /// memory is returned to the OS ("用完即丢"). The next quick-search query lazily respawns a worker from the
+    /// persisted index files. Returns true when a running worker was stopped synchronously.
+    /// </summary>
+    public bool SuspendIndexWorker()
+    {
+        var client = _indexWorkerClient;
+        if (client is null || _disposed) return false;
+        try { return client.SuspendForMemory(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppPaths.Log("index-worker-suspend", ex);
+            return false;
+        }
+    }
+
     void DisposeIndexWorker()
     {
         FileIndexWorkerClient? client;
