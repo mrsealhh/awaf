@@ -777,8 +777,8 @@ public sealed class OperationQueueTests
         Assert.NotNull(app.FindById("task-resume-1"));
         Assert.Null(app.FindById("task-pause-1"));
 
-        // Resume via the status-bar quick button (still present behind the overlay).
-        app.Click(app.RequireById("task-resume-1"));
+        // Resume via the overlay row button (the full-window backdrop intentionally blocks the status bar behind it).
+        app.Click(app.RequireById("task-center-resume-1"));
         app.Pump(3);
         Assert.Equal(OperationTaskStatus.Running, store.ActiveTasks.Single(t => t.Id == 1).Status);
         Assert.NotNull(app.FindById("task-center-pause-1"));

@@ -1326,7 +1326,16 @@ public static class AppStyles
         .home-pin-name { font-size: 11px; font-weight: 600; white-space: nowrap; }
 
         /* ---------- Overlay shared + toast ---------- */
-        .cmdk-backdrop, .ql-backdrop, .ctx-backdrop, .modal-backdrop, .settings-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
+        .cmdk-backdrop, .ql-backdrop, .ctx-backdrop, .modal-backdrop, .settings-backdrop, .tc-backdrop, .hist-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }
+        .ctx-backdrop { z-index: 10; }
+        .settings-backdrop { z-index: 20; }
+        .ql-backdrop { z-index: 40; }
+        .tc-backdrop { z-index: 45; }
+        .hist-backdrop { z-index: 46; }
+        .cmdk-backdrop { z-index: 50; }
+        .cmdk-backdrop.quick-search-backdrop { z-index: 48; }
+        .modal-backdrop { z-index: 65; }
+        .toast-layer { z-index: 70; }
         .toast-layer { position: fixed; left: 0; right: 0; bottom: 46px; padding: 0 16px; display: flex; justify-content: center; pointer-events: none; }
         .toast { pointer-events: auto; max-width: calc(100vw - 32px); min-height: 44px; display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 14px; border: 1px solid var(--border-strong); background-color: var(--toast-bg); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42); color: var(--text); }
         .toast-icon { flex-shrink: 0; margin-top: 2px; }

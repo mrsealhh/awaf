@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.16.1",
+    [string]$Version = "0.16.2",
     [string]$PublishDir = "artifacts\publish-aot",
     [switch]$SkipPublish
 )

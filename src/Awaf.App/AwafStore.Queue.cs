@@ -494,6 +494,7 @@ public sealed partial class AwafStore
         if (_disposed) return;
         CommandOpen.Value = false;
         QuickLookOpen.Value = false;
+        HistoryOpen.Value = false;
         CloseContextMenu();
         CloseTabMenu();
         TaskCenterOpen.Value = true;
