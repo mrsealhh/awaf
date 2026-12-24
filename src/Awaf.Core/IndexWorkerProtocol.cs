@@ -267,6 +267,12 @@ public static class IndexWorkerProtocol
         w.WriteBoolean("watcherActive", state.WatcherActive);
         w.WriteNumber("dirtyFolderCount", state.DirtyFolderCount);
         WriteNullableString(w, "lastError", state.LastError);
+        w.WriteString("engineMode", state.EngineMode);
+        w.WriteBoolean("usnAvailable", state.UsnAvailable);
+        WriteNullableString(w, "usnUnavailableReason", state.UsnUnavailableReason);
+        w.WriteNumber("lastUsn", state.LastUsn);
+        w.WriteNumber("journalId", state.JournalId);
+        w.WriteNumber("lastSyncUtcTicks", state.LastSyncUtcTicks);
         w.WriteEndObject();
     }
 
@@ -284,6 +290,8 @@ public static class IndexWorkerProtocol
         w.WriteNumber("cachedRoots", status.CachedRoots);
         w.WriteNumber("cachedBytes", status.CachedBytes);
         w.WriteNumber("workingSetBytes", status.WorkingSetBytes);
+        w.WriteBoolean("usnEnabled", status.UsnEnabled);
+        w.WriteNumber("lastUsnSyncUtcTicks", status.LastUsnSyncUtcTicks);
         w.WriteStartArray("roots");
         for (int i = 0; i < status.Roots.Count; i++) WriteRootState(w, status.Roots[i]);
         w.WriteEndArray();
@@ -614,6 +622,13 @@ public static class IndexWorkerProtocol
         return parsed;
     }
 
+    static ulong OptionalULong(JsonElement obj, string name, ulong fallback = 0)
+    {
+        if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetUInt64(out ulong parsed)) throw new JsonException($"字段 {name} 必须是非负整数。");
+        return parsed;
+    }
+
     static double OptionalDouble(JsonElement obj, string name, double fallback = 0)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
@@ -657,7 +672,13 @@ public static class IndexWorkerProtocol
             Persisted: OptionalBool(obj, "persisted"),
             WatcherActive: OptionalBool(obj, "watcherActive"),
             DirtyFolderCount: OptionalInt(obj, "dirtyFolderCount"),
-            LastError: OptionalString(obj, "lastError"));
+            LastError: OptionalString(obj, "lastError"),
+            EngineMode: OptionalString(obj, "engineMode") ?? "scan",
+            UsnAvailable: OptionalBool(obj, "usnAvailable"),
+            UsnUnavailableReason: OptionalString(obj, "usnUnavailableReason"),
+            LastUsn: OptionalLong(obj, "lastUsn"),
+            JournalId: OptionalULong(obj, "journalId"),
+            LastSyncUtcTicks: OptionalLong(obj, "lastSyncUtcTicks"));
     }
 
     static IndexWorkerStatus ParseStatus(JsonElement obj)
@@ -680,7 +701,9 @@ public static class IndexWorkerProtocol
             OptionalInt(obj, "cachedRoots"),
             OptionalLong(obj, "cachedBytes"),
             OptionalLong(obj, "workingSetBytes"),
-            roots);
+            roots,
+            UsnEnabled: OptionalBool(obj, "usnEnabled"),
+            LastUsnSyncUtcTicks: OptionalLong(obj, "lastUsnSyncUtcTicks"));
     }
 
     static IndexTrimResult ParseTrim(JsonElement obj)
