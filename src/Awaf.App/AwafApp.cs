@@ -159,6 +159,8 @@ public sealed class AwafApp : Component
             rootChildren.Add(new Portal { ZOrder = 45, Children = [new TaskCenterOverlay()] });
         if (store.HistoryOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 46, Children = [new HistoryOverlay()] });
+        if (store.AgentActivityOpen.Value)
+            rootChildren.Add(new Portal { ZOrder = 47, Children = [new AgentActivityOverlay()] });
         if (store.QuickSearchOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 48, Children = [new QuickSearchOverlay()] });
         if (store.CommandOpen.Value)

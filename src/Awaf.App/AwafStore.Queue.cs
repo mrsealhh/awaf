@@ -492,6 +492,7 @@ public sealed partial class AwafStore
     public void OpenTaskCenter()
     {
         if (_disposed) return;
+        if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CommandOpen.Value = false;
         QuickLookOpen.Value = false;
         HistoryOpen.Value = false;

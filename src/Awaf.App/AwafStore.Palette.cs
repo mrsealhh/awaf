@@ -7,6 +7,7 @@ public sealed partial class AwafStore
     public void OpenCommandPalette()
     {
         if (CommandOpen.Peek()) return;
+        if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CloseContextMenu();
         CloseTabMenu();
         CommandQuery.Value = "";
@@ -143,6 +144,7 @@ public sealed partial class AwafStore
         Add("cmd-undo", CanUndo ? "撤销：" + UndoLabel : "撤销", CanUndo ? "撤销上一步文件操作" : "没有可撤销的操作", "undo", "文件", EffectiveShortcut("undo"), "undo 撤销 上一步", () => { if (CanUndo) _ = UndoAsync(); });
         Add("cmd-redo", CanRedo ? "重做：" + RedoLabel : "重做", CanRedo ? "重做上一步已撤销的文件操作" : "没有可重做的操作", "redo", "文件", EffectiveShortcut("redo"), "redo 重做 已撤销", () => { if (CanRedo) _ = RedoAsync(); });
         Add("cmd-history", "操作历史", $"{_undoStack.Count} 项可撤销 · {_redoStack.Count} 项可重做 · 时间线", "history", "文件", EffectiveShortcut("history"), "history 操作历史 撤销 重做 记录 时间线", OpenHistory);
+        Add("cmd-agent-activity", "AI 活动", "查看本机 AI 的搜索与文件操作统计（按 AI 区分）", "sparkles", "应用", "", "ai activity stats mcp 活动 统计 审计 调用 agent 记录", OpenAgentActivity);
         Add("cmd-copy", "复制所选项目", "复制到系统剪贴板", "copy", "文件", EffectiveShortcut("copy"), "copy 复制", () => CopySelection(false));
         Add("cmd-cut", "剪切所选项目", "移动到系统剪贴板", "scissors", "文件", EffectiveShortcut("cut"), "cut 剪切 移动", () => CopySelection(true));
         Add("cmd-paste", "粘贴", "从系统剪贴板粘贴到当前文件夹", "clipboard", "文件", EffectiveShortcut("paste"), "paste 粘贴", () => _ = PasteAsync());
