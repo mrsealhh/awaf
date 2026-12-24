@@ -186,13 +186,14 @@ public class InteropTests
     }
 
     [Fact]
-    public void ToolsList_ReturnsSevenToolsWithSchemas()
+    public void ToolsList_ReturnsAllToolsWithSchemas()
     {
         var run = RunMcp(Request("tools/list", "7") + "\n");
         Assert.Single(run.Messages);
         JsonElement tools = run.Messages[0].GetProperty("result").GetProperty("tools");
-        Assert.Equal(7, tools.GetArrayLength());
-        string[] expected = ["awaf_list_directory", "awaf_search_files", "awaf_global_search", "awaf_search_content", "awaf_file_info", "awaf_read_text", "awaf_list_archive"];
+        Assert.Equal(14, tools.GetArrayLength());
+        string[] expected = ["awaf_list_directory", "awaf_search_files", "awaf_global_search", "awaf_search_content", "awaf_file_info", "awaf_read_text", "awaf_list_archive",
+            "awaf_create_folder", "awaf_create_file", "awaf_write_text", "awaf_copy", "awaf_move", "awaf_rename", "awaf_delete"];
         var names = new List<string>();
         var byName = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (JsonElement tool in tools.EnumerateArray())

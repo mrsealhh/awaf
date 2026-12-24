@@ -157,7 +157,12 @@ public sealed partial class AwafSettings
     public Dictionary<string, FolderViewPreference> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public int ActiveTab { get; set; }
     public string? LastFolder { get; set; }
+    public bool McpAllowWrite { get; set; }
+    public List<string> McpAllowedRoots { get; set; } = [];
+    public bool McpAllowPermanentDelete { get; set; }
+    public bool McpAuditEnabled { get; set; } = true;
 
+    public const int MaxMcpAllowedRoots = 32;
     public const int CurrentSchemaVersion = 1;
     public const int CurrentShortcutConfigVersion = ShortcutCatalog.ConfigVersion;
     public const int MaxShortcutOverrides = 64;
@@ -288,7 +293,35 @@ public sealed partial class AwafSettings
             normalized = bounded;
         }
         FolderViews = normalized;
+        McpAllowedRoots = NormalizeMcpAllowedRoots(McpAllowedRoots);
         WindowPlacement = WindowPlacementRules.NormalizeForStorage(WindowPlacement);
+    }
+
+    /// <summary>Trims MCP allowed roots, canonicalizes fully-qualified paths and keeps distinct entries (max 32).</summary>
+    public static List<string> NormalizeMcpAllowedRoots(IEnumerable<string?>? raw)
+    {
+        var result = new List<string>();
+        if (raw is null) return result;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string? item in raw)
+        {
+            string text = (item ?? "").Trim().Trim('"').Trim();
+            if (text.Length == 0) continue;
+            string normalized = text;
+            try
+            {
+                if (Path.IsPathFullyQualified(text) && PathUtil.TryNormalize(text, null, out string full, out _))
+                    normalized = full;
+            }
+            catch
+            {
+                // Keep the trimmed raw value when canonicalization is not possible.
+            }
+            if (!seen.Add(normalized)) continue;
+            result.Add(normalized);
+            if (result.Count >= MaxMcpAllowedRoots) break;
+        }
+        return result;
     }
 
     public static string NormalizeFolderKey(string path)
@@ -312,6 +345,7 @@ public sealed partial class AwafSettings
         copy.Tabs = [.. Tabs];
         copy.Libraries = LibraryCatalog.CloneCollections(Libraries);
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
+        copy.McpAllowedRoots = McpAllowedRoots is null ? [] : [.. McpAllowedRoots];
         copy.BackdropImagePath = BackdropImagePath;
         copy.BackdropOpacity = BackdropOpacity;
         copy.SolidMode = SolidMode;
@@ -335,6 +369,9 @@ public static class AppPaths
 
     public static string SettingsFile => Path.Combine(DataDirectory, "settings.json");
     public static string LogFile => Path.Combine(DataDirectory, "awaf.log");
+    public static string AgentLedgerFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        "Awaf", "agent", "ledger.jsonl");
 
     public static void Log(string scope, Exception ex)
     {
@@ -372,6 +409,18 @@ public static class SettingsStore
             TryCopyAtomic(backup, file);
             return fromBackup;
         }
+        return new AwafSettings();
+    }
+
+    /// <summary>
+    /// Side-effect-free settings load for MCP mode: reads the primary file, then the backup, and returns defaults
+    /// without creating, repairing or writing any settings file.
+    /// </summary>
+    public static AwafSettings LoadReadOnly(string? path = null)
+    {
+        string file = path ?? AppPaths.SettingsFile;
+        if (TryLoadFile(file, out AwafSettings primary)) return primary;
+        if (TryLoadFile(BackupPath(file), out AwafSettings backup)) return backup;
         return new AwafSettings();
     }
 
