@@ -371,6 +371,7 @@ public static class ShortcutCatalog
         new("delete", "移到回收站", ShortcutGroup.File, "Delete"),
         new("delete-permanent", "永久删除（会先确认）", ShortcutGroup.File, "Shift+Delete"),
         new("select-all", "全选当前列表", ShortcutGroup.File, "Ctrl+A"),
+        new("invert-selection", "反向选择", ShortcutGroup.File, "Ctrl+Shift+I"),
 
         // View
         new("toggle-hidden", "显示或隐藏隐藏文件", ShortcutGroup.View, "Ctrl+Shift+H"),

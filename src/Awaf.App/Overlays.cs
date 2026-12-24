@@ -560,6 +560,7 @@ public sealed partial class ContextMenuOverlay : Component
         items.Add(Item(store, "place-open", "打开", UiIcons.FolderOpen, () => _ = store.NavigateAsync(path), disabled: !exists));
         items.Add(Item(store, "place-open-tab", "在新标签页中打开", UiIcons.FolderPlus, () => store.OpenLocationInNewTab(path), disabled: !exists));
         items.Add(Item(store, "place-paste", "粘贴到此处", UiIcons.Clipboard, () => _ = store.PasteIntoFolderAsync(path), disabled: store.Clipboard is null || !exists, hint: "Ctrl+V"));
+        items.Add(Item(store, "place-paste-shortcut", "粘贴快捷方式到此处", UiIcons.Link, () => _ = store.PasteShortcutsIntoFolderAsync(path), disabled: store.Clipboard is null || !exists));
         items.Add(Item(store, "place-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal(path), disabled: !exists));
         items.Add(Separator());
         items.Add(Item(store, "place-pin", pinned ? "从收藏取消固定" : "固定到收藏", pinned ? UiIcons.StarFilled : UiIcons.Star, () =>
@@ -581,6 +582,8 @@ public sealed partial class ContextMenuOverlay : Component
             int recycleSelected = store.SelectedRecycleEntries().Count;
             items.Add(new Text("回收站（虚拟视图）") { Class = (ClassValue)"ctx-section" });
             items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+            items.Add(Item(store, "bg-invert-selection", "反向选择", UiIcons.Layers, store.InvertSelection, disabled: !store.CanInvertSelection, hint: "Ctrl+Shift+I"));
+            items.Add(Item(store, "bg-select-none", "取消选择", UiIcons.Close, store.SelectNone, disabled: !store.CanSelectNone));
             items.Add(Item(store, "bg-refresh", "刷新回收站", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
             items.Add(Separator());
             items.Add(Item(store, "recycle-bg-restore", "还原所选", UiIcons.RotateCcw, store.RestoreSelectedRecycle, disabled: recycleSelected == 0));
@@ -595,6 +598,8 @@ public sealed partial class ContextMenuOverlay : Component
         {
             items.Add(new Text("归档（只读虚拟视图）") { Class = (ClassValue)"ctx-section" });
             items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+            items.Add(Item(store, "bg-invert-selection", "反向选择", UiIcons.Layers, store.InvertSelection, disabled: !store.CanInvertSelection, hint: "Ctrl+Shift+I"));
+            items.Add(Item(store, "bg-select-none", "取消选择", UiIcons.Close, store.SelectNone, disabled: !store.CanSelectNone));
             items.Add(Item(store, "bg-refresh", "刷新归档", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
             items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
             items.Add(Item(store, "bg-ext", store.ShowExtensions.Peek() ? "隐藏文件扩展名" : "显示文件扩展名", UiIcons.FileText, store.ToggleShowExtensions));
@@ -609,11 +614,13 @@ public sealed partial class ContextMenuOverlay : Component
             return;
         }
         bool searching = store.Search.Peek() is not null;
-        items.Add(new Text(searching ? "搜索结果" : "当前文件夹") { Class = (ClassValue)"ctx-section" });
         if (searching)
         {
+            items.Add(new Text("搜索结果") { Class = (ClassValue)"ctx-section" });
             items.Add(Item(store, "bg-clear-search", "清除搜索", UiIcons.Close, store.ClearSearch));
             items.Add(Item(store, "bg-select-all", "全选结果", UiIcons.CheckCircle, store.SelectAll));
+            items.Add(Item(store, "bg-invert-selection", "反向选择", UiIcons.Layers, store.InvertSelection, disabled: !store.CanInvertSelection, hint: "Ctrl+Shift+I"));
+            items.Add(Item(store, "bg-select-none", "取消选择", UiIcons.Close, store.SelectNone, disabled: !store.CanSelectNone));
             items.Add(Separator());
             items.Add(Item(store, "bg-refresh", "刷新", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
             items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
@@ -624,6 +631,8 @@ public sealed partial class ContextMenuOverlay : Component
         {
             items.Add(new Text("聚合视图（只读虚拟列表）") { Class = (ClassValue)"ctx-section" });
             items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+            items.Add(Item(store, "bg-invert-selection", "反向选择", UiIcons.Layers, store.InvertSelection, disabled: !store.CanInvertSelection, hint: "Ctrl+Shift+I"));
+            items.Add(Item(store, "bg-select-none", "取消选择", UiIcons.Close, store.SelectNone, disabled: !store.CanSelectNone));
             items.Add(Item(store, "bg-refresh", "刷新聚合", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
             items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
             items.Add(Item(store, "bg-ext", store.ShowExtensions.Peek() ? "隐藏文件扩展名" : "显示文件扩展名", UiIcons.FileText, store.ToggleShowExtensions));
@@ -636,11 +645,28 @@ public sealed partial class ContextMenuOverlay : Component
             return;
         }
         string folder = store.CurrentFolder;
+        // View and sort live at the top (like Explorer); the "新建" group keeps new/paste actions together.
+        items.Add(new Text("查看") { Class = (ClassValue)"ctx-section" });
+        items.Add(Item(store, "bg-view-details", "详细信息", UiIcons.List, () => store.SetViewMode(ViewMode.Details), hint: store.ViewMode.Value == ViewMode.Details ? "当前" : null));
+        items.Add(Item(store, "bg-view-icons", "图标", UiIcons.Grid, () => store.SetViewMode(ViewMode.Icons), hint: store.ViewMode.Value == ViewMode.Icons ? "当前" : null));
+        items.Add(Item(store, "bg-view-list", "列表", UiIcons.PanelLeft, () => store.SetViewMode(ViewMode.List), hint: store.ViewMode.Value == ViewMode.List ? "当前" : null));
+        items.Add(Item(store, "bg-view-photos", "照片", UiIcons.Image, () => store.SetViewMode(ViewMode.Photos), hint: store.ViewMode.Value == ViewMode.Photos ? "当前" : null));
+        items.Add(Item(store, "bg-view-columns", "分栏", UiIcons.Columns, () => store.SetViewMode(ViewMode.Columns), hint: store.ViewMode.Value == ViewMode.Columns ? "当前" : null));
+        items.Add(Item(store, "bg-sort-name", "名称", UiIcons.SortAsc, () => store.SetSort(Awaf.Core.SortColumn.Name, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Name ? "当前" : null));
+        items.Add(Item(store, "bg-sort-modified", "修改时间", UiIcons.Clock, () => store.SetSort(Awaf.Core.SortColumn.Modified, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Modified ? "当前" : null));
+        items.Add(Item(store, "bg-sort-type", "类型", UiIcons.Layers, () => store.SetSort(Awaf.Core.SortColumn.Type, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Type ? "当前" : null));
+        items.Add(Item(store, "bg-sort-size", "大小", UiIcons.HardDrive, () => store.SetSort(Awaf.Core.SortColumn.Size, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Size ? "当前" : null));
+        items.Add(Item(store, "bg-sort-toggle", store.SortDescending.Value ? "切换为升序" : "切换为降序", store.SortDescending.Value ? UiIcons.SortAsc : UiIcons.SortDesc, () => store.SetSort(store.SortColumn.Value, !store.SortDescending.Value)));
+        items.Add(Separator());
+        items.Add(new Text("新建") { Class = (ClassValue)"ctx-section" });
         items.Add(Item(store, "bg-new-folder", "新建文件夹", UiIcons.FolderPlus, store.PromptNewFolder, hint: "Ctrl+Shift+N"));
         items.Add(Item(store, "bg-new-file", "新建文件", UiIcons.FilePlus, store.PromptNewFile));
         items.Add(Item(store, "bg-paste", "粘贴", UiIcons.Clipboard, () => _ = store.PasteAsync(), disabled: store.Clipboard is null, hint: "Ctrl+V"));
+        items.Add(Item(store, "bg-paste-shortcut", "粘贴快捷方式", UiIcons.Link, () => _ = store.PasteShortcutsHereAsync(), disabled: store.Clipboard is null));
         items.Add(Separator());
         items.Add(Item(store, "bg-select-all", "全选", UiIcons.CheckCircle, store.SelectAll, hint: "Ctrl+A"));
+        items.Add(Item(store, "bg-invert-selection", "反向选择", UiIcons.Layers, store.InvertSelection, disabled: !store.CanInvertSelection, hint: "Ctrl+Shift+I"));
+        items.Add(Item(store, "bg-select-none", "取消选择", UiIcons.Close, store.SelectNone, disabled: !store.CanSelectNone));
         items.Add(Item(store, "bg-refresh", "刷新", UiIcons.Refresh, () => _ = store.RefreshAsync(), hint: "F5"));
         items.Add(Separator());
         items.Add(Item(store, "bg-hidden", store.ShowHidden.Peek() ? "隐藏隐藏文件" : "显示隐藏文件", UiIcons.EyeOff, store.ToggleHidden));
@@ -650,19 +676,6 @@ public sealed partial class ContextMenuOverlay : Component
         bool pinned = store.IsHome || store.IsPinnedFavorite(folder);
         items.Add(Item(store, "bg-pin", store.IsHome ? "固定到收藏" : pinned ? "从收藏取消固定" : "固定当前文件夹到收藏", UiIcons.Star, store.TogglePinCurrentFolder, disabled: store.IsHome, hint: "Ctrl+D"));
         items.Add(Item(store, "bg-terminal", "在终端中打开", UiIcons.Terminal, () => store.OpenInTerminal(), disabled: store.IsHome));
-        items.Add(Separator());
-        items.Add(new Text("查看") { Class = (ClassValue)"ctx-section" });
-        items.Add(Item(store, "bg-view-details", "详细信息", UiIcons.List, () => store.SetViewMode(ViewMode.Details), hint: store.ViewMode.Value == ViewMode.Details ? "当前" : null));
-        items.Add(Item(store, "bg-view-icons", "图标", UiIcons.Grid, () => store.SetViewMode(ViewMode.Icons), hint: store.ViewMode.Value == ViewMode.Icons ? "当前" : null));
-        items.Add(Item(store, "bg-view-list", "列表", UiIcons.PanelLeft, () => store.SetViewMode(ViewMode.List), hint: store.ViewMode.Value == ViewMode.List ? "当前" : null));
-        items.Add(Item(store, "bg-view-photos", "照片", UiIcons.Image, () => store.SetViewMode(ViewMode.Photos), hint: store.ViewMode.Value == ViewMode.Photos ? "当前" : null));
-        items.Add(Item(store, "bg-view-columns", "分栏", UiIcons.Columns, () => store.SetViewMode(ViewMode.Columns), hint: store.ViewMode.Value == ViewMode.Columns ? "当前" : null));
-        items.Add(new Text("排序方式") { Class = (ClassValue)"ctx-section" });
-        items.Add(Item(store, "bg-sort-name", "名称", UiIcons.SortAsc, () => store.SetSort(Awaf.Core.SortColumn.Name, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Name ? "当前" : null));
-        items.Add(Item(store, "bg-sort-modified", "修改时间", UiIcons.Clock, () => store.SetSort(Awaf.Core.SortColumn.Modified, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Modified ? "当前" : null));
-        items.Add(Item(store, "bg-sort-type", "类型", UiIcons.Layers, () => store.SetSort(Awaf.Core.SortColumn.Type, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Type ? "当前" : null));
-        items.Add(Item(store, "bg-sort-size", "大小", UiIcons.HardDrive, () => store.SetSort(Awaf.Core.SortColumn.Size, false), hint: store.SortColumn.Value == Awaf.Core.SortColumn.Size ? "当前" : null));
-        items.Add(Item(store, "bg-sort-toggle", store.SortDescending.Value ? "切换为升序" : "切换为降序", store.SortDescending.Value ? UiIcons.SortAsc : UiIcons.SortDesc, () => store.SetSort(store.SortColumn.Value, !store.SortDescending.Value)));
         items.Add(Separator());
         items.Add(Item(store, "bg-properties", "属性", UiIcons.Info, store.ShowCurrentFolderProperties, disabled: store.IsHome, hint: "Alt+Enter"));
         items.Add(Separator());
@@ -836,7 +849,10 @@ public sealed partial class ContextMenuOverlay : Component
             if (!entry.IsDirectory && !library)
                 items.Add(Item(store, "ctx-open-with", "打开方式...", UiIcons.ExternalLink, () => store.OpenWithDialog(entry.Path)));
             if (entry.IsDirectory)
+            {
                 items.Add(Item(store, "ctx-paste-into", "粘贴到文件夹", UiIcons.Clipboard, () => _ = store.PasteIntoFolderAsync(entry.Path), disabled: store.Clipboard is null, hint: "Ctrl+V"));
+                items.Add(Item(store, "ctx-paste-shortcut", "粘贴快捷方式到此文件夹", UiIcons.Link, () => _ = store.PasteShortcutsIntoFolderAsync(entry.Path), disabled: store.Clipboard is null));
+            }
             items.Add(Item(store, "ctx-quicklook", "快速查看", UiIcons.Eye, store.OpenQuickLook, hint: "Space"));
             if (library)
                 items.Add(Item(store, "ctx-open-location", "打开所在文件夹", UiIcons.FolderOpen, () =>

@@ -146,6 +146,9 @@ public sealed partial class AwafStore
         Add("cmd-copy", "复制所选项目", "复制到 Awaf 剪贴板", "copy", "文件", EffectiveShortcut("copy"), "copy 复制", () => CopySelection(false));
         Add("cmd-cut", "剪切所选项目", "移动到 Awaf 剪贴板", "scissors", "文件", EffectiveShortcut("cut"), "cut 剪切 移动", () => CopySelection(true));
         Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", EffectiveShortcut("paste"), "paste 粘贴", () => _ = PasteAsync());
+        Add("cmd-paste-shortcut", "粘贴快捷方式", "为剪贴板中的项目在当前文件夹创建 Windows .lnk 快捷方式", "link", "文件", "", "paste shortcut lnk 粘贴 快捷方式 链接", () => _ = PasteShortcutsHereAsync());
+        Add("cmd-invert-selection", "反向选择", "选中当前列表中尚未选中的项目", "layers", "文件", EffectiveShortcut("invert-selection"), "invert selection 反向选择 反选", InvertSelection);
+        Add("cmd-select-none", "取消选择", "清除当前列表中的全部选择", "close", "文件", "", "select none clear 取消选择 清除选择", SelectNone);
         Add("cmd-rename", "重命名 / 批量重命名", "单个项目直接改名；多选时按 {name}_{n} 等模板批量重命名", "pencil", "文件", EffectiveShortcut("rename"), "rename batch 重命名 批量", PromptRename);
         Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", EffectiveShortcut("delete"), "delete recycle 删除 回收站", () => DeleteSelection(false));
         Add("cmd-open-recycle", "打开回收站", "查看已删除项目并还原到原位置", "trash", "位置", "", "recycle bin trash 回收站 已删除 还原", () => _ = NavigateAsync(Locations.Recycle));

@@ -54,6 +54,7 @@ public sealed partial class ContextMenuOverlay
             {
                 items.Add(Item(store, "ctx-open-tab", "在左侧新标签页中打开", UiIcons.FolderPlus, () => store.OpenLocationInNewTab(entry.Path)));
                 items.Add(Item(store, "ctx-paste-into", "粘贴到此文件夹", UiIcons.Clipboard, () => _ = store.PasteIntoFolderAsync(entry.Path), disabled: store.Clipboard is null, hint: "Ctrl+V"));
+                items.Add(Item(store, "ctx-paste-shortcut", "粘贴快捷方式到此文件夹", UiIcons.Link, () => _ = store.PasteShortcutsIntoFolderAsync(entry.Path), disabled: store.Clipboard is null));
             }
             else
             {
@@ -95,11 +96,15 @@ public sealed partial class ContextMenuOverlay
         string folder = store.SecondaryLocation;
         bool ready = !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder);
         items.Add(new Text("右侧窗格") { Class = (ClassValue)"ctx-section" });
+        items.Add(new Text("新建") { Class = (ClassValue)"ctx-section" });
         items.Add(Item(store, "sec-bg-new-folder", "新建文件夹", UiIcons.FolderPlus, () => store.PromptNewFolderSecondary(), disabled: !ready, hint: "Ctrl+Shift+N"));
         items.Add(Item(store, "sec-bg-new-file", "新建文件", UiIcons.FilePlus, () => store.PromptNewFileSecondary(), disabled: !ready));
         items.Add(Item(store, "sec-bg-paste", "粘贴到右侧窗格", UiIcons.Clipboard, () => _ = store.PasteIntoFolderAsync(folder), disabled: store.Clipboard is null || !ready, hint: "Ctrl+V"));
+        items.Add(Item(store, "sec-bg-paste-shortcut", "粘贴快捷方式到右侧窗格", UiIcons.Link, () => _ = store.PasteShortcutsIntoFolderAsync(folder), disabled: store.Clipboard is null || !ready));
         items.Add(Separator());
         items.Add(Item(store, "sec-bg-select-all", "全选", UiIcons.CheckCircle, store.SelectSecondaryAll, disabled: !ready, hint: "Ctrl+A"));
+        items.Add(Item(store, "bg-invert-selection", "反向选择", UiIcons.Layers, store.InvertSelection, disabled: !ready || !store.CanInvertSelection, hint: "Ctrl+Shift+I"));
+        items.Add(Item(store, "bg-select-none", "取消选择", UiIcons.Close, store.SelectNone, disabled: !ready || !store.CanSelectNone));
         items.Add(Item(store, "sec-bg-refresh", "刷新右侧窗格", UiIcons.Refresh, () => _ = store.SecondaryRefreshAsync(), hint: "F5"));
         items.Add(Item(store, "sec-bg-up", "返回上一级", UiIcons.ArrowUp, () => _ = store.SecondaryNavigateUpAsync(), disabled: !store.SecondaryCanGoUp));
         items.Add(Separator());
