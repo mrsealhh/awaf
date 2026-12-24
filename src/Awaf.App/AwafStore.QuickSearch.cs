@@ -918,7 +918,7 @@ public sealed partial class AwafStore
         try
         {
             outcome = await Task.Run(
-                () => ContentSearchService.Search(roots, query, options, progress, ct), ct).ConfigureAwait(false);
+                () => RipgrepSearchService.Search(roots, query, options, progress, ct), ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
