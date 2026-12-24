@@ -143,9 +143,9 @@ public sealed partial class AwafStore
         Add("cmd-undo", CanUndo ? "撤销：" + UndoLabel : "撤销", CanUndo ? "撤销上一步文件操作" : "没有可撤销的操作", "undo", "文件", EffectiveShortcut("undo"), "undo 撤销 上一步", () => { if (CanUndo) _ = UndoAsync(); });
         Add("cmd-redo", CanRedo ? "重做：" + RedoLabel : "重做", CanRedo ? "重做上一步已撤销的文件操作" : "没有可重做的操作", "redo", "文件", EffectiveShortcut("redo"), "redo 重做 已撤销", () => { if (CanRedo) _ = RedoAsync(); });
         Add("cmd-history", "操作历史", $"{_undoStack.Count} 项可撤销 · {_redoStack.Count} 项可重做 · 时间线", "history", "文件", EffectiveShortcut("history"), "history 操作历史 撤销 重做 记录 时间线", OpenHistory);
-        Add("cmd-copy", "复制所选项目", "复制到 Awaf 剪贴板", "copy", "文件", EffectiveShortcut("copy"), "copy 复制", () => CopySelection(false));
-        Add("cmd-cut", "剪切所选项目", "移动到 Awaf 剪贴板", "scissors", "文件", EffectiveShortcut("cut"), "cut 剪切 移动", () => CopySelection(true));
-        Add("cmd-paste", "粘贴", "粘贴到当前文件夹", "clipboard", "文件", EffectiveShortcut("paste"), "paste 粘贴", () => _ = PasteAsync());
+        Add("cmd-copy", "复制所选项目", "复制到系统剪贴板", "copy", "文件", EffectiveShortcut("copy"), "copy 复制", () => CopySelection(false));
+        Add("cmd-cut", "剪切所选项目", "移动到系统剪贴板", "scissors", "文件", EffectiveShortcut("cut"), "cut 剪切 移动", () => CopySelection(true));
+        Add("cmd-paste", "粘贴", "从系统剪贴板粘贴到当前文件夹", "clipboard", "文件", EffectiveShortcut("paste"), "paste 粘贴", () => _ = PasteAsync());
         Add("cmd-rename", "重命名 / 批量重命名", "单个项目直接改名；多选时按 {name}_{n} 等模板批量重命名", "pencil", "文件", EffectiveShortcut("rename"), "rename batch 重命名 批量", PromptRename);
         Add("cmd-delete", "移到回收站", "把所选项目安全删除", "trash", "文件", EffectiveShortcut("delete"), "delete recycle 删除 回收站", () => DeleteSelection(false));
         Add("cmd-open-recycle", "打开回收站", "查看已删除项目并还原到原位置", "trash", "位置", "", "recycle bin trash 回收站 已删除 还原", () => _ = NavigateAsync(Locations.Recycle));

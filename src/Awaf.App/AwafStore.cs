@@ -138,12 +138,16 @@ public sealed partial class AwafStore : IDisposable
         string? recoveryPath = null,
         ShellIntegrationService? shellIntegration = null,
         string? operationsDirectory = null,
-        FileIndexWorkerClientOptions? indexWorkerOptions = null)
+        FileIndexWorkerClientOptions? indexWorkerOptions = null,
+        ISystemClipboardBackend? clipboardBackend = null)
     {
         _persist = persist;
         _indexWorkerOptions = indexWorkerOptions;
         _operationJournals = CreateOperationJournalService(persist, settingsPath, operationsDirectory);
         _ops = new FileOperationService(_operationJournals);
+        // Production wires the real Windows clipboard backend from Program.Main; tests, headless UI and preview
+        // default to an in-memory backend so they never touch the real OS clipboard.
+        _systemClipboard = new SystemClipboard(clipboardBackend ?? new MemoryClipboardBackend());
         // Production wires the real HKCU store from Program.Main; tests, headless UI and preview default to an
         // in-memory registry so they never touch the real registry.
         _shellIntegration = shellIntegration ?? ShellIntegrationService.CreateInMemory();
@@ -384,6 +388,7 @@ public sealed partial class AwafStore : IDisposable
         DisposeThumbnailMemory();
         DisposeBackdrop();
         DisposeExternalDropBridge();
+        DisposeClipboardMonitor();
         DisposeMainWindowFrameFix();
         DisposeSplit();
         _pendingTabSelect.Clear();
@@ -440,7 +445,13 @@ public sealed partial class AwafStore : IDisposable
             }
         };
         // v0.10: external file drop bridge is desktop-window scoped; release the subclass when the window closes.
-        window.Closed += _ => DisposeExternalDropBridge();
+        window.Closed += _ =>
+        {
+            DisposeExternalDropBridge();
+            DisposeClipboardMonitor();
+        };
+        // v0.16: pick up external clipboard changes whenever the window regains activation (and via WM_CLIPBOARDUPDATE).
+        window.Activated += _ => SyncClipboardFromSystem();
         HookWindowPlacement(window);
     }
 

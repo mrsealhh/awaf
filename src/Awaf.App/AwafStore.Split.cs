@@ -735,9 +735,13 @@ public sealed partial class AwafStore
             Notify("请先选择要" + (cut ? "剪切" : "复制") + "的项目。", NoticeKind.Info);
             return;
         }
-        _clipboard = new ClipboardState(selected.Select(e => e.Path).ToArray(), cut);
-        ClipboardVersion.Value++;
-        Notify(cut ? $"已剪切 {selected.Count} 项，按 Ctrl+V 粘贴到目标文件夹" : $"已复制 {selected.Count} 项，按 Ctrl+V 粘贴到目标文件夹", NoticeKind.Info);
+        string[] paths = DragOutData.SelectPaths(selected);
+        if (paths.Length == 0)
+        {
+            Notify("所选项目不是可复制或剪切的本地文件。", NoticeKind.Info);
+            return;
+        }
+        CopyPathsToClipboard(paths, cut);
     }
 
     public void DeleteSecondarySelection(bool permanent)
