@@ -289,6 +289,7 @@ public sealed partial class AwafStore : IDisposable
         foreach (var pair in s.FolderViews)
             _folderViews[pair.Key] = pair.Value.Copy();
         ApplyLibrarySettings(s);
+        ApplyMcpSettings(s);
         ApplyTraySettings(s);
         ApplyShortcutSettings(s);
         ApplyDualPaneSettings(s);
@@ -362,6 +363,7 @@ public sealed partial class AwafStore : IDisposable
         WriteTraySettings(s);
         WriteShortcutSettings(s);
         WriteDualPaneSettings(s);
+        WriteMcpSettings(s);
         SettingsStore.Save(s, _settingsPath);
         ScheduleRecoverySnapshot();
     }

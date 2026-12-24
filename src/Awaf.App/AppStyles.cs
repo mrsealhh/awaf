@@ -2475,5 +2475,42 @@ public static class AppStyles
         .density-compact .agent-card { padding: 7px 8px 8px 8px; gap: 5px; }
         .solid-mode .agent-card, .solid-mode .agent-paths, .solid-mode .agent-snippet { border-radius: 4px; }
         .solid-mode .agent-card { background-color: var(--solid-control); border-color: var(--solid-border); }
+
+        /* ---------- MCP permission & audit controls ---------- */
+        .mcp-policy-card { gap: 8px; }
+        .mcp-policy-head { align-items: flex-start; }
+        .mcp-policy-note { padding: 0; }
+        .switch.disabled { opacity: 0.38; cursor: default; }
+        .mcp-toggle-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px 0 2px; border-top: 1px solid var(--border-soft); }
+        .mcp-toggle-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .mcp-toggle-title { font-size: 11.5px; font-weight: 700; color: var(--text); }
+        .mcp-toggle-title.is-disabled { color: var(--muted); }
+        .mcp-roots { display: flex; flex-direction: column; gap: 5px; padding-top: 8px; border-top: 1px solid var(--border-soft); }
+        .mcp-roots-head { display: flex; align-items: baseline; gap: 6px; }
+        .mcp-roots-title { font-size: 11.5px; font-weight: 700; color: var(--text); }
+        .mcp-roots-count { font-size: 9.5px; font-weight: 700; color: var(--faint); }
+        .mcp-roots-desc { padding: 0; }
+        .mcp-roots-list { display: flex; flex-direction: column; gap: 3px; }
+        .mcp-root-row { min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 2px 4px 2px 7px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .mcp-root-icon { flex-shrink: 0; color: var(--muted); display: flex; align-items: center; }
+        .mcp-root-path { flex: 1; min-width: 0; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; }
+        .mcp-root-remove { width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; color: var(--muted); }
+        .mcp-root-remove:hover { color: var(--danger); background-color: var(--hover); }
+        .mcp-empty { padding: 5px 6px; border-radius: 8px; border: 1px dashed var(--border-soft); font-size: 10.5px; color: var(--muted); }
+        .mcp-root-add-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+        .mcp-root-input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--border-soft); background-color: var(--glass-2); color: var(--text); font-size: 11px; }
+        .mcp-root-input:focus, .mcp-root-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: none; }
+        .mcp-root-add, .mcp-roots-clear { flex-shrink: 0; height: 28px; white-space: nowrap; }
+        .mcp-error { padding: 0 2px; font-size: 10.5px; line-height: 15px; color: var(--danger); white-space: normal; }
+        .mcp-hint { padding: 0; font-size: 10px; line-height: 15px; }
+        .mcp-command-row, .mcp-ledger-row { display: flex; align-items: center; gap: 7px; padding: 6px 7px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .mcp-command-label { flex-shrink: 0; font-size: 10px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+        .mcp-command-text { flex: 1; min-width: 0; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; }
+        .mcp-copy-btn { flex-shrink: 0; height: 24px; padding: 0 7px; white-space: nowrap; }
+        .solid-mode .mcp-root-row, .solid-mode .mcp-command-row, .solid-mode .mcp-ledger-row { border-radius: 4px; background-color: var(--solid-control); border-color: var(--solid-border); }
+        .solid-mode .mcp-root-input { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
+        .solid-mode .mcp-root-input:focus { border-color: var(--accent); }
+        .solid-mode .mcp-root-remove { border-radius: 4px; }
+        .solid-mode .mcp-root-remove:hover { background-color: var(--solid-hover); }
         """;
 }
