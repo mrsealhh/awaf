@@ -18,6 +18,8 @@ internal enum ShellIconLookup
     Missing,
     Cached,
     Failed,
+    /// <summary>Recently evicted under cache pressure: render the glyph fallback without re-queueing the key.</summary>
+    Suppressed,
 }
 
 public readonly record struct ShellIconInfo(ImageSource Source, int Width, int Height, string Key, long EstimatedBytes, Bitmap? Bitmap = null);
@@ -52,6 +54,12 @@ public static class ShellIconService
     static readonly LinkedList<CacheEntry> s_lru = new();
     static readonly HashSet<string> s_failed = new(StringComparer.Ordinal);
     static readonly Queue<string> s_failedOrder = new();
+    // Keys evicted by insertion pressure stay suppressed until the next explicit cache reset or navigation. Without
+    // this, a working set larger than the cache budget (for example both dual panes open with many file types) would
+    // re-request evicted icons on every rebuild, evicting another visible icon each time: an endless LRU/glyph flicker.
+    static readonly HashSet<string> s_suppressed = new(StringComparer.Ordinal);
+    const int MaxFailedEntries = 2048;
+    const int MaxSuppressedEntries = 8192;
     static long s_bytes;
     static int s_hits;
     static int s_misses;
@@ -70,6 +78,15 @@ public static class ShellIconService
 
     /// <summary>Active shell-icon estimated-byte cap (changes with the solid/styled memory profile).</summary>
     public static long CurrentMaxBytes { get { lock (s_gate) return s_maxBytes; } }
+
+    /// <summary>Number of cache-pressure suppressed keys (diagnostics/tests).</summary>
+    internal static int SuppressedCount { get { lock (s_gate) return s_suppressed.Count; } }
+
+    /// <summary>Allows suppressed keys to be requested again on navigation or an explicit icon reset.</summary>
+    internal static void ResetEvictionSuppression()
+    {
+        lock (s_gate) s_suppressed.Clear();
+    }
 
     sealed class CacheEntry(ShellIconInfo info)
     {
@@ -124,6 +141,7 @@ public static class ShellIconService
             s_cache.Clear();
             s_failed.Clear();
             s_failedOrder.Clear();
+            s_suppressed.Clear();
             s_bytes = 0;
             s_hits = 0;
             s_misses = 0;
@@ -154,6 +172,8 @@ public static class ShellIconService
             }
             if (s_failed.Contains(request.Key))
                 return ShellIconLookup.Failed;
+            if (s_suppressed.Contains(request.Key))
+                return ShellIconLookup.Suppressed;
             return ShellIconLookup.Missing;
         }
     }
@@ -183,6 +203,7 @@ public static class ShellIconService
             DetachToFitLocked(maxEntries, maxBytes);
             s_failed.Clear();
             s_failedOrder.Clear();
+            s_suppressed.Clear();
         }
     }
 
@@ -199,6 +220,7 @@ public static class ShellIconService
             s_maxEntries = maxEntries;
             s_maxBytes = maxBytes;
             DetachToFitLocked(s_maxEntries, s_maxBytes);
+            s_suppressed.Clear();
         }
     }
 
@@ -391,6 +413,7 @@ public static class ShellIconService
                 return false;
             }
 
+            s_suppressed.Remove(request.Key);
             var entry = new CacheEntry(created);
             var node = s_lru.AddFirst(entry);
             s_cache[request.Key] = node;
@@ -439,19 +462,27 @@ public static class ShellIconService
                 s_cache.Remove(entry.Key);
             s_bytes -= entry.Info.EstimatedBytes;
             s_evictions++;
-            Release(entry.Info);
+            SuppressLocked(entry.Key);
+            // Ownership of evicted entries passes to the GC/finalizer (same contract as TrimCache): visible UI nodes
+            // may still hold the ImageSource, so disposing here would blank an icon that is currently on screen.
         }
         if (s_bytes < 0) s_bytes = 0;
+    }
+
+    static void SuppressLocked(string key)
+    {
+        if (s_suppressed.Count >= MaxSuppressedEntries) s_suppressed.Clear();
+        s_suppressed.Add(key);
     }
 
     static void MarkFailedLocked(string key)
     {
         if (!s_failed.Add(key)) return;
         s_failedOrder.Enqueue(key);
-        while (s_failedOrder.Count > s_maxEntries)
+        while (s_failedOrder.Count > MaxFailedEntries)
         {
             string oldest = s_failedOrder.Dequeue();
-            s_failed.Remove(oldest);
+            if (s_failed.Remove(oldest)) SuppressLocked(oldest);
         }
     }
 
@@ -717,6 +748,7 @@ public static class ShellIconUi
             case ShellIconLookup.Cached:
                 return info.Source;
             case ShellIconLookup.Failed:
+            case ShellIconLookup.Suppressed:
                 return null;
             default:
                 store.RequestShellIcon(request);

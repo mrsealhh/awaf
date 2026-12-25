@@ -665,6 +665,7 @@ public sealed partial class AwafStore : IDisposable
         CloseContextMenu();
         CloseQuickLook();
         ClearSelectionInternal(updatePreview: false);
+        ShellIconService.ResetEvictionSuppression();
         ResetColumnPanes();
         ClearThumbnails();
         ReleaseTransientImageCachesForNavigation();
