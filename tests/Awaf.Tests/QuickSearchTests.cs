@@ -1007,4 +1007,376 @@ public sealed class QuickSearchTests
         Assert.False(store.QuickSearchLoading.Peek());
         Assert.False(store.QuickSearchIndexing.Peek());
     }
+
+    [Fact]
+    public void ContentOptions_DefaultsTogglesContextCycleGlobsParsingAndLimits()
+    {
+        using var ws = new TempWorkspace("qs-content-options");
+        using var store = NewStore(ws.Dir("index"));
+        Assert.False(store.QuickSearchContentRegex.Peek());
+        Assert.False(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.False(store.QuickSearchContentFixed.Peek());
+        Assert.Equal(0, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal("", store.QuickSearchContentGlobs.Peek());
+        Assert.Equal("", store.QuickSearchContentOptionsSummary);
+        Assert.True(store.QuickSearchContentRegexEffective == false);
+
+        store.ToggleQuickSearchContentRegex();
+        Assert.True(store.QuickSearchContentRegex.Peek());
+        Assert.True(store.QuickSearchContentRegexEffective);
+        Assert.Contains("正则", store.QuickSearchContentOptionsSummary);
+
+        store.ToggleQuickSearchContentFixed();
+        Assert.True(store.QuickSearchContentFixed.Peek());
+        Assert.False(store.QuickSearchContentRegexEffective);
+        Assert.Contains("固定字符串（优先于正则）", store.QuickSearchContentOptionsSummary);
+        store.ToggleQuickSearchContentFixed();
+        Assert.False(store.QuickSearchContentFixed.Peek());
+
+        store.ToggleQuickSearchContentCaseSensitive();
+        Assert.True(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.Contains("区分大小写", store.QuickSearchContentOptionsSummary);
+
+        // Context lines cycle 0 -> 1 -> 2 -> 3 -> 0 and clamp outside bounds.
+        Assert.Equal(1, store.CycleQuickSearchContentContextLines());
+        Assert.Equal(2, store.CycleQuickSearchContentContextLines());
+        Assert.Equal(3, store.CycleQuickSearchContentContextLines());
+        Assert.Equal(3, store.QuickSearchContentContextLines.Peek());
+        store.SetQuickSearchContentContextLines(99);
+        Assert.Equal(AwafStore.MaxQuickSearchContentContextLines, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal(0, store.CycleQuickSearchContentContextLines());
+        store.SetQuickSearchContentContextLines(-5);
+        Assert.Equal(0, store.QuickSearchContentContextLines.Peek());
+        store.SetQuickSearchContentContextLines(2);
+        Assert.Contains("上下文 2 行", store.QuickSearchContentOptionsSummary);
+
+        // Globs parsing: separators, quotes, "./" and backslash normalization, dedupe, max 32.
+        IReadOnlyList<string> parsed = AwafStore.ParseQuickSearchGlobs("  *.cs, !bin/**  ./src/*.ts ; C:\\temp\\*.md \"*.json\" '*.json' *.cs ");
+        Assert.Equal(["*.cs", "!bin/**", "src/*.ts", "C:/temp/*.md", "*.json"], parsed.ToArray());
+        store.SetQuickSearchContentGlobs("*.cs, !bin/**");
+        Assert.Equal(["*.cs", "!bin/**"], store.QuickSearchContentGlobList.ToArray());
+        Assert.Contains("Glob 2 条", store.QuickSearchContentOptionsSummary);
+
+        string many = string.Join(" ", Enumerable.Range(0, 40).Select(i => $"*.f{i}"));
+        IReadOnlyList<string> limited = AwafStore.ParseQuickSearchGlobs(many);
+        Assert.Equal(AwafStore.MaxQuickSearchContentGlobs, limited.Count);
+        Assert.Equal("*.f0", limited[0]);
+        Assert.Equal("*.f31", limited[31]);
+
+        store.SetQuickSearchContentGlobs(new string('a', 600));
+        Assert.Equal(AwafStore.MaxQuickSearchContentGlobsInputLength, store.QuickSearchContentGlobs.Peek().Length);
+
+        store.ResetQuickSearchContentOptions();
+        Assert.False(store.QuickSearchContentRegex.Peek());
+        Assert.False(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.False(store.QuickSearchContentFixed.Peek());
+        Assert.Equal(0, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal("", store.QuickSearchContentGlobs.Peek());
+        Assert.Equal("", store.QuickSearchContentOptionsSummary);
+    }
+
+    [Fact]
+    public async Task RunQuickSearchNow_ContentHonorsRegexCaseFixedGlobAndContextOptions()
+    {
+        using var ws = new TempWorkspace("qs-content-options-run");
+        string indexDir = ws.Dir("index");
+        string root = ws.Dir("root");
+        ws.Write("root/src/app.cs", "header\nNeedle42\ncontext-before\nneedle target line\ncontext-after\nfooter");
+        ws.Write("root/src/notes.txt", "needle lowercase\nNeedleCase\n");
+        ws.Write("root/bin/skip.cs", "needle in bin");
+        ws.Write("root/docs/readme.md", "Needle42 in docs");
+
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(root);
+        store.OpenQuickSearch();
+        store.SetQuickSearchMode(QuickSearchMode.Content);
+
+        // Regex: literal pattern does not occur, regex matches Needle42 in two files.
+        store.SetQuickSearchQuery("Needle\\d+");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Empty(store.QuickSearchContentResults.Peek());
+        store.SetQuickSearchContentRegex(true);
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Equal(["app.cs", "readme.md"], store.QuickSearchContentResults.Peek().Select(h => h.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Assert.Contains("正则", store.QuickSearchStatusText);
+        Assert.Contains("引擎", store.QuickSearchStatusText);
+        Assert.True(store.QuickSearchContentEngine.Peek() is "rg" or "scan");
+
+        // Case sensitivity.
+        store.SetQuickSearchContentRegex(false);
+        store.SetQuickSearchQuery("needlecase");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Equal(["notes.txt"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        store.SetQuickSearchContentCaseSensitive(true);
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Empty(store.QuickSearchContentResults.Peek());
+        store.SetQuickSearchQuery("NeedleCase");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Equal(["notes.txt"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        store.SetQuickSearchContentCaseSensitive(false);
+
+        // Fixed strings takes precedence over regex.
+        store.SetQuickSearchContentRegex(true);
+        store.SetQuickSearchContentFixed(true);
+        store.SetQuickSearchQuery("Needle\\d+");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Empty(store.QuickSearchContentResults.Peek());
+        Assert.Contains("固定字符串（优先于正则）", store.QuickSearchContentOptionsSummary);
+        store.SetQuickSearchContentRegex(false);
+        store.SetQuickSearchContentFixed(false);
+
+        // Include + exclude globs.
+        store.SetQuickSearchContentGlobs("*.cs, !bin/**");
+        store.SetQuickSearchQuery("needle");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Equal(["app.cs"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        store.SetQuickSearchContentGlobs("*.md");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        Assert.Equal(["readme.md"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        store.SetQuickSearchContentGlobs("");
+
+        // Context lines before/after.
+        store.SetQuickSearchContentContextLines(1);
+        store.SetQuickSearchQuery("target line");
+        Assert.True(await store.RunQuickSearchNowAsync());
+        ContentSearchHit ctxHit = Assert.Single(store.QuickSearchContentResults.Peek());
+        Assert.Equal("app.cs", ctxHit.Name);
+        Assert.Equal(["context-before"], ctxHit.ContextBefore.ToArray());
+        Assert.Equal(["context-after"], ctxHit.ContextAfter.ToArray());
+        Assert.Contains("上下文 1 行", store.QuickSearchStatusText);
+        store.SetQuickSearchContentContextLines(0);
+        Assert.True(await store.RunQuickSearchNowAsync());
+        ctxHit = Assert.Single(store.QuickSearchContentResults.Peek());
+        Assert.Empty(ctxHit.ContextBefore);
+        Assert.Empty(ctxHit.ContextAfter);
+    }
+
+    [Fact]
+    public void ContentOptions_PersistAcrossCloseReopenAndClearQuery_AndResetMethodClearsThem()
+    {
+        using var ws = new TempWorkspace("qs-content-options-persist");
+        string indexDir = ws.Dir("index");
+        string root = ws.Dir("root");
+        string background = ws.Dir("background");
+        ws.Write("background/keep.txt", "keep");
+        ws.Write("root/a.cs", "needle in cs");
+        ws.Write("root/b.txt", "needle in txt");
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(root);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+
+        store.OpenQuickSearch();
+        app.Pump(2);
+        store.SetQuickSearchMode(QuickSearchMode.Content);
+        app.Pump(2);
+        store.SetQuickSearchContentRegex(true);
+        store.SetQuickSearchContentCaseSensitive(true);
+        store.SetQuickSearchContentFixed(true);
+        store.SetQuickSearchContentContextLines(2);
+        store.SetQuickSearchContentGlobs("*.cs, !bin/**");
+        store.SetQuickSearchQuery("needle");
+        Assert.True(WaitContentDone(app, store, "needle", 1));
+        Assert.Equal("a.cs", store.QuickSearchContentResults.Peek().Single().Name);
+
+        store.CloseQuickSearch();
+        app.Pump(2);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.True(store.QuickSearchContentRegex.Peek());
+        Assert.True(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.True(store.QuickSearchContentFixed.Peek());
+        Assert.Equal(2, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal("*.cs, !bin/**", store.QuickSearchContentGlobs.Peek());
+
+        // Options changed while closed are used by the reopen background refresh.
+        store.SetQuickSearchContentGlobs("*.txt");
+        store.OpenQuickSearch();
+        app.Pump(2);
+        Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
+        Assert.Equal("needle", store.QuickSearchQuery.Peek());
+        Assert.Equal("*.txt", store.QuickSearchContentGlobs.Peek());
+        Assert.True(app.WaitUntil(() => !store.QuickSearchLoading.Peek() &&
+                                        store.QuickSearchContentResults.Peek().Any(h => h.Name == "b.txt")));
+        Assert.Equal(["b.txt"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        Assert.Contains("选项：", store.QuickSearchStatusText);
+
+        // Clearing the query keeps the content options.
+        store.ClearQuickSearchQuery();
+        app.Pump(2);
+        Assert.Equal("", store.QuickSearchQuery.Peek());
+        Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
+        Assert.True(store.QuickSearchContentRegex.Peek());
+        Assert.True(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.True(store.QuickSearchContentFixed.Peek());
+        Assert.Equal(2, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal("*.txt", store.QuickSearchContentGlobs.Peek());
+
+        // Optional reset method restores all defaults.
+        store.ResetQuickSearchContentOptions();
+        app.Pump(2);
+        Assert.False(store.QuickSearchContentRegex.Peek());
+        Assert.False(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.False(store.QuickSearchContentFixed.Peek());
+        Assert.Equal(0, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal("", store.QuickSearchContentGlobs.Peek());
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void QuickSearchUi_ContentOptions_VisibleTogglesUpdateStoreAriaAndHonorOptions()
+    {
+        using var ws = new TempWorkspace("qs-content-options-ui");
+        string indexDir = ws.Dir("index");
+        string root = ws.Dir("root");
+        string background = ws.Dir("background");
+        ws.Write("background/keep.txt", "keep");
+        ws.Write("root/app.txt", "before\ntarget needle42\nafter");
+        ws.Write("root/notes.md", "NeedleCase");
+        ws.Write("root/bin/skip.cs", "needle in bin");
+        using var store = NewStore(indexDir);
+        store.SetQuickSearchRoots(root);
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(background));
+        app.Pump(3);
+        string listingBefore = store.Listing.Peek().Path;
+
+        store.OpenQuickSearch();
+        app.Pump(3);
+        Assert.Null(app.FindById("quick-search-content-options"));
+        Assert.Null(app.FindById("quick-search-opt-regex"));
+        Assert.Null(app.FindById("quick-search-opt-case"));
+        Assert.Null(app.FindById("quick-search-opt-fixed"));
+        Assert.Null(app.FindById("quick-search-opt-context"));
+        Assert.Null(app.FindById("quick-search-opt-globs"));
+
+        app.Click(app.RequireById("quick-search-mode-btn"));
+        app.Pump(2);
+        Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
+        Assert.NotNull(app.FindById("quick-search-content-options"));
+        Assert.Equal("false", app.RequireById("quick-search-opt-regex").GetAttribute("aria-pressed"));
+        Assert.Equal("false", app.RequireById("quick-search-opt-case").GetAttribute("aria-pressed"));
+        Assert.Equal("false", app.RequireById("quick-search-opt-fixed").GetAttribute("aria-pressed"));
+        Assert.Equal("false", app.RequireById("quick-search-opt-context").GetAttribute("aria-pressed"));
+        Assert.Equal("上下文:关", app.RequireById("quick-search-opt-context").TextContent);
+        Assert.NotNull(app.FindById("quick-search-opt-globs"));
+
+        // Regex toggle updates store, aria-pressed, active style and returns focus to query input.
+        app.Click(app.RequireById("quick-search-opt-regex"));
+        app.Pump(2);
+        Assert.True(store.QuickSearchContentRegex.Peek());
+        Assert.Equal("true", app.RequireById("quick-search-opt-regex").GetAttribute("aria-pressed"));
+        Assert.Contains("is-active", app.RequireById("quick-search-opt-regex").Classes);
+        Assert.True(app.WaitUntil(() => app.RequireById("quick-search-input").IsFocused));
+        store.SetQuickSearchQuery("needle[0-9]+");
+        Assert.True(WaitContentDone(app, store, "needle[0-9]+", 1));
+        Assert.Equal(["app.txt"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        Assert.Contains("正则", store.QuickSearchStatusText);
+        Assert.Contains("引擎", store.QuickSearchStatusText);
+
+        // Case-sensitive toggle re-runs the non-empty query.
+        store.SetQuickSearchQuery("needlecase");
+        Assert.True(WaitContentDone(app, store, "needlecase", 1));
+        Assert.Equal(["notes.md"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        app.Click(app.RequireById("quick-search-opt-case"));
+        app.Pump(2);
+        Assert.True(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.Equal("true", app.RequireById("quick-search-opt-case").GetAttribute("aria-pressed"));
+        Assert.True(WaitContentDone(app, store, "needlecase", 0));
+        Assert.Empty(store.QuickSearchContentResults.Peek());
+        app.Click(app.RequireById("quick-search-opt-case"));
+        app.Pump(2);
+        Assert.False(store.QuickSearchContentCaseSensitive.Peek());
+        Assert.Equal("false", app.RequireById("quick-search-opt-case").GetAttribute("aria-pressed"));
+        Assert.True(WaitContentDone(app, store, "needlecase", 1));
+
+        // Fixed strings wins over regex; both flags stay toggled in UI.
+        app.Click(app.RequireById("quick-search-opt-fixed"));
+        app.Pump(2);
+        Assert.True(store.QuickSearchContentFixed.Peek());
+        Assert.True(store.QuickSearchContentRegex.Peek());
+        Assert.False(store.QuickSearchContentRegexEffective);
+        Assert.Equal("true", app.RequireById("quick-search-opt-fixed").GetAttribute("aria-pressed"));
+        Assert.Equal("true", app.RequireById("quick-search-opt-regex").GetAttribute("aria-pressed"));
+        Assert.Contains("固定字符串（优先于正则）", store.QuickSearchContentOptionsSummary);
+        store.SetQuickSearchQuery("needle[0-9]+");
+        Assert.True(WaitContentDone(app, store, "needle[0-9]+", 0));
+        Assert.Empty(store.QuickSearchContentResults.Peek());
+        app.Click(app.RequireById("quick-search-opt-fixed"));
+        app.Pump(2);
+        Assert.False(store.QuickSearchContentFixed.Peek());
+        Assert.True(WaitContentDone(app, store, "needle[0-9]+", 1));
+        Assert.Equal(["app.txt"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        app.Click(app.RequireById("quick-search-opt-regex"));
+        app.Pump(2);
+        Assert.False(store.QuickSearchContentRegex.Peek());
+
+        // Context cycle updates label and renders context lines around the match.
+        app.Click(app.RequireById("quick-search-opt-context"));
+        app.Pump(2);
+        Assert.Equal(1, store.QuickSearchContentContextLines.Peek());
+        Assert.Equal("上下文:1", app.RequireById("quick-search-opt-context").TextContent);
+        Assert.Equal("true", app.RequireById("quick-search-opt-context").GetAttribute("aria-pressed"));
+        store.SetQuickSearchQuery("needle42");
+        Assert.True(WaitContentDone(app, store, "needle42", 1));
+        app.Pump(2);
+        Assert.Contains("上下文 1 行", store.QuickSearchStatusText);
+        Assert.True(app.Descendants().Count(e => e.Classes.Contains("quick-search-context")) >= 2);
+
+        // Globs input keeps focus while typing, filters results, and Enter does not close/submit.
+        app.RequireById("quick-search-opt-globs").Focus();
+        app.Pump(2);
+        Assert.True(app.RequireById("quick-search-opt-globs").IsFocused);
+        app.SendText("*.md");
+        app.Pump(2);
+        Assert.Equal("*.md", store.QuickSearchContentGlobs.Peek());
+        Assert.True(WaitContentDone(app, store, "needle42", 0));
+        Assert.True(app.WaitUntil(() => app.RequireById("quick-search-opt-globs").IsFocused));
+        Assert.Empty(store.QuickSearchContentResults.Peek());
+        app.PressKey(PhysicalKey.Enter);
+        app.Pump(2);
+        Assert.True(store.QuickSearchOpen.Peek());
+        Assert.Equal("needle42", store.QuickSearchQuery.Peek());
+        Assert.Equal(listingBefore, store.Listing.Peek().Path);
+        store.SetQuickSearchQuery("needle");
+        Assert.True(WaitContentDone(app, store, "needle", 1));
+        Assert.Equal(["notes.md"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        Assert.Contains("Glob 1 条", store.QuickSearchStatusText);
+
+        // Esc closes; reopen preserves content options and results, honoring them on refresh.
+        app.PressKey(PhysicalKey.Escape);
+        app.Pump(3);
+        Assert.False(store.QuickSearchOpen.Peek());
+        Assert.Equal("*.md", store.QuickSearchContentGlobs.Peek());
+        Assert.Equal(1, store.QuickSearchContentContextLines.Peek());
+        app.PressKey(PhysicalKey.KeyS, KeyModifiers.Control | KeyModifiers.Shift);
+        app.Pump(3);
+        Assert.True(store.QuickSearchOpen.Peek());
+        Assert.Equal(QuickSearchMode.Content, store.QuickSearchMode.Peek());
+        Assert.True(WaitContentDone(app, store, "needle", 1));
+        Assert.Equal(["notes.md"], store.QuickSearchContentResults.Peek().Select(h => h.Name).ToArray());
+        Assert.NotNull(app.FindById("quick-search-content-options"));
+        Assert.Equal("上下文:1", app.RequireById("quick-search-opt-context").TextContent);
+        Assert.Equal("*.md", store.QuickSearchContentGlobs.Peek());
+        Assert.NotNull(app.FindById("quick-search-opt-globs"));
+
+        // Light/dark render with controls and context rows, zero diagnostics.
+        store.SetLight(true);
+        app.Pump(4);
+        Assert.NotNull(app.FindById("quick-search-content-options"));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+        store.SetLight(false);
+        app.Pump(3);
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+
+        // Switching back to filename mode hides content options.
+        store.SetQuickSearchMode(QuickSearchMode.FileName);
+        app.Pump(3);
+        Assert.Null(app.FindById("quick-search-content-options"));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
 }
