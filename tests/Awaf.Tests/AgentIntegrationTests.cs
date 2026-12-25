@@ -513,6 +513,245 @@ public sealed class AgentIntegrationTests
         Assert.False(removeFail.Success);
     }
 
+    [Fact]
+    public void Diagnose_HealthyStaleMissingInvalidConfigInvalidInstruction_NoWrites()
+    {
+        using var ws = new TempWorkspace("agent-doctor");
+        Directory.CreateDirectory(Path.Combine(Home(ws), ".claude"));
+        string claudeJson = ws.Write("home/.claude.json", "{ \"theme\": \"dark\" }");
+        var service = NewService(ws);
+        Assert.True(service.Apply("claude-code").Success);
+
+        var healthy = service.Diagnose("claude-code");
+        Assert.NotNull(healthy);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.Healthy, healthy!.Status);
+        Assert.True(healthy.IsHealthy);
+        Assert.True(healthy.Detected);
+        Assert.True(healthy.ConfigExists);
+        Assert.True(healthy.ConfigParseable);
+        Assert.True(healthy.ConfigEntryPresent);
+        Assert.True(healthy.ConfigMatchesExecutable);
+        Assert.True(healthy.ConfigMatchesArgs);
+        Assert.True(healthy.InstructionExists);
+        Assert.True(healthy.InstructionBlockPresent);
+        Assert.True(healthy.InstructionBlockIntact);
+        Assert.Null(healthy.StaleExecutablePath);
+        Assert.Equal(1, healthy.BackupCount);
+        Assert.NotNull(healthy.LatestBackupTime);
+        Assert.Contains("健康", healthy.Summary);
+
+        // Diagnosis is strictly read-only: unchanged files, unchanged backup count.
+        string beforeConfig = File.ReadAllText(claudeJson);
+        string beforeSkill = File.ReadAllText(Path.Combine(Home(ws), ".claude", "skills", "awaf", "SKILL.md"));
+        var again = service.Diagnose("claude-code");
+        Assert.Equal(AgentIntegrationDiagnosisStatus.Healthy, again!.Status);
+        Assert.Equal(1, again.BackupCount);
+        Assert.Equal(beforeConfig, File.ReadAllText(claudeJson));
+        Assert.Equal(beforeSkill, File.ReadAllText(Path.Combine(Home(ws), ".claude", "skills", "awaf", "SKILL.md")));
+
+        // Stale executable path is reported as a warning without rewriting anything.
+        var movedService = NewService(ws, UpdatedExePath);
+        var stale = movedService.Diagnose("claude-code");
+        Assert.Equal(AgentIntegrationDiagnosisStatus.StaleExecutable, stale!.Status);
+        Assert.False(stale.IsHealthy);
+        Assert.False(stale.ConfigMatchesExecutable);
+        Assert.Equal(ExePath, stale.StaleExecutablePath);
+        Assert.Equal(beforeConfig, File.ReadAllText(claudeJson));
+        Assert.Contains("旧程序路径", stale.Summary);
+        Assert.Contains("修复", stale.ActionMessage);
+
+        // Missing / not configured and unknown targets.
+        using var wsMissing = new TempWorkspace("agent-doctor-missing");
+        Directory.CreateDirectory(Path.Combine(Home(wsMissing), ".cursor"));
+        var missingService = NewService(wsMissing);
+        var missing = missingService.Diagnose("cursor");
+        Assert.NotNull(missing);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.NotConfigured, missing!.Status);
+        Assert.True(missing.Detected);
+        Assert.False(missing.ConfigExists);
+        Assert.False(missing.InstructionExists);
+        Assert.Equal(0, missing.BackupCount);
+        Assert.Null(missing.LatestBackupTime);
+        Assert.False(Directory.Exists(wsMissing.PathOf("backups")));
+        Assert.Null(missingService.Diagnose("unknown-tool"));
+        Assert.Equal(4, missingService.DiagnoseAll().Count);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.NotInstalled, missingService.Diagnose("codex")!.Status);
+
+        // Invalid JSON config.
+        ws.Write("home/.claude.json", "{ \"broken\": [ ");
+        var invalidConfig = service.Diagnose("claude-code");
+        Assert.Equal(AgentIntegrationDiagnosisStatus.InvalidConfig, invalidConfig!.Status);
+        Assert.True(invalidConfig.ConfigExists);
+        Assert.False(invalidConfig.ConfigParseable);
+        Assert.False(invalidConfig.IsHealthy);
+        Assert.Contains("JSON", invalidConfig.Summary);
+
+        // Invalid instruction markers (missing end marker).
+        ws.Write("home/.claude.json", "{ \"theme\": \"dark\" }");
+        string skillPath = Path.Combine(Home(ws), ".claude", "skills", "awaf", "SKILL.md");
+        string skillText = File.ReadAllText(skillPath);
+        File.WriteAllText(skillPath, skillText.Replace("<!-- awaf managed end -->", ""));
+        var invalidInstruction = service.Diagnose("claude-code");
+        Assert.Equal(AgentIntegrationDiagnosisStatus.InvalidInstruction, invalidInstruction!.Status);
+        Assert.True(invalidInstruction.InstructionExists);
+        Assert.False(invalidInstruction.InstructionBlockPresent);
+        Assert.False(invalidInstruction.InstructionBlockIntact);
+        Assert.Contains("托管标记", invalidInstruction.Summary);
+    }
+
+    [Fact]
+    public void Repair_ReappliesAndVerifiesReadback_IsIdempotent_AndRejectsUnsafeTargets()
+    {
+        using var ws = new TempWorkspace("agent-repair");
+        Directory.CreateDirectory(Path.Combine(Home(ws), ".claude"));
+        string claudeJson = ws.Write("home/.claude.json", "{ \"keep\": true }");
+        var service = NewService(ws);
+
+        var initial = service.Diagnose("claude-code");
+        Assert.Equal(AgentIntegrationDiagnosisStatus.NotConfigured, initial!.Status);
+
+        var repaired = service.Repair("claude-code");
+        Assert.True(repaired.Success, repaired.Message);
+        Assert.True(repaired.Verified, repaired.Message);
+        Assert.Equal("claude-code", repaired.TargetId);
+        Assert.Equal(2, repaired.Changes.Count);
+        Assert.NotNull(repaired.BackupDirectory);
+        Assert.True(Directory.Exists(repaired.BackupDirectory));
+        Assert.NotNull(repaired.Diagnosis);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.Healthy, repaired.Diagnosis!.Status);
+        Assert.True(repaired.Diagnosis.IsHealthy);
+        Assert.Contains("回读验证", repaired.VerificationMessage);
+        var root = (JsonObject)JsonNode.Parse(File.ReadAllText(claudeJson))!;
+        Assert.True(root["keep"]!.GetValue<bool>());
+        Assert.Equal(ExePath, root["mcpServers"]!["awaf"]!["command"]!.GetValue<string>());
+        Assert.Equal("--mcp", root["mcpServers"]!["awaf"]!["args"]![0]!.GetValue<string>());
+        string skillPath = Path.Combine(Home(ws), ".claude", "skills", "awaf", "SKILL.md");
+        Assert.Contains("awaf managed begin", File.ReadAllText(skillPath));
+
+        // Already healthy: no changes and no duplicate backup directory.
+        int backupFilesBefore = Directory.GetFiles(ws.PathOf("backups"), "*", SearchOption.AllDirectories).Length;
+        var noop = service.Repair("claude-code");
+        Assert.True(noop.Success, noop.Message);
+        Assert.True(noop.Verified);
+        Assert.Empty(noop.Changes);
+        Assert.Null(noop.BackupDirectory);
+        Assert.Equal(backupFilesBefore, Directory.GetFiles(ws.PathOf("backups"), "*", SearchOption.AllDirectories).Length);
+
+        // New executable path: repair rewrites the stale command and verifies read-back.
+        var moved = NewService(ws, UpdatedExePath);
+        var stale = moved.Diagnose("claude-code");
+        Assert.Equal(AgentIntegrationDiagnosisStatus.StaleExecutable, stale!.Status);
+        var rewired = moved.Repair("claude-code");
+        Assert.True(rewired.Success, rewired.Message);
+        Assert.True(rewired.Verified);
+        Assert.NotNull(rewired.BackupDirectory);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.Healthy, rewired.Diagnosis!.Status);
+        var updatedRoot = (JsonObject)JsonNode.Parse(File.ReadAllText(claudeJson))!;
+        Assert.Equal(UpdatedExePath, updatedRoot["mcpServers"]!["awaf"]!["command"]!.GetValue<string>());
+
+        // Invalid config is never overwritten by repair.
+        ws.Write("home/.claude.json", "{ invalid json");
+        string preserved = File.ReadAllText(claudeJson);
+        var invalid = service.Repair("claude-code");
+        Assert.False(invalid.Success);
+        Assert.False(invalid.Verified);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.InvalidConfig, invalid.Diagnosis!.Status);
+        Assert.Equal(preserved, File.ReadAllText(claudeJson));
+
+        // Not installed and unknown targets fail cleanly.
+        var notInstalled = service.Repair("codex");
+        Assert.False(notInstalled.Success);
+        Assert.False(notInstalled.Verified);
+        Assert.Contains("未检测到", notInstalled.Message);
+        Assert.False(Directory.Exists(Path.Combine(Home(ws), ".codex")));
+
+        var unknown = service.Repair("unknown-tool");
+        Assert.False(unknown.Success);
+        Assert.Null(unknown.Diagnosis);
+        Assert.Contains("未知", unknown.Message);
+    }
+
+    [Fact]
+    public void Backups_ListValidateAndRestore_WithSafetyBackupAndManifestValidation()
+    {
+        using var ws = new TempWorkspace("agent-backup-restore");
+        Directory.CreateDirectory(Path.Combine(Home(ws), ".cursor"));
+        string configPath = ws.Write("home/.cursor/mcp.json",
+            """
+            {
+              "mcpServers": {
+                "keep": { "command": "keep-server" }
+              }
+            }
+            """);
+        string original = Norm(File.ReadAllText(configPath));
+        var service = NewService(ws);
+        var apply = service.Apply("cursor");
+        Assert.True(apply.Success, apply.Message);
+        Assert.NotNull(apply.BackupDirectory);
+
+        var backups = service.ListBackups("cursor");
+        Assert.NotEmpty(backups);
+        var latest = backups[0];
+        Assert.Equal("cursor", latest.TargetId);
+        Assert.Equal("config", latest.Role);
+        Assert.Equal(configPath, latest.OriginalPath, ignoreCase: true);
+        Assert.StartsWith(ws.PathOf("backups"), latest.BackupPath, StringComparison.OrdinalIgnoreCase);
+        Assert.True(latest.SizeBytes > 0);
+        Assert.True(latest.CreatedAt > DateTimeOffset.Now.AddHours(-1));
+        Assert.Empty(service.ListBackups("unknown-tool"));
+        Assert.NotEmpty(service.ListBackups("cursor"));
+
+        // Mutate current config, then restore the specific backup file.
+        ws.Write("home/.cursor/mcp.json", "{ \"mcpServers\": { \"awaf\": { \"command\": \"broken\" } } }");
+        var restore = service.RestoreBackup(latest.BackupPath);
+        Assert.True(restore.Success, restore.Message);
+        Assert.Equal("cursor", restore.TargetId);
+        Assert.Contains(configPath, restore.RestoredPaths);
+        Assert.NotNull(restore.SafetyBackupDirectory);
+        Assert.True(Directory.Exists(restore.SafetyBackupDirectory));
+        Assert.Equal(original, Norm(File.ReadAllText(configPath)));
+        Assert.NotNull(restore.Diagnosis);
+        Assert.Equal(AgentIntegrationDiagnosisStatus.NeedsRepair, restore.Diagnosis!.Status);
+        Assert.True(service.ListBackups("cursor").Count > backups.Count - 1);
+
+        // Directory restore also works and is idempotent.
+        var directoryRestore = service.RestoreBackup(apply.BackupDirectory!);
+        Assert.True(directoryRestore.Success, directoryRestore.Message);
+        Assert.Equal(original, Norm(File.ReadAllText(configPath)));
+        var noopRestore = service.RestoreBackup(latest.BackupPath);
+        Assert.True(noopRestore.Success, noopRestore.Message);
+        Assert.Empty(noopRestore.RestoredPaths);
+
+        // Paths outside the backup root are rejected.
+        string outside = ws.Write("outside.json", "{ \"safe\": true }");
+        var rejected = service.RestoreBackup(outside);
+        Assert.False(rejected.Success);
+        Assert.Contains("备份路径", rejected.Message);
+        Assert.Equal("{ \"safe\": true }", File.ReadAllText(outside));
+        string traversal = Path.Combine(ws.PathOf("backups"), "..", "outside.json");
+        Assert.False(service.RestoreBackup(traversal).Success);
+
+        // Tampered manifest pointing outside known Awaf config paths is rejected.
+        string evilBackupDir = Path.Combine(ws.PathOf("backups"), "tampered-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(evilBackupDir);
+        File.WriteAllText(Path.Combine(evilBackupDir, "cursor-config.json"), "{ \"pwn\": true }");
+        string evilTarget = ws.PathOf("evil.txt");
+        var tamperedManifest = new JsonObject
+        {
+            ["createdAt"] = DateTime.Now.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+            ["files"] = new JsonArray(new JsonObject
+            {
+                ["originalPath"] = evilTarget,
+                ["backupFile"] = "cursor-config.json",
+            }),
+        };
+        File.WriteAllText(Path.Combine(evilBackupDir, "manifest.json"), tamperedManifest.ToJsonString());
+        var tampered = service.RestoreBackup(Path.Combine(evilBackupDir, "cursor-config.json"));
+        Assert.False(tampered.Success);
+        Assert.False(File.Exists(evilTarget));
+    }
+
     static int CountOccurrences(string text, string needle)
     {
         int count = 0;

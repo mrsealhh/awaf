@@ -2644,5 +2644,19 @@ public static class AppStyles
         .solid-mode .aa-periods { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
         .solid-mode .aa-period-btn.is-active { background-color: var(--solid-header); border-color: var(--solid-border-strong); color: var(--accent); }
         .solid-mode .aa-bar { border-radius: 0; }
+        .broker-health-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 11px; border: 1px solid var(--border-soft); background-color: var(--glass-1); flex-wrap: wrap; }
+        .broker-health-icon { width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--glass-2); color: var(--muted); }
+        .broker-health-row.is-running .broker-health-icon { color: var(--accent); background-color: var(--accent-soft); }
+        .broker-health-main { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        .broker-health-title { font-size: 11px; font-weight: 700; color: var(--text); }
+        .broker-health-message { padding: 0; }
+        .broker-health-badge.is-running, .agent-doctor-badge.is-healthy { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .broker-health-badge.is-notrunning, .broker-health-badge.is-disabled, .agent-doctor-badge.is-notconfigured, .agent-doctor-badge.is-notinstalled { color: var(--muted); }
+        .broker-health-badge.is-unknown, .agent-doctor-badge.is-stale, .agent-doctor-badge.is-needsrepair { color: #f5b45a; border-color: rgba(245, 180, 90, 0.34); background-color: rgba(245, 180, 90, 0.12); }
+        .broker-health-badge.is-unknown, .broker-health-row.is-unknown .broker-health-icon, .agent-doctor-badge.is-error { color: var(--danger); border-color: rgba(255, 117, 117, 0.34); background-color: rgba(255, 117, 117, 0.10); }
+        .agent-doctor { display: flex; flex-direction: column; gap: 3px; padding: 5px 7px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .agent-doctor-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .agent-doctor-message { padding: 0; }
+        .agent-backup-info { font-size: 9.5px; color: var(--muted); }
         """;
 }

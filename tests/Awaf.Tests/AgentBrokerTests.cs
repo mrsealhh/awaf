@@ -596,4 +596,68 @@ public class AgentBrokerTests
             Environment.SetEnvironmentVariable(AgentBroker.DisableBrokerEnvVar, oldDisable);
         }
     }
+
+    [Fact]
+    public void BrokerHealth_LockFileStates_NeverSpawnsOrConnects()
+    {
+        using var ws = new TempWorkspace("broker-health");
+        string pipeName = UniquePipe("health");
+        string lockPath = ws.PathOf("broker.lock");
+        Assert.Contains("awaf-agent-broker-", AgentBroker.LockFilePath(pipeName));
+        Assert.EndsWith(".lock", AgentBroker.LockFilePath(pipeName));
+
+        string? oldDisable = Environment.GetEnvironmentVariable(AgentBroker.DisableBrokerEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(AgentBroker.DisableBrokerEnvVar, null);
+
+            var absent = AgentBroker.GetHealth(pipeName, lockPath);
+            Assert.Equal(AgentBrokerHealthState.NotRunning, absent.State);
+            Assert.False(absent.Running);
+            Assert.False(absent.DisabledByEnvironment);
+            Assert.Equal(pipeName, absent.PipeName);
+            Assert.Equal(Path.GetFullPath(lockPath), absent.LockFilePath);
+            Assert.Null(absent.LockFileModifiedAt);
+            Assert.Equal("not-running", absent.StatusKey);
+            Assert.Equal("未运行", absent.StatusText);
+
+            long mtimeBefore = DateTimeOffset.UtcNow.AddSeconds(-5).ToUnixTimeSeconds();
+            using (var handle = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None))
+            {
+                var running = AgentBroker.GetHealth(pipeName, lockPath);
+                Assert.Equal(AgentBrokerHealthState.Running, running.State);
+                Assert.True(running.Running);
+                Assert.False(running.DisabledByEnvironment);
+                Assert.NotNull(running.LockFileModifiedAt);
+                Assert.NotNull(running.LockFileAge);
+                Assert.Equal("running", running.StatusKey);
+                Assert.Equal("运行中", running.StatusText);
+                Assert.Contains("正在运行", running.Message);
+            }
+
+            var stale = AgentBroker.GetHealth(pipeName, lockPath);
+            Assert.Equal(AgentBrokerHealthState.NotRunning, stale.State);
+            Assert.False(stale.Running);
+            Assert.NotNull(stale.LockFileModifiedAt);
+            Assert.NotNull(stale.LockFileAge);
+            Assert.Contains("残留", stale.Message);
+            Assert.True(stale.LockFileModifiedAt!.Value.ToUnixTimeSeconds() >= mtimeBefore - 1);
+
+            Environment.SetEnvironmentVariable(AgentBroker.DisableBrokerEnvVar, "1");
+            var disabled = AgentBroker.GetHealth(pipeName, lockPath);
+            Assert.Equal(AgentBrokerHealthState.Disabled, disabled.State);
+            Assert.False(disabled.Running);
+            Assert.True(disabled.DisabledByEnvironment);
+            Assert.Equal("disabled", disabled.StatusKey);
+            Assert.Equal("已禁用", disabled.StatusText);
+
+            // Never throws, even with invalid override input.
+            var weird = AgentBroker.GetHealth(pipeName, "\0bad\0path");
+            Assert.True(Enum.IsDefined(weird.State));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AgentBroker.DisableBrokerEnvVar, oldDisable);
+        }
+    }
 }

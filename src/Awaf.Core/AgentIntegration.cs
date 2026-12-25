@@ -56,6 +56,71 @@ public sealed record AgentIntegrationResult(
     string? BackupDirectory,
     IReadOnlyList<AgentIntegrationTarget> Targets);
 
+public enum AgentIntegrationDiagnosisStatus
+{
+    Healthy,
+    NotInstalled,
+    NotConfigured,
+    NeedsRepair,
+    StaleExecutable,
+    InvalidConfig,
+    InvalidInstruction,
+    UnmanagedConflict,
+}
+
+public sealed record AgentIntegrationDiagnosis(
+    string TargetId,
+    string DisplayName,
+    AgentIntegrationDiagnosisStatus Status,
+    bool IsHealthy,
+    bool Detected,
+    bool ConfigExists,
+    bool ConfigParseable,
+    bool ConfigEntryPresent,
+    bool ConfigMatchesExecutable,
+    bool ConfigMatchesArgs,
+    bool InstructionExists,
+    bool InstructionBlockPresent,
+    bool InstructionBlockIntact,
+    string? StaleExecutablePath,
+    int BackupCount,
+    DateTimeOffset? LatestBackupTime,
+    string Summary,
+    string ActionMessage,
+    string ConfigPath,
+    string InstructionPath,
+    string ConfigDetail,
+    string InstructionDetail);
+
+public sealed record AgentIntegrationBackup(
+    string TargetId,
+    string Role,
+    string OriginalPath,
+    string BackupPath,
+    string BackupDirectory,
+    DateTimeOffset CreatedAt,
+    long SizeBytes);
+
+public sealed record AgentIntegrationRepairResult(
+    bool Success,
+    string Message,
+    string TargetId,
+    IReadOnlyList<AgentIntegrationFileChange> Changes,
+    string? BackupDirectory,
+    bool Verified,
+    string VerificationMessage,
+    AgentIntegrationDiagnosis? Diagnosis,
+    IReadOnlyList<AgentIntegrationTarget> Targets);
+
+public sealed record AgentIntegrationRestoreResult(
+    bool Success,
+    string Message,
+    string? TargetId,
+    IReadOnlyList<string> RestoredPaths,
+    string? SafetyBackupDirectory,
+    AgentIntegrationDiagnosis? Diagnosis,
+    IReadOnlyList<AgentIntegrationTarget> Targets);
+
 /// <summary>
 /// Backup-first one-click integration of Awaf's local MCP server and Awaf Skill/instructions into
 /// locally installed AI coding tools. All writes are scoped to the injected home directory and backup root.
@@ -240,6 +305,153 @@ public sealed class AgentIntegrationService
         return new AgentIntegrationResult(success, message, adapter.Id, changes, operation.BackupDirectory, GetTargets());
     }
 
+    // ---- Diagnostics / repair / backup restore ---------------------------------------------------------
+
+    public AgentIntegrationDiagnosis? Diagnose(string targetId)
+    {
+        var adapter = RequireAdapterOrNull(targetId);
+        return adapter is null ? null : DiagnoseAdapter(adapter);
+    }
+
+    public IReadOnlyList<AgentIntegrationDiagnosis> DiagnoseAll()
+    {
+        var diagnoses = new List<AgentIntegrationDiagnosis>(_adapters.Length);
+        foreach (var adapter in _adapters)
+            diagnoses.Add(DiagnoseAdapter(adapter));
+        return diagnoses;
+    }
+
+    public IReadOnlyList<AgentIntegrationBackup> ListBackups(string targetId)
+    {
+        var adapter = RequireAdapterOrNull(targetId);
+        return adapter is null ? [] : ListBackupsCore(adapter.Id);
+    }
+
+    public AgentIntegrationRepairResult Repair(string targetId, bool applySkill = true)
+    {
+        var adapter = RequireAdapterOrNull(targetId);
+        if (adapter is null)
+        {
+            string unknown = $"未知的 AI 工具：{targetId}。";
+            return new(false, unknown, targetId, [], null, false, unknown, null, GetTargets());
+        }
+
+        var before = DiagnoseAdapter(adapter);
+        if (!before.Detected)
+        {
+            return new(
+                false,
+                $"{before.Summary} {before.ActionMessage}",
+                adapter.Id,
+                [],
+                null,
+                false,
+                "未执行修复：未检测到该工具。",
+                before,
+                GetTargets());
+        }
+        if (before.IsHealthy)
+        {
+            string ok = $"「{adapter.DisplayName}」诊断健康，无需修复。";
+            return new(true, ok, adapter.Id, [], null, true, "已回读验证：托管配置健康。", before, GetTargets());
+        }
+
+        var operation = new AgentIntegrationOperation(BackupRoot);
+        var (success, message, changes) = ApplyAdapterCore(adapter, applySkill, operation);
+        operation.WriteManifest();
+        var after = DiagnoseAdapter(adapter);
+        bool verified = success && after.IsHealthy;
+        string verification = !success
+            ? "修复未完成：" + after.ActionMessage
+            : verified
+                ? $"已回读验证：MCP 配置与{adapter.InstructionRoleLabel}均正确且指向当前程序。"
+                : "回读验证未通过：" + after.ActionMessage;
+        string finalMessage = success && !verified ? $"{message} 但{verification}" : message;
+        return new(
+            success && verified,
+            finalMessage,
+            adapter.Id,
+            changes,
+            operation.BackupDirectory,
+            verified,
+            verification,
+            after,
+            GetTargets());
+    }
+
+    public AgentIntegrationRestoreResult RestoreBackup(string backupPath)
+    {
+        var targets = GetTargets();
+        if (string.IsNullOrWhiteSpace(backupPath))
+            return new(false, "未指定要恢复的备份路径。", null, [], null, null, targets);
+        if (!TryResolveBackupLocation(backupPath, out string fullPath, out string locationError))
+            return new(false, locationError, null, [], null, null, targets);
+
+        bool isDirectory = Directory.Exists(fullPath);
+        bool isFile = File.Exists(fullPath);
+        if (!isDirectory && !isFile)
+            return new(false, $"备份不存在：{backupPath}", null, [], null, null, targets);
+
+        var entries = new List<RestoreEntry>();
+        string? entryError = null;
+        try
+        {
+            if (isDirectory) CollectRestoreEntriesFromDirectory(fullPath, null, entries, strict: true, out entryError);
+            else CollectRestoreEntriesFromFile(fullPath, entries, out entryError);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            entryError = "读取备份失败：" + ex.Message;
+        }
+        if (!string.IsNullOrEmpty(entryError) || entries.Count == 0)
+            return new(false, string.IsNullOrEmpty(entryError) ? "备份中没有可恢复的 Awaf 配置文件。" : entryError, null, [], null, null, targets);
+
+        var prepared = new List<(RestoreEntry Entry, byte[] Bytes)>();
+        try
+        {
+            foreach (var entry in entries)
+                prepared.Add((entry, File.ReadAllBytes(entry.BackupFilePath)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new(false, "读取备份文件失败，未修改任何配置：" + ex.Message, null, [], null, null, targets);
+        }
+
+        var operation = new AgentIntegrationOperation(BackupRoot);
+        var restored = new List<string>();
+        var targetIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var (entry, bytes) in prepared)
+            {
+                targetIds.Add(entry.TargetId);
+                bool exists = File.Exists(entry.OriginalPath);
+                if (exists && File.ReadAllBytes(entry.OriginalPath).AsSpan().SequenceEqual(bytes))
+                    continue;
+                if (exists)
+                    operation.BackupFile(entry.TargetId, "pre-restore-" + entry.Role, entry.OriginalPath);
+                AtomicWriteBytes(entry.OriginalPath, bytes);
+                if (!File.ReadAllBytes(entry.OriginalPath).AsSpan().SequenceEqual(bytes))
+                    throw new AgentIntegrationException("恢复后回读校验失败：" + entry.OriginalPath);
+                restored.Add(entry.OriginalPath);
+            }
+            operation.WriteManifest();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            string safety = operation.BackupDirectory is null ? "" : $"（恢复前备份：{operation.BackupDirectory}）";
+            return new(false, "从备份恢复失败：" + ex.Message + safety, null, restored, operation.BackupDirectory, null, GetTargets());
+        }
+
+        string? targetId = targetIds.Count == 1 ? targetIds.First() : null;
+        var diagnosis = targetId is null ? null : Diagnose(targetId);
+        string msg = restored.Count == 0
+            ? "当前配置已与备份内容一致，无需恢复。"
+            : $"已从备份恢复 {restored.Count} 个文件：{string.Join("、", restored)}。";
+        if (operation.BackupDirectory is not null) msg += $" 恢复前已备份当前文件到：{operation.BackupDirectory}";
+        return new(true, msg, targetId, restored, operation.BackupDirectory, diagnosis, GetTargets());
+    }
+
     // ---- Target inspection ----------------------------------------------------------------------------
 
     AgentIntegrationTarget BuildTarget(AgentAdapter adapter)
@@ -317,6 +529,531 @@ public sealed class AgentIntegrationService
             statusText,
             snippet,
             hasManaged);
+    }
+
+    // ---- Diagnosis / backup core ----------------------------------------------------------------------
+
+    AgentIntegrationDiagnosis DiagnoseAdapter(AgentAdapter adapter)
+    {
+        bool detected = adapter.IsDetected(HomeDirectory);
+        string configPath = adapter.ConfigPath(HomeDirectory);
+        string instructionPath = adapter.InstructionPath(HomeDirectory);
+        var config = adapter.ConfigFormat == AgentConfigFormat.Toml
+            ? InspectTomlConfigDetailed(configPath)
+            : InspectJsonConfigDetailed(configPath);
+        var instruction = InspectInstructionDiagnostics(adapter);
+        var backups = ListBackupsCore(adapter.Id);
+        int backupCount = backups.Count;
+        DateTimeOffset? latestBackup = null;
+        if (backups.Count > 0)
+        {
+            latestBackup = backups[0].CreatedAt;
+            foreach (var backup in backups)
+                if (latestBackup is null || backup.CreatedAt > latestBackup.Value) latestBackup = backup.CreatedAt;
+        }
+
+        AgentIntegrationDiagnosisStatus status;
+        string summary;
+        string action;
+        if (!detected)
+        {
+            status = AgentIntegrationDiagnosisStatus.NotInstalled;
+            summary = $"未检测到 {adapter.DisplayName}（未发现 ~/{adapter.ConfigDirName}）。";
+            action = "如已安装该工具，请确认其配置目录存在，或复制手动配置片段自行添加。";
+        }
+        else if (config.Exists && !config.Parseable)
+        {
+            status = AgentIntegrationDiagnosisStatus.InvalidConfig;
+            summary = "配置文件无效：" + config.Detail;
+            action = "请先手动修复该配置文件，再重新诊断；Awaf 不会覆盖无法解析的文件。";
+        }
+        else if (instruction.Malformed)
+        {
+            status = AgentIntegrationDiagnosisStatus.InvalidInstruction;
+            summary = "指令/Skill 托管标记异常：" + instruction.Detail;
+            action = "请先手动修复该文件的 Awaf 托管标记，再重新诊断；Awaf 不会覆盖异常文件。";
+        }
+        else if (instruction.UnmanagedConflict)
+        {
+            status = AgentIntegrationDiagnosisStatus.UnmanagedConflict;
+            summary = instruction.Detail;
+            action = "请先备份并移走该非 Awaf 托管的 Skill 文件，再重新应用或修复。";
+        }
+        else
+        {
+            bool configOk = config.EntryPresent && config.MatchesExecutable && config.MatchesArgs;
+            bool instructionOk = instruction.BlockPresent && instruction.BlockIntact;
+            if (configOk && instructionOk)
+            {
+                status = AgentIntegrationDiagnosisStatus.Healthy;
+                summary = $"健康：MCP 配置与{adapter.InstructionRoleLabel}均指向当前 Awaf。";
+                action = "无需修复。";
+            }
+            else if (config.EntryPresent && !config.MatchesExecutable && config.StaleExecutablePath is not null)
+            {
+                status = AgentIntegrationDiagnosisStatus.StaleExecutable;
+                summary = $"MCP 配置指向旧程序路径：{config.StaleExecutablePath}";
+                action = $"点击“修复”更新为当前程序：{ExecutablePath}（会先备份现有配置）。";
+            }
+            else if (!config.EntryPresent && !instruction.BlockPresent)
+            {
+                status = AgentIntegrationDiagnosisStatus.NotConfigured;
+                summary = $"未配置 Awaf MCP 与{adapter.InstructionRoleLabel}。";
+                action = "点击“修复”或“一键应用”写入 Awaf 托管配置（会先备份现有文件）。";
+            }
+            else
+            {
+                status = AgentIntegrationDiagnosisStatus.NeedsRepair;
+                string detail = "";
+                if (!config.EntryPresent) detail = "缺少 MCP 配置（awaf）";
+                else if (!config.MatchesExecutable || !config.MatchesArgs) detail = config.Detail.Length > 0 ? config.Detail : "MCP 配置参数与当前版本不一致";
+                else if (!instruction.BlockPresent) detail = $"缺少{adapter.InstructionRoleLabel}";
+                else if (!instruction.BlockIntact) detail = $"{adapter.InstructionRoleLabel}内容缺失或已过期";
+                summary = "需要修复：" + detail + "。";
+                action = "点击“修复”重新写入 Awaf 托管配置并回读验证（会先备份现有文件）。";
+            }
+        }
+
+        return new AgentIntegrationDiagnosis(
+            adapter.Id,
+            adapter.DisplayName,
+            status,
+            status == AgentIntegrationDiagnosisStatus.Healthy,
+            detected,
+            config.Exists,
+            config.Parseable,
+            config.EntryPresent,
+            config.MatchesExecutable,
+            config.MatchesArgs,
+            instruction.Exists,
+            instruction.BlockPresent,
+            instruction.BlockIntact,
+            config.StaleExecutablePath,
+            backupCount,
+            latestBackup,
+            summary,
+            action,
+            configPath,
+            instructionPath,
+            config.Detail,
+            instruction.Detail);
+    }
+
+    ConfigDiagnostics InspectJsonConfigDetailed(string path)
+    {
+        if (!File.Exists(path)) return new(false, false, false, false, false, null, "");
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception ex) { return new(true, false, false, false, false, null, "无法读取文件：" + ex.Message); }
+        if (string.IsNullOrWhiteSpace(text)) return new(true, false, false, false, false, null, "文件为空，不是有效 JSON");
+        JsonNode? parsed;
+        try { parsed = JsonNode.Parse(text); }
+        catch (JsonException) { return new(true, false, false, false, false, null, "JSON 语法无效"); }
+        if (parsed is not JsonObject root) return new(true, false, false, false, false, null, "JSON 根节点不是对象");
+        if (!root.TryGetPropertyValue("mcpServers", out JsonNode? serversNode) || serversNode is null)
+            return new(true, true, false, false, false, null, "");
+        if (serversNode is not JsonObject servers)
+            return new(true, false, false, false, false, null, "mcpServers 不是对象");
+        if (!servers.TryGetPropertyValue(McpServerName, out JsonNode? entryNode))
+            return new(true, true, false, false, false, null, "");
+        if (entryNode is not JsonObject entry)
+            return new(true, true, true, false, false, null, "awaf 条目不是对象");
+
+        string? command = null;
+        if (entry.TryGetPropertyValue("command", out JsonNode? commandNode) &&
+            commandNode is JsonValue commandValue &&
+            commandValue.TryGetValue(out string? parsedCommand) &&
+            parsedCommand is not null)
+        {
+            command = parsedCommand;
+        }
+        bool argsOk = false;
+        string argsDetail = "awaf 条目 args 应仅为 [\"--mcp\"]";
+        if (entry.TryGetPropertyValue("args", out JsonNode? argsNode) && argsNode is JsonArray args && args.Count == 1 &&
+            args[0] is JsonValue argValue &&
+            argValue.TryGetValue(out string? arg) &&
+            arg is not null &&
+            string.Equals(arg, McpArgument, StringComparison.Ordinal))
+        {
+            argsOk = true;
+            argsDetail = "";
+        }
+        bool matchesExecutable = command is not null && PathsEqual(command, ExecutablePath);
+        string? stale = command is not null && !matchesExecutable ? command : null;
+        string detail = command is null ? "awaf 条目缺少 command" : !argsOk ? argsDetail : "";
+        return new(true, true, true, matchesExecutable, argsOk, stale, detail);
+    }
+
+    ConfigDiagnostics InspectTomlConfigDetailed(string path)
+    {
+        if (!File.Exists(path)) return new(false, false, false, false, false, null, "");
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception ex) { return new(true, false, false, false, false, null, "无法读取文件：" + ex.Message); }
+        string[] lines = SplitLines(text);
+        var lookup = LocateTomlBlock(lines, out int begin, out int end, out string error);
+        if (lookup == BlockLookup.Malformed)
+            return new(true, false, false, false, false, null, "托管标记" + error);
+        if (lookup == BlockLookup.Found)
+        {
+            ReadTomlCommandArgs(lines, begin + 1, end, out string? command, out bool argsOk);
+            bool matchesExecutable = command is not null && PathsEqual(command, ExecutablePath);
+            string? stale = command is not null && !matchesExecutable ? command : null;
+            string detail = command is null ? "托管配置缺少 command" : !argsOk ? "托管配置 args 应仅为 [\"--mcp\"]" : "";
+            return new(true, true, true, matchesExecutable, argsOk, stale, detail);
+        }
+
+        var tables = FindUnmanagedAwafTables(lines, -1, -1);
+        if (tables.Count == 0) return new(true, true, false, false, false, null, "");
+        ReadTomlCommandArgs(lines, tables[0].Start + 1, tables[0].EndExclusive, out string? tableCommand, out bool tableArgsOk);
+        bool tableMatches = tableCommand is not null && PathsEqual(tableCommand, ExecutablePath);
+        string? tableStale = tableCommand is not null && !tableMatches ? tableCommand : null;
+        string tableDetail = tables.Count > 1
+            ? "存在多个 awaf 配置表"
+            : tableCommand is null ? "awaf 配置表缺少 command" : !tableArgsOk ? "awaf 配置表 args 应仅为 [\"--mcp\"]" : "";
+        return new(true, true, true, tableMatches, tableArgsOk, tableStale, tableDetail);
+    }
+
+    static void ReadTomlCommandArgs(string[] lines, int start, int endExclusive, out string? command, out bool argsOk)
+    {
+        command = null;
+        argsOk = false;
+        for (int i = start; i < endExclusive && i < lines.Length; i++)
+        {
+            string t = lines[i].Trim();
+            if (t.Length == 0 || t.StartsWith('#') || t.StartsWith('[')) continue;
+            if (!TrySplitTomlAssignment(t, out string key, out string value)) continue;
+            if (key == "command")
+            {
+                if (TryParseTomlString(value, out string parsed)) command = parsed;
+            }
+            else if (key == "args")
+            {
+                argsOk = TomlArgsEqualMcp(value);
+            }
+        }
+    }
+
+    InstructionDiagnostics InspectInstructionDiagnostics(AgentAdapter adapter)
+    {
+        string path = adapter.InstructionPath(HomeDirectory);
+        if (!File.Exists(path)) return new(false, false, false, false, false, "");
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception ex) { return new(true, false, false, false, true, "无法读取文件：" + ex.Message); }
+        string newline = DetectNewline(text);
+        string expectedBlock = adapter.InstructionFormat == AgentInstructionFormat.SkillFile
+            ? BuildSkillBlock(newline)
+            : BuildInstructionBlock(newline);
+        var lookup = LocateMarkdownBlock(text, out int start, out int endExclusive, out string error);
+        if (lookup == BlockLookup.Malformed)
+            return new(true, false, false, false, true, "托管标记" + error);
+        if (lookup == BlockLookup.None)
+        {
+            if (adapter.InstructionFormat == AgentInstructionFormat.SkillFile)
+                return new(true, false, false, true, false, $"已存在非 Awaf 托管的技能文件：{path}");
+            return new(true, false, false, false, false, "");
+        }
+        string existing = text[start..endExclusive];
+        bool intact = NormalizeNewlines(existing) == NormalizeNewlines(expectedBlock);
+        return new(true, true, intact, false, false, intact ? "" : $"{adapter.InstructionRoleLabel}托管块内容缺失或与当前版本不一致");
+    }
+
+    // ---- Backup listing / restore helpers -------------------------------------------------------------
+
+    bool TryResolveBackupLocation(string path, out string fullPath, out string error)
+    {
+        fullPath = "";
+        error = "";
+        try
+        {
+            fullPath = Path.GetFullPath(path);
+            string root = Path.GetFullPath(BackupRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string prefix = root + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!fullPath.StartsWith(prefix, comparison))
+            {
+                error = "备份路径不在 Awaf 备份目录内，已拒绝操作。";
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            error = "备份路径无效：" + ex.Message;
+            return false;
+        }
+    }
+
+    static bool TryResolveChildPath(string directory, string relative, out string fullPath)
+    {
+        fullPath = "";
+        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative)) return false;
+        try
+        {
+            string dir = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string combined = Path.GetFullPath(Path.Combine(dir, relative));
+            string prefix = dir + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!combined.StartsWith(prefix, comparison)) return false;
+            fullPath = combined;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    bool TryResolveKnownTargetPath(string originalPath, out AgentAdapter? adapter, out string role, out string canonicalPath)
+    {
+        adapter = null;
+        role = "";
+        canonicalPath = "";
+        try
+        {
+            string full = Path.GetFullPath(originalPath);
+            foreach (var candidate in _adapters)
+            {
+                string configPath = Path.GetFullPath(candidate.ConfigPath(HomeDirectory));
+                if (PathsEqual(full, configPath))
+                {
+                    adapter = candidate;
+                    role = "config";
+                    canonicalPath = configPath;
+                    return true;
+                }
+                string instructionPath = Path.GetFullPath(candidate.InstructionPath(HomeDirectory));
+                if (PathsEqual(full, instructionPath))
+                {
+                    adapter = candidate;
+                    role = candidate.InstructionFormat == AgentInstructionFormat.SkillFile ? "skill" : "instruction";
+                    canonicalPath = instructionPath;
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Invalid path: treat as an unknown target path.
+        }
+        return false;
+    }
+
+    bool TryDeriveBackupEntry(string directory, string filePath, out RestoreEntry entry)
+    {
+        entry = null!;
+        string name = Path.GetFileName(filePath);
+        string stem = Path.GetFileNameWithoutExtension(name);
+        foreach (var adapter in _adapters.OrderByDescending(a => a.Id.Length))
+        {
+            string prefix = adapter.Id + "-";
+            if (!stem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            string role = stem[prefix.Length..];
+            while (true)
+            {
+                int dash = role.LastIndexOf('-');
+                if (dash <= 0 || dash + 1 >= role.Length) break;
+                bool allDigits = true;
+                for (int i = dash + 1; i < role.Length; i++)
+                {
+                    if (!char.IsDigit(role[i])) { allDigits = false; break; }
+                }
+                if (!allDigits) break;
+                role = role[..dash];
+            }
+            string? originalPath = null;
+            string expectedRole;
+            if (role.Equals("config", StringComparison.OrdinalIgnoreCase))
+            {
+                originalPath = adapter.ConfigPath(HomeDirectory);
+                expectedRole = "config";
+            }
+            else
+            {
+                expectedRole = adapter.InstructionFormat == AgentInstructionFormat.SkillFile ? "skill" : "instruction";
+                if (role.Equals(expectedRole, StringComparison.OrdinalIgnoreCase) ||
+                    role.Equals("instruction", StringComparison.OrdinalIgnoreCase))
+                {
+                    originalPath = adapter.InstructionPath(HomeDirectory);
+                }
+            }
+            if (originalPath is null) continue;
+            if (!TryResolveKnownTargetPath(originalPath, out var resolved, out string canonicalRole, out string canonicalPath)) continue;
+            DateTimeOffset created;
+            try { created = new DateTimeOffset(File.GetLastWriteTimeUtc(filePath)); }
+            catch { created = DateTimeOffset.MinValue; }
+            entry = new RestoreEntry(resolved!.Id, canonicalRole, canonicalPath, filePath, directory, created);
+            return true;
+        }
+        return false;
+    }
+
+    void CollectRestoreEntriesFromDirectory(
+        string directory,
+        string? onlyFile,
+        List<RestoreEntry> entries,
+        bool strict,
+        out string? error)
+    {
+        error = null;
+        string manifestPath = Path.Combine(directory, "manifest.json");
+        JsonObject? manifest = null;
+        DateTimeOffset manifestCreated = default;
+        if (File.Exists(manifestPath))
+        {
+            try
+            {
+                if (JsonNode.Parse(File.ReadAllText(manifestPath)) is JsonObject parsed)
+                {
+                    manifest = parsed;
+                    if (parsed["createdAt"] is JsonValue createdValue &&
+                        createdValue.TryGetValue(out string? createdText) &&
+                        createdText is not null &&
+                        DateTimeOffset.TryParse(createdText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset parsedCreated))
+                    {
+                        manifestCreated = parsedCreated;
+                    }
+                }
+            }
+            catch
+            {
+                manifest = null;
+            }
+        }
+
+        bool manifestMatchedOnly = false;
+        if (manifest?["files"] is JsonArray files)
+        {
+            foreach (var node in files)
+            {
+                if (node is not JsonObject fileObject) continue;
+                string? backupName = fileObject["backupFile"] is JsonValue backupValue && backupValue.TryGetValue(out string? b) ? b : null;
+                string? originalPath = fileObject["originalPath"] is JsonValue originalValue && originalValue.TryGetValue(out string? o) ? o : null;
+                if (string.IsNullOrWhiteSpace(backupName) || string.IsNullOrWhiteSpace(originalPath))
+                {
+                    if (strict)
+                    {
+                        error = "备份清单包含无效条目。";
+                        return;
+                    }
+                    continue;
+                }
+                if (onlyFile is not null &&
+                    !string.Equals(Path.GetFileName(backupName), onlyFile, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                manifestMatchedOnly = true;
+                if (!TryResolveChildPath(directory, backupName, out string backupPath) || !File.Exists(backupPath))
+                {
+                    if (strict)
+                    {
+                        error = "备份文件缺失或路径无效：" + backupName;
+                        return;
+                    }
+                    continue;
+                }
+                if (!TryResolveKnownTargetPath(originalPath, out var adapter, out string role, out string canonicalPath))
+                {
+                    if (strict)
+                    {
+                        error = "备份清单中的原始路径不是受支持的 Awaf 配置文件：" + originalPath;
+                        return;
+                    }
+                    continue;
+                }
+                DateTimeOffset created = manifestCreated != default
+                    ? manifestCreated
+                    : new DateTimeOffset(File.GetLastWriteTimeUtc(backupPath));
+                entries.Add(new RestoreEntry(adapter!.Id, role, canonicalPath, backupPath, directory, created));
+            }
+        }
+
+        bool useManifestOnly = manifest is not null && (onlyFile is null || manifestMatchedOnly);
+        if (useManifestOnly)
+        {
+            if (strict && entries.Count == 0) error ??= "备份中没有可恢复的 Awaf 配置文件。";
+            return;
+        }
+
+        IEnumerable<string> fallbackFiles;
+        if (onlyFile is not null)
+        {
+            if (!TryResolveChildPath(directory, onlyFile, out string singlePath) || !File.Exists(singlePath))
+            {
+                if (strict) error = "备份文件不存在：" + onlyFile;
+                return;
+            }
+            fallbackFiles = [singlePath];
+        }
+        else
+        {
+            try
+            {
+                fallbackFiles = Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+                    .Where(f => !string.Equals(Path.GetFileName(f), "manifest.json", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                if (strict) error = "无法读取备份目录：" + ex.Message;
+                return;
+            }
+        }
+
+        foreach (string file in fallbackFiles)
+        {
+            if (TryDeriveBackupEntry(directory, file, out var entry))
+                entries.Add(entry);
+        }
+        if (strict && entries.Count == 0) error ??= "备份中没有可恢复的 Awaf 配置文件。";
+    }
+
+    void CollectRestoreEntriesFromFile(string filePath, List<RestoreEntry> entries, out string? error)
+    {
+        string directory = Path.GetDirectoryName(filePath) ?? BackupRoot;
+        CollectRestoreEntriesFromDirectory(directory, Path.GetFileName(filePath), entries, strict: true, out error);
+    }
+
+    IReadOnlyList<AgentIntegrationBackup> ListBackupsCore(string targetId)
+    {
+        var results = new List<AgentIntegrationBackup>();
+        if (!Directory.Exists(BackupRoot)) return results;
+        try
+        {
+            foreach (string directory in Directory.EnumerateDirectories(BackupRoot))
+            {
+                if (!TryResolveBackupLocation(directory, out string fullDirectory, out _)) continue;
+                var entries = new List<RestoreEntry>();
+                CollectRestoreEntriesFromDirectory(fullDirectory, null, entries, strict: false, out _);
+                foreach (var entry in entries)
+                {
+                    if (!string.Equals(entry.TargetId, targetId, StringComparison.OrdinalIgnoreCase)) continue;
+                    long size = 0;
+                    try { size = new FileInfo(entry.BackupFilePath).Length; } catch { }
+                    results.Add(new AgentIntegrationBackup(
+                        entry.TargetId,
+                        entry.Role,
+                        entry.OriginalPath,
+                        entry.BackupFilePath,
+                        entry.BackupDirectory,
+                        entry.CreatedAt,
+                        size));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _ = ex;
+        }
+        results.Sort(static (a, b) =>
+        {
+            int byTime = b.CreatedAt.CompareTo(a.CreatedAt);
+            return byTime != 0 ? byTime : string.Compare(b.BackupPath, a.BackupPath, StringComparison.OrdinalIgnoreCase);
+        });
+        return results;
     }
 
     // ---- Apply / Remove core --------------------------------------------------------------------------
@@ -1182,6 +1919,22 @@ public sealed class AgentIntegrationService
         }
     }
 
+    static void AtomicWriteBytes(string path, byte[] content)
+    {
+        string? directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        string temp = path + ".awaf-tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllBytes(temp, content);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+    }
+
     AgentAdapter RequireAdapter(string targetId) =>
         RequireAdapterOrNull(targetId) ?? throw new ArgumentException($"未知的 AI 工具：{targetId}", nameof(targetId));
 
@@ -1221,6 +1974,31 @@ public sealed class AgentIntegrationService
     enum AgentInstructionFormat { SkillFile, MarkdownBlock, CursorRule }
 
     sealed class AgentIntegrationException(string message) : Exception(message);
+
+    sealed record ConfigDiagnostics(
+        bool Exists,
+        bool Parseable,
+        bool EntryPresent,
+        bool MatchesExecutable,
+        bool MatchesArgs,
+        string? StaleExecutablePath,
+        string Detail);
+
+    sealed record InstructionDiagnostics(
+        bool Exists,
+        bool BlockPresent,
+        bool BlockIntact,
+        bool UnmanagedConflict,
+        bool Malformed,
+        string Detail);
+
+    sealed record RestoreEntry(
+        string TargetId,
+        string Role,
+        string OriginalPath,
+        string BackupFilePath,
+        string BackupDirectory,
+        DateTimeOffset CreatedAt);
 
     sealed class AgentIntegrationOperation(string backupRoot)
     {
