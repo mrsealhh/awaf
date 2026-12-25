@@ -55,12 +55,23 @@ public sealed class DragOutTests
         Assert.Equal(DragOutData.DropEffectCopy, DragOutData.PreferredEffectFor(copy: true));
         Assert.Equal(DragOutData.DropEffectMove, DragOutData.PreferredEffectFor(copy: false));
         Assert.Equal(DragOutData.DropEffectCopy | DragOutData.DropEffectMove, DragOutData.AllowedDropEffects);
+        Assert.Equal(DragOutData.DropEffectCopy | DragOutData.DropEffectMove | DragOutData.DropEffectLink, DragOutData.AllowedDropEffectsWithLink);
+        Assert.Equal(DragOutData.DropEffectLink, DragOutData.PreferredEffectFor(copy: false, shortcut: true));
+        Assert.Equal(DragOutData.DropEffectLink, DragOutData.PreferredEffectFor(copy: true, shortcut: true));
+        Assert.Equal(DragOutData.DropEffectCopy, DragOutData.PreferredEffectFor(copy: true, shortcut: false));
+        Assert.Equal(DragOutData.DropEffectMove, DragOutData.PreferredEffectFor(copy: false, shortcut: false));
+        Assert.Equal(DragOutData.AllowedDropEffects, DragOutData.AllowedEffectsFor(DragOutData.DropEffectCopy));
+        Assert.Equal(DragOutData.AllowedDropEffects, DragOutData.AllowedEffectsFor(DragOutData.DropEffectMove));
+        Assert.Equal(DragOutData.AllowedDropEffectsWithLink, DragOutData.AllowedEffectsFor(DragOutData.DropEffectLink));
+        Assert.Equal(DragOutData.DropEffectCopy | DragOutData.DropEffectMove | DragOutData.DropEffectLink, 7u);
 
         byte[] copy = DragOutData.BuildPreferredDropEffectBytes(DragOutData.DropEffectCopy);
         byte[] move = DragOutData.BuildPreferredDropEffectBytes(DragOutData.DropEffectMove);
+        byte[] link = DragOutData.BuildPreferredDropEffectBytes(DragOutData.DropEffectLink);
         byte[] literal = DragOutData.BuildPreferredDropEffectBytes(0x12345678);
         Assert.Equal(new byte[] { 1, 0, 0, 0 }, copy);
         Assert.Equal(new byte[] { 2, 0, 0, 0 }, move);
+        Assert.Equal(new byte[] { 4, 0, 0, 0 }, link);
         Assert.Equal(new byte[] { 0x78, 0x56, 0x34, 0x12 }, literal);
     }
 
@@ -166,6 +177,20 @@ public sealed class DragOutTests
         finally
         {
             DragOutNative.ReleaseComForTest(dataObject);
+        }
+
+        // LINK (Alt shortcut) drags expose the same CF_HDROP plus DROPEFFECT_LINK in Preferred DropEffect.
+        IntPtr linkObject = DragOutNative.CreateDataObjectForTest(paths, DragOutData.DropEffectLink);
+        Assert.NotEqual(IntPtr.Zero, linkObject);
+        try
+        {
+            byte[] linkEffect = DragOutNative.GetDataBytesForTest(linkObject, preferredFormat, out int linkHr);
+            Assert.Equal(0, linkHr);
+            Assert.Equal(DragOutData.BuildPreferredDropEffectBytes(DragOutData.DropEffectLink), linkEffect);
+        }
+        finally
+        {
+            DragOutNative.ReleaseComForTest(linkObject);
         }
 
         // Validation failure returns immediately without entering OLE/DoDragDrop.
@@ -343,6 +368,124 @@ public sealed class DragOutTests
         Assert.Equal(NoticeKind.Error, notice!.Kind);
         Assert.Contains("无法拖出到资源管理器", notice.Text);
         Assert.Contains("native boom", notice.Text);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task EntryDrag_MoveOutsideWhileButtonHeld_StartsExternalDragOutBeforeRelease()
+    {
+        using var ws = new TempWorkspace("drag-out-move");
+        string data = ws.Dir("data");
+        string file = ws.Write("data/Alpha.txt", "alpha");
+        using var store = NewStore();
+        Assert.True(await store.NavigateAsync(data));
+        var alpha = store.CurrentRows.First(e => e.Name == "Alpha.txt");
+        store.SelectPath(alpha.Path);
+        ExternalDragOutRequest? captured = null;
+        int calls = 0;
+        store.ExternalDragOutOutsideCheck = _ => true;
+        store.ExternalDragOutWindowHandleProvider = () => new IntPtr(0x1234);
+        store.ExternalDragOutStarter = request => { calls++; captured = request; return true; };
+        store.DismissNotice();
+
+        Assert.True(store.BeginEntryDrag(alpha, P(10, 10)));
+        Assert.True(store.IsDraggingEntries);
+        store.HandlePointerMove(P(-20, -20), PointerButtons.Left);
+
+        Assert.Equal(1, calls);
+        Assert.NotNull(captured);
+        Assert.Equal([PathUtil.NormalizeOrThrow(file)], captured!.Paths);
+        Assert.False(captured.Copy);
+        Assert.False(captured.Shortcut);
+        Assert.Equal(DragOutData.DropEffectMove, captured.PreferredEffect);
+        Assert.Equal(1, store.ExternalDragOutCount);
+        Assert.Equal(DragOutData.DropEffectMove, store.LastExternalDragOutResultEffect);
+        Assert.False(store.IsDraggingEntries);
+        Assert.Null(store.Notice.Peek());
+        Assert.True(File.Exists(file));
+
+        // The drag session already ended; releasing afterwards must not start a second drag or report an error.
+        Assert.False(await store.HandlePointerUpAsync(1, P(-20, -20)));
+        Assert.Equal(1, calls);
+        Assert.Equal(1, store.ExternalDragOutCount);
+        Assert.Null(store.Notice.Peek());
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task EntryDrag_MoveInsideWhileButtonHeld_DoesNotStartExternalDragOut()
+    {
+        using var ws = new TempWorkspace("drag-out-inside-move");
+        string data = ws.Dir("data");
+        ws.Write("data/Alpha.txt", "alpha");
+        using var store = NewStore();
+        Assert.True(await store.NavigateAsync(data));
+        var alpha = store.CurrentRows.First(e => e.Name == "Alpha.txt");
+        store.SelectPath(alpha.Path);
+        int calls = 0;
+        store.ExternalDragOutOutsideCheck = _ => false;
+        store.ExternalDragOutWindowHandleProvider = () => new IntPtr(0x1234);
+        store.ExternalDragOutStarter = _ => { calls++; return true; };
+
+        Assert.True(store.BeginEntryDrag(alpha, P(10, 10)));
+        store.HandlePointerMove(P(40, 40), PointerButtons.Left);
+        Assert.True(store.IsDraggingEntries);
+        Assert.Equal(0, calls);
+        Assert.Equal(0, store.ExternalDragOutCount);
+    }
+
+    [Fact]
+    public async Task EntryDrag_MoveOutsideWithAlt_StartsLinkDragOut()
+    {
+        using var ws = new TempWorkspace("drag-out-alt");
+        string data = ws.Dir("data");
+        string file = ws.Write("data/Alpha.txt", "alpha");
+        using var store = NewStore();
+        Assert.True(await store.NavigateAsync(data));
+        var alpha = store.CurrentRows.First(e => e.Name == "Alpha.txt");
+        store.SelectPath(alpha.Path);
+        ExternalDragOutRequest? captured = null;
+        store.ExternalDragOutOutsideCheck = _ => true;
+        store.ExternalDragOutWindowHandleProvider = () => new IntPtr(0x1234);
+        store.ExternalDragOutStarter = request => { captured = request; return true; };
+
+        Assert.True(store.BeginEntryDrag(alpha, P(10, 10), KeyModifiers.Alt));
+        Assert.True(store.DragShortcut);
+        Assert.False(store.DragCopy);
+        store.HandlePointerMove(P(-20, -20), PointerButtons.Left, KeyModifiers.Alt);
+
+        Assert.NotNull(captured);
+        Assert.True(captured!.Shortcut);
+        Assert.False(captured.Copy);
+        Assert.Equal(DragOutData.DropEffectLink, captured.PreferredEffect);
+        Assert.Equal(DragOutData.DropEffectLink, store.LastExternalDragOutResultEffect);
+        Assert.Equal(1, store.ExternalDragOutCount);
+        Assert.False(store.IsDraggingEntries);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task EntryDrag_ReleaseOutsideWithoutStarter_DoesNotStartOleAfterButtonRelease()
+    {
+        using var ws = new TempWorkspace("drag-out-release-only");
+        string data = ws.Dir("data");
+        string file = ws.Write("data/Alpha.txt", "alpha");
+        using var store = NewStore();
+        Assert.True(await store.NavigateAsync(data));
+        var alpha = store.CurrentRows.First(e => e.Name == "Alpha.txt");
+        store.SelectPath(alpha.Path);
+        store.ExternalDragOutOutsideCheck = _ => true;
+        store.ExternalDragOutWindowHandleProvider = () => new IntPtr(0x1234);
+        store.DismissNotice();
+
+        Assert.True(store.BeginEntryDrag(alpha, P(10, 10)));
+        Assert.False(await store.HandlePointerUpAsync(1, P(-20, -20), KeyModifiers.None));
+
+        // Production drags start from pointer-move while the button is held; a bare release never calls OLE.
+        Assert.Equal(0, store.ExternalDragOutCount);
+        Assert.Null(store.LastExternalDragOutRequest);
+        Assert.Null(store.Notice.Peek());
+        Assert.False(store.IsDraggingEntries);
         Assert.True(File.Exists(file));
     }
 }

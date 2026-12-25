@@ -18,6 +18,7 @@ public static class OperationHistoryDisplay
         OperationKind.RecycleDelete => "移到回收站",
         OperationKind.Extract => "解压",
         OperationKind.Compress => "压缩",
+        OperationKind.Shortcut => "创建快捷方式",
         _ => "文件操作",
     };
 
@@ -32,6 +33,7 @@ public static class OperationHistoryDisplay
         OperationKind.RecycleDelete => UiIcons.Trash,
         OperationKind.Extract => UiIcons.FolderOpen,
         OperationKind.Compress => UiIcons.Package,
+        OperationKind.Shortcut => UiIcons.ExternalLink,
         _ => UiIcons.History,
     };
 

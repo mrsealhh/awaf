@@ -6,9 +6,11 @@ namespace Awaf.App;
 /// <summary>
 /// NativeAOT-safe OLE drag-out source: manual COM vtables + function pointers (no [ComImport] and no
 /// runtime COM interop), exposing CF_HDROP (DROPFILES + UTF-16 path list) and "Preferred DropEffect"
-/// through IDataObject and a basic IEnumFORMATETC, with a minimal IDropSource that drops immediately
-/// when the left button is already released (release-outside flow). Runs on the STA UI thread inside
-/// DoDragDrop; all callbacks catch exceptions so no managed exception crosses the native boundary.
+/// (COPY/MOVE/LINK) through IDataObject and a basic IEnumFORMATETC, with a minimal IDropSource that
+/// finishes when Esc is pressed or the left button is released. Must be started while the left button is
+/// still down (OLE tracks the drag; cross-process targets such as Explorer/desktop reject a drag started
+/// after release). Runs on the STA UI thread inside DoDragDrop; all callbacks catch exceptions so no
+/// managed exception crosses the native boundary.
 /// </summary>
 internal static unsafe class DragOutNative
 {
@@ -174,9 +176,10 @@ internal static unsafe class DragOutNative
                 error = "内存不足，无法发起 OLE 拖出。";
                 return false;
             }
-            uint effect = preferredEffect & DragOutData.AllowedDropEffects;
+            uint allowed = DragOutData.AllowedEffectsFor(preferredEffect);
+            uint effect = preferredEffect & allowed;
             if (effect == 0) effect = DragOutData.DropEffectCopy;
-            int hr = DoDragDrop(dataObject, dropSource, DragOutData.AllowedDropEffects, ref effect);
+            int hr = DoDragDrop(dataObject, dropSource, allowed, ref effect);
             resultEffect = effect;
             if (hr < 0)
             {

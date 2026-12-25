@@ -11,14 +11,17 @@ public sealed record ExternalDragOutRequest(
     bool Copy,
     uint PreferredEffect,
     IntPtr WindowHandle,
-    Point ReleasePoint);
+    Point ReleasePoint,
+    bool Shortcut = false);
 
 /// <summary>
-/// External Explorer drag-out (v0.11): when an internal entry drag is released with no valid internal target
-/// and the pointer is outside the Awaf window (over the desktop or another app such as Explorer), starts a
-/// native OLE drag exposing the selected real file-system paths through CF_HDROP + Preferred DropEffect.
-/// Virtual archive/recycle/library locations and non-existent entries are skipped; headless/no-HWND hosts do nothing.
-/// The internal drag session and pointer capture are ended before OLE runs its modal loop on the UI thread.
+/// External Explorer drag-out (v0.11, fixed for desktop/Explorer in v0.12): when an internal entry drag leaves
+/// the Awaf window while the left button is still down, the internal drag session is ended and a native OLE
+/// drag exposing the selected real file-system paths through CF_HDROP + Preferred DropEffect is started.
+/// Starting OLE before button release is required for cross-process targets such as Explorer/desktop; starting
+/// after release only works for in-process targets and stalls cross-process drop targets.
+/// Alt starts a LINK (shortcut) drag; virtual archive/recycle/library locations and non-existent entries are
+/// skipped; headless/no-HWND hosts do nothing.
 /// </summary>
 public sealed partial class AwafStore
 {
@@ -36,7 +39,7 @@ public sealed partial class AwafStore
     /// <summary>Test seam: intercepts the native drag-out request; return true to simulate a started OLE drag.</summary>
     internal Func<ExternalDragOutRequest, bool>? ExternalDragOutStarter { get; set; }
 
-    internal bool TryStartExternalDragOut(IReadOnlyList<FileEntry> entries, bool copy, Point releasePoint)
+    internal bool TryStartExternalDragOut(IReadOnlyList<FileEntry> entries, bool copy, Point releasePoint, bool shortcut = false)
     {
         try
         {
@@ -46,8 +49,8 @@ public sealed partial class AwafStore
             if (hwnd == IntPtr.Zero) return false;
             string[] paths = DragOutData.SelectPaths(entries);
             if (paths.Length == 0) return false;
-            uint preferred = DragOutData.PreferredEffectFor(copy);
-            var request = new ExternalDragOutRequest(paths, copy, preferred, hwnd, releasePoint);
+            uint preferred = DragOutData.PreferredEffectFor(copy, shortcut);
+            var request = new ExternalDragOutRequest(paths, shortcut ? false : copy, preferred, hwnd, releasePoint, shortcut);
             var starter = ExternalDragOutStarter;
             if (starter is not null)
             {
@@ -78,6 +81,23 @@ public sealed partial class AwafStore
             ReportExternalDragOutFailure(ex.Message, ex);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Ends the active internal entry drag and hands real file paths to OLE as soon as the pointer leaves the
+    /// Awaf window while the left button is held. Called from the pointer-move path (before release) so
+    /// Explorer/desktop receive a valid OLE drag; returns true when an external drag was started.
+    /// </summary>
+    bool TryStartExternalDragOutFromMove(Point position)
+    {
+        var drag = _entryDrag;
+        if (drag is null || _disposed) return false;
+        if (!IsExternalDragReleaseOutside(position)) return false;
+        var entries = drag.Entries;
+        bool copy = drag.Copy;
+        bool shortcut = drag.Shortcut;
+        EndEntryDragSession(suppressClick: true);
+        return TryStartExternalDragOut(entries, copy, position, shortcut);
     }
 
     void RecordExternalDragOut(ExternalDragOutRequest request, uint resultEffect)

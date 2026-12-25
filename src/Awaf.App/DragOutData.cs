@@ -9,7 +9,7 @@ namespace Awaf.App;
 /// Pure, testable data helpers for external OLE drag-out to Windows Explorer: path selection (real
 /// file-system paths only), CF_HDROP DROPFILES payload construction and Preferred DropEffect encoding.
 /// Unlike drop-in import, drag-out follows the existing internal drag modifier convention: default move,
-/// Ctrl = copy (the Preferred DropEffect and DoDragDrop's initial effect use the same value).
+/// Ctrl = copy and Alt = link (shortcut); the Preferred DropEffect and DoDragDrop's initial effect use the same value.
 /// </summary>
 public static class DragOutData
 {
@@ -18,13 +18,29 @@ public static class DragOutData
     public const uint DropEffectNone = 0;
     public const uint DropEffectCopy = 1;
     public const uint DropEffectMove = 2;
+    public const uint DropEffectLink = 4;
     public const uint AllowedDropEffects = DropEffectCopy | DropEffectMove;
+    public const uint AllowedDropEffectsWithLink = DropEffectCopy | DropEffectMove | DropEffectLink;
 
     const uint GMEM_MOVEABLE = 0x0002;
     const uint GMEM_ZEROINIT = 0x0040;
 
     /// <summary>Preferred DropEffect for the current drag copy flag (Ctrl = copy, otherwise move).</summary>
     public static uint PreferredEffectFor(bool copy) => copy ? DropEffectCopy : DropEffectMove;
+
+    /// <summary>
+    /// Preferred DropEffect for drag-out: Alt = link/shortcut, otherwise Ctrl = copy and default move.
+    /// Internal Alt drops create .lnk shortcuts deterministically. For external drag-out the LINK effect is offered
+    /// through CF_HDROP/"Preferred DropEffect" for targets that support it; Windows Explorer/desktop currently
+    /// reject DROPEFFECT_LINK for external CF_HDROP sources (returns DROPEFFECT_NONE), so Alt shortcuts are an
+    /// internal-target feature (see the manual verification notes in the round report).
+    /// </summary>
+    public static uint PreferredEffectFor(bool copy, bool shortcut) =>
+        shortcut ? DropEffectLink : PreferredEffectFor(copy);
+
+    /// <summary>Allowed OLE drop effects matching a preferred effect (LINK is only offered for shortcut drags).</summary>
+    public static uint AllowedEffectsFor(uint preferredEffect) =>
+        (preferredEffect & DropEffectLink) != 0 ? AllowedDropEffectsWithLink : AllowedDropEffects;
 
     /// <summary>True for Awaf/archive/library/recycle virtual locations and shell-only namespace paths.</summary>
     public static bool IsVirtualPath(string? path)

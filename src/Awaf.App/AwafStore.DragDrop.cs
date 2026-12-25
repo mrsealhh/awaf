@@ -68,6 +68,7 @@ public sealed partial class AwafStore
         public PaneSide SourcePane { get; init; } = PaneSide.Primary;
         public long PointerId { get; init; }
         public bool Copy { get; set; }
+        public bool Shortcut { get; set; }
         public string? HoverPath { get; set; }
         public bool HoverIsFolder { get; set; }
         public string? HoverDropPath { get; set; }
@@ -131,6 +132,8 @@ public sealed partial class AwafStore
     public bool HasPendingDrag => _pendingEntryDrag is not null || _pendingTabDrag is not null;
     public IReadOnlyList<FileEntry> DragEntries => _entryDrag?.Entries ?? [];
     public bool DragCopy => _entryDrag?.Copy ?? false;
+    /// <summary>True while Alt is held for the active entry drag (drop creates Windows .lnk shortcuts).</summary>
+    public bool DragShortcut => _entryDrag?.Shortcut ?? false;
     /// <summary>Valid folder row currently under the pointer, or null.</summary>
     public string? DragTargetPath => _entryDrag?.TargetPath;
     /// <summary>Row under the pointer while dragging (valid folder row, invalid folder row or file row), or null.</summary>
@@ -308,7 +311,8 @@ public sealed partial class AwafStore
         _pendingTabDrag = null;
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in entries) set.Add(item.Path);
-        bool copy = (modifiers & KeyModifiers.Control) != 0;
+        bool shortcut = (modifiers & KeyModifiers.Alt) != 0;
+        bool copy = !shortcut && (modifiers & KeyModifiers.Control) != 0;
         var session = new EntryDragSession
         {
             Anchor = entry,
@@ -318,8 +322,9 @@ public sealed partial class AwafStore
             SourcePane = sourcePane,
             PointerId = pointerId,
             Copy = copy,
+            Shortcut = shortcut,
         };
-        session.Hint = EntryIdleHint(copy);
+        session.Hint = EntryIdleHint(copy, shortcut);
         _entryDrag = session;
         DragAutoScrollCount = 0;
         _dragAutoScrollOffsetY = double.NaN;
@@ -417,13 +422,14 @@ public sealed partial class AwafStore
             hoverKind = EntryDragHover.None;
             tabIndex = -1;
         }
-        bool copy = (modifiers & KeyModifiers.Control) != 0;
+        bool shortcut = (modifiers & KeyModifiers.Alt) != 0;
+        bool copy = !shortcut && (modifiers & KeyModifiers.Control) != 0;
         string? hover = hoverKind == EntryDragHover.Row && !string.IsNullOrEmpty(rowPath) ? rowPath : null;
         bool hoverFolder = hover is not null && rowIsFolder;
         int hoverCrumb = hoverKind == EntryDragHover.Crumb ? crumbIndex : -1;
         int hoverTab = hoverKind == EntryDragHover.Tab ? tabIndex : -1;
         string? hoverDrop = hoverKind == EntryDragHover.Path && !string.IsNullOrWhiteSpace(dropPath) ? dropPath : null;
-        if (drag.HoverKind == hoverKind && drag.Copy == copy &&
+        if (drag.HoverKind == hoverKind && drag.Copy == copy && drag.Shortcut == shortcut &&
             string.Equals(drag.HoverPath, hover, StringComparison.OrdinalIgnoreCase) &&
             drag.HoverIsFolder == hoverFolder && drag.HoverCrumbIndex == hoverCrumb && drag.HoverTabIndex == hoverTab &&
             drag.HoverBackgroundPane == (hoverKind == EntryDragHover.Background ? backgroundPane : PaneSide.Primary) &&
@@ -439,7 +445,7 @@ public sealed partial class AwafStore
         {
             case EntryDragHover.Row:
                 if (hover is null)
-                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy, shortcut), null);
                 else if (!hoverFolder)
                     check = new DropCheck(false, null, EntryDropBlock.NotFolder, "只能拖放到文件夹上", null);
                 else if (IsArchiveView)
@@ -448,7 +454,7 @@ public sealed partial class AwafStore
                     check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "聚合视图只读，请打开目标来源文件夹后再拖放。", null);
                 else
                 {
-                    check = ValidateDropTarget(drag.Entries, hover, copy);
+                    check = ValidateDropTarget(drag.Entries, hover, copy, shortcut);
                     if (check.Allowed) { kind = DragTargetKind.FolderRow; targetPath = check.TargetPath; }
                 }
                 break;
@@ -461,16 +467,16 @@ public sealed partial class AwafStore
                 var crumbs = PathUtil.SplitSegments(ActiveTabModel.Location);
                 if (hoverCrumb < 0 || hoverCrumb >= crumbs.Count)
                 {
-                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy, shortcut), null);
                     break;
                 }
-                check = ValidateDropTarget(drag.Entries, crumbs[hoverCrumb].Path, copy);
+                check = ValidateDropTarget(drag.Entries, crumbs[hoverCrumb].Path, copy, shortcut);
                 if (check.Allowed) { kind = DragTargetKind.Breadcrumb; targetPath = check.TargetPath; targetCrumb = hoverCrumb; }
                 break;
             case EntryDragHover.Tab:
                 if (hoverTab < 0 || hoverTab >= _tabs.Count)
                 {
-                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy, shortcut), null);
                     break;
                 }
                 var tab = _tabs[hoverTab];
@@ -479,13 +485,13 @@ public sealed partial class AwafStore
                     check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, $"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。", null);
                     break;
                 }
-                check = ValidateDropTarget(drag.Entries, tab.Location, copy);
+                check = ValidateDropTarget(drag.Entries, tab.Location, copy, shortcut);
                 if (check.Allowed)
                 {
                     kind = DragTargetKind.SidebarTab;
                     targetPath = check.TargetPath;
                     targetTab = hoverTab;
-                    check = check with { Message = TabDropHint(tab, check, drag.Entries.Count, copy) };
+                    check = check with { Message = TabDropHint(tab, check, drag.Entries.Count, copy, shortcut) };
                 }
                 break;
             case EntryDragHover.Background:
@@ -497,7 +503,7 @@ public sealed partial class AwafStore
                         check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "右侧窗格当前文件夹不可用，无法拖放到这里。", null);
                         break;
                     }
-                    check = ValidateDropTarget(drag.Entries, secondaryFolder, copy);
+                    check = ValidateDropTarget(drag.Entries, secondaryFolder, copy, shortcut);
                     if (check.Allowed) { kind = DragTargetKind.Background; targetPath = check.TargetPath; }
                     break;
                 }
@@ -510,24 +516,25 @@ public sealed partial class AwafStore
                     check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, message, null);
                     break;
                 }
-                check = ValidateDropTarget(drag.Entries, CurrentFolder, copy);
+                check = ValidateDropTarget(drag.Entries, CurrentFolder, copy, shortcut);
                 if (check.Allowed) { kind = DragTargetKind.Background; targetPath = check.TargetPath; }
                 break;
             case EntryDragHover.Path:
                 if (hoverDrop is null)
                 {
-                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                    check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy, shortcut), null);
                     break;
                 }
-                check = ValidateDropTarget(drag.Entries, hoverDrop, copy);
+                check = ValidateDropTarget(drag.Entries, hoverDrop, copy, shortcut);
                 if (check.Allowed) { kind = DragTargetKind.DropPath; targetPath = check.TargetPath; }
                 break;
             default:
-                check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy), null);
+                check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy, shortcut), null);
                 break;
         }
 
         bool changed = drag.Copy != copy ||
+                       drag.Shortcut != shortcut ||
                        drag.HoverKind != hoverKind ||
                        drag.TargetKind != kind ||
                        !string.Equals(drag.TargetPath, targetPath, StringComparison.OrdinalIgnoreCase) ||
@@ -542,6 +549,7 @@ public sealed partial class AwafStore
                        !string.Equals(drag.HoverDropPath, hoverDrop, StringComparison.OrdinalIgnoreCase) ||
                        !string.Equals(drag.Hint, check.Message, StringComparison.Ordinal);
         drag.Copy = copy;
+        drag.Shortcut = shortcut;
         drag.HoverKind = hoverKind;
         drag.HoverPath = hover;
         drag.HoverIsFolder = hoverFolder;
@@ -559,12 +567,14 @@ public sealed partial class AwafStore
         return targetPath is not null;
     }
 
-    static string TabDropHint(WorkspaceTab tab, DropCheck check, int entryCount, bool copy)
+    static string TabDropHint(WorkspaceTab tab, DropCheck check, int entryCount, bool copy, bool shortcut = false)
     {
-        string verb = copy ? "复制" : "移动";
+        string verb = shortcut ? "创建快捷方式" : copy ? "复制" : "移动";
         int count = check.Sources?.Length ?? 0;
-        string text = $"松开以{verb} {count} 项到标签页“{tab.Title}”";
-        if (count < entryCount) text += $"（{entryCount - count} 项已在该文件夹中）";
+        string text = shortcut
+            ? $"松开以在标签页“{tab.Title}”中创建快捷方式 {count} 项"
+            : $"松开以{verb} {count} 项到标签页“{tab.Title}”";
+        if (!shortcut && count < entryCount) text += $"（{entryCount - count} 项已在该文件夹中）";
         return text;
     }
 
@@ -622,17 +632,20 @@ public sealed partial class AwafStore
         EntryDropBlock block = drag.Block;
         string hint = drag.Hint;
         bool copy = drag.Copy;
+        bool shortcut = drag.Shortcut;
         var entries = drag.Entries;
         Point releasePoint = DragPointer.Peek();
         EndEntryDragSession(suppressClick: true);
         if (target is not null)
         {
             if (targetKind == DragTargetKind.SidebarTab)
-                return await DropEntriesOnTabAsync(entries, targetTab, copy).ConfigureAwait(true);
-            return await DropEntriesOnFolderAsync(entries, target, copy).ConfigureAwait(true);
+                return await DropEntriesOnTabAsync(entries, targetTab, copy, shortcut).ConfigureAwait(true);
+            return await DropEntriesOnFolderAsync(entries, target, copy, shortcut).ConfigureAwait(true);
         }
-        // Release outside the Awaf window (desktop/Explorer) hands real file paths to native OLE drag-out.
-        if (TryStartExternalDragOut(entries, copy, releasePoint)) return false;
+        // Real drags start OLE on pointer-move while the button is still held (TryStartExternalDragOutFromMove).
+        // The release-time fallback is kept only for the starter test seam / synthetic pointer-up flows; starting
+        // OLE after button release stalls cross-process targets such as Explorer/desktop.
+        if (ExternalDragOutStarter is not null && TryStartExternalDragOut(entries, copy, releasePoint, shortcut)) return false;
         if (hadHover && hint.Length > 0)
         {
             NoticeKind kind = block is EntryDropBlock.NotFolder or EntryDropBlock.SameFolderNoop or EntryDropBlock.ReadOnlyView
@@ -648,10 +661,11 @@ public sealed partial class AwafStore
     /// <summary>
     /// Validates and executes dropping <paramref name="entries"/> into a real <paramref name="targetFolder"/>.
     /// Default is move; <paramref name="copy"/> true copies (existing names get the " - Copy" suffix, moves use "(2)").
+    /// <paramref name="shortcut"/> true (Alt) creates Windows .lnk shortcuts instead (unique non-overwriting names).
     /// Self/descendant drops and same-folder moves are rejected with a notice before anything is queued.
     /// Read-only archive views are blocked; real paths coming from aggregate library rows are allowed.
     /// </summary>
-    public async Task<bool> DropEntriesOnFolderAsync(IReadOnlyList<FileEntry> entries, string targetFolder, bool copy)
+    public async Task<bool> DropEntriesOnFolderAsync(IReadOnlyList<FileEntry> entries, string targetFolder, bool copy, bool shortcut = false)
     {
         if (_disposed) return false;
         if (IsArchiveView)
@@ -659,22 +673,22 @@ public sealed partial class AwafStore
             Notify("归档视图是只读虚拟位置，无法拖放文件；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
             return false;
         }
-        var check = ValidateDropTarget(entries, targetFolder, copy);
+        var check = ValidateDropTarget(entries, targetFolder, copy, shortcut);
         if (!check.Allowed)
         {
             Notify(check.Message, NoticeKindForBlock(check.Block));
             return false;
         }
-        return await ExecuteEntryDropAsync(entries, check, copy, targetTabIndex: -1).ConfigureAwait(true);
+        return await ExecuteEntryDropAsync(entries, check, copy, targetTabIndex: -1, shortcut).ConfigureAwait(true);
     }
 
     /// <summary>
     /// Validates and executes dropping <paramref name="entries"/> into the real folder shown by sidebar tab
-    /// <paramref name="tabIndex"/> (move by default, Ctrl = copy). Virtual tabs (home/library/archive/recycle) and
-    /// same-folder moves are rejected with a notice. The active tab is not switched; an inactive target tab is
-    /// marked to refresh and select the dropped item when the user switches to it.
+    /// <paramref name="tabIndex"/> (move by default, Ctrl = copy, Alt = create shortcut). Virtual tabs
+    /// (home/library/archive/recycle) and same-folder moves are rejected with a notice. The active tab is not
+    /// switched; an inactive target tab is marked to refresh and select the dropped item when the user switches to it.
     /// </summary>
-    public async Task<bool> DropEntriesOnTabAsync(IReadOnlyList<FileEntry> entries, int tabIndex, bool copy)
+    public async Task<bool> DropEntriesOnTabAsync(IReadOnlyList<FileEntry> entries, int tabIndex, bool copy, bool shortcut = false)
     {
         if (_disposed) return false;
         if (tabIndex < 0 || tabIndex >= _tabs.Count)
@@ -688,13 +702,13 @@ public sealed partial class AwafStore
             Notify($"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。", NoticeKind.Info);
             return false;
         }
-        var check = ValidateDropTarget(entries, tab.Location, copy);
+        var check = ValidateDropTarget(entries, tab.Location, copy, shortcut);
         if (!check.Allowed)
         {
             Notify(check.Message, NoticeKindForBlock(check.Block));
             return false;
         }
-        return await ExecuteEntryDropAsync(entries, check, copy, tabIndex).ConfigureAwait(true);
+        return await ExecuteEntryDropAsync(entries, check, copy, tabIndex, shortcut).ConfigureAwait(true);
     }
 
     static NoticeKind NoticeKindForBlock(EntryDropBlock block) =>
@@ -702,16 +716,31 @@ public sealed partial class AwafStore
             ? NoticeKind.Error
             : NoticeKind.Info;
 
-    async Task<bool> ExecuteEntryDropAsync(IReadOnlyList<FileEntry> entries, DropCheck check, bool copy, int targetTabIndex)
+    async Task<bool> ExecuteEntryDropAsync(IReadOnlyList<FileEntry> entries, DropCheck check, bool copy, int targetTabIndex, bool shortcut = false)
     {
         string[] sources = check.Sources!;
         string dest = check.TargetPath!;
-        string verb = copy ? "复制" : "移动";
+        string verb = shortcut ? "创建快捷方式" : copy ? "复制" : "移动";
         string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(dest));
         if (folderName.Length == 0) folderName = dest;
         string detail = sources.Length == 1
             ? $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(sources[0]))} → {folderName}"
             : $"{sources.Length.ToString(CultureInfo.InvariantCulture)} 项 → {folderName}";
+        if (shortcut)
+        {
+            OperationOutcome? shortcutOutcome = null;
+            await EnqueueOperationAsync(
+                "正在创建快捷方式",
+                detail,
+                "快捷方式",
+                async (task, ct, progress) =>
+                {
+                    shortcutOutcome = await RunShortcutDropAsync(sources, dest, targetTabIndex, task, ct, progress).ConfigureAwait(false);
+                    return shortcutOutcome;
+                },
+                indeterminate: true).ConfigureAwait(true);
+            return shortcutOutcome?.Succeeded == true;
+        }
         OperationOutcome? outcome = null;
         await EnqueueOperationAsync(
             "正在" + verb,
@@ -885,7 +914,7 @@ public sealed partial class AwafStore
 
     void ClearPendingTabDrop(WorkspaceTab tab) => _pendingTabSelect.Remove(tab);
 
-    DropCheck ValidateDropTarget(IReadOnlyList<FileEntry> entries, string? targetFolder, bool copy)
+    DropCheck ValidateDropTarget(IReadOnlyList<FileEntry> entries, string? targetFolder, bool copy, bool shortcut = false)
     {
         if (entries.Count == 0)
             return new DropCheck(false, null, EntryDropBlock.InvalidSource, "没有可拖放的项目。", null);
@@ -909,17 +938,20 @@ public sealed partial class AwafStore
             if (!isDir && !File.Exists(src))
                 return new DropCheck(false, null, EntryDropBlock.MissingSource, $"找不到“{entry.Name}”。", null);
             if (PathUtil.IsDriveRoot(src))
-                return new DropCheck(false, null, EntryDropBlock.InvalidSource, "无法移动或复制驱动器。", null);
+                return new DropCheck(false, null, EntryDropBlock.InvalidSource,
+                    shortcut ? "无法为驱动器创建快捷方式。" : "无法移动或复制驱动器。", null);
             if (isDir && PathUtil.IsSameOrDescendant(target, src))
                 return new DropCheck(false, null, EntryDropBlock.SelfOrDescendant,
-                    copy ? $"不能将“{entry.Name}”复制到它自身或子文件夹中。" : $"不能将“{entry.Name}”移动到它自身或子文件夹中。", null);
-            if (!copy && SameParent(src, target)) continue; // moving within the same folder is a no-op for this item
+                    shortcut ? $"不能在“{entry.Name}”自身或子文件夹中创建快捷方式。"
+                    : copy ? $"不能将“{entry.Name}”复制到它自身或子文件夹中。"
+                    : $"不能将“{entry.Name}”移动到它自身或子文件夹中。", null);
+            if (!copy && !shortcut && SameParent(src, target)) continue; // moving within the same folder is a no-op for this item
             sources.Add(src);
         }
         if (sources.Count == 0)
             return new DropCheck(false, null, EntryDropBlock.SameFolderNoop, "项目已在该文件夹中，无需移动。", null);
 
-        string verb = copy ? "复制" : "移动";
+        string verb = shortcut ? "创建快捷方式" : copy ? "复制" : "移动";
         string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(target));
         if (folderName.Length == 0) folderName = target;
         string count = sources.Count.ToString(CultureInfo.InvariantCulture);
@@ -939,8 +971,10 @@ public sealed partial class AwafStore
         return string.Equals(Path.TrimEndingDirectorySeparator(parent), Path.TrimEndingDirectorySeparator(normalizedTarget), StringComparison.OrdinalIgnoreCase);
     }
 
-    static string EntryIdleHint(bool copy) =>
-        copy ? "拖到文件夹上以复制（松开 Ctrl 改为移动）" : "拖到文件夹上以移动（按住 Ctrl 复制，Esc 取消）";
+    static string EntryIdleHint(bool copy, bool shortcut = false) =>
+        shortcut ? "拖到文件夹上以创建快捷方式（松开 Alt 取消）"
+        : copy ? "拖到文件夹上以复制（Alt 创建快捷方式，松开 Ctrl 改为移动）"
+        : "拖到文件夹上以移动（Ctrl 复制，Alt 创建快捷方式，Esc 取消）";
 
     void EndEntryDragSession(bool suppressClick)
     {
@@ -1171,12 +1205,14 @@ public sealed partial class AwafStore
             _pendingEntryDrag = null;
             if (!BeginEntryDragCore(pendingEntry.Entry, pendingEntry.Start, modifiers, pendingEntry.PointerId, pendingEntry.Pane)) return;
             UpdateDragPointer(position, modifiers);
+            TryStartExternalDragOutFromMove(position);
             return;
         }
         if (_entryDrag is not null)
         {
             if (!leftDown) { CancelDragInternal(suppressClick: false); return; }
             UpdateDragPointer(position, modifiers);
+            TryStartExternalDragOutFromMove(position);
             return;
         }
         if (_pendingTabDrag is { } pendingTab)
