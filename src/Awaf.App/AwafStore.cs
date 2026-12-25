@@ -81,6 +81,8 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> SingleClickOpen { get; } = new(false);
     public State<bool> ComputeFolderSizes { get; } = new(true);
     public State<string> SettingsQuery { get; } = new("");
+    public State<string> SettingsCategory { get; } = new("appearance");
+    public static readonly string[] SettingsCategoryIds = ["appearance", "browsing", "window", "ai", "index", "shortcuts"];
     public State<string?> SkippedUpdateVersion { get; } = new((string?)null);
     public State<ViewMode> ViewMode { get; } = new(Awaf.App.ViewMode.Details);
     public State<ColumnsState> Columns { get; } = new(ColumnsState.Empty);
@@ -1144,6 +1146,7 @@ public sealed partial class AwafStore : IDisposable
         _recentFiles.Insert(0, path);
         if (_recentFiles.Count > 10) _recentFiles.RemoveRange(10, _recentFiles.Count - 10);
         RecentVersion.Value++;
+        SidebarVersion.Value++;
         ScheduleRecoverySnapshot();
     }
 
@@ -1809,6 +1812,19 @@ public sealed partial class AwafStore : IDisposable
         string next = value ?? "";
         if (string.Equals(SettingsQuery.Peek(), next, StringComparison.Ordinal)) return;
         SettingsQuery.Value = next;
+    }
+
+    public static string NormalizeSettingsCategory(string? category)
+    {
+        string key = (category ?? "").Trim().ToLowerInvariant();
+        return Array.IndexOf(SettingsCategoryIds, key) >= 0 ? key : "appearance";
+    }
+
+    public void SetSettingsCategory(string? category)
+    {
+        string next = NormalizeSettingsCategory(category);
+        if (string.Equals(SettingsCategory.Peek(), next, StringComparison.Ordinal)) return;
+        SettingsCategory.Value = next;
     }
 
     async Task RefreshAfterViewOptionChangeAsync()

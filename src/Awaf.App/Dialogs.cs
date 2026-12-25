@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using Awaf.Core;
 using AwAUI.Platform;
+using AwAUI.Svg;
 using AwAUI.UI;
 
 namespace Awaf.App;
@@ -849,6 +850,18 @@ public sealed partial class SettingsOverlay : Component
     [ThreadStatic] static HashSet<Node>? s_matchedRows;
     [ThreadStatic] static int s_settingsMatchCount;
 
+    sealed record SettingsCategoryDef(string Id, string Label, string Tag, string Description, SvgDocument Icon);
+
+    static readonly SettingsCategoryDef[] SettingsCategories =
+    [
+        new("appearance", "外观与主题", "APPEARANCE", "主题预设、强调色、透明度、密度与背景图", UiIcons.Palette),
+        new("browsing", "浏览与预览", "BROWSING", "默认视图、显示选项、图标、预览窗格与双窗格", UiIcons.Mouse),
+        new("window", "窗口与系统", "WINDOW & SYSTEM", "托盘行为、聚合目录、右键菜单与默认文件管理器", UiIcons.Laptop),
+        new("ai", "AI 与 MCP", "AI & MCP", "AI 工具接入、MCP 权限、审批队列与 Broker 状态", UiIcons.Sparkles),
+        new("index", "索引与诊断", "INDEX", "USN/MFT 引擎、索引统计、搜索回退与性能诊断", UiIcons.Cpu),
+        new("shortcuts", "快捷键与关于", "SHORTCUTS & ABOUT", "快捷键映射、更新渠道、版本与关于 Awaf", UiIcons.Keyboard),
+    ];
+
     static bool SettingsMatches(params string?[] texts)
     {
         string filter = s_settingsFilter ?? "";
@@ -874,7 +887,9 @@ public sealed partial class SettingsOverlay : Component
         var store = Use<AwafStore>();
         if (!store.SettingsOpen.Value) return new Div();
         _ = store.SettingsQuery.Value;
+        _ = store.SettingsCategory.Value;
         string settingsFilter = (store.SettingsQuery.Value ?? "").Trim();
+        string activeCategory = AwafStore.NormalizeSettingsCategory(store.SettingsCategory.Value);
         s_settingsFilter = settingsFilter;
         s_matchedRows = new HashSet<Node>();
         s_settingsMatchCount = 0;
@@ -916,7 +931,17 @@ public sealed partial class SettingsOverlay : Component
         string previewState = solid ? "纯色模式 · 无毛玻璃" : $"玻璃 {glassPercent}%";
         string previewChipText = solid ? "SOLID" : hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle;
 
-        var body = new Div { Class = (ClassValue)"settings-scroll" };
+        var body = new Div
+        {
+            Key = "settings-scroll:" + activeCategory + (settingsFilter.Length > 0 ? ":search" : ""),
+            Class = (ClassValue)"settings-scroll",
+        };
+        var appearanceNodes = new List<Node>();
+        var browsingNodes = new List<Node>();
+        var windowNodes = new List<Node>();
+        var aiNodes = new List<Node>();
+        var indexNodes = new List<Node>();
+        var shortcutNodes = new List<Node>();
         _ = store.LibraryVersion.Value;
         _ = store.LibraryDraftVersion.Value;
 
@@ -1130,7 +1155,7 @@ public sealed partial class SettingsOverlay : Component
         densitySeg.Children.Add(SegLabelButton("theme-density-comfortable", "舒适", density == "comfortable", () => store.SetDensity("comfortable"), "界面密度：舒适"));
         densitySeg.Children.Add(SegLabelButton("theme-density-compact", "紧凑", density == "compact", () => store.SetDensity("compact"), "界面密度：紧凑"));
 
-        body.Children.Add(Section("主题工作室", "Theme Studio",
+        appearanceNodes.Add(Section("主题工作室", "Theme Studio",
             new Div
             {
                 Class = (ClassValue)"theme-top-grid",
@@ -1249,7 +1274,7 @@ public sealed partial class SettingsOverlay : Component
         viewSeg.Children.Add(SegButton("set-view-list", UiIcons.PanelLeft, "列表", store.ViewMode.Value == ViewMode.List, () => store.SetViewMode(ViewMode.List)));
         viewSeg.Children.Add(SegButton("set-view-photos", UiIcons.Image, "照片", store.ViewMode.Value == ViewMode.Photos, () => store.SetViewMode(ViewMode.Photos)));
         viewSeg.Children.Add(SegButton("set-view-columns", UiIcons.Columns, "分栏", store.ViewMode.Value == ViewMode.Columns, () => store.SetViewMode(ViewMode.Columns)));
-        body.Children.Add(Section("浏览", "Browsing",
+        browsingNodes.Add(Section("浏览", "Browsing",
             ToggleRow("set-hidden", "显示隐藏文件", "显示具有“隐藏”或“系统”属性的项目。", store.ShowHidden.Value, store.ToggleHidden),
             ToggleRow("set-ext", "显示文件扩展名", "关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。", store.ShowExtensions.Value, store.ToggleShowExtensions),
             ToggleRow("set-folders", "文件夹优先", "排序时始终把文件夹放在文件之前。", store.FoldersFirst.Value, store.ToggleFoldersFirst),
@@ -1263,27 +1288,27 @@ public sealed partial class SettingsOverlay : Component
             BuildShellIconRow(store)));
 
         // Window placement, tray and recent history cleanup
-        body.Children.Add(FilterCustomSection(BuildWindowSection(store),
+        windowNodes.Add(FilterCustomSection(BuildWindowSection(store),
             "窗口", "托盘", "关闭到托盘", "记住窗口", "最近记录", "Window", "Tray"));
-        body.Children.Add(FilterCustomSection(BuildLibrarySection(store),
+        windowNodes.Add(FilterCustomSection(BuildLibrarySection(store),
             "聚合", "聚合库", "来源目录", "文档", "图片", "音乐", "视频", "下载", "Library"));
-        body.Children.Add(FilterCustomSection(BuildShellIntegrationSection(store),
+        windowNodes.Add(FilterCustomSection(BuildShellIntegrationSection(store),
             "系统集成", "Shell", "右键菜单", "默认文件管理器", "资源管理器", "注册"));
-        body.Children.Add(FilterCustomSection(BuildAgentIntegrationSection(store),
+        aiNodes.Add(FilterCustomSection(BuildAgentIntegrationSection(store),
             "AI 集成", "MCP", "Claude", "Codex", "Cursor", "Gemini", "Skill", "Broker", "审批", "权限", "审计", "客户端"));
-        body.Children.Add(FilterCustomSection(BuildIndexDiagnosticsSection(store),
+        indexNodes.Add(FilterCustomSection(BuildIndexDiagnosticsSection(store),
             "索引", "搜索诊断", "USN", "MFT", "扫描", "工作进程", "缓存", "Index", "Diagnostics"));
 
         // Remappable keyboard shortcuts
-        body.Children.Add(FilterCustomSection(BuildShortcutsSection(store),
+        shortcutNodes.Add(FilterCustomSection(BuildShortcutsSection(store),
             "快捷键", "键盘", "按键", "热键", "Shortcut", "Keymap"));
 
         // Preview
-        body.Children.Add(Section("预览窗格", "Preview",
+        browsingNodes.Add(Section("预览窗格", "Preview",
             ToggleRow("set-preview", "显示预览窗格", "在文件列表右侧显示图片、文本与元数据预览。", store.ShowPreview.Value, store.TogglePreview)));
 
         // Dual-pane / split view
-        body.Children.Add(Section("双窗格", "Dual Pane",
+        browsingNodes.Add(Section("双窗格", "Dual Pane",
             ToggleRow("set-dual-pane", "开启双窗格（左右分栏）", "在主区域并排显示两个文件窗格；右侧窗格拥有独立位置、历史、选择与预览，可用 Ctrl + \\ 快速切换。", store.DualPaneEnabled.Value, store.ToggleDualPane)));
 
         // Updates & GitHub
@@ -1301,7 +1326,7 @@ public sealed partial class SettingsOverlay : Component
         updateActions.Children.Add(Ui.IconTextButton("settings-check-update", UiIcons.Refresh, "检查更新", _ => store.OpenUpdateDialog(), "btn sm", iconSize: "13px"));
         updateActions.Children.Add(Ui.IconTextButton("settings-open-releases", UiIcons.Github, "GitHub Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"));
         updateActions.Children.Add(Ui.IconTextButton("settings-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"));
-        body.Children.Add(Section("软件更新与 GitHub", "Updates & GitHub",
+        shortcutNodes.Add(Section("软件更新与 GitHub", "Updates & GitHub",
             ToggleRow("set-auto-update", "启动时自动检查更新", "启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本仅提示，不自动安装。", store.AutoCheckUpdates.Value, store.ToggleAutoCheckUpdates),
             new Div
             {
@@ -1318,7 +1343,7 @@ public sealed partial class SettingsOverlay : Component
             }));
 
         // About card
-        body.Children.Add(new Div
+        shortcutNodes.Add(new Div
         {
             Class = (ClassValue)"settings-about",
             Children =
@@ -1338,6 +1363,31 @@ public sealed partial class SettingsOverlay : Component
                 Ui.IconButton("settings-about", UiIcons.Info, "关于 Awaf", _ => { store.CloseSettings(); store.OpenAboutDialog(); }, "icon-btn", size: "15px"),
             ],
         });
+
+        foreach (var category in SettingsCategories)
+        {
+            List<Node> nodes = category.Id switch
+            {
+                "appearance" => appearanceNodes,
+                "browsing" => browsingNodes,
+                "window" => windowNodes,
+                "ai" => aiNodes,
+                "index" => indexNodes,
+                _ => shortcutNodes,
+            };
+            bool visible = settingsFilter.Length > 0 || string.Equals(activeCategory, category.Id, StringComparison.Ordinal);
+            var panel = new Div
+            {
+                Id = "settings-panel-" + category.Id,
+                Class = (ClassValue)("settings-category-panel" + (visible ? " is-active" : "")),
+                Style = visible ? "" : "display:none;",
+            };
+            panel.Attributes["role"] = "tabpanel";
+            panel.Attributes["aria-label"] = category.Label;
+            panel.Children.Add(BuildCategoryIntro(category));
+            foreach (var node in nodes) panel.Children.Add(node);
+            body.Children.Add(panel);
+        }
 
         if (settingsFilter.Length > 0 && s_settingsMatchCount == 0)
         {
@@ -1417,7 +1467,11 @@ public sealed partial class SettingsOverlay : Component
                         Ui.IconButton("settings-close", UiIcons.Close, "关闭设置 (Esc)", _ => { store.CloseSettings(); store.FocusListSoon(); }, "icon-btn settings-close", size: "15px"),
                     ],
                 },
-                body,
+                new Div
+                {
+                    Class = (ClassValue)"settings-main",
+                    Children = [BuildSettingsNav(store, activeCategory, settingsFilter.Length > 0), body],
+                },
                 new Div
                 {
                     Class = (ClassValue)"settings-foot",
@@ -1442,6 +1496,77 @@ public sealed partial class SettingsOverlay : Component
             },
             Children = [drawer],
         };
+    }
+
+    static Div BuildCategoryIntro(SettingsCategoryDef category)
+    {
+        var copy = new Div { Class = (ClassValue)"settings-category-copy" };
+        copy.Children.Add(new Text(category.Label) { Class = (ClassValue)"settings-category-title" });
+        copy.Children.Add(new Text(category.Description) { Class = (ClassValue)"settings-category-desc" });
+        return new Div
+        {
+            Id = "settings-cat-intro-" + category.Id,
+            Class = (ClassValue)"settings-category-intro",
+            Children =
+            [
+                new Div { Class = (ClassValue)"settings-category-orb", Children = [Ui.Glyph(category.Icon, "20px")] },
+                copy,
+                new Div { Class = (ClassValue)"settings-category-tag", Children = [new Text(category.Tag)] },
+            ],
+        };
+    }
+
+    static Div BuildSettingsNav(AwafStore store, string activeCategory, bool searching)
+    {
+        var nav = new Div
+        {
+            Id = "settings-nav",
+            Class = (ClassValue)("settings-nav" + (searching ? " is-searching" : "")),
+        };
+        var head = new Div { Class = (ClassValue)"settings-nav-head" };
+        head.Children.Add(new Text("设置分类") { Class = (ClassValue)"settings-nav-head-title" });
+        head.Children.Add(new Text(searching ? "正在跨分类搜索" : "CATEGORIES") { Class = (ClassValue)"settings-nav-head-sub" });
+        nav.Children.Add(head);
+        foreach (var category in SettingsCategories)
+        {
+            bool active = !searching && string.Equals(activeCategory, category.Id, StringComparison.Ordinal);
+            var item = new AwAUI.UI.Button
+            {
+                Id = "settings-cat-" + category.Id,
+                Class = (ClassValue)("settings-nav-item" + (active ? " is-active" : "")),
+                OnClick = _ =>
+                {
+                    store.SetSettingsQuery("");
+                    store.SetSettingsCategory(category.Id);
+                },
+                Children =
+                [
+                    new Div { Class = (ClassValue)"settings-nav-icon", Children = [Ui.Glyph(category.Icon, "16px")] },
+                    new Div
+                    {
+                        Class = (ClassValue)"settings-nav-text",
+                        Children =
+                        [
+                            new Text(category.Label) { Class = (ClassValue)"settings-nav-label" },
+                            new Text(category.Description) { Class = (ClassValue)"settings-nav-desc" },
+                        ],
+                    },
+                    Ui.Glyph(UiIcons.ChevronRight, "13px", "settings-nav-chevron"),
+                ],
+            };
+            item.Attributes["role"] = "tab";
+            item.Attributes["aria-selected"] = active ? "true" : "false";
+            item.Attributes["aria-controls"] = "settings-panel-" + category.Id;
+            item.Attributes["aria-label"] = category.Label;
+            item.Attributes["title"] = category.Label + " ? " + category.Description;
+            nav.Children.Add(item);
+        }
+        nav.Children.Add(new Div { Class = (ClassValue)"flex-spacer" });
+        var hint = new Div { Class = (ClassValue)"settings-nav-hint" };
+        hint.Children.Add(Ui.Glyph(UiIcons.Search, "13px"));
+        hint.Children.Add(new Text("按关键词可跨分类搜索全部设置项"));
+        nav.Children.Add(hint);
+        return nav;
     }
 
     static void ApplyCustomAccent(AwafStore store)

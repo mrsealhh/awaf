@@ -167,7 +167,7 @@ public sealed class AwafApp : Component
         if (store.CommandOpen.Value)
             rootChildren.Add(new Portal { ZOrder = 50, Children = [new CommandPaletteOverlay()] });
         if (store.Notice.Value is not null)
-            rootChildren.Add(new Portal { ZOrder = 70, Children = [new ToastView()] });
+            rootChildren.Add(new Portal { ZOrder = 1000, Children = [new ToastView()] });
 
         var root = new Div
         {

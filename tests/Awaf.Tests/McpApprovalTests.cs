@@ -573,7 +573,7 @@ public sealed class McpApprovalTests
             agentApprovalPath: approvalPath,
             agentLedgerPath: ledgerPath);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("ai");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-mcp-require-approval"));

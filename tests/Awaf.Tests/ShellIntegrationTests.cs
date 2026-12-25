@@ -361,7 +361,7 @@ public sealed class ShellIntegrationTests
         var service = new ShellIntegrationService(registry, ExePath);
         using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, shellIntegration: service);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("window");
         app.Pump(3);
 
         Assert.NotNull(app.FindById("settings-shell-register-menu"));

@@ -285,7 +285,7 @@ public sealed class IndexDiagnosticsUiTests
             IndexDiagnosticsTransport.WorkerProcess,
             workerProcessId: 4321,
             refreshedAtUtc: new DateTime(2026, 1, 2, 3, 4, 7, DateTimeKind.Utc));
-        store.OpenSettings();
+        store.OpenSettings("index");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-index-section"));
@@ -347,7 +347,7 @@ public sealed class IndexDiagnosticsUiTests
         string indexDir = ws.Dir("index");
         using var store = NewStore(indexDir);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("index");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-index-section"));
@@ -401,7 +401,7 @@ public sealed class IndexDiagnosticsUiTests
         Assert.False(snapshot.Status.UsnEnabled);
         Assert.Single(snapshot.Roots);
 
-        store.OpenSettings();
+        store.OpenSettings("index");
         app.Pump(4);
         Assert.NotNull(app.FindById("settings-index-section"));
         Assert.Contains("进程内索引引擎（InProcess）", app.RequireById("settings-index-worker-mode").TextContent);

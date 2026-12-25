@@ -1179,7 +1179,7 @@ public sealed class AggregateLibraryTests
         ClearSources(store, "documents");
         Assert.True(store.AddLibraryDirectory("documents", docs, out _));
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("window");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-library-section"));

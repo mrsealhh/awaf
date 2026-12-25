@@ -81,13 +81,18 @@ public sealed partial class AwafStore
         Dialog.Value = new DialogState(DialogKind.About, "关于 Awaf", "Awa File Explorer · Orbit through your files.");
     }
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettings(null);
+
+    public void OpenSettings(string? category)
     {
         if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CommandOpen.Value = false;
         RefreshBackdrop();
         RefreshAgentApprovals();
         SettingsQuery.Value = "";
+        if (!string.IsNullOrWhiteSpace(category)) SetSettingsCategory(category);
+        else if (Array.IndexOf(SettingsCategoryIds, SettingsCategory.Peek()) < 0)
+            SettingsCategory.Value = "appearance";
         SettingsOpen.Value = true;
         Persist();
     }

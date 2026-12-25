@@ -1066,7 +1066,7 @@ public sealed class TraySessionTests
         store.AddRecentLocation(ws.Dir("alpha"));
         store.AddRecentFile(ws.Write("beta.txt"));
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("window");
         app.Pump(4);
 
         Assert.NotNull(app.RequireById("set-tray-icon"));

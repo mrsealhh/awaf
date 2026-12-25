@@ -6,6 +6,7 @@ namespace Awaf.App;
 public sealed partial class AwafStore
 {
     public const string SidebarFavoritesSection = "favorites";
+    public const string SidebarRecentSection = "recent";
     public const string SidebarLibrariesSection = "libraries";
     public const string SidebarPinnedSection = "pinned";
     public const string SidebarDrivesSection = "drives";

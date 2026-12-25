@@ -38,7 +38,7 @@ public sealed class AgentIntegrationUiTests
         var service = new AgentIntegrationService(Home(ws), ExePath, backupRoot);
         using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, agentIntegration: service);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("ai");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-agent-section"));
@@ -115,7 +115,7 @@ public sealed class AgentIntegrationUiTests
         var service = new AgentIntegrationService(Home(ws), ExePath, ws.PathOf("backups"));
         using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, agentIntegration: service);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("ai");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("agent-broker-health"));

@@ -3,6 +3,17 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.0] - 2026-12-26
+
+**Halo: UI refinement — topmost opaque notification toasts, categorized Settings navigation, and Quick Access + Recent sidebar shortcuts.**
+
+### Added / Changed
+
+- **Pinned, opaque notification toasts**: Toast portal raised to `ZOrder = 1000` (CSS `.toast-layer { z-index: 1000; }`) so status/error notices render above Settings, dialogs and all other overlays. Dynamic theme `--toast-bg` now always emits an opaque hex color instead of alpha-blended `rgba(...)`; `.toast` enforces `opacity: 1`, `background-image: none` and `backdrop-filter: none`; solid mode remains opaque. Headless hit-testing confirms the toast center resolves to the toast above an open Settings drawer.
+- **Categorized Settings with secondary navigation**: Settings drawer widened to 940px with a 208px category rail (`设置分类`) + content panel and category intro cards: 外观与主题 (Theme Studio/backdrop), 浏览与预览 (Browsing/Preview/Dual Pane), 窗口与系统 (Window & Tray/Library/Shell Integration), AI 与 MCP, 索引与诊断, 快捷键与关于 (Shortcuts/Updates/About). `SettingsCategory` remembers the active category across reopen; `OpenSettings(category)` supports direct entries (AI integration palette opens `ai`, library management buttons open `window`). Keyword search remains global across every category, marks the rail `is-searching`, and clicking a category clears search and switches panels. Added 96px bottom scroll padding so final controls stay clear of the toast area.
+- **Sidebar Quick Access + Recent**: renamed the Favorites section to 快速访问 and redesigned it as compact 2-column horizontal tiles (8 visible, extra positions link to Home). Added a collapsible 最近访问 section (`SidebarRecentSection` / persisted `recent` section id) interleaving up to 6 recent folders/files with icons, paths, active highlight, right-click place menu, a clear-history button (`side-recent-clear`) and empty state (`side-recent-empty`). Recent file opens now bump `SidebarVersion` so the rail updates immediately; collapse state persists and validates through settings normalization.
+- **Tests**: 4 new `UiRefinementTests` cover opaque toast tokens/z-index + hit-testing above Settings, category navigation/search/direct-entry, and sidebar recent/quick layout, interaction, clear and collapse. Existing Settings UI tests updated to select their category. Full suite **1286 / 1286** pass; Release build 0 warnings / 0 errors; 30 headless screenshots zero diagnostics; installer 0.21.0 and performance gate (48 metrics) verified.
+
 ## [0.20.3] - 2026-12-26
 
 **Lumen patch: complete external Alt+drag shortcut creation on Desktop/Explorer (#7).**
@@ -726,7 +737,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.3...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.21.0
 [0.20.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.3
 [0.20.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.2
 [0.20.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.1

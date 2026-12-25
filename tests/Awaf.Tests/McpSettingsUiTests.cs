@@ -163,7 +163,7 @@ public sealed class McpSettingsUiTests
 
         using var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("ai");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-agent-section"));
@@ -404,7 +404,7 @@ public sealed class McpSettingsUiTests
 
         using var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("ai");
         app.Pump(4);
 
         Assert.NotNull(app.FindById("settings-mcp-clients"));

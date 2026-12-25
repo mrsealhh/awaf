@@ -259,7 +259,7 @@ public sealed class ShellIconTests
             var row = app.RequireById("row-0");
             Assert.Contains(Subtree(row), e => e.Classes.Contains("shell-icon"));
 
-            store.OpenSettings();
+            store.OpenSettings("browsing");
             app.Pump(3);
             var toggle = app.RequireById("setting-shell-icons");
             Assert.Contains("switch", toggle.Classes);

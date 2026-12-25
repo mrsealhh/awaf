@@ -80,7 +80,7 @@ public static class LibraryUi
                 },
                 textColumn,
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconTextButton("library-manage-btn", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm", tooltip: "打开设置 → 聚合目录", iconSize: "13px"),
+                Ui.IconTextButton("library-manage-btn", UiIcons.Sliders, "管理来源", _ => store.OpenSettings("window"), "btn sm", tooltip: "打开设置 → 聚合目录", iconSize: "13px"),
                 Ui.IconButton("library-refresh-btn", UiIcons.Refresh, "刷新聚合 (F5)", __ => { _ = store.RefreshAsync(); }, "icon-btn", size: "15px"),
             ],
         };

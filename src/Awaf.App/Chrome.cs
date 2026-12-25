@@ -149,6 +149,43 @@ public sealed class SidebarView : Component
         catch { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     }
 
+    sealed record SidebarRecentItem(string Path, bool IsFile, string Name, string Meta, FileKind Kind);
+
+    static List<SidebarRecentItem> BuildRecentItems(AwafStore store)
+    {
+        const int maxItems = 6;
+        var result = new List<SidebarRecentItem>(maxItems);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int locationIndex = 0, fileIndex = 0;
+        while (result.Count < maxItems)
+        {
+            bool added = false;
+            while (locationIndex < store.RecentLocations.Count)
+            {
+                string path = store.RecentLocations[locationIndex++];
+                if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path) || !seen.Add(path)) continue;
+                string name = PathUtil.GetDisplayName(path);
+                string meta = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) ?? path;
+                result.Add(new SidebarRecentItem(path, false, name, meta, FileKind.Folder));
+                added = true;
+                break;
+            }
+            if (result.Count >= maxItems) break;
+            while (fileIndex < store.RecentFiles.Count)
+            {
+                string path = store.RecentFiles[fileIndex++];
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || !seen.Add(path)) continue;
+                string name = Path.GetFileName(path);
+                var kind = FileClassifier.Classify(name, false);
+                result.Add(new SidebarRecentItem(path, true, name, Path.GetDirectoryName(path) ?? "", kind));
+                added = true;
+                break;
+            }
+            if (!added) break;
+        }
+        return result;
+    }
+
     static Div BuildSideHeading(AwafStore store, string sectionId, string title, string? tag = null, string? count = null, Node? trailing = null)
     {
         bool collapsed = store.IsSidebarSectionCollapsed(sectionId);
@@ -193,6 +230,7 @@ public sealed class SidebarView : Component
         _ = store.UseShellIcons.Value;
         _ = store.ShellIconVersion.Value;
         _ = store.RecycleListing.Value;
+        _ = store.RecentVersion.Value;
         string current = store.ActiveTabModel.Location;
         bool isHome = store.IsHome;
         bool isRecycle = store.IsRecycleView;
@@ -268,11 +306,12 @@ public sealed class SidebarView : Component
             Id = "side-section-favorites",
             Class = (ClassValue)("side-section side-favorites" + (favoritesCollapsed ? " is-collapsed" : "")),
         };
-        favoritesSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarFavoritesSection, "收藏", tag: "QUICK ACCESS"));
+        favoritesSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarFavoritesSection, "快速访问", tag: "QUICK ACCESS"));
         if (!favoritesCollapsed)
         {
             var favGrid = new Div { Class = (ClassValue)"fav-grid" };
-            foreach (var place in ShellPlaces.GetQuickPlaces())
+            var quickPlaces = ShellPlaces.GetQuickPlaces();
+            foreach (var place in quickPlaces.Take(8))
             {
                 bool active = !isHome && SamePath(current, place.Path);
                 var tile = new AwAUI.UI.Button
@@ -308,8 +347,99 @@ public sealed class SidebarView : Component
                 favGrid.Children.Add(tile);
             }
             favoritesSection.Children.Add(favGrid);
+            if (quickPlaces.Count > 8)
+            {
+                favoritesSection.Children.Add(new AwAUI.UI.Button
+                {
+                    Id = "side-fav-more",
+                    Class = (ClassValue)"side-show-more",
+                    OnClick = __ => _ = store.NavigateAsync(Locations.Home),
+                    Children = [new Text($"?? {quickPlaces.Count - 8} ??????? ? ?????")],
+                });
+            }
         }
         scroll.Children.Add(favoritesSection);
+
+        // Recent locations and files: compact history shortcuts in the rail
+        bool recentCollapsed = store.IsSidebarSectionCollapsed(AwafStore.SidebarRecentSection);
+        var recentItems = BuildRecentItems(store);
+        var recentSection = new Div
+        {
+            Id = "side-section-recent",
+            Class = (ClassValue)("side-section side-recent" + (recentCollapsed ? " is-collapsed" : "")),
+        };
+        var clearRecent = Ui.IconButton("side-recent-clear", UiIcons.Trash, "清除最近访问记录", e =>
+        {
+            e.StopPropagation();
+            store.ClearRecentPlacesAndFiles();
+        }, "icon-btn side-heading-action", disabled: recentItems.Count == 0, size: "12px");
+        recentSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarRecentSection, "最近访问", count: recentItems.Count.ToString(CultureInfo.InvariantCulture), trailing: clearRecent));
+        if (!recentCollapsed)
+        {
+            if (recentItems.Count == 0)
+            {
+                recentSection.Children.Add(new Div
+                {
+                    Id = "side-recent-empty",
+                    Class = (ClassValue)"side-recent-empty",
+                    Children = [Ui.Glyph(UiIcons.Clock, "13px"), new Text("打开文件或文件夹后，这里会显示最近访问记录")],
+                });
+            }
+            else
+            {
+                var recentList = new Div { Id = "side-recent-list", Class = (ClassValue)"side-recent-list" };
+                for (int i = 0; i < recentItems.Count; i++)
+                {
+                    var item = recentItems[i];
+                    bool recentActive = !item.IsFile && !isHome && SamePath(current, item.Path);
+                    string capturedPath = item.Path;
+                    bool capturedIsFile = item.IsFile;
+                    var row = new Div
+                    {
+                        Id = "side-recent-" + i.ToString(CultureInfo.InvariantCulture),
+                        Class = (ClassValue)("side-recent-row" + (recentActive ? " is-active" : "")),
+                        OnClick = __ =>
+                        {
+                            if (store.ConsumeDragClickSuppression()) return;
+                            if (capturedIsFile) _ = store.OpenFileWithShellAsync(capturedPath);
+                            else _ = store.NavigateAsync(capturedPath);
+                        },
+                        OnPointerDown = e =>
+                        {
+                            if (e.Button != PointerButtons.Right) return;
+                            e.PreventDefault();
+                            e.StopPropagation();
+                            store.OpenPlaceContextMenu(capturedPath, e.Position.X, e.Position.Y);
+                        },
+                        Children =
+                        [
+                            new Div
+                            {
+                                Class = (ClassValue)("side-recent-icon tone-" + FileVisuals.Tone(item.Kind)),
+                                Children = [ShellIconUi.ForPath(store, capturedPath, 15, UiIcons.ForKind(item.Kind), alt: item.Name)],
+                            },
+                            new Div
+                            {
+                                Class = (ClassValue)"side-recent-text",
+                                Children =
+                                [
+                                    new Text(item.Name) { Class = (ClassValue)"side-recent-name" },
+                                    new Text(item.Meta) { Class = (ClassValue)"side-recent-path" },
+                                ],
+                            },
+                            Ui.Glyph(capturedIsFile ? UiIcons.ExternalLink : UiIcons.ChevronRight, "12px", "side-recent-arrow"),
+                        ],
+                    };
+                    row.Attributes["title"] = capturedPath + (capturedIsFile ? "\n最近打开的文件" : "\n最近访问的文件夹");
+                    row.Attributes["role"] = "button";
+                    row.Attributes["aria-label"] = item.Name;
+                    if (!capturedIsFile) row.Attributes["data-drop-path"] = capturedPath;
+                    recentList.Children.Add(row);
+                }
+                recentSection.Children.Add(recentList);
+            }
+        }
+        scroll.Children.Add(recentSection);
 
         // Aggregated libraries (enabled categories only; editable in Settings -> 聚合目录)
         var enabledLibraries = store.LibraryCollections.Where(l => l.Enabled).ToArray();

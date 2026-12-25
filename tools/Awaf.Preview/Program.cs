@@ -302,9 +302,7 @@ public static class Program
                 store.OpenSettings();
                 break;
             case "settings-agent":
-                store.OpenSettings();
-                Pump(platform, clock, 4);
-                ScrollSettingsTo("settings-agent-section", 16);
+                store.OpenSettings("ai");
                 break;
             case "agent-activity":
             {
@@ -564,18 +562,6 @@ public static class Program
                 yield return element;
                 for (int i = element.Children.Count - 1; i >= 0; i--) stack.Push(element.Children[i]);
             }
-        }
-
-        void ScrollSettingsTo(string targetId, double topPadding)
-        {
-            Element? target = Elements().FirstOrDefault(e => e.Id == targetId);
-            Element? scroll = Elements().FirstOrDefault(e => e.Classes.Contains("settings-scroll"));
-            var controller = scroll?.ScrollController ?? scroll?.GetScrollContainer();
-            if (target is null || scroll is null || controller is null) return;
-            double desired = target.BoundingRect.Y + controller.OffsetY - scroll.BoundingRect.Y - topPadding;
-            desired = Math.Clamp(desired, 0, Math.Max(0, controller.MaxOffset.Y));
-            _ = controller.ScrollTo(controller.OffsetX, desired, AwAUI.UI.ScrollAnimation.Instant);
-            Pump(platform, clock, 3);
         }
 
         int CountNodes()

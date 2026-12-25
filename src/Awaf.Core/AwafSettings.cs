@@ -376,7 +376,7 @@ public sealed partial class AwafSettings
     public const int MaxSavedSearchQueryLength = 200;
 
     /// <summary>Known collapsible sidebar section ids in display order.</summary>
-    public static readonly string[] SidebarSectionIds = ["favorites", "libraries", "pinned", "drives", "tabs"];
+    public static readonly string[] SidebarSectionIds = ["favorites", "recent", "libraries", "pinned", "drives", "tabs"];
 
     /// <summary>Returns the canonical lower-case section id, or null when unknown.</summary>
     public static string? NormalizeSidebarSectionId(string? sectionId)

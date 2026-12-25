@@ -123,7 +123,7 @@ public sealed class PathBarView : Component
                     new Text(libraryLabel) { Class = (ClassValue)"crumb-static is-current" },
                     new Div { Class = (ClassValue)"library-readonly-tag", Children = [new Text("虚拟视图 · 只读")] },
                     new Div { Class = (ClassValue)"flex-spacer" },
-                    Ui.IconTextButton("library-crumb-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm library-manage-top", tooltip: "设置 → 聚合目录", iconSize: "13px"),
+                    Ui.IconTextButton("library-crumb-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings("window"), "btn sm library-manage-top", tooltip: "设置 → 聚合目录", iconSize: "13px"),
                 ],
             };
             libraryCrumbs.Attributes["title"] = "聚合视图的位置是虚拟路径，可通过“管理来源”调整来源文件夹";
@@ -415,7 +415,7 @@ public sealed class FileAreaView : Component
                 card.Children.Add(BuildState(UiIcons.Alert, "无法聚合此目录", (listing.Error ?? "") + "  " + string.Join("；", store.LibraryListing.Value?.Sources ?? []), actions:
                 [
                     Ui.Button("listing-retry", "重试", __ => _ = store.RefreshAsync(), "btn primary sm"),
-                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm", iconSize: "13px"),
+                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings("window"), "btn sm", iconSize: "13px"),
                 ], isError: true));
                 return card;
             }
@@ -450,7 +450,7 @@ public sealed class FileAreaView : Component
             {
                 card.Children.Add(BuildState(UiIcons.Layers, "暂无可聚合的文件", "来源文件夹中没有符合当前分类的文件，或来源暂时不可用。可打开“管理来源”添加其他来源文件夹。", actions:
                 [
-                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn primary sm", iconSize: "14px"),
+                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings("window"), "btn primary sm", iconSize: "14px"),
                     Ui.IconTextButton("library-empty-refresh", UiIcons.Refresh, "刷新", __ => _ = store.RefreshAsync(), "btn sm", iconSize: "14px"),
                 ]));
                 return card;
@@ -487,7 +487,7 @@ public sealed class FileAreaView : Component
                 card.Children.Add(BuildState(UiIcons.Search, "没有匹配的项目", $"聚合结果中没有名称包含 “{store.Filter.Value}” 的文件。可清除筛选，或打开“管理来源”添加其他来源文件夹。", actions:
                 [
                     Ui.Button("filter-clear", "清除筛选", _ => store.ClearFilter(), "btn primary sm"),
-                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings(), "btn sm", iconSize: "13px"),
+                    Ui.IconTextButton("library-empty-manage", UiIcons.Sliders, "管理来源", _ => store.OpenSettings("window"), "btn sm", iconSize: "13px"),
                 ]));
                 return card;
             }

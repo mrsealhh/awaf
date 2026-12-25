@@ -253,6 +253,13 @@ public sealed class UiTests
         app.Pump(3);
         Assert.True(store.IsLight.Peek());
 
+        // Category rail switches from Appearance to Browsing and reveals its controls.
+        app.Click(app.RequireById("settings-cat-browsing"));
+        app.Pump(3);
+        Assert.Equal("browsing", store.SettingsCategory.Peek());
+        Assert.Contains("is-active", app.RequireById("settings-cat-browsing").Classes);
+        Assert.DoesNotContain("display:none", app.RequireById("settings-panel-browsing").GetAttribute("style") ?? "");
+
         app.Click(app.RequireById("set-hidden"));
         app.Pump(3);
         Assert.True(store.ShowHidden.Peek());
@@ -735,7 +742,7 @@ public sealed class UiTests
         // Settings exposes all five default views, including the wrapped columns segment.
         store.SetViewMode(Awaf.App.ViewMode.Details);
         app.Pump(2);
-        store.OpenSettings();
+        store.OpenSettings("browsing");
         app.Pump(3);
         Assert.NotNull(app.FindById("set-view-details"));
         Assert.NotNull(app.FindById("set-view-icons"));

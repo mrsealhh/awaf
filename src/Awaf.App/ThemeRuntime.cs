@@ -224,7 +224,8 @@ public static class ThemeRuntime
         double highlight = light ? 0.82 + 0.14 * t : 0.055 + 0.035 * t;
         double sidebarAlpha = light ? 0.20 + 0.20 * t : 0.28 + 0.25 * t;
         double qlAlpha = light ? 0.72 + 0.28 * t : 0.55 + 0.36 * t;
-        double toastAlpha = 0.80 + 0.20 * t;
+        // Toasts are always opaque so status/error text stays readable over any content or backdrop.
+        var toastColor = palette.Toast;
 
         yield return "--glass-1: " + Rgba(255, 255, 255, glass1) + ";";
         yield return "--glass-2: " + Rgba(255, 255, 255, glass2) + ";";
@@ -233,7 +234,7 @@ public static class ThemeRuntime
         yield return "--panel-solid: " + PaletteRgba(palette.Solid, solidAlpha) + ";";
         yield return "--sidebar-bg: " + PaletteRgba(palette.Sidebar, sidebarAlpha) + ";";
         yield return "--ql-bg: " + PaletteRgba(palette.Ql, qlAlpha) + ";";
-        yield return "--toast-bg: " + PaletteRgba(palette.Toast, toastAlpha) + ";";
+        yield return "--toast-bg: " + Hex(toastColor.R, toastColor.G, toastColor.B) + ";";
     }
 
     static string Rgba(int r, int g, int b, double alpha) =>

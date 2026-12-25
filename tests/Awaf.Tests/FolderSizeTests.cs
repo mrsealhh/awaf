@@ -149,7 +149,7 @@ public sealed class FolderSizeTests
         AwAUI.UI.Reactive.DefaultDispatcher = null;
         using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("browsing");
         app.Pump(4);
 
         var toggle = app.RequireById("set-folder-size");

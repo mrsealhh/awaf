@@ -560,7 +560,7 @@ public sealed class KeymapAccessibilityTests
     {
         using var store = NewStore();
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(4);
         Assert.NotNull(app.FindById("settings-shortcuts-section"));
         Assert.NotNull(app.FindById("keymap-reset-all"));
@@ -584,7 +584,7 @@ public sealed class KeymapAccessibilityTests
     {
         using var store = NewStore();
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(4);
         ClickSetting(app, "keymap-record-refresh");
         Assert.Equal("refresh", store.KeymapCapturingAction.Peek());
@@ -606,7 +606,7 @@ public sealed class KeymapAccessibilityTests
     {
         using var store = NewStore();
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(4);
         ClickSetting(app, "keymap-record-refresh");
         Assert.Equal("refresh", store.KeymapCapturingAction.Peek());
@@ -622,7 +622,7 @@ public sealed class KeymapAccessibilityTests
     {
         using var store = NewStore();
         using var app = HeadlessApp.Start(store);
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(4);
         ClickSetting(app, "keymap-record-refresh");
         app.PressKey(PhysicalKey.F8);
@@ -656,7 +656,7 @@ public sealed class KeymapAccessibilityTests
         using var app = HeadlessApp.Start(store);
         Assert.True(store.SetShortcut("refresh", "Ctrl+R", out _));
         Assert.True(store.SetShortcut("quick-search", "Alt+Q", out _));
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(4);
         ClickSetting(app, "keymap-reset-refresh");
         Assert.Equal("F5", store.EffectiveShortcut("refresh"));
@@ -830,7 +830,7 @@ public sealed class KeymapAccessibilityTests
         app.Pump(3);
 
         // Settings drawer
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(3);
         var drawer = FindByClass(app, "settings-drawer");
         Assert.True(HasAttr(drawer, "role", "dialog"));
@@ -887,7 +887,7 @@ public sealed class KeymapAccessibilityTests
         using var app = HeadlessApp.Start(store, 1440, 900);
         Assert.True(app.Navigate(data));
         app.Pump(4);
-        store.OpenSettings();
+        store.OpenSettings("shortcuts");
         app.Pump(4);
         Assert.NotNull(app.FindById("settings-shortcuts-section"));
         ClickSetting(app, "keymap-record-refresh");
