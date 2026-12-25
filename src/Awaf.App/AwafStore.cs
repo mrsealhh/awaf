@@ -77,6 +77,8 @@ public sealed partial class AwafStore : IDisposable
     public State<double> PreviewPaneWidth { get; } = new(ThemeSettingValues.DefaultPreviewPaneWidth);
     public State<bool> ReduceMotion { get; } = new(false);
     public State<bool> SingleClickOpen { get; } = new(false);
+    public State<bool> ComputeFolderSizes { get; } = new(true);
+    public State<string> SettingsQuery { get; } = new("");
     public State<string?> SkippedUpdateVersion { get; } = new((string?)null);
     public State<ViewMode> ViewMode { get; } = new(Awaf.App.ViewMode.Details);
     public State<ColumnsState> Columns { get; } = new(ColumnsState.Empty);
@@ -267,6 +269,7 @@ public sealed partial class AwafStore : IDisposable
         PreviewPaneWidth.Value = ThemeSettingValues.NormalizePreviewPaneWidth(s.PreviewPaneWidth);
         ReduceMotion.Value = s.ReduceMotion;
         SingleClickOpen.Value = s.SingleClickOpen;
+        ComputeFolderSizes.Value = s.ComputeFolderSizes;
         AutoCheckUpdates.Value = s.AutoCheckUpdates;
         SkippedUpdateVersion.Value = string.IsNullOrWhiteSpace(s.SkippedUpdateVersion) ? null : s.SkippedUpdateVersion.Trim();
         ViewMode.Value = ParseViewMode(s.DefaultView);
@@ -343,6 +346,7 @@ public sealed partial class AwafStore : IDisposable
             PreviewPaneWidth = PreviewPaneWidth.Peek(),
             ReduceMotion = ReduceMotion.Peek(),
             SingleClickOpen = SingleClickOpen.Peek(),
+            ComputeFolderSizes = ComputeFolderSizes.Peek(),
             AutoCheckUpdates = AutoCheckUpdates.Peek(),
             SkippedUpdateVersion = SkippedUpdateVersion.Peek(),
             RestoreSession = true,
@@ -1767,6 +1771,32 @@ public sealed partial class AwafStore : IDisposable
     {
         SingleClickOpen.Value = !SingleClickOpen.Peek();
         Persist();
+    }
+
+    /// <summary>
+    /// Toggles background recursive folder-size calculation (size column / tooltip / properties dialog).
+    /// Turning it off cancels in-flight calculations and clears cached totals so large trees cannot peg the CPU;
+    /// turning it back on bumps the size version so visible folder rows request sizes again.
+    /// </summary>
+    public void ToggleComputeFolderSizes()
+    {
+        ComputeFolderSizes.Value = !ComputeFolderSizes.Peek();
+        if (!ComputeFolderSizes.Peek())
+        {
+            InvalidateFolderSizes();
+        }
+        else
+        {
+            FolderSizeVersion.Value++;
+        }
+        Persist();
+    }
+
+    public void SetSettingsQuery(string value)
+    {
+        string next = value ?? "";
+        if (string.Equals(SettingsQuery.Peek(), next, StringComparison.Ordinal)) return;
+        SettingsQuery.Value = next;
     }
 
     async Task RefreshAfterViewOptionChangeAsync()

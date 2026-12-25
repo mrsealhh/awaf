@@ -214,6 +214,8 @@ public sealed partial class AwafSettings
     public string SortColumn { get; set; } = "Name";
     public bool SortDescending { get; set; }
     public bool SingleClickOpen { get; set; }
+    /// <summary>When true (default) folder rows and properties compute recursive folder sizes in the background.</summary>
+    public bool ComputeFolderSizes { get; set; } = true;
     public bool DualPane { get; set; }
     public string DualPaneSecondaryPath { get; set; } = "";
     public List<string> PinnedFavorites { get; set; } = [];

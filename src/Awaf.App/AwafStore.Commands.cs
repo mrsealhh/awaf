@@ -87,6 +87,7 @@ public sealed partial class AwafStore
         CommandOpen.Value = false;
         RefreshBackdrop();
         RefreshAgentApprovals();
+        SettingsQuery.Value = "";
         SettingsOpen.Value = true;
         Persist();
     }
@@ -96,6 +97,7 @@ public sealed partial class AwafStore
         if (KeymapCapturingAction.Peek() is not null) CancelShortcutCapture();
         if (!SettingsOpen.Peek()) return;
         SettingsOpen.Value = false;
+        SettingsQuery.Value = "";
         SchedulePostUseMemoryTrim();
     }
 
