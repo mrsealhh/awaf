@@ -300,6 +300,39 @@ public sealed partial class AwafStore
         }
     }
 
+    /// <summary>
+    /// Compact diagnostic line for the quick search overlay: engine (USN / scan fallback), entry/folder coverage,
+    /// truncation and clear fallback reasons. Content mode scans directly and never reads the filename index.
+    /// </summary>
+    public string QuickSearchIndexDiagnosticText
+    {
+        get
+        {
+            if (QuickSearchMode.Peek() == QuickSearchModeValue.Content)
+                return "内容搜索：直接扫描（不读取文件名索引）";
+            return IndexDiagnosticsFormatter.FormatQuickSearchSummary(
+                QuickSearchRootStatuses.Peek(),
+                CurrentIndexDiagnostics.Roots,
+                QuickSearchLoading.Peek(),
+                QuickSearchIndexing.Peek(),
+                QuickSearchProgressDirectories.Peek(),
+                QuickSearchProgressEntries.Peek(),
+                QuickSearchError.Peek());
+        }
+    }
+
+    /// <summary>Short engine badge for the compact diagnostic line (USN / 扫描 / 直接扫描 / 内容扫描).</summary>
+    public string QuickSearchIndexEngineBadge =>
+        IndexDiagnosticsFormatter.EngineBadge(
+            QuickSearchRootStatuses.Peek(),
+            CurrentIndexDiagnostics.Roots,
+            QuickSearchMode.Peek() == QuickSearchModeValue.Content,
+            QuickSearchLoading.Peek());
+
+    /// <summary>Detailed multi-line tooltip for the quick search diagnostic line.</summary>
+    public string QuickSearchIndexDiagnosticDetail =>
+        IndexDiagnosticsFormatter.FormatQuickSearchDetail(CurrentIndexDiagnostics, QuickSearchRootStatuses.Peek());
+
     CancellationTokenSource? _quickSearchCts;
     int _quickSearchGeneration;
 
@@ -490,6 +523,7 @@ public sealed partial class AwafStore
             QuickSearchOpen.Value = true;
             CloseQuickSearchSaveBarInternal();
             RefreshQuickSearchScope();
+            EnsureIndexDiagnosticsLoaded();
             if (!hadPreservedState)
             {
                 QuickSearchMode.Value = QuickSearchModeValue.FileName;
@@ -955,6 +989,7 @@ public sealed partial class AwafStore
                 QuickSearchVersion.Value++;
 
                 SearchOutcome outcome;
+                IndexRootState? detailedState = null;
                 try
                 {
                     var progress = new QuickSearchProgress(this, generation, root);
@@ -966,6 +1001,7 @@ public sealed partial class AwafStore
                             IndexWorkerSearchResult detailed = await client.SearchDetailedAsync(
                                 root, queryText, includeHidden, limit, progress, ct).ConfigureAwait(false);
                             outcome = detailed.Outcome;
+                            detailedState = detailed.Index;
                         }
                         else
                         {
@@ -994,6 +1030,8 @@ public sealed partial class AwafStore
                 searched++;
                 bool fromIndex = outcome.FromIndex && outcome.Error is null;
                 if (fromIndex) indexedRoots++;
+                if (detailedState is not null) PublishIndexRootState(detailedState);
+                else if (_indexWorkerOptions is null) PublishLegacySearchRoot(outcome, fromIndex);
                 statuses.Add(new QuickSearchRootStatus(
                     outcome.Root, true, fromIndex, outcome.Error is null ? outcome.Hits.Count : 0,
                     outcome.DirectoriesScanned, outcome.Truncated, outcome.Error));
