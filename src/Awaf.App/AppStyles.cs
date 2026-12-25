@@ -1532,6 +1532,11 @@ public static class AppStyles
         .settings-title { font-size: 16px; line-height: 20px; font-weight: 800; color: var(--text); }
         .settings-tag { font-size: 8.5px; font-weight: 800; letter-spacing: 1.2px; color: var(--faint); }
         .settings-close { width: 30px; height: 30px; border-radius: 9px; }
+        .settings-search { width: 236px; height: 32px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 10px; border: 1px solid var(--border); background-color: var(--glass-1); }
+        .settings-search:focus-within { border-color: var(--accent-border); }
+        .settings-search-input { flex: 1; min-width: 0; height: 28px; padding: 0; border: none; border-radius: 0; background-color: transparent; color: var(--text); font-size: 11.5px; box-shadow: none; }
+        .settings-search-clear { width: 22px; height: 22px; }
+        .settings-search-empty { flex-shrink: 0; padding: 18px 16px; border-radius: 14px; border: 1px dashed var(--border); color: var(--muted); font-size: 11.5px; text-align: center; }
         .settings-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px 18px; }
         .set-section { flex-shrink: 0; display: flex; flex-direction: column; gap: 1px; padding: 13px 14px 8px 14px; border-radius: 16px; border: 1px solid var(--border-soft); background-color: var(--glass-1); }
         .set-section-head { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 8px 2px; }

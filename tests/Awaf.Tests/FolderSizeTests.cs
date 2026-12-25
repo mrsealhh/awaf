@@ -101,4 +101,89 @@ public sealed class FolderSizeTests
         Assert.Contains(Formatting.Size(512), store.FolderSizePropertyText(folder.Path));
         Assert.Equal(0, app.ErrorCount);
     }
+
+    [Fact]
+    public void Store_ComputeFolderSizes_TogglesOffClearsWorkAndPersists()
+    {
+        using var ws = new TempWorkspace("folder-size-toggle");
+        string settingsPath = ws.PathOf("settings.json");
+        string data = ws.Dir("data");
+        ws.Write("data/Folder/a.txt", new string('x', 1024));
+
+        using (var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        using (var app = HeadlessApp.Start(store))
+        {
+            Assert.True(store.ComputeFolderSizes.Peek());
+            Assert.True(app.Navigate(data));
+            app.Pump(4);
+            var folder = store.CurrentRows.First(e => e.IsDirectory && e.Name == "Folder");
+            Assert.True(app.WaitUntil(() => store.SizeDisplay(folder) == Formatting.Size(1024)));
+
+            store.ToggleComputeFolderSizes();
+            Assert.False(store.ComputeFolderSizes.Peek());
+            Assert.Equal("—", store.SizeDisplay(folder));
+            Assert.Equal(0, store.FolderSizeCacheCount);
+            Assert.Equal(0, store.FolderSizeInFlightCount);
+            Assert.Contains("已关闭", store.SizeTooltip(folder) ?? "");
+            Assert.Contains("已关闭", store.FolderSizePropertyText(folder.Path));
+            Assert.False(SettingsStore.LoadReadOnly(settingsPath).ComputeFolderSizes);
+            app.Pump(2);
+            Assert.Equal(0, app.ErrorCount);
+
+            store.ToggleComputeFolderSizes();
+            Assert.True(store.ComputeFolderSizes.Peek());
+            Assert.True(app.WaitUntil(() => store.SizeDisplay(folder) == Formatting.Size(1024)));
+            Assert.True(SettingsStore.LoadReadOnly(settingsPath).ComputeFolderSizes);
+        }
+
+        using (var reloaded = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.True(reloaded.ComputeFolderSizes.Peek());
+        }
+    }
+
+    [Fact]
+    public void Headless_Settings_FolderSizeToggleAndSearchFilter()
+    {
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        using var app = HeadlessApp.Start(store);
+        store.OpenSettings();
+        app.Pump(4);
+
+        var toggle = app.RequireById("set-folder-size");
+        Assert.Contains("is-on", toggle.Classes);
+        app.Click(toggle);
+        app.Pump(3);
+        Assert.False(store.ComputeFolderSizes.Peek());
+        Assert.DoesNotContain("is-on", app.RequireById("set-folder-size").Classes);
+        app.Click(app.RequireById("set-folder-size"));
+        app.Pump(3);
+        Assert.True(store.ComputeFolderSizes.Peek());
+
+        var search = app.RequireById("settings-search-input");
+        app.Click(search);
+        app.Pump(1);
+        app.SendText("文件夹大小");
+        app.Pump(3);
+        Assert.Equal("文件夹大小", store.SettingsQuery.Peek());
+        Assert.NotNull(app.FindById("set-folder-size"));
+        Assert.Null(app.FindById("set-hidden"));
+
+        app.Click(app.RequireById("settings-search-clear"));
+        app.Pump(3);
+        Assert.Equal("", store.SettingsQuery.Peek());
+        Assert.NotNull(app.FindById("set-hidden"));
+        Assert.NotNull(app.FindById("set-folder-size"));
+
+        store.SetSettingsQuery("不存在的设置关键字");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("settings-search-empty"));
+
+        store.CloseSettings();
+        app.Pump(2);
+        Assert.Equal("", store.SettingsQuery.Peek());
+        Assert.Equal(0, app.ErrorCount);
+    }
 }

@@ -19,6 +19,7 @@ public sealed class SettingsStoreTests
             ShowPreview = false,
             ReduceMotion = true,
             SingleClickOpen = true,
+            ComputeFolderSizes = false,
             DefaultView = "icons",
             SortColumn = "Size",
             SortDescending = true,
@@ -43,6 +44,7 @@ public sealed class SettingsStoreTests
         Assert.False(loaded.ShowPreview);
         Assert.True(loaded.ReduceMotion);
         Assert.True(loaded.SingleClickOpen);
+        Assert.False(loaded.ComputeFolderSizes);
         Assert.Equal("icons", loaded.DefaultView);
         Assert.Equal("Size", loaded.SortColumn);
         Assert.True(loaded.SortDescending);

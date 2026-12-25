@@ -41,6 +41,7 @@ public sealed partial class AwafStore
     public string? SizeTooltip(FileEntry entry)
     {
         if (!entry.IsDirectory) return null;
+        if (!ComputeFolderSizes.Peek()) return "已关闭文件夹大小计算（可在 设置 → 浏览 中开启）";
         lock (_folderSizeGate)
         {
             if (_folderSizeCache.TryGetValue(entry.Path, out var cached))
@@ -56,6 +57,7 @@ public sealed partial class AwafStore
     /// <summary>Properties dialog text for a folder; triggers a background calculation when not cached yet.</summary>
     public string FolderSizePropertyText(string path)
     {
+        if (!ComputeFolderSizes.Peek()) return "—（已关闭文件夹大小计算）";
         string text = FolderSizeDisplay(path, isReparsePoint: false);
         if (text == "计算中…") return "正在后台计算…";
         if (text == "—") return "—（无法计算）";
@@ -64,7 +66,7 @@ public sealed partial class AwafStore
 
     string FolderSizeDisplay(string path, bool isReparsePoint)
     {
-        if (string.IsNullOrWhiteSpace(path) || isReparsePoint ||
+        if (!ComputeFolderSizes.Peek() || string.IsNullOrWhiteSpace(path) || isReparsePoint ||
             path.StartsWith("awaf://", StringComparison.OrdinalIgnoreCase))
             return "—";
         lock (_folderSizeGate)

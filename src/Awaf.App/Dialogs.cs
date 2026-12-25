@@ -845,10 +845,39 @@ public sealed class DialogOverlay : Component
 /// <summary>Right-side preferences sheet: appearance, browsing behavior, preview and about.</summary>
 public sealed partial class SettingsOverlay : Component
 {
+    [ThreadStatic] static string? s_settingsFilter;
+    [ThreadStatic] static HashSet<Node>? s_matchedRows;
+    [ThreadStatic] static int s_settingsMatchCount;
+
+    static bool SettingsMatches(params string?[] texts)
+    {
+        string filter = s_settingsFilter ?? "";
+        if (filter.Length == 0) return true;
+        foreach (string token in filter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            bool found = false;
+            foreach (string? text in texts)
+            {
+                if (text is not null && text.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
     protected override Node Build()
     {
         var store = Use<AwafStore>();
         if (!store.SettingsOpen.Value) return new Div();
+        _ = store.SettingsQuery.Value;
+        string settingsFilter = (store.SettingsQuery.Value ?? "").Trim();
+        s_settingsFilter = settingsFilter;
+        s_matchedRows = new HashSet<Node>();
+        s_settingsMatchCount = 0;
         _ = store.IsLight.Value;
         _ = store.Accent.Value;
         _ = store.ThemePreset.Value;
@@ -868,6 +897,7 @@ public sealed partial class SettingsOverlay : Component
         _ = store.ShowPreview.Value;
         _ = store.ReduceMotion.Value;
         _ = store.SingleClickOpen.Value;
+        _ = store.ComputeFolderSizes.Value;
         _ = store.DualPaneEnabled.Value;
         _ = store.ViewMode.Value;
         _ = store.AutoCheckUpdates.Value;
@@ -1224,6 +1254,7 @@ public sealed partial class SettingsOverlay : Component
             ToggleRow("set-ext", "显示文件扩展名", "关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。", store.ShowExtensions.Value, store.ToggleShowExtensions),
             ToggleRow("set-folders", "文件夹优先", "排序时始终把文件夹放在文件之前。", store.FoldersFirst.Value, store.ToggleFoldersFirst),
             ToggleRow("set-single-click", "单击打开项目", "无需双击，单击即可打开文件夹与文件。", store.SingleClickOpen.Value, store.ToggleSingleClickOpen),
+            ToggleRow("set-folder-size", "计算文件夹大小", "在大小列、提示与属性中后台递归统计文件夹总大小；遇到大目录或网络驱动器导致 CPU 飙升时可关闭，关闭后文件夹大小显示为“—”。", store.ComputeFolderSizes.Value, store.ToggleComputeFolderSizes),
             new Div { Class = (ClassValue)"set-row vertical", Children = [new Div { Class = (ClassValue)"set-text", Children = [new Text("默认视图") { Class = (ClassValue)"set-title" }, new Text("切换标签页或未记忆目录时使用的浏览方式。") { Class = (ClassValue)"set-desc" }] }, viewSeg] },
             Row("文件夹视图记忆", store.FolderViewCount == 0
                     ? "已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。"
@@ -1303,6 +1334,47 @@ public sealed partial class SettingsOverlay : Component
             ],
         });
 
+        if (settingsFilter.Length > 0 && s_settingsMatchCount == 0)
+        {
+            body.Children.Add(new Div
+            {
+                Id = "settings-search-empty",
+                Class = (ClassValue)"settings-search-empty",
+                Children = [new Text($"没有找到匹配“{settingsFilter}”的设置项，请尝试其他关键字。")],
+            });
+        }
+
+        var searchChildren = new NodeList
+        {
+            new Icon(UiIcons.Search) { Size = "14px", Class = (ClassValue)"search-icon" },
+            new Input
+            {
+                Id = "settings-search-input",
+                Class = (ClassValue)"settings-search-input",
+                Value = store.SettingsQuery.Value,
+                Placeholder = "搜索设置，例如：文件夹大小、主题、托盘…",
+                OnInput = e => store.SetSettingsQuery(e.Value),
+                OnKeyDown = e =>
+                {
+                    if (e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
+                    {
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        store.SetSettingsQuery("");
+                    }
+                },
+            },
+        };
+        if (settingsFilter.Length > 0)
+        {
+            searchChildren.Add(Ui.IconButton("settings-search-clear", UiIcons.Close, "清除设置搜索", _ => store.SetSettingsQuery(""), "icon-btn settings-search-clear", size: "12px"));
+        }
+        var settingsSearch = new Div
+        {
+            Class = (ClassValue)"settings-search",
+            Children = searchChildren,
+        };
+
         var drawer = new Div
         {
             Class = (ClassValue)"settings-drawer",
@@ -1336,6 +1408,7 @@ public sealed partial class SettingsOverlay : Component
                             ],
                         },
                         new Div { Class = (ClassValue)"flex-spacer" },
+                        settingsSearch,
                         Ui.IconButton("settings-close", UiIcons.Close, "关闭设置 (Esc)", _ => { store.CloseSettings(); store.FocusListSoon(); }, "icon-btn settings-close", size: "15px"),
                     ],
                 },
@@ -1381,6 +1454,37 @@ public sealed partial class SettingsOverlay : Component
 
     static Node Section(string title, string tag, params Node[] rows)
     {
+        string filter = s_settingsFilter ?? "";
+        bool sectionMatches = filter.Length == 0 || SettingsMatches(title, tag);
+        var visibleRows = new List<Node>();
+        if (filter.Length == 0)
+        {
+            visibleRows.AddRange(rows);
+        }
+        else if (sectionMatches)
+        {
+            s_settingsMatchCount++;
+            visibleRows.AddRange(rows);
+        }
+        else
+        {
+            foreach (var row in rows)
+            {
+                if (row is not null && s_matchedRows is not null && s_matchedRows.Contains(row))
+                {
+                    visibleRows.Add(row);
+                }
+                else if (row is Div hiddenRow)
+                {
+                    hiddenRow.Style = "display:none;";
+                }
+            }
+            if (visibleRows.Count == 0)
+            {
+                var hidden = new Div { Class = (ClassValue)"set-section is-filtered-out", Style = "display:none;" };
+                return hidden;
+            }
+        }
         var section = new Div { Class = (ClassValue)"set-section" };
         section.Children.Add(new Div
         {
@@ -1391,7 +1495,7 @@ public sealed partial class SettingsOverlay : Component
                 new Text(tag.ToUpperInvariant()) { Class = (ClassValue)"set-section-tag" },
             ],
         });
-        foreach (var row in rows) section.Children.Add(row);
+        foreach (var row in visibleRows) section.Children.Add(row);
         return section;
     }
 
@@ -1412,11 +1516,13 @@ public sealed partial class SettingsOverlay : Component
         return button;
     }
 
-    static Node Row(string title, string desc, Node control)
+    static Div Row(string title, string desc, Node control)
     {
-        return new Div
+        bool match = SettingsMatches(title, desc);
+        var row = new Div
         {
-            Class = (ClassValue)"set-row",
+            Class = (ClassValue)("set-row" + (match ? "" : " is-filtered-out")),
+            Style = match ? "" : "display:none;",
             Children =
             [
                 new Div
@@ -1428,10 +1534,17 @@ public sealed partial class SettingsOverlay : Component
                 control,
             ],
         };
+        if (match)
+        {
+            s_matchedRows?.Add(row);
+            if ((s_settingsFilter ?? "").Length > 0) s_settingsMatchCount++;
+        }
+        return row;
     }
 
-    static Node ToggleRow(string id, string title, string desc, bool on, Action toggle)
+    static Div ToggleRow(string id, string title, string desc, bool on, Action toggle)
     {
+        bool match = SettingsMatches(title, desc);
         var button = new AwAUI.UI.Button
         {
             Id = id,
@@ -1443,7 +1556,27 @@ public sealed partial class SettingsOverlay : Component
         button.Attributes["aria-checked"] = on ? "true" : "false";
         button.Attributes["aria-label"] = title;
         button.Attributes["title"] = title;
-        return Row(title, desc, button);
+        var row = new Div
+        {
+            Class = (ClassValue)("set-row" + (match ? "" : " is-filtered-out")),
+            Style = match ? "" : "display:none;",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"set-text",
+                    Children = [new Text(title) { Class = (ClassValue)"set-title" }, new Text(desc) { Class = (ClassValue)"set-desc" }],
+                },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                button,
+            ],
+        };
+        if (match)
+        {
+            s_matchedRows?.Add(row);
+            if ((s_settingsFilter ?? "").Length > 0) s_settingsMatchCount++;
+        }
+        return row;
     }
 
     static Node SegButton(string id, AwAUI.Svg.SvgDocument icon, string label, bool active, Action onClick)
