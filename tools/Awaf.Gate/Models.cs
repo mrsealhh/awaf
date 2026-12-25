@@ -5,6 +5,42 @@ namespace Awaf.Gate;
 
 public sealed record MeasuredMetric(string Name, double Value, string Unit, string Category, string Description);
 
+public sealed class PreviewMetrics
+{
+    public string Scene { get; set; } = "";
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int LargeCount { get; set; }
+    public string MeasurementScope { get; set; } = "";
+    public double ElapsedMs { get; set; }
+    public double FirstRenderMs { get; set; }
+    public double AttachFrameMs { get; set; }
+    public int AttachFrames { get; set; }
+    public double FirstFrameMs { get; set; }
+    public double NavigationMs { get; set; }
+    public double NavigationFrameMs { get; set; }
+    public double NavigationFirstFrameMs { get; set; }
+    public int FrameCount { get; set; }
+    public int MeasuredFrames { get; set; }
+    public int NodeCount { get; set; }
+    public int Warnings { get; set; }
+    public int Errors { get; set; }
+    public int TotalRows { get; set; }
+    public int VisibleRows { get; set; }
+    public int WindowStart { get; set; }
+    public int WindowColumns { get; set; }
+    public bool Virtualized { get; set; }
+    public double RowStride { get; set; }
+    public double ViewportHeight { get; set; }
+    public int ScrollSteps { get; set; }
+    public int ScrollWindowChanges { get; set; }
+    public double ScrollP50Ms { get; set; }
+    public double ScrollP95Ms { get; set; }
+    public int ScrollMaxNodes { get; set; }
+    public int ScrollMinWindowStart { get; set; }
+    public int ScrollMaxWindowStart { get; set; }
+}
+
 public sealed class BaselineFile
 {
     [JsonPropertyName("schemaVersion")]
@@ -78,6 +114,15 @@ public sealed class GateReport
 
     [JsonPropertyName("exeExists")]
     public bool ExeExists { get; set; }
+
+    [JsonPropertyName("skippedPreview")]
+    public bool SkippedPreview { get; set; }
+
+    [JsonPropertyName("previewPath")]
+    public string? PreviewPath { get; set; }
+
+    [JsonPropertyName("previewExists")]
+    public bool PreviewExists { get; set; }
 
     [JsonPropertyName("rgPath")]
     public string? RgPath { get; set; }

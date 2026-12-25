@@ -1,13 +1,14 @@
-# Awaf 性能门禁与基准（v0.18）
+# Awaf 性能门禁与基准（v0.18 / v0.19.1 GUI 扩展）
 
-本文档说明 `tools/Awaf.Gate` 性能门禁、v0.17.0 实测基线、运行与更新方式，以及当前已知限制。
+本文档说明 `tools/Awaf.Gate` 性能门禁、v0.17.0 实测基线、v0.19.1 新增的无头 GUI / 大目录虚拟滚动指标与实测值、运行与更新方式，以及当前已知限制。
 性能门禁用于在每次改动后快速、可重复地检查关键路径是否发生明显回归；它不替代分辨率更高的专项剖析。
 
 ## 组成
 
-- `tools/Awaf.Gate/`：控制台工具，在临时目录中生成测试数据并测量 `Awaf.Core` 与打包后的 `Awaf.exe`，测量结束后清理临时目录和本次产生的审计记录。
-- `tools/perf-baseline.json`：v0.17.0 实测基线值与每个指标的容差（`maxRatio`、`slack`、`max`、`rationale`）。
-- `scripts/perf-gate.ps1`：PowerShell 包装脚本：构建 Release（含 `Awaf.Gate`），可选 `-Publish` 调用 `scripts/publish-aot.ps1 -SizeOptimized` 并复制 `rg.exe`，然后运行 Gate 并以 Gate 的退出码退出。
+- `tools/Awaf.Gate/`：控制台工具，在临时目录中生成测试数据并测量 `Awaf.Core`、打包后的 `Awaf.exe`，并在 `Awaf.Preview` 可用时通过其 metrics 模式测量无头 GUI/虚拟列表指标；测量结束后清理临时目录和本次产生的审计记录。
+- `tools/Awaf.Preview/`：确定性无头渲染器（`HeadlessPlatform` + `SoftwareRenderBackend` + `ManualUIClock`），新增 `--metrics <path>` 指标输出与 `--scene perf-large [--large-count N]` 临时大目录场景；原有 `--scene/--theme/--accent/--out` 截图行为与诊断退出码保持不变。
+- `tools/perf-baseline.json`：v0.17.0 既有 39 项指标的基线值，以及 v0.19.1 新增的 9 项 GUI 指标实测值与每个指标的容差（`maxRatio`、`slack`、`max`、`rationale`）。
+- `scripts/perf-gate.ps1`：PowerShell 包装脚本：构建 Release（含 `Awaf.Gate`），默认构建 `Awaf.Preview` Release 并传入 `--preview`；可选 `-SkipPreview` / `-Preview <path>`，可选 `-Publish` 调用 `scripts/publish-aot.ps1 -SizeOptimized` 并复制 `rg.exe`，然后运行 Gate 并以 Gate 的退出码退出。
 - 默认报告输出：`artifacts/perf/gate-report.json`（`artifacts/` 已被 `.gitignore` 忽略）。
 
 ## 测量指标
@@ -51,12 +52,25 @@
   - `exe_broker_idle_exit_ms`：从关闭 MCP 客户端 stdin 到 broker 进程退出的耗时（`--idle-seconds 2`）；
   - 若 broker 未按预期退出，门禁失败并只清理本次识别到的新 broker PID。
 
-### 4. 安全清理与断言
+### 4. 无头 GUI / 大目录虚拟滚动（v0.19.1 新增）
 
-- 所有语料、临时文件位于 `%TEMP%\awaf-perf-gate-<guid>`，结束（含异常路径）后递归删除。
+`Awaf.Preview --metrics <path>` 以 opt-in 方式输出 JSON 指标（标题、宽度/高度、帧数、耗时、节点数、诊断计数与场景专用字段），不写入仓库 demo 目录、不读写真实用户设置（`persist:false`），并在结束时清理临时大目录。Gate 通过 `PerfMeasurements.RunPreview` 分别启动三次 Preview Release 进程（`1440x900`、暗色主题、1.0 缩放、软件渲染）：
+
+- `gui_home_first_frame_ms` / `gui_home_nodes`：`--scene home`，`firstFrameMs` 为**宿主 attach 之前到首个稳定帧**的墙钟时间（至少 2 帧；若根节点仍标记 `NeedsFrame` 最多补到 4 帧），包含该进程冷 JIT/主题初始化，不包含进程启动与 PNG 编码；节点数为 `UIRoot.RootElement` 元素树节点数。
+- `gui_files_first_frame_ms` / `gui_files_nodes`：`--scene files`（仓库 `demo/Studio`），跳过预览面板与 `Cover art.png` 自动选中，避免预览解码噪声；`firstFrameMs` 为 `NavigateAsync` 调用到目录列表 loaded 且再渲染一帧的墙钟时间（含目录枚举、轮询与一帧软件渲染），节点数为该帧后的元素树节点数。
+- `gui_large_10000_first_frame_ms`：`--scene perf-large --large-count 10000`，在 `%TEMP%\awaf-preview-perf-<guid>\files` 生成 10,000 个硬链接临时文件（种子文件在兄弟 `seeds` 目录；若文件系统不支持硬链接则回退为空文件写入），生成与清理时间不计入 `firstFrameMs`；计时同样从 `NavigateAsync` 到列表 loaded + 一帧渲染。
+- `gui_large_10000_scroll_p50_ms` / `gui_large_10000_scroll_p95_ms`：在 10,000 行虚拟列表上执行 24 次 `store.ScrollFileTo` 跨全范围跳跃，每次跳跃后测量单次 `RunFrame` 耗时（包含响应式重建 + 软件渲染）；输出 P50/P95。
+- `gui_large_10000_visible_rows` / `gui_large_10000_nodes`：初始帧虚拟窗口行数与元素树节点数（36 行左右属正常 overscan，远小于 10,000）。
+- JSON 同时包含 `firstRenderMs`、`attachFrameMs`、`attachFrames`、`navigationMs`、`navigationFrameMs`、`navigationFirstFrameMs`、`frameCount`、`measuredFrames`、`totalRows`、`windowStart`、`virtualized`、`scrollSteps`、`scrollWindowChanges`、`scrollMaxNodes`、`scrollMinWindowStart`、`scrollMaxWindowStart`、`warnings`、`errors` 与 `measurementScope`（明确口径）。
+- Gate 侧健康断言（不依赖基线）：三个场景 `warnings == 0 && errors == 0`、元素树非空、首帧时间有效；大目录必须恰好 10,000 行、`virtualized == true`、可见行数在 `1..256`、初始/滚动最大节点数在 `1..3000`、每次滚动都推进虚拟窗口且窗口确实前进。失败会直接使门禁失败。
+- 缺失 `Awaf.Preview.exe` 时 GUI 类指标标记为 `skip`（不失败），并在报告 `info.gui_skipped_reason` 中说明原因；`--require-preview` 可将其升级为失败；`--skip-preview` 可显式跳过。
+
+### 5. 安全清理与断言
+
+- 所有语料、临时文件位于 `%TEMP%\awaf-perf-gate-<guid>`，结束（含异常路径）后递归删除；Preview 的 `perf-large` 临时目录同样位于 `%TEMP%\awaf-preview-perf-<guid>` 并以重试方式递归清理。
 - 打包二进制测试前对默认审计记录 `%LOCALAPPDATA%\Awaf\agent\ledger.jsonl` 做快照：若原本存在则恢复原内容与时间；若原本不存在则删除本次写入的 ledger 文件（以及本次新建的空目录）。报告会记录 `ledger_record_added` 以确认实际走过了审计写入路径。
-- Gate 只管理自己启动的进程：既有 `Awaf` 进程仅用于 PID 快照排除；超时才按本次记录的 PID 清理。
-- 内置确定性断言：合成搜索命中数符合预期（unmatched 必须为 0，其余必须 >0）；内容搜索命中数必须为 30 / 20；MCP `initialize`、`tools/list`、`awaf_list_directory` 必须成功且非错误。
+- Gate 只管理自己启动的进程：既有 `Awaf` 进程仅用于 PID 快照排除；超时才按本次记录的 PID 清理；Preview 子进程超时会按其进程树清理。
+- 内置确定性断言：合成搜索命中数符合预期（unmatched 必须为 0，其余必须 >0）；内容搜索命中数必须为 30 / 20；MCP `initialize`、`tools/list`、`awaf_list_directory` 必须成功且非错误；GUI 健康断言见上一节。
 
 ## v0.17.0 实测基线
 
@@ -95,6 +109,24 @@
 | `exe_mcp_broker_tool_call_ms` | 0.620 ms |
 | `exe_broker_idle_exit_ms`（`--idle-seconds 2`） | 2028.2 ms |
 
+## v0.19.1 新增 GUI 指标实测基线
+
+测量对象：`tools/Awaf.Preview/bin/Release/net10.0-windows/Awaf.Preview.exe`（Release 构建，非 NativeAOT），无头软件渲染 1440×900、暗色主题；测量机器同上（Windows 10.0.19045 / x64 / 16 逻辑核心 / .NET 10.0.16）。基线值来自 `tools/perf-baseline.json` 中新增的 9 个 `gui_*` 指标；既有 39 项指标保留 v0.17.0 基线值不变。
+
+| 指标 | v0.19.1 实测 | 容差 / 规则 |
+| --- | ---: | --- |
+| `gui_home_first_frame_ms` | 1502.4 ms | 3.5x + 400ms（共享机冷 JIT/主题初始化波动；实测另见 1.5–1.8s 区间） |
+| `gui_home_nodes` | 486 nodes | 1.5x + 50 nodes |
+| `gui_files_first_frame_ms` | 275.7 ms | 3.5x + 400ms（`NavigateAsync`→listing loaded + 一帧） |
+| `gui_files_nodes` | 555 nodes | 1.5x + 50 nodes |
+| `gui_large_10000_first_frame_ms` | 228.4 ms | 3.5x + 400ms（临时目录生成/清理不计时；实测另见 0.23–0.43s） |
+| `gui_large_10000_scroll_p50_ms` | 25.81 ms | 3.5x + 20ms（24 次单帧 `RunFrame`） |
+| `gui_large_10000_scroll_p95_ms` | 57.41 ms | 4.5x + 40ms（P95 受单次 GC/调度尖峰影响；实测另见 57–121ms） |
+| `gui_large_10000_visible_rows` | 36 rows | 1.5x + 4 rows；硬健康上限 256 行 |
+| `gui_large_10000_nodes` | 799 nodes | 1.5x + 50 nodes；硬健康上限 3000 节点 |
+
+说明：首帧窗口冷进程墙钟与滚动单帧耗时受共享开发机后台构建/GC 影响明显，上述数值是代表性基线而非严格上限；`PERFORMANCE` 门禁依赖 `maxRatio + slack` 容忍共享 runner 抖动，并通过虚拟化健康断言捕获“可见行数/节点数随总行数线性增长”这类结构性回归。无头 Preview 与真实 GPU 窗口的绝对耗时不可直接等同，但同一口径下的趋势与比率仍可比较。
+
 ## 容差与通过规则
 
 `tools/perf-baseline.json` 中每个指标都保存实测值 `value`、单位 `unit`、类别 `category`、容差
@@ -112,7 +144,8 @@ limit = min(max, value * maxRatio + slack)
 - 内容搜索 P50：2.5x + 100ms；P95：3x + 300ms（`rg` 进程启动、文件系统与杀毒扫描抖动；P95 尾部容易被一次冷启动/杀毒扫描拉高）；CLI 内容搜索往返：2.5x + 150ms。
 - 原生进程启动/握手：2.5x + 150ms；Broker 启动/握手含约 400ms 的首次管道连接等待，单独放宽为 3x + 600ms，以覆盖实测出现过的共享机峰值。
 - MCP 单次小工具调用：3x + 8ms；Broker 空闲退出：1.5x + 500ms（基准是固定 2s 空闲超时 + 轮询延迟）。
-- 新增但基线中不存在的指标在报告中标记为 `new`，不直接导致失败；基线中存在但本次未测到的指标（非 `--skip-exe` 场景）会失败，防止指标被静默删除。
+- GUI 首帧：3.5x + 400ms（冷 JIT/主题初始化与目录枚举/轮询波动）；GUI 滚动帧 P50：3.5x + 20ms，P95：4.5x + 40ms（单帧 GC/调度尖峰）；GUI 节点数：1.5x + 50 nodes；虚拟窗口行数：1.5x + 4 rows（另有 1..256 行 / 1..3000 节点的硬健康断言）。
+- 新增但基线中不存在的指标在报告中标记为 `new`，不直接导致失败；基线中存在但本次未测到的指标（`--skip-exe` 时的 exe 类、`--skip-preview` 或 Preview 缺失时的 gui 类除外）会失败，防止指标被静默删除。
 
 ## 运行与更新
 
@@ -125,8 +158,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipP
 常用参数：
 
 ```powershell
-# 只运行源码/合成指标，不测打包二进制（无 AOT 产物的工作树也适用）
+# 只运行源码/合成/无头 GUI 指标，不测打包二进制（无 AOT 产物的工作树也适用）
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish -SkipExe
+
+# 跳过无头 GUI 指标（不构建 Preview），或使用自定义 Preview 路径
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish -SkipPreview
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish -Preview F:\gitlab\awa-fm\tools\Awaf.Preview\bin\Release\net10.0-windows\Awaf.Preview.exe
 
 # 指定外部已发布 v0.17.0 二进制（例如在 worktree 中对比主仓库产物）
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish `
@@ -138,6 +175,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -Publi
 
 # 通过脚本更新基线（也可直接给 Awaf.Gate 传 --update-baseline）
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish -UpdateBaseline
+
+# 直接运行 Preview 指标（不写截图，除非同时显式传 --out）
+tools\Awaf.Preview\bin\Release\net10.0-windows\Awaf.Preview.exe --scene perf-large --large-count 10000 --metrics artifacts\perf\preview-large.json
 
 # 输出完整 JSON 报告到 stdout（仍会写入 artifacts/perf/gate-report.json）
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish -Json
@@ -156,10 +196,13 @@ tools\Awaf.Gate\bin\Release\net10.0\Awaf.Gate.exe `
 
 - `--exe <path>`：打包的 `Awaf.exe`，默认 `<repo>/artifacts/publish-aot/Awaf.exe`。
 - `--rg <path>`：`rg` 侧车路径；默认依次查找 `artifacts/publish-aot/rg.exe`、`artifacts/rg.exe`、`tools/rg.exe`，再回退 `PATH`。
+- `--preview <path>`：`Awaf.Preview.exe` 路径；默认 `<repo>/tools/Awaf.Preview/bin/Release/net10.0-windows/Awaf.Preview.exe`（缺失时回退查找 Debug 构建）。
+- `--skip-preview`：跳过无头 GUI 指标；报告中的 gui 类基线指标标记为 `skip`。
+- `--require-preview`：Preview 缺失时不再跳过，而是记录失败并返回非零退出码。
 - `--baseline <path>`：基线 JSON，默认 `tools/perf-baseline.json`。
 - `--report <path>`：报告 JSON，默认 `artifacts/perf/gate-report.json`。
-- `--update-baseline`：用本次测量值重写基线；保留已有指标的 `maxRatio`/`slack`/`rationale`；`--skip-exe` 时保留既有的 exe 类指标条目，不删除打包指标基线。
-- `--skip-exe`：仅测源码/合成/内容搜索，不测打包二进制；报告中的 exe 类指标标记为 `skip`。
+- `--update-baseline`：用本次测量值重写基线；保留已有指标的 `maxRatio`/`slack`/`rationale`；`--skip-exe` 时保留既有的 exe 类指标条目，`--skip-preview`/Preview 缺失时保留既有的 gui 类指标条目，不删除对应基线。
+- `--skip-exe`：仅测源码/合成/内容搜索/无头 GUI，不测打包二进制；报告中的 exe 类指标标记为 `skip`。
 - `--json`：stdout 只输出完整 JSON 报告（包含 `passed`、`failures`、`machine`、`info`、`metrics` 以及每项的 `baseline`/`threshold`/`ratio`/`status`/`rationale`）。
 - `--root <path>`：指定仓库根目录以解析默认路径。
 
@@ -170,7 +213,9 @@ tools\Awaf.Gate\bin\Release\net10.0\Awaf.Gate.exe `
 
 ## 已知限制与后续工作
 
-- **尚无 GUI 首帧指标**：Gate 目前只测无窗口路径（Core、CLI、MCP、Broker），不启动交互窗口，因此没有“启动到首帧/窗口就绪”的端到端指标。后续可基于 `StartupTrace` 或 `tools/Awaf.Preview` 增加无头渲染场景（首帧、场景构建、内存）作为单独类别，并明确其与真实 GPU 窗口的差异。
+- **GUI 指标为无头软件渲染口径**：v0.19.1 的 `gui_*` 指标来自 `tools/Awaf.Preview` 无头 `SoftwareRenderBackend` + `ManualUIClock`，不等同于真实桌面窗口的 GPU 合成/DPI/系统主题与输入路径；首帧包含冷进程 JIT/主题初始化（Preview 为框架依赖 Release，非 NativeAOT），大目录滚动使用 `ScrollFileTo` 诊断接缝而非鼠标滚轮事件，测量的是响应式重建 + 软件渲染单帧耗时。它适合捕获 GUI 构建、虚拟化窗口与滚动帧的明显回归，不应与真实 GPU 窗口绝对耗时直接对比。
+- **大目录临时文件生成/清理耗时**：`perf-large` 通过硬链接快速生成 10,000 个临时文件并递归清理（不支持硬链接时回退写入空文件）；生成与清理明确排除在 `firstFrameMs` 之外，但会使一次 Gate 运行增加约 10–20 秒（受杀毒/文件系统影响）。若进程被强杀可能遗留 `%TEMP%\awaf-preview-perf-*`，可手动清理。
+- **Preview 缺失时的跳过语义**：默认 `Awaf.Preview.exe` 缺失时 gui 指标为 `skip` 且门禁仍可 PASS；脚本默认构建 Preview Release，若需要强制保证 GUI 覆盖请传 `--require-preview`。`gui_preview_version` 对无版本资源的 Preview 可能显示非版本字符串，仅作信息展示、不参与断言。
 - **合成搜索的机器相关性**：合成指标反映单一进程内的托管索引构建/扫描，已通过计时前强制 GC 降低抖动，但绝对毫秒数仍受 CPU 频率、后台负载与共享 runner 影响；应优先比较同一机器/同一基线的比率与趋势。磁盘大目录枚举、排序与持久化索引冷/热路径仍由 `tools/Awaf.Bench` 的磁盘基准补充覆盖。
 - **内容搜索依赖 `rg` 侧车**：有 `rg.exe` 时 `ContentSearchOptions.RipgrepPath` 显式指向它；缺失时自动回退内置 `scan` 引擎。报告 `info.content_search_engine` / `exe_cli_content_engine` 会标明实际引擎；基线按 `rg` 调整，回退 `scan` 可能更慢并触发失败（这本身是有意义的信号）。
 - **Broker 延迟含固定等待**：`--mcp` 首次连接在 spawn broker 前有约 400ms 的管道连接等待，broker 启动指标包含该固定开销；`--idle-seconds 2` 的退出指标包含空闲计时与 200ms 级轮询，因此不是纯 CPU 时间。

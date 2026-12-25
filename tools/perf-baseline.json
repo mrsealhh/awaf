@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "profile": "win-x64-aot-v0.17.0",
-  "measuredAtUtc": "2026-12-25T01:43:15.6465644Z",
+  "measuredAtUtc": "2026-12-25T06:00:00.0000000Z",
   "machine": {
     "os": "Microsoft Windows 10.0.19045",
     "architecture": "X64",
     "processorCount": 16,
     "runtime": ".NET 10.0.16"
   },
-  "notes": "Awaf v0.17.0 baseline (Awaf.exe file version 0.17.0.0, 19,280,896 bytes) measured with tools/Awaf.Gate on this Windows x64 16-core machine. Effective limit = min(max, value * maxRatio + slack). Synthetic microbenchmarks force GC outside the timed region and run at High process priority (restored before packaged-binary tests). Tolerances deliberately leave room for shared-runner noise while catching broad regressions. Update with --update-baseline or scripts/perf-gate.ps1 -UpdateBaseline.",
+  "notes": "Existing 39 metrics retain the Awaf v0.17.0 baseline (Awaf.exe file version 0.17.0.0, 19,280,896 bytes) measured with tools/Awaf.Gate on this Windows x64 16-core machine. The 9 gui_* metrics were added for v0.19.1 from headless tools/Awaf.Preview Release metrics mode (software renderer, 1440x900, deterministic ManualUIClock) on the same machine; absolute values vary with shared-runner load and cold JIT. Effective limit = min(max, value * maxRatio + slack). Synthetic microbenchmarks force GC outside the timed region and run at High process priority (restored before packaged-binary tests). Tolerances deliberately leave room for shared-runner noise while catching broad regressions. Update with --update-baseline or scripts/perf-gate.ps1 -UpdateBaseline.",
   "metrics": {
     "synthetic_100k_memory_estimated_bytes": {
       "value": 17238336,
@@ -399,6 +399,96 @@
       "max": 4427.9,
       "rationale": "Broker idle timeout is configured to 2s; allow 50% + 500ms for scheduling and monitor polling.",
       "description": "Time from closing the MCP proxy stdin until the spawned --agent-broker process exits with --idle-seconds 2."
+    },
+    "gui_home_first_frame_ms": {
+      "value": 1502.4,
+      "unit": "ms",
+      "category": "gui",
+      "maxRatio": 3.5,
+      "slack": 400,
+      "max": 7073.0,
+      "rationale": "Headless Preview first-frame readiness includes cold JIT/theme setup or directory enumeration/polling on shared runners; allow 3.5x + 400ms while catching order-of-magnitude regressions.",
+      "description": "Headless Preview home scene: wall time from before host attach through the initial stable frame (minimum 2 frames; includes cold JIT/theme setup)."
+    },
+    "gui_home_nodes": {
+      "value": 486,
+      "unit": "nodes",
+      "category": "gui",
+      "maxRatio": 1.5,
+      "slack": 50,
+      "max": 974.0,
+      "rationale": "Element-tree node count for a fixed headless scene; allow 50% + 50 nodes for small UI/build differences while catching unbounded row rendering.",
+      "description": "Element tree node count under UIRoot.RootElement for the headless home scene after the initial frame."
+    },
+    "gui_files_first_frame_ms": {
+      "value": 275.7,
+      "unit": "ms",
+      "category": "gui",
+      "maxRatio": 3.5,
+      "slack": 400,
+      "max": 1706.2,
+      "rationale": "Headless Preview first-frame readiness includes cold JIT/theme setup or directory enumeration/polling on shared runners; allow 3.5x + 400ms while catching order-of-magnitude regressions.",
+      "description": "Headless Preview files scene (repo demo/Studio, preview panels skipped): wall time from NavigateAsync through listing-loaded and one rendered listing frame."
+    },
+    "gui_files_nodes": {
+      "value": 555,
+      "unit": "nodes",
+      "category": "gui",
+      "maxRatio": 1.5,
+      "slack": 50,
+      "max": 1104.0,
+      "rationale": "Element-tree node count for a fixed headless scene; allow 50% + 50 nodes for small UI/build differences while catching unbounded row rendering.",
+      "description": "Element tree node count under UIRoot.RootElement for the headless files scene after the listing frame."
+    },
+    "gui_large_10000_first_frame_ms": {
+      "value": 228.4,
+      "unit": "ms",
+      "category": "gui",
+      "maxRatio": 3.5,
+      "slack": 400,
+      "max": 1499.3,
+      "rationale": "Headless Preview first-frame readiness includes cold JIT/theme setup or directory enumeration/polling on shared runners; allow 3.5x + 400ms while catching order-of-magnitude regressions.",
+      "description": "Headless Preview perf-large scene (10,000 generated temp files, generation excluded): wall time from NavigateAsync through listing-loaded and one rendered listing frame."
+    },
+    "gui_large_10000_scroll_p50_ms": {
+      "value": 25.81,
+      "unit": "ms",
+      "category": "gui",
+      "maxRatio": 3.5,
+      "slack": 20,
+      "max": 137.9,
+      "rationale": "Headless software-rendered frame after virtual-list ScrollFileTo (reactive rebuild + render); allow 3.5x + 20ms for shared-runner CPU/GC scheduling.",
+      "description": "P50 of 24 single RunFrame durations after store.ScrollFileTo jumps across the 10,000-row virtual list (reactive rebuild + software render)."
+    },
+    "gui_large_10000_scroll_p95_ms": {
+      "value": 57.41,
+      "unit": "ms",
+      "category": "gui",
+      "maxRatio": 4.5,
+      "slack": 40,
+      "max": 373.0,
+      "rationale": "P95 scroll frame is sensitive to single GC/scheduling spikes on shared runners; allow 4.5x + 40ms while still catching broad regressions.",
+      "description": "P95 of 24 single RunFrame durations after store.ScrollFileTo jumps across the 10,000-row virtual list (reactive rebuild + software render)."
+    },
+    "gui_large_10000_visible_rows": {
+      "value": 36,
+      "unit": "rows",
+      "category": "gui",
+      "maxRatio": 1.5,
+      "slack": 4,
+      "max": 73.0,
+      "rationale": "Virtualized rendered window row count; allow 50% + 4 rows for viewport/overscan changes while health checks enforce a hard bound.",
+      "description": "Virtual file-list window row count rendered for the 10,000-row perf-large scene (must stay bounded)."
+    },
+    "gui_large_10000_nodes": {
+      "value": 799,
+      "unit": "nodes",
+      "category": "gui",
+      "maxRatio": 1.5,
+      "slack": 50,
+      "max": 1561.0,
+      "rationale": "Element-tree node count for a fixed headless scene; allow 50% + 50 nodes for small UI/build differences while catching unbounded row rendering.",
+      "description": "Element tree node count under UIRoot.RootElement for the headless 10,000-row perf-large scene after the listing frame."
     }
   }
 }

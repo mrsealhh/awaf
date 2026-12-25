@@ -188,6 +188,159 @@ public static class PerfMeasurements
         MeasureQuery("财务报告", "cjk", 20);
     }
 
+    static readonly JsonSerializerOptions s_previewJson = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public static void RunPreview(string preview, string repoRoot, string tempRoot,
+        List<MeasuredMetric> metrics, Dictionary<string, object?> info)
+    {
+        info["gui_preview_path"] = preview;
+        info["gui_preview_version"] = TryGetFileVersion(preview);
+        string homeJson = Path.Combine(tempRoot, "gui-home.json");
+        string filesJson = Path.Combine(tempRoot, "gui-files.json");
+        string largeJson = Path.Combine(tempRoot, "gui-large-10000.json");
+
+        PreviewMetrics home = RunPreviewScene(preview, repoRoot, homeJson, "home", [], 60_000);
+        PreviewMetrics files = RunPreviewScene(preview, repoRoot, filesJson, "files", [], 60_000);
+        PreviewMetrics large = RunPreviewScene(preview, repoRoot, largeJson, "perf-large",
+            ["--large-count", "10000"], 120_000);
+
+        CheckPreviewHealth(home, "home", info);
+        CheckPreviewHealth(files, "files", info);
+        CheckPreviewHealth(large, "large_10000", info);
+        if (files.Scene != "files")
+            throw new InvalidOperationException("Preview metrics scene mismatch: expected files, got " + files.Scene);
+        if (large.Scene != "perf-large")
+            throw new InvalidOperationException("Preview metrics scene mismatch: expected perf-large, got " + large.Scene);
+
+        const int expectedLargeRows = 10000;
+        const int maxLargeVisibleRows = 256;
+        const int maxLargeNodes = 3000;
+        if (large.TotalRows != expectedLargeRows)
+            throw new InvalidOperationException($"Large folder listing expected {expectedLargeRows} rows, got {large.TotalRows}.");
+        if (!large.Virtualized)
+            throw new InvalidOperationException("Large folder file window was not virtualized.");
+        if (large.VisibleRows <= 0 || large.VisibleRows > maxLargeVisibleRows)
+            throw new InvalidOperationException($"Large folder visible rows {large.VisibleRows} outside healthy range 1..{maxLargeVisibleRows} (virtualization regression?).");
+        if (large.NodeCount <= 0 || large.NodeCount > maxLargeNodes)
+            throw new InvalidOperationException($"Large folder node count {large.NodeCount} outside healthy range 1..{maxLargeNodes} (virtualization regression?).");
+        if (large.ScrollSteps <= 0 || large.ScrollWindowChanges != large.ScrollSteps)
+            throw new InvalidOperationException($"Large folder scroll did not move the virtual window on every step ({large.ScrollWindowChanges}/{large.ScrollSteps}).");
+        if (large.ScrollMaxNodes <= 0 || large.ScrollMaxNodes > maxLargeNodes)
+            throw new InvalidOperationException($"Large folder scroll max node count {large.ScrollMaxNodes} outside healthy range 1..{maxLargeNodes}.");
+        if (large.ScrollMaxWindowStart <= large.ScrollMinWindowStart)
+            throw new InvalidOperationException("Large folder scroll window never advanced.");
+
+        string scope = home.MeasurementScope;
+        info["gui_measurement_scope"] = scope;
+        info["gui_home_first_render_ms"] = RoundMs(home.FirstRenderMs);
+        info["gui_home_attach_frame_ms"] = RoundMs(home.AttachFrameMs);
+        info["gui_home_frames"] = home.FrameCount;
+        info["gui_files_navigation_ms"] = RoundMs(files.NavigationMs);
+        info["gui_files_navigation_frame_ms"] = RoundMs(files.NavigationFrameMs);
+        info["gui_files_frames"] = files.FrameCount;
+        info["gui_large_10000_total_rows"] = large.TotalRows;
+        info["gui_large_10000_navigation_ms"] = RoundMs(large.NavigationMs);
+        info["gui_large_10000_visible_rows"] = large.VisibleRows;
+        info["gui_large_10000_virtualized"] = large.Virtualized;
+        info["gui_large_10000_scroll_steps"] = large.ScrollSteps;
+        info["gui_large_10000_scroll_window_changes"] = large.ScrollWindowChanges;
+        info["gui_large_10000_scroll_max_nodes"] = large.ScrollMaxNodes;
+        info["gui_large_10000_scroll_min_window_start"] = large.ScrollMinWindowStart;
+        info["gui_large_10000_scroll_max_window_start"] = large.ScrollMaxWindowStart;
+        info["gui_large_10000_frames"] = large.FrameCount;
+
+        metrics.Add(new("gui_home_first_frame_ms", RoundMs(home.FirstFrameMs), "ms", "gui",
+            "Headless Preview home scene: wall time from before host attach through the initial stable frame (minimum 2 frames; includes cold JIT/theme setup)."));
+        metrics.Add(new("gui_home_nodes", home.NodeCount, "nodes", "gui",
+            "Element tree node count under UIRoot.RootElement for the headless home scene after the initial frame."));
+        metrics.Add(new("gui_files_first_frame_ms", RoundMs(files.FirstFrameMs), "ms", "gui",
+            "Headless Preview files scene (repo demo/Studio, preview panels skipped): wall time from NavigateAsync through listing-loaded and one rendered listing frame."));
+        metrics.Add(new("gui_files_nodes", files.NodeCount, "nodes", "gui",
+            "Element tree node count under UIRoot.RootElement for the headless files scene after the listing frame."));
+        metrics.Add(new("gui_large_10000_first_frame_ms", RoundMs(large.FirstFrameMs), "ms", "gui",
+            "Headless Preview perf-large scene (10,000 generated temp files, generation excluded): wall time from NavigateAsync through listing-loaded and one rendered listing frame."));
+        metrics.Add(new("gui_large_10000_scroll_p50_ms", RoundMs(large.ScrollP50Ms), "ms", "gui",
+            "P50 of 24 single RunFrame durations after store.ScrollFileTo jumps across the 10,000-row virtual list (reactive rebuild + software render)."));
+        metrics.Add(new("gui_large_10000_scroll_p95_ms", RoundMs(large.ScrollP95Ms), "ms", "gui",
+            "P95 of 24 single RunFrame durations after store.ScrollFileTo jumps across the 10,000-row virtual list (reactive rebuild + software render)."));
+        metrics.Add(new("gui_large_10000_visible_rows", large.VisibleRows, "rows", "gui",
+            "Virtual file-list window row count rendered for the 10,000-row perf-large scene (must stay bounded)."));
+        metrics.Add(new("gui_large_10000_nodes", large.NodeCount, "nodes", "gui",
+            "Element tree node count under UIRoot.RootElement for the headless 10,000-row perf-large scene after the listing frame."));
+    }
+
+    static void CheckPreviewHealth(PreviewMetrics m, string tag, Dictionary<string, object?> info)
+    {
+        info[$"gui_{tag}_warnings"] = m.Warnings;
+        info[$"gui_{tag}_errors"] = m.Errors;
+        if (m.Warnings != 0 || m.Errors != 0)
+            throw new InvalidOperationException($"Preview scene '{m.Scene}' reported warnings={m.Warnings}, errors={m.Errors}.");
+        if (m.NodeCount <= 0)
+            throw new InvalidOperationException($"Preview scene '{m.Scene}' reported an empty element tree.");
+        if (m.FirstFrameMs <= 0)
+            throw new InvalidOperationException($"Preview scene '{m.Scene}' reported an invalid first-frame time {m.FirstFrameMs}.");
+    }
+
+    static PreviewMetrics RunPreviewScene(string preview, string repoRoot, string metricsPath, string scene,
+        string[] extraArgs, int timeoutMs)
+    {
+        try
+        {
+            if (File.Exists(metricsPath)) File.Delete(metricsPath);
+        }
+        catch { }
+        var psi = new ProcessStartInfo
+        {
+            FileName = preview,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = repoRoot,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        psi.ArgumentList.Add("--scene");
+        psi.ArgumentList.Add(scene);
+        psi.ArgumentList.Add("--width");
+        psi.ArgumentList.Add("1440");
+        psi.ArgumentList.Add("--height");
+        psi.ArgumentList.Add("900");
+        foreach (string arg in extraArgs) psi.ArgumentList.Add(arg);
+        psi.ArgumentList.Add("--metrics");
+        psi.ArgumentList.Add(metricsPath);
+
+        var sw = Stopwatch.StartNew();
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Preview: " + preview);
+        Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
+        Task<string> errTask = proc.StandardError.ReadToEndAsync();
+        if (!proc.WaitForExit(timeoutMs))
+        {
+            try { proc.Kill(entireProcessTree: true); proc.WaitForExit(2000); } catch { }
+            throw new TimeoutException($"Awaf.Preview scene '{scene}' timed out after {timeoutMs} ms.");
+        }
+        sw.Stop();
+        string stdout = outTask.GetAwaiter().GetResult();
+        string stderr = errTask.GetAwaiter().GetResult();
+        if (proc.ExitCode != 0)
+            throw new InvalidOperationException($"Awaf.Preview scene '{scene}' exited with {proc.ExitCode} after {sw.Elapsed.TotalMilliseconds:0} ms: {stderr.Trim()} {stdout.Trim()}".Trim());
+        if (!File.Exists(metricsPath))
+            throw new InvalidOperationException($"Awaf.Preview scene '{scene}' did not write metrics at {metricsPath}. stdout={stdout.Trim()} stderr={stderr.Trim()}");
+        PreviewMetrics? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<PreviewMetrics>(File.ReadAllText(metricsPath, Encoding.UTF8), s_previewJson);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Awaf.Preview scene '{scene}' metrics JSON parse failed: {ex.Message}");
+        }
+        return parsed ?? throw new InvalidOperationException($"Awaf.Preview scene '{scene}' metrics JSON was null.");
+    }
+
     public static void RunExe(string exe, string? rgPath, string corpus, List<MeasuredMetric> metrics,
         Dictionary<string, object?> info, LedgerGuard ledger)
     {
