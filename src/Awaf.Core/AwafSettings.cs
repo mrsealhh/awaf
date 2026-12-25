@@ -85,14 +85,100 @@ public static class ThemeSettingValues
 
 public sealed record SavedTab(string Path, bool Pinned = false, string? Title = null);
 
-/// <summary>A persisted quick-search preset (name or content mode).</summary>
+/// <summary>
+/// Single source of truth for content-search include/exclude glob pattern parsing: comma/semicolon/whitespace
+/// separated tokens, control-char stripping, quote trimming, backslash/"./" normalization, case-insensitive
+/// de-duplication and bounded pattern count/length/input size.
+/// </summary>
+public static class ContentGlobRules
+{
+    public const int MaxGlobPatterns = 32;
+    public const int MaxGlobLength = 80;
+    public const int MaxGlobInputLength = 512;
+
+    /// <summary>Parses and sanitizes glob patterns, deduplicating and capping at <see cref="MaxGlobPatterns"/>.</summary>
+    public static IReadOnlyList<string> Parse(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
+        var patterns = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int start = -1;
+        for (int i = 0; i <= raw.Length; i++)
+        {
+            char c = i < raw.Length ? raw[i] : ',';
+            bool separator = i == raw.Length || c == ',' || c == ';' || char.IsWhiteSpace(c);
+            if (!separator)
+            {
+                if (start < 0) start = i;
+                continue;
+            }
+            if (start < 0) continue;
+            string token = raw[start..i];
+            start = -1;
+            var clean = new StringBuilder(token.Length + 1);
+            foreach (char ch in token)
+                if (!char.IsControl(ch)) clean.Append(ch);
+            token = clean.ToString().Trim();
+            if (token.Length >= 2 &&
+                ((token[0] == '"' && token[^1] == '"') || (token[0] == '\'' && token[^1] == '\'')))
+                token = token[1..^1].Trim();
+            if (token.Length == 0) continue;
+            bool negate = token[0] == '!';
+            if (negate) token = token[1..].Trim();
+            if (token.Length == 0) continue;
+            token = token.Replace('\\', '/');
+            if (token.StartsWith("./", StringComparison.Ordinal)) token = token[2..];
+            if (token.Length == 0) continue;
+            if (token.Length > MaxGlobLength) token = token[..MaxGlobLength];
+            string pattern = negate ? "!" + token : token;
+            if (!seen.Add(pattern)) continue;
+            patterns.Add(pattern);
+            if (patterns.Count >= MaxGlobPatterns) break;
+        }
+        return patterns.Count == 0 ? Array.Empty<string>() : patterns.ToArray();
+    }
+
+    /// <summary>
+    /// Parses, sanitizes and re-joins glob patterns into a canonical bounded string (input capped at
+    /// <see cref="MaxGlobInputLength"/> chars, max <see cref="MaxGlobPatterns"/> patterns, ", " separated).
+    /// </summary>
+    public static string Normalize(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        string text = raw.Length > MaxGlobInputLength ? raw[..MaxGlobInputLength] : raw;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            IReadOnlyList<string> patterns = Parse(text);
+            if (patterns.Count == 0) return "";
+            string joined = string.Join(", ", patterns);
+            if (joined.Length <= MaxGlobInputLength) return joined;
+            text = joined[..MaxGlobInputLength];
+        }
+        return string.Join(", ", Parse(text));
+    }
+}
+
+/// <summary>A persisted quick-search preset (name or content mode, plus optional content advanced options).</summary>
 public sealed class SavedSearch
 {
+    public const int DefaultContentMaxHitsPerFile = 1;
+    public const int MinContentMaxHitsPerFile = 1;
+    public const int MaxContentMaxHitsPerFile = 20;
+    public const int MaxContentContextLines = 3;
+
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Query { get; set; } = "";
     /// <summary>Either <c>"name"</c> (filename quick search) or <c>"content"</c> (file content search).</summary>
     public string Mode { get; set; } = "name";
+
+    // Additive content-mode advanced options; legacy JSON without these fields defaults to the classic behavior.
+    public bool ContentRegex { get; set; }
+    public bool ContentCaseSensitive { get; set; }
+    public bool ContentFixed { get; set; }
+    public int ContentContextLines { get; set; }
+    public string ContentGlobs { get; set; } = "";
+    public int ContentMaxHitsPerFile { get; set; } = DefaultContentMaxHitsPerFile;
 
     public SavedSearch() { }
 
@@ -104,7 +190,49 @@ public sealed class SavedSearch
         Mode = mode;
     }
 
-    public SavedSearch Copy() => new() { Id = Id, Name = Name, Query = Query, Mode = Mode };
+    public bool IsContentMode => string.Equals(Mode, "content", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when any content advanced option differs from its classic default.</summary>
+    public bool HasContentAdvancedOptions =>
+        ContentRegex || ContentCaseSensitive || ContentFixed ||
+        ContentContextLines > 0 || !string.IsNullOrWhiteSpace(ContentGlobs) ||
+        ContentMaxHitsPerFile > DefaultContentMaxHitsPerFile;
+
+    /// <summary>Short human-readable summary of this preset's content advanced options (empty for defaults/name presets).</summary>
+    public string ContentOptionsSummary
+    {
+        get
+        {
+            if (!IsContentMode) return "";
+            var parts = new List<string>();
+            if (ContentFixed && ContentRegex) parts.Add("固定字符串（优先于正则）");
+            else if (ContentFixed) parts.Add("固定字符串");
+            else if (ContentRegex) parts.Add("正则");
+            if (ContentCaseSensitive) parts.Add("区分大小写");
+            int context = Math.Clamp(ContentContextLines, 0, MaxContentContextLines);
+            if (context > 0) parts.Add($"上下文 {context} 行");
+            int globCount = ContentGlobRules.Parse(ContentGlobs).Count;
+            if (globCount > 0) parts.Add($"Glob {globCount} 条");
+            int maxHits = Math.Clamp(ContentMaxHitsPerFile <= 0 ? DefaultContentMaxHitsPerFile : ContentMaxHitsPerFile,
+                MinContentMaxHitsPerFile, MaxContentMaxHitsPerFile);
+            if (maxHits > DefaultContentMaxHitsPerFile) parts.Add($"每文件 {maxHits} 条");
+            return parts.Count == 0 ? "" : string.Join(" · ", parts);
+        }
+    }
+
+    public SavedSearch Copy() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Query = Query,
+        Mode = Mode,
+        ContentRegex = ContentRegex,
+        ContentCaseSensitive = ContentCaseSensitive,
+        ContentFixed = ContentFixed,
+        ContentContextLines = ContentContextLines,
+        ContentGlobs = ContentGlobs,
+        ContentMaxHitsPerFile = ContentMaxHitsPerFile,
+    };
 }
 
 public sealed class FolderViewPreference
@@ -278,8 +406,10 @@ public sealed partial class AwafSettings
 
     /// <summary>
     /// Normalizes saved search presets: trims, drops blank queries, clamps name (40) and query (200) lengths,
-    /// normalizes mode to name/content, removes duplicate ids and duplicate (mode, query) pairs, fills missing
-    /// ids/names deterministically and keeps at most <see cref="MaxSavedSearches"/> entries.
+    /// normalizes mode to name/content, removes duplicate ids and duplicate (mode, query) pairs (first wins,
+    /// regardless of options), fills missing ids/names deterministically, bounds content advanced options
+    /// (context 0..3, max hits 1..20, globs normalized to max 32 patterns / 512 chars, name presets reset to
+    /// defaults) and keeps at most <see cref="MaxSavedSearches"/> entries.
     /// </summary>
     public static List<SavedSearch> NormalizeSavedSearches(IEnumerable<SavedSearch?>? raw)
     {
@@ -303,7 +433,20 @@ public sealed partial class AwafSettings
             if (id.Length == 0) id = AutoSavedSearchId(query, mode);
             string key = mode + "\n" + query;
             if (!ids.Add(id) || !keys.Add(key)) continue;
-            result.Add(new SavedSearch(id, name, query, mode));
+            bool content = mode == "content";
+            var saved = new SavedSearch(id, name, query, mode)
+            {
+                ContentRegex = content && item.ContentRegex,
+                ContentCaseSensitive = content && item.ContentCaseSensitive,
+                ContentFixed = content && item.ContentFixed,
+                ContentContextLines = content ? Math.Clamp(item.ContentContextLines, 0, SavedSearch.MaxContentContextLines) : 0,
+                ContentGlobs = content ? ContentGlobRules.Normalize(item.ContentGlobs) : "",
+                ContentMaxHitsPerFile = content
+                    ? Math.Clamp(item.ContentMaxHitsPerFile <= 0 ? SavedSearch.DefaultContentMaxHitsPerFile : item.ContentMaxHitsPerFile,
+                        SavedSearch.MinContentMaxHitsPerFile, SavedSearch.MaxContentMaxHitsPerFile)
+                    : SavedSearch.DefaultContentMaxHitsPerFile,
+            };
+            result.Add(saved);
             if (result.Count >= MaxSavedSearches) break;
         }
         return result;
