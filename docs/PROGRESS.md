@@ -1,6 +1,6 @@
 # Awaf 演进状态 · 已完善能力与待完善能力
 
-> 每轮迭代更新一次。当前基线：**v0.19.1 · Polaris（补丁）**（2026-12-25，含远端 #4/#5 修复；Round 2 完成）。
+> 每轮迭代更新一次。当前基线：**v0.20.0 · Lumen**（2026-12-25，Round 3 完成；此前 v0.19.1 / v0.19.0）。
 > 本文只记录“已验证事实”和“明确待办”，未经验证的设想不会标为完成。
 
 ## 当前完成度快照（Round 2 后）
@@ -48,16 +48,18 @@
 ### v0.17.0 · Vega（基础）
 - [x] USN/MFT 文件名索引、ripgrep 内容搜索、MCP 14 工具 + 策略 + Ledger、Agent Broker、一键 AI 集成、AI 活动面板、系统集成底座（Shell 注册/外部拖放/回收站/托盘/单实例）。
 
-## Round 3 · 进行中（基于 v0.19.1）
+## Round 3 · 已完成（v0.20.0 · Lumen）
 
-| 工作流 | 分支 / 工作树 | 目标 | 状态 |
-| --- | --- | --- | --- |
-| 修复 awaf#6 双窗格图标闪烁 | `fix/r3-dualpane-flicker` / `awa-fm-wt/v018-r3-dualpane` | 定位双窗格重复重建/闪烁根因；稳定图标/预览/状态版本；回归测试 | 进行中 |
-| 修复 awaf#7 外部拖放与 Alt 快捷方式 | `fix/r3-drag-shortcut` / `awa-fm-wt/v018-r3-drag` | 拖到桌面/Explorer 的 OLE 拖出修复；Alt+拖放创建 `.lnk` 快捷方式（可撤销、冲突安全） | 进行中 |
-| Quick Search 多命中分组 + 高级预设 | `feat/r3-quicksearch-multihit` / `awa-fm-wt/v018-r3-multihit-ui` | 内容模式每文件多命中分组展示；保存/应用正则/大小写/固定字符串/上下文/glob/多命中预设并兼容旧设置 | 进行中 |
-| 性能门禁 GUI 指标 | `feat/r3-perf-gui-gate` / `awa-fm-wt/v018-r3-perf-gui` | Preview 指标输出（首页/文件/大目录首帧、节点、滚动帧时间）接入 Gate/基线/文档 | 进行中 |
+| 工作流 | 分支 / 提交 | 结果 |
+| --- | --- | --- |
+| 修复 awaf#6 双窗格图标闪烁 | `fix/r3-dualpane-flicker` / `e35f870` | 根因：双栏可见图标超过 48/64 缓存预算 → 淘汰/重建循环；修复为缓存压力抑制 + 失败键独立 2048 缓存 + 不释放可见 ImageSource；探针 4477→37 淘汰、版本稳定；`DualPaneFlickerTests` |
+| 修复 awaf#7 拖放/Alt 快捷方式 | `fix/r3-drag-shortcut` / `a742fcc` | 外部 OLE 拖出改到按住左键的 pointer-move 启动（修复跨进程 Explorer/桌面无效）；真实 Explorer 探针复制成功；内部 Alt+拖放创建 `.lnk`（冲突安全/队列/撤销重做，Details/List/Icons/Photos/Columns/双栏/面包屑/侧边栏/背景）；外部 Alt+LINK Explorer 拒绝（已记录） |
+| Quick Search 多命中分组 + 高级预设 | `feat/r3-quicksearch-multihit` / `f952572` | `每文件:1/2/3/5` 分组文件卡片与每命中行列/上下文/键盘；`SavedSearch` 新增高级选项字段（旧 JSON 兼容），保存/应用/重存更新；`QuickSearchMultiHitPresetTests` |
+| 性能门禁 GUI 指标 | `feat/r3-perf-gui-gate` / `000ad5c` | Preview `--metrics` + `perf-large` 10k 行场景；Gate 增加 9 项 GUI 指标（共 48），健康断言；基线：home ~1502ms/486 节点、files ~276ms/555、large 首帧 ~228ms、滚动 P50/P95 ~25.8/57.4ms、可视行 36；`docs/PERFORMANCE.md` 更新 |
 
-### Round 3 后续待办（Agent 之后）
+- [x] **Round 3 集成验证**：全量测试 **1268 / 1268 通过**（+26）；Release 0 警告/0 错误；30 张截图零诊断；AOT/`perf-gate.ps1`（48 指标）通过；安装器 0.20.0 静默安装/卸载通过。
+
+### Round 3 后续待办（下一轮）
 - AI 客户端广度与实时握手自检、Broker 细粒度健康指标
 - 归档旁路修改 + 原子替换；PDF/Office 渲染级预览、音视频播放
 - Shell 扩展宿主进程外隔离、长期稳定性/权限变化/睡眠唤醒/海量操作压测

@@ -341,9 +341,18 @@ public sealed class SystemClipboardTests
         var backend = new WindowsClipboardBackend();
         try
         {
-            // The OS clipboard is committed asynchronously by the clipboard service/managers; poll the read
+            // The OS clipboard can be briefly held by another process; retry the write and poll the read
             // instead of reading back in the same instant as SetClipboardData.
-            Assert.True(backend.TryWrite([file, dir], cut: true, out long sequence, out string error), error);
+            bool wrote = false;
+            long sequence = 0;
+            string error = "";
+            for (int attempt = 0; attempt < 30; attempt++)
+            {
+                wrote = backend.TryWrite([file, dir], cut: true, out sequence, out error);
+                if (wrote) break;
+                Thread.Sleep(20);
+            }
+            Assert.True(wrote, error);
             Assert.True(sequence > 0);
             ClipboardReadResult read = ClipboardReadResult.Failed();
             for (int attempt = 0; attempt < 30; attempt++)

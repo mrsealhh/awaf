@@ -3,6 +3,18 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.0] - 2026-12-25
+
+**Lumen milestone (Round 3): dual-pane icon flicker fix (#6), external drag-out to Desktop/Explorer + Alt+drag shortcut creation (#7), Quick Search grouped multi-hit results with saved advanced content presets, and headless GUI performance metrics in the perf gate (four parallel workstreams).**
+
+### Added / Changed
+
+- **Dual-pane icon flicker fix (#6)**: root cause was Shell icon cache pressure in dual pane (72 visible icon keys vs 48/64 entry budgets) causing eviction → `ShellIconVersion++` → full rebuild → resolve/evict loop; failed-key cache also cycled. Fix adds bounded suppressed-key set under cache pressure (render glyph fallback without re-enqueue until navigation/reset/re-enable), separate 2048-entry failed-key cache with overflow suppression, and eviction no longer disposes `ImageSource` still referenced by live nodes. Headless probe: version 737→1100 in 1.2s before vs 28→28 stable after (4477→37 evictions). `DualPaneFlickerTests` cover 72 icon types, async previews, watcher refresh, dark/light/solid zero diagnostics.
+- **External drag-out & Alt+drag shortcuts (#7)**: external OLE drag-out now starts on pointer-move while the left button is held (previously started after release, which only worked for in-process targets and spun against cross-process Explorer/Desktop). Real cross-process probe against a temp Explorer folder copied a file successfully with held-button drag. Alt+drag internally creates Windows `.lnk` shortcuts via `ShortcutService` (`IShellLinkW`/`IPersistFile`) across Details/List/Icons/Photos/Columns/dual-pane/sidebar/background targets, with conflict-safe naming (`name - 快捷方式.lnk`), operation queue, select/refresh, and undo/redo; `OperationKind.Shortcut`; drag layer shows “快捷方式”. Alt+external drag offers `DROPEFFECT_LINK` (Windows Explorer rejects external CF_HDROP LINK; documented limitation; source untouched).
+- **Quick Search grouped multi-hit + presets**: content mode adds `quick-search-opt-multihit` cycling `每文件:1/2/3/5` (default 1 preserves classic flat rows); >1 renders grouped file cards with file header/count and per-hit line/column/snippet/context, keyboard selection/open/reveal across every hit, dark/light/solid CSS. `SavedSearch` gains additive fields (`ContentRegex`, `ContentCaseSensitive`, `ContentFixed`, `ContentContextLines`, `ContentGlobs`, `ContentMaxHitsPerFile`) with legacy JSON defaults/backward compatibility, normalized globs/context/maxhits, save captures current options, apply restores options + query/mode and triggers search, re-save same `(mode, query)` updates options.
+- **Headless GUI performance metrics**: `tools/Awaf.Preview` adds `--metrics <path>` JSON output and `perf-large` scene (10,000 rows via hard links/empty files in temp, auto-cleaned) measuring home/files/large first-frame time, element node counts, 24-step virtual-list scroll P50/P95, visible rows/max nodes, diagnostics. `Awaf.Gate` runs Preview (auto/`--preview`/`--skip-preview`/`--require-preview`), adds 9 GUI metrics to baseline (now 48 total) with health assertions (10k rows, virtualized, bounded visible rows/nodes, advancing scroll window, zero diagnostics). `scripts/perf-gate.ps1` builds Preview by default; `docs/PERFORMANCE.md` updated with v0.19.1 GUI baseline (home ~1502ms/486 nodes, files ~276ms/555 nodes, large 10k first frame ~228ms, scroll P50/P95 ~25.8/57.4ms, visible rows 36, nodes 799) and limitations (headless software rendering, non-GPU window).
+- **Quality**: 26 new tests (DualPaneFlicker, DragShortcut, QuickSearchMultiHitPreset, DragOut additions) → full suite **1268 / 1268** pass; Release build 0 warnings / 0 errors; 30 screenshots regenerated zero diagnostics; installer 0.20.0 silent install/uninstall with `rg.exe` verified; performance gate PASS (48 metrics including GUI); clipboard test hardened with retry under OS clipboard contention.
+
 ## [0.19.1] - 2026-12-25
 
 **Polaris patch: SMB/UNC navigation & home address bar (#4), folder-size calculation toggle + settings search (#5), merged from remote fix branches.**
@@ -684,7 +696,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.0
 [0.19.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.1
 [0.19.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.0
 [0.18.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.18.0
