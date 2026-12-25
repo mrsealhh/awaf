@@ -3,6 +3,20 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.18.0] - 2026-12-25
+
+**Quasar milestone: full-drive USN/MFT index scale, per-AI MCP permissions with bounded ledger retention, Quick Search content advanced options UI, and an automated performance gate (four parallel workstreams, Round 1 of v0.18).**
+
+### Added / Changed
+
+- **Full-drive search index scale**: `FilenameIndex` defaults raised to 2,500,000 entries / 500,000 directories and 512 MiB payload, USN sidecar cap raised to 512 MiB, worker cache budget raised to 1 GiB; real elevated USN builds verified non-truncated on `C:\` (1,444,398 entries, 367,900 dirs, 30.95 s, 120.7 MB index) and `F:\` (1,833,468 entries, 45.9 s, 116.2 MB), plus `D:\` and `E:\`; USN incremental catch-up tested after full builds. Fixed refresh error propagation when no runtime exists and prevented `EnforceCacheLimitsLocked` from silently evicting the single active root (kept with explicit `LastError` warning when over budget).
+- **Per-AI MCP permission profiles**: new normalized/persisted `McpClientPolicies` (pattern wildcard `*`, max 32 rules, deep-cloned) matching `clientInfo.name` first then parent process; exact beats wildcard, longer literal matches beat broader ones, first wins ties. Matching rule overrides allow-write, permanent-delete and (when non-empty) allowed roots; empty rule roots inherit global roots; protected paths/drive roots/limits always enforced. Settings UI adds client rule editor (id/roots/toggles/rows/remove/clear).
+- **Bounded audit ledger retention**: `AgentLedger` rotates at 8 MiB keeping `ledger.jsonl.1..3` (cross-process named-mutex guarded, best-effort so audit failure never breaks tools); `AgentActivityService` reads rotated→current within existing bounds, reports truncation, and clear removes rotated files too.
+- **Quick Search content advanced UI**: content mode toolbar (`quick-search-content-options`) with regex, case-sensitive, fixed strings, context lines cycle 0–3 and globs input (`*.cs, !bin/**`); options persist across close/reopen/clear, re-run non-empty queries with debounce/generation, display active options/engine and rendered context lines; dark/light/solid styling with headless zero diagnostics.
+- **Performance gate & baseline**: new `tools/Awaf.Gate` (39 metrics: 100k/200k synthetic index build/search/memory, 300-file content search via core and packaged CLI, packaged `--mcp --no-broker` startup/handshake/tool/idle WS+private, isolated Broker spawn/handshake/idle exit, exe size), `tools/perf-baseline.json`, `scripts/perf-gate.ps1` (`-Publish`/`-SkipPublish`/`-UpdateBaseline`/`-SkipExe`), `docs/PERFORMANCE.md`; pass/fail and regression failure verified.
+- **Progress tracking**: new `docs/PROGRESS.md` tracks completed vs pending capabilities per round.
+- **Quality**: 22 new tests → full suite **1194 / 1194** pass; Release build 0 warnings / 0 errors; 30 screenshots regenerated with zero diagnostics; installer 0.18.0 silent install/uninstall with `rg.exe` verified; performance gate PASS on v0.18.0 AOT binary.
+
 ## [0.11.1] - 2026-12-23
 
 ### Added / Changed
@@ -647,7 +661,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.18.0
 [0.17.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.17.0
 [0.16.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.3
 [0.16.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.2

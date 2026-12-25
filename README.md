@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.17.0%20Vega-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.18.0%20Quasar-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/%E9%A1%B9%E7%9B%AE%E4%B8%BB%E9%A1%B5-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 ## 下载
 
-最新稳定版 **v0.17.0 · Vega**（Windows 10 22H2+ / 11 x64）：
+最新稳定版 **v0.18.0 · Quasar**（Windows 10 22H2+ / 11 x64）：
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
@@ -35,8 +35,8 @@
 
 ## 核心能力
 
-- **最快本地搜索**：NTFS USN/MFT 增量文件名索引 + ripgrep 全文搜索，支持智能筛选、正则、固定字符串、大小写、glob、上下文、超时取消（MCP / CLI 可配置）；无提权/非 NTFS/未带 `rg.exe` 时自动回退。
-- **AI 文件操作 MCP（14 工具）**：搜索/读取之外，提供新建、写入、复制、移动、重命名、回收站/永久删除；默认只读，写入需开启权限，允许根目录、受保护路径拒绝、`dry_run`、确认、冲突策略全部可审计。
+- **最快本地搜索**：NTFS USN/MFT 全盘文件名索引（默认支持 250 万条目 / 50 万目录，不截断常规本地盘）+ ripgrep 全文搜索，支持智能筛选、正则、固定字符串、大小写、glob、上下文、超时取消（Quick Search UI / MCP / CLI 均可配置）；无提权/非 NTFS/未带 `rg.exe` 时自动回退。
+- **AI 文件操作 MCP（14 工具）**：搜索/读取之外，提供新建、写入、复制、移动、重命名、回收站/永久删除；默认只读，写入需开启权限，支持按 AI 客户端覆盖写权限/永久删除/允许根目录、受保护路径拒绝、`dry_run`、确认、冲突策略与 8 MiB Ledger 轮转审计。
 - **一键 AI 接入**：检测 Claude Code、Codex CLI、Cursor、Gemini CLI，一键写入 Awaf MCP 配置与 Awaf Skill/指令；修改前自动备份，可随时移除或复制手动配置。
 - **AI 活动统计**：独立 Agent Broker 命名管道常驻进程共享会话与审计；「AI 活动」面板按 AI 区分 24h/7d/30d 的搜索、读取、写入、失败/拦截、字节、P50/P95、时间线，元数据 Ledger 不记录文件正文。
 - **原生 Windows 文件管理器**：系统剪贴板复制/剪切/粘贴互通、原生右键菜单、`.lnk` 快捷方式、冲突提示、崩溃恢复操作日志、反向选择、双栏分屏、可折叠侧边栏。
@@ -49,12 +49,13 @@
 dotnet build Awaf.slnx -c Release
 dotnet test tests\Awaf.Tests\Awaf.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -SizeOptimized
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.17.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.18.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish
 ```
 
 ## 文档
 
-- [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 - [发布说明](docs/releases/) · [项目主页](docs/index.html)
 
 ## 许可与边界

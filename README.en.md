@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.17.0%20Vega-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.18.0%20Quasar-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/project%20site-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 ## Download
 
-Latest stable **v0.17.0 · Vega** (Windows 10 22H2+ / 11 x64):
+Latest stable **v0.18.0 · Quasar** (Windows 10 22H2+ / 11 x64):
 
 | Edition | File | Notes |
 | --- | --- | --- |
@@ -35,8 +35,8 @@ Latest stable **v0.17.0 · Vega** (Windows 10 22H2+ / 11 x64):
 
 ## Highlights
 
-- **Fastest local search**: NTFS USN/MFT incremental filename index + ripgrep full-text search with smart filters, regex, fixed strings, case/glob/context options, timeout/cancel (configurable via MCP / CLI) and transparent fallback when elevated access, NTFS or `rg.exe` is unavailable.
-- **AI file-operation MCP (14 tools)**: search/read plus create folder/file, write text, copy, move, rename, recycle/permanent delete; read-only by default with explicit write permission, allowed roots, protected-path blocks, `dry_run`, confirmations, conflict policies and metadata-only audit.
+- **Fastest local search**: NTFS USN/MFT full-drive filename index (2.5M entries / 500k directories by default, no truncation on normal local drives) + ripgrep full-text search with smart filters, regex, fixed strings, case/glob/context options, timeout/cancel (configurable in Quick Search UI / MCP / CLI) and transparent fallback when elevated access, NTFS or `rg.exe` is unavailable.
+- **AI file-operation MCP (14 tools)**: search/read plus create folder/file, write text, copy, move, rename, recycle/permanent delete; read-only by default with per-AI client overrides for write/permanent-delete/allowed roots, protected-path blocks, `dry_run`, confirmations, conflict policies and 8 MiB rotated metadata-only ledger.
 - **One-click AI integration**: detects Claude Code, Codex CLI, Cursor and Gemini CLI; writes Awaf MCP config + Awaf Skill/instructions with backups, manual snippets and clean removal.
 - **AI activity statistics**: resident per-user Agent Broker shares sessions and audit over a current-user named pipe; the AI Activity panel aggregates 24h/7d/30d calls by agent, search/read/write/failure/blocked, bytes, P50/P95 and timeline. Ledger stores metadata only, never file contents.
 - **Native Windows file manager**: system clipboard copy/cut/paste interop, native context menus, `.lnk` paste shortcut, conflict prompts, crash-resumable operation journal, invert selection, dual-pane split, collapsible sidebar sections.
@@ -49,12 +49,13 @@ Latest stable **v0.17.0 · Vega** (Windows 10 22H2+ / 11 x64):
 dotnet build Awaf.slnx -c Release
 dotnet test tests\Awaf.Tests\Awaf.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -SizeOptimized
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.17.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.18.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish
 ```
 
 ## Docs
 
-- [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 - [Release notes](docs/releases/) · [Project site](docs/index.html)
 
 ## License & Boundaries
