@@ -549,6 +549,7 @@ public static class RipgrepSearchService
             }
 
             ContentSearchService.ComputeLineAndColumn(text, matchIndex, out int lineNumber, out int lineStart, out int lineEnd);
+            ContentSearchService.ExtractContextLines(text, lineStart, lineEnd, options.ContextLines, out string[] contextBefore, out string[] contextAfter);
             int column = matchIndex - lineStart + 1;
             int trimmedStart = lineStart;
             int trimmedEnd = lineEnd;
@@ -573,7 +574,11 @@ public static class RipgrepSearchService
 
             hits.Add(new ContentSearchHit(
                 entry, root, relativeFolder, lineNumber, column,
-                snippet, snippetMatchStart, snippetMatchLength, matchedTerm, score));
+                snippet, snippetMatchStart, snippetMatchLength, matchedTerm, score)
+            {
+                ContextBefore = contextBefore,
+                ContextAfter = contextAfter,
+            });
             work.Hits++;
             work.Directories.Add(relativeFolder);
             ReportProgress(entry.Path);
@@ -801,12 +806,6 @@ public static class RipgrepSearchService
         psi.ArgumentList.Add(threads.ToString(CultureInfo.InvariantCulture));
 
         if (options.IncludeHidden) psi.ArgumentList.Add("--hidden");
-        int context = Math.Clamp(options.ContextLines, 0, 50);
-        if (context > 0)
-        {
-            psi.ArgumentList.Add("--context");
-            psi.ArgumentList.Add(context.ToString(CultureInfo.InvariantCulture));
-        }
         if (maxFileBytes > 0 && maxFileBytes < long.MaxValue)
         {
             psi.ArgumentList.Add("--max-filesize");

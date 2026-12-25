@@ -808,6 +808,42 @@ public class InteropTests
     }
 
     [Fact]
+    public void SearchContent_Mcp_SupportsAdvancedOptionsAndContextLines()
+    {
+        using var ws = new TempWorkspace("mcp-search-content-advanced");
+        string root = ws.Dir("root");
+        ws.Write("root/src/a.cs", "before line\nAlpha needle 42\nafter line\n");
+        ws.Write("root/src/b.txt", "alpha needle 42\n");
+        ws.Write("root/src/c.cs", "a+b literal\nother\n");
+        string rootsJson = "[" + JsonString(root) + "]";
+
+        var regex = CallMcpTool("awaf_search_content",
+            $"{{\"query\":\"Alpha\\\\s+needle\\\\s+\\\\d+\",\"roots\":{rootsJson},\"regex\":true,\"case_sensitive\":true,\"globs\":[\"*.cs\"],\"context_lines\":1,\"timeout_ms\":5000}}");
+        Assert.False(regex.IsError);
+        Assert.True(regex.Data.GetProperty("engine").GetString() is "rg" or "scan");
+        JsonElement hits = regex.Data.GetProperty("hits");
+        Assert.Equal(1, hits.GetArrayLength());
+        JsonElement hit = hits[0];
+        Assert.Equal("a.cs", hit.GetProperty("name").GetString());
+        Assert.Equal(["before line"], hit.GetProperty("contextBefore").EnumerateArray().Select(e => e.GetString() ?? "").ToArray());
+        Assert.Equal(["after line"], hit.GetProperty("contextAfter").EnumerateArray().Select(e => e.GetString() ?? "").ToArray());
+
+        var fixedLiteral = CallMcpTool("awaf_search_content",
+            $"{{\"query\":\"a+b\",\"roots\":{rootsJson},\"regex\":true,\"fixed_strings\":true}}");
+        Assert.False(fixedLiteral.IsError);
+        Assert.Equal(1, fixedLiteral.Data.GetProperty("hits").GetArrayLength());
+        Assert.Equal("c.cs", fixedLiteral.Data.GetProperty("hits")[0].GetProperty("name").GetString());
+
+        var caseSensitiveText = CallMcpTool("awaf_search_content",
+            $"{{\"query\":\"Alpha\",\"roots\":{rootsJson},\"case_sensitive\":true}}");
+        Assert.False(caseSensitiveText.IsError);
+        Assert.Equal(1, caseSensitiveText.Data.GetProperty("hits").GetArrayLength());
+
+        var badContext = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"context_lines\":\"two\"}}");
+        Assert.True(badContext.IsError);
+    }
+
+    [Fact]
     public void FileInfo_ReportsMetadataAndSha256()
     {
         using var ws = new TempWorkspace("mcp-info");
@@ -1394,6 +1430,39 @@ public class InteropTests
         var help = RunCli("--help");
         Assert.Equal(2, help.Exit);
         Assert.Contains("search-content", help.Out);
+        Assert.Contains("--regex", help.Out);
+        Assert.Contains("--glob", help.Out);
+
+        // Advanced content options: regex + case sensitivity + glob + context lines + timeout.
+        string advRoot = ws.Dir("advRoot");
+        ws.Write("advRoot/a.cs", "before line\nalpha needle 42\nafter line\n");
+        ws.Write("advRoot/b.txt", "alpha needle 42\n");
+        ws.Write("advRoot/literal.cs", "value a+b here\n");
+        var advanced = RunCli("--json", "search-content", "alpha\\s+needle\\s+42", "--regex", "--case-sensitive",
+            "--glob", "*.cs", "--context", "1", "--timeout-ms", "5000", "--root", advRoot);
+        Assert.Equal(0, advanced.Exit);
+        Assert.Equal("", advanced.Err);
+        using (var doc = JsonDocument.Parse(advanced.Out.Trim()))
+        {
+            JsonElement root = doc.RootElement;
+            Assert.True(root.GetProperty("engine").GetString() is "rg" or "scan");
+            Assert.Equal(1, root.GetProperty("hits").GetArrayLength());
+            JsonElement hit = root.GetProperty("hits")[0];
+            Assert.Equal("a.cs", hit.GetProperty("name").GetString());
+            Assert.Equal(["before line"], hit.GetProperty("contextBefore").EnumerateArray().Select(e => e.GetString() ?? "").ToArray());
+            Assert.Equal(["after line"], hit.GetProperty("contextAfter").EnumerateArray().Select(e => e.GetString() ?? "").ToArray());
+        }
+        var fixedRun = RunCli("--json", "search-content", "a+b", "--regex", "--fixed-strings", "--root", advRoot);
+        Assert.Equal(0, fixedRun.Exit);
+        using (var doc = JsonDocument.Parse(fixedRun.Out.Trim()))
+        {
+            Assert.Equal(1, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.Equal("literal.cs", doc.RootElement.GetProperty("hits")[0].GetProperty("name").GetString());
+        }
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--context", "abc").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--context", "99").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--timeout-ms", "-1").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--glob").Exit);
     }
 
     [Fact]

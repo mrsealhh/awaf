@@ -924,7 +924,7 @@ public sealed class HistoryRedoTests
         Assert.Equal(2, store.SelectionCount);
 
         store.DeleteSelection(permanent: false);
-        await TempWorkspace.WaitAsync(() => !File.Exists(note) && !Directory.Exists(ws.PathOf("profile/data/sub")) && store.CanUndo, 10000);
+        await TempWorkspace.WaitAsync(() => !File.Exists(note) && !Directory.Exists(ws.PathOf("profile/data/sub")) && store.CanUndo && store.Notice.Peek()?.ActionLabel == "撤销", 10000);
         Assert.False(File.Exists(note));
         Assert.False(Directory.Exists(ws.PathOf("profile/data/sub")));
         Assert.Contains("回收站", store.UndoLabel);
@@ -936,7 +936,7 @@ public sealed class HistoryRedoTests
         Assert.Equal(HistoryEntryState.Undoable, entry.State);
 
         await store.UndoAsync();
-        await TempWorkspace.WaitAsync(() => File.Exists(note) && File.Exists(ws.PathOf("profile/data/sub/inner.txt")));
+        await TempWorkspace.WaitAsync(() => File.Exists(note) && File.Exists(ws.PathOf("profile/data/sub/inner.txt")) && store.CanRedo && store.Notice.Peek()?.ActionLabel == "重做");
         Assert.True(File.Exists(note));
         Assert.Equal("keep note", File.ReadAllText(note));
         Assert.Equal("keep inner", File.ReadAllText(ws.PathOf("profile/data/sub/inner.txt")));

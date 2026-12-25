@@ -551,8 +551,10 @@ public sealed class IndexWorkerEngine : IDisposable
             {
                 state = RefreshFull(job, snapshot, usnState);
             }
-            else if (snapshot is not null && dirtyFolders.Length > 0)
+            else if (snapshot is not null && (dirtyFolders.Length > 0 || usnState is not null))
             {
+                // Explicit incremental refresh (full:false) must also advance through the USN journal even
+                // when no watcher dirtied a folder, so persisted checkpoints catch up deterministically.
                 state = RefreshIncremental(job, snapshot, dirtyFolders, usnState);
             }
             else

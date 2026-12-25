@@ -464,8 +464,39 @@ public static class LocalMcpServer
                 IReadOnlyList<string>? roots = OptionalStringList(args, "roots");
                 int? max = OptionalInt(args, "max_results");
                 bool includeHidden = OptionalBool(args, "include_hidden") ?? false;
+                bool regex = OptionalBool(args, "regex") ?? false;
+                bool fixedStrings = OptionalBool(args, "fixed_strings") ?? false;
+                bool caseSensitive = OptionalBool(args, "case_sensitive") ?? false;
+                IReadOnlyList<string>? globs = OptionalStringList(args, "globs");
+                int contextLines = Math.Clamp(OptionalInt(args, "context_lines") ?? 0, 0, 50);
+                int timeoutMs = Math.Clamp(OptionalInt(args, "timeout_ms") ?? 0, 0, 600000);
+                ContentSearchOptions? contentOptions = null;
+                if (regex || fixedStrings || caseSensitive || (globs is { Count: > 0 }) || contextLines > 0 || timeoutMs > 0)
+                {
+                    List<string>? cleanGlobs = null;
+                    if (globs is { Count: > 0 })
+                    {
+                        cleanGlobs = [];
+                        foreach (string? rawGlob in globs)
+                        {
+                            string trimmedGlob = (rawGlob ?? "").Trim();
+                            if (trimmedGlob.Length == 0) continue;
+                            cleanGlobs.Add(trimmedGlob);
+                            if (cleanGlobs.Count >= 32) break;
+                        }
+                    }
+                    contentOptions = new ContentSearchOptions
+                    {
+                        Regex = regex,
+                        FixedStrings = fixedStrings,
+                        CaseSensitive = caseSensitive,
+                        Globs = cleanGlobs is { Count: > 0 } ? cleanGlobs : null,
+                        ContextLines = contextLines,
+                        TimeoutMs = timeoutMs,
+                    };
+                }
                 LocalContentSearchResult result = LocalTools.SearchContent(
-                    query, roots, max ?? LocalTools.DefaultContentMaxResults, includeHidden);
+                    query, roots, max ?? LocalTools.DefaultContentMaxResults, includeHidden, contentOptions);
                 audit.Count = result.Hits.Count;
                 audit.Paths.AddRange(result.Roots.Where(r => !string.IsNullOrWhiteSpace(r)));
                 AuditReadError(audit, result.Error);
@@ -603,7 +634,7 @@ public static class LocalMcpServer
         WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。", true);
         WriteSchemaEnd(w, ["query"]);
 
-        WriteToolStart(w, "awaf_search_content", "只读有界全文内容搜索：按 UTF-8/UTF-16 文本解码扫描文本、代码、Markdown、配置文件，多个关键字按不区分大小写的 AND 匹配（引号内为短语），支持 Awaf 智能筛选 type:/ext:/size:/modified: 作为附加文件筛选。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。");
+        WriteToolStart(w, "awaf_search_content", "只读有界全文内容搜索：优先使用 ripgrep 后端，缺失时透明回退内置扫描；支持多词 AND、引号短语、Awaf 智能筛选 type:/ext:/size:/modified: 以及正则/固定字符串/大小写/glob/上下文/超时等高级选项。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。");
         WriteProperty(w, "query", "string", "要搜索的文件内容关键字（至少一个内容词），可附加 type:/ext:/size:/modified: 筛选，例如 needle ext:cs size:>1kb。");
         w.WriteStartObject("roots");
         w.WriteString("type", "array");
@@ -616,6 +647,12 @@ public static class LocalMcpServer
         w.WriteEndObject();
         WriteIntProperty(w, "max_results", "最多返回的文件命中数量（每个文件最多一条，截断时 truncated 为 true）。", 1, LocalTools.MaxContentMaxResults, LocalTools.DefaultContentMaxResults);
         WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统文件。", false);
+        WriteBoolProperty(w, "regex", "把 query 当作正则表达式匹配（默认按智能筛选 + 多词 AND 字面匹配；与 fixed_strings 同时为 true 时以固定字符串为准）。", false);
+        WriteBoolProperty(w, "fixed_strings", "固定字符串匹配：不解析智能筛选或正则，整个 query 作为单个字面字符串。", false);
+        WriteBoolProperty(w, "case_sensitive", "区分大小写（默认不区分）。", false);
+        WriteStringArrayProperty(w, "globs", "可选 include/exclude glob 规则（例如 *.cs、!bin/**，最多 32 条）。", 32);
+        WriteIntProperty(w, "context_lines", "每个命中附带匹配行前后上下文行数（0 表示不附带）。", 0, 50, 0);
+        WriteIntProperty(w, "timeout_ms", "整体搜索超时毫秒数（0 表示不超时；超时会终止 ripgrep 进程并返回错误）。", 0, 600000, 0);
         WriteSchemaEnd(w, ["query"]);
 
         WriteToolStart(w, "awaf_file_info", "只读读取文件或文件夹的元数据，可选计算常规文件的 SHA-256（最大 64 MB）。");
@@ -744,6 +781,18 @@ public static class LocalMcpServer
         w.WriteString("type", "boolean");
         w.WriteString("description", description);
         w.WriteBoolean("default", defaultValue);
+        w.WriteEndObject();
+    }
+
+    static void WriteStringArrayProperty(Utf8JsonWriter w, string name, string description, int maxItems)
+    {
+        w.WriteStartObject(name);
+        w.WriteString("type", "array");
+        w.WriteString("description", description);
+        w.WriteStartObject("items");
+        w.WriteString("type", "string");
+        w.WriteEndObject();
+        w.WriteNumber("maxItems", maxItems);
         w.WriteEndObject();
     }
 

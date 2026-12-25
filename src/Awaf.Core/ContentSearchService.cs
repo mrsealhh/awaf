@@ -23,6 +23,12 @@ public sealed record ContentSearchHit(
     public long Size => Entry.Size;
     public DateTime Modified => Entry.Modified;
     public FileKind Kind => Entry.Kind;
+
+    /// <summary>Optional context lines before the matching line when <see cref="ContentSearchOptions.ContextLines"/> is set.</summary>
+    public IReadOnlyList<string> ContextBefore { get; init; } = [];
+
+    /// <summary>Optional context lines after the matching line when <see cref="ContentSearchOptions.ContextLines"/> is set.</summary>
+    public IReadOnlyList<string> ContextAfter { get; init; } = [];
 }
 
 /// <summary>Per-root diagnostic snapshot of a content search.</summary>
@@ -501,6 +507,7 @@ public static class ContentSearchService
                         matchLength = Math.Min(matchedTerm.Length, text.Length - matchIndex);
                     }
                     ComputeLineAndColumn(text, matchIndex, out int lineNumber, out int lineStart, out int lineEnd);
+                    ExtractContextLines(text, lineStart, lineEnd, options.ContextLines, out string[] contextBefore, out string[] contextAfter);
                     int column = matchIndex - lineStart + 1;
                     int trimmedStart = lineStart;
                     int trimmedEnd = lineEnd;
@@ -536,7 +543,11 @@ public static class ContentSearchService
                         {
                             hits.Add(new ContentSearchHit(
                                 entry, candidate.Root, candidate.RelativeFolder, lineNumber, column,
-                                snippet, snippetMatchStart, snippetMatchLength, matchedTerm, score));
+                                snippet, snippetMatchStart, snippetMatchLength, matchedTerm, score)
+                            {
+                                ContextBefore = contextBefore,
+                                ContextAfter = contextAfter,
+                            });
                             hitCount = hits.Count;
                             candidate.RootWork.Hits++;
                             reachedMax = hits.Count >= maxResults;
@@ -691,6 +702,56 @@ public static class ContentSearchService
         }
         lineEnd = index;
         while (lineEnd < text.Length && text[lineEnd] != '\r' && text[lineEnd] != '\n') lineEnd++;
+    }
+
+    internal static void ExtractContextLines(
+        string text, int lineStart, int lineEnd, int contextLines,
+        out string[] before, out string[] after)
+    {
+        contextLines = Math.Clamp(contextLines, 0, 50);
+        if (contextLines == 0 || text.Length == 0)
+        {
+            before = [];
+            after = [];
+            return;
+        }
+
+        var beforeList = new List<string>(contextLines);
+        int pos = Math.Clamp(lineStart, 0, text.Length);
+        while (beforeList.Count < contextLines && pos > 0)
+        {
+            int prevEnd = pos;
+            if (prevEnd > 0 && text[prevEnd - 1] == '\n')
+            {
+                prevEnd--;
+                if (prevEnd > 0 && text[prevEnd - 1] == '\r') prevEnd--;
+            }
+            else if (prevEnd > 0 && text[prevEnd - 1] == '\r')
+            {
+                prevEnd--;
+            }
+            int prevStart = prevEnd;
+            while (prevStart > 0 && text[prevStart - 1] != '\n' && text[prevStart - 1] != '\r') prevStart--;
+            beforeList.Add(text.Substring(prevStart, prevEnd - prevStart));
+            if (prevStart == pos) break;
+            pos = prevStart;
+        }
+        beforeList.Reverse();
+        before = beforeList.ToArray();
+
+        var afterList = new List<string>(contextLines);
+        int next = Math.Clamp(lineEnd, 0, text.Length);
+        while (afterList.Count < contextLines && next < text.Length)
+        {
+            if (next < text.Length && text[next] == '\r') next++;
+            if (next < text.Length && text[next] == '\n') next++;
+            if (next >= text.Length) break;
+            int end = next;
+            while (end < text.Length && text[end] != '\r' && text[end] != '\n') end++;
+            afterList.Add(text.Substring(next, end - next));
+            next = end;
+        }
+        after = afterList.ToArray();
     }
 
     internal static void BuildSnippet(

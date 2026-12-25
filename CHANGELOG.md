@@ -77,6 +77,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **AwAUI 0.3.16**: upgraded package references from 0.2.26 (removed obsolete `UsePlatformDetect()` / `UseDefaultTextEngine()` calls, added a `AppPaths` alias for the new `AwAUI.Platform.AppPaths`). About/settings/footer/home/sidebar version labels now read the live assembly versions (`CurrentVersionText` / `CurrentAwAuiVersionText`) instead of hardcoded `v0.15.0` / `AwAUI 0.2.26` strings.
 - **Tests**: 2 new `WindowFrameFixTests` (full-window client rect while attached, native frame restored after dispose, duplicate-attach rejection, headless safety) plus the 3 tray/session regression groups; full suite **1073 / 1073** pass; Release 0 warnings / 0 errors; live smoke verified edge-to-edge chrome with no outer frame, preserved DWM shadow, native hit-test codes (caption / resize / min / max / close), stable maximize/restore sizing and dynamic v0.15.2 version labels.
 
+## [0.17.0] - 2026-12-25
+
+**Vega milestone: fastest local search (NTFS USN/MFT + ripgrep), general MCP file-operation gateway with policy & audit ledger, one-click AI integration, resident Agent Broker and AI activity statistics (seven parallel workstreams).**
+
+### Added / Changed
+
+- **Search core**: NTFS USN/MFT fast path for drive roots with incremental journal catch-up (including explicit `refresh(full:false)` catch-up), persisted journalId/nextUsn checkpoint, directory rename descendant relocation and safe fallback for non-elevated/non-NTFS/subfolders (`--no-usn`, engine status diagnostics); ripgrep backend resolves `AWAF_RG_PATH`/sidecar `rg.exe`/PATH, streams `--json`, supports literal/regex/fixed/case/glob/context/timeout/cancel with process-tree kill, and transparently falls back to `ContentSearchService`; MCP `awaf_search_content` and CLI `search-content` expose `regex`/`fixed_strings`/`case_sensitive`/`globs`/`context_lines`/`timeout_ms` options with `contextBefore`/`contextAfter` result fields and `engine` diagnostics; wired into Quick Search content mode; release/installer bundles optional rg.exe sidecar.
+- **MCP write tools + policy + audit**: 14 tools (7 existing read/search + `awaf_create_folder/create_file/write_text/copy/move/rename/delete`), `dry_run`, confirmations, conflict policies, allowed-root/protected-path enforcement, permanent-delete gate, recycle-bin default; default read-only; new settings UI for allow-write/permanent-delete/audit/allowed roots and Persist preservation; metadata-only JSONL ledger at `%LOCALAPPDATA%\Awaf\agent\ledger.jsonl` with clientInfo/parent-process attribution, search queries, target paths, duration/status/blocked/dryRun (no file contents or full args).
+- **Resident Agent Broker**: per-user current-user-only named pipe server `--agent-broker` (no TCP/ports/network), shared MCP sessions/hot cache/audit writes, 60s idle exit, singleton guard; per-connection options factory reloads persisted settings so new sessions pick up permission/audit changes without restarting the broker; `--allow-write`/`--no-audit` overrides run directly in-process to guarantee exact session policy; `--mcp` auto-connects/spawns broker and transparently falls back to direct in-process server (`--no-broker`).
+- **One-click AI integration**: detects Claude Code / Codex CLI / Cursor / Gemini CLI, backs up then merges JSON `mcpServers.awaf`/managed TOML table, writes Awaf Skill/instruction managed blocks, Settings "AI 集成与 MCP" section + command palette, copy manual snippet, remove only Awaf-managed content.
+- **AI activity statistics**: tolerant JSONL aggregation for 24h/7d/30d by client/tool with calls/search/read/write/delete, failures/blocked, bytes, P50/P95, hourly/daily timeline and recent entries; full-window "AI 活动" overlay with sidebar + palette entry, report copy (JSON/CSV), confirm-clear, mutual exclusion with other overlays.
+- **Quality**: 63 new tests in this release; full suite **1172 / 1172** pass; Release build 0 warnings / 0 errors; 30 screenshots (including AI integration/MCP settings and AI activity) regenerated with zero diagnostics; real Windows verification: `C:\` USN/MFT full build, NTFS VHD real-USN incremental create / directory rename subtree / delete, rg 15.0.0 sidecar/env/PATH resolution + missing-rg scan fallback + advanced options, MCP 14 tools / write policy / pollution-free audit ledger, broker concurrent clients + idle exit, installer 0.17.0 install/uninstall with rg.exe.
+
 ## [0.16.3] - 2026-12-24
 
 **Orion patch: collapsible sidebar sections with persisted state.**
@@ -634,7 +647,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.16.3...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.17.0
 [0.16.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.3
 [0.16.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.2
 [0.16.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.1

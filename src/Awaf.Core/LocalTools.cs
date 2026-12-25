@@ -106,7 +106,14 @@ public sealed record LocalContentSearchHit(
     int Column,
     string Snippet,
     string MatchedTerm,
-    int Score);
+    int Score)
+{
+    /// <summary>Optional context lines before the matching line (when context_lines / --context is requested).</summary>
+    public IReadOnlyList<string> ContextBefore { get; init; } = [];
+
+    /// <summary>Optional context lines after the matching line (when context_lines / --context is requested).</summary>
+    public IReadOnlyList<string> ContextAfter { get; init; } = [];
+}
 
 public sealed record LocalContentSearchResult(
     string Query,
@@ -689,7 +696,11 @@ public static class LocalTools
                 hit.Column,
                 hit.Snippet,
                 hit.MatchedTerm,
-                hit.Score));
+                hit.Score)
+            {
+                ContextBefore = hit.ContextBefore,
+                ContextAfter = hit.ContextAfter,
+            });
         }
 
         return new LocalContentSearchResult(
@@ -1354,6 +1365,7 @@ public static class LocalJson
         {
             w.WriteStartObject();
             w.WriteString("query", result.Query);
+            w.WriteString("engine", result.Engine);
             w.WriteStartArray("terms");
             foreach (string term in result.Terms) w.WriteStringValue(term);
             w.WriteEndArray();
@@ -1408,6 +1420,12 @@ public static class LocalJson
                 w.WriteNumber("column", hit.Column);
                 w.WriteString("snippet", hit.Snippet);
                 w.WriteString("matchedTerm", hit.MatchedTerm);
+                w.WriteStartArray("contextBefore");
+                foreach (string line in hit.ContextBefore) w.WriteStringValue(line);
+                w.WriteEndArray();
+                w.WriteStartArray("contextAfter");
+                foreach (string line in hit.ContextAfter) w.WriteStringValue(line);
+                w.WriteEndArray();
                 w.WriteNumber("score", hit.Score);
                 w.WriteEndObject();
             }

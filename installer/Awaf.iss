@@ -1,11 +1,14 @@
 ; Inno Setup script for Awaf (Awa File Explorer).
-; Build: ISCC.exe installer\Awaf.iss /DAwafExe=artifacts\publish-aot\Awaf.exe /DAwafVersion=0.16.3
+; Build: ISCC.exe installer\Awaf.iss /DAwafExe=artifacts\publish-aot\Awaf.exe /DAwafVersion=0.17.0 /DRgExe=artifacts\rg.exe
 
 #ifndef AwafVersion
-#define AwafVersion "0.16.3"
+#define AwafVersion "0.17.0"
 #endif
 #ifndef AwafExe
 #define AwafExe "..\artifacts\publish-aot\Awaf.exe"
+#endif
+#ifndef RgExe
+#define RgExe "..\artifacts\rg.exe"
 #endif
 
 [Setup]
@@ -47,6 +50,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#AwafExe}"; DestDir: "{app}"; DestName: "Awaf.exe"; Flags: ignoreversion
+Source: "{#RgExe}"; DestDir: "{app}"; DestName: "rg.exe"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; DestName: "THIRD-PARTY-NOTICES.md"; Flags: ignoreversion
 

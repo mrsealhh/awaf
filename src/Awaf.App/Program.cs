@@ -40,6 +40,9 @@ public static class Program
             var brokerOptions = new AgentBrokerOptions
             {
                 McpOptions = brokerMcpOptions,
+                // Re-read settings for every new connection so settings UI changes apply to new MCP
+                // client sessions even while the resident broker process stays alive.
+                McpOptionsFactory = () => BuildMcpOptions(SettingsStore.LoadReadOnly(AppPaths.SettingsFile), args),
                 IdleTimeout = AgentBroker.ResolveIdleTimeout(AgentBroker.ParseIdleSecondsArgument(args)),
             };
             using var brokerCts = new CancellationTokenSource();
@@ -73,7 +76,8 @@ public static class Program
             if (args.Length > 1 && (args[1] is "--help" or "-h"))
             {
                 Console.WriteLine("Awaf 本地 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。");
-                Console.WriteLine("用法：Awaf.exe --mcp [--allow-write] [--no-audit]");
+                Console.WriteLine("用法：Awaf.exe --mcp [--allow-write] [--no-audit] [--no-broker] [--idle-seconds N]");
+                Console.WriteLine("默认通过当前用户命名管道连接常驻 Agent Broker（懒启动，空闲 60 秒退出）；--no-broker 或策略参数覆盖时直接进程内运行。");
                 Console.WriteLine("只读工具：awaf_list_directory、awaf_search_files、awaf_global_search、awaf_search_content、awaf_file_info、awaf_read_text、awaf_list_archive");
                 Console.WriteLine("写入工具（需要设置 McpAllowWrite 或 --allow-write）：awaf_create_folder、awaf_create_file、awaf_write_text、awaf_copy、awaf_move、awaf_rename、awaf_delete");
                 Console.WriteLine("写入范围由 McpAllowedRoots 限制；永久删除需要 McpAllowPermanentDelete；审计记录写入本地 ledger.jsonl（--no-audit 可关闭）。");
@@ -82,9 +86,13 @@ public static class Program
             AwafSettings mcpSettings = SettingsStore.LoadReadOnly(AppPaths.SettingsFile);
             McpServerOptions mcpOptions = BuildMcpOptions(mcpSettings, args);
             bool noBroker = false;
+            bool hasPolicyOverride = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (string.Equals(args[i], "--no-broker", StringComparison.OrdinalIgnoreCase)) noBroker = true;
+                else if (string.Equals(args[i], "--allow-write", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(args[i], "--no-audit", StringComparison.OrdinalIgnoreCase))
+                    hasPolicyOverride = true;
             }
             double? idleSecondsArg = AgentBroker.ParseIdleSecondsArgument(args);
             try
@@ -100,7 +108,9 @@ public static class Program
             using var stdout = Console.OpenStandardOutput();
             using var reader = new StreamReader(stdin, new System.Text.UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
             using var writer = new StreamWriter(stdout, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
-            bool brokerDisabled = noBroker || AgentBroker.IsBrokerDisabledByEnvironment() || !OperatingSystem.IsWindows();
+            // Policy override flags (--allow-write / --no-audit) must apply to this exact session, so they bypass
+            // the shared resident broker and run directly in-process where BuildMcpOptions honors them.
+            bool brokerDisabled = noBroker || hasPolicyOverride || AgentBroker.IsBrokerDisabledByEnvironment() || !OperatingSystem.IsWindows();
             if (!brokerDisabled)
             {
                 var spawnArgs = new List<string>();

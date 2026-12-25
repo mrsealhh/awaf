@@ -1,6 +1,7 @@
 param(
-    [string]$Version = "0.16.3",
+    [string]$Version = "0.17.0",
     [string]$PublishDir = "artifacts\publish-aot",
+    [string]$RipgrepExe = "artifacts\rg.exe",
     [switch]$SkipPublish
 )
 
@@ -37,7 +38,16 @@ if (-not (Test-Path $exe)) {
     exit 2
 }
 
-& $iscc "installer\Awaf.iss" "/DAwafExe=$exe" "/DAwafVersion=$Version" | Out-Host
+$rgArgs = @()
+$rgPath = if ([System.IO.Path]::IsPathRooted($RipgrepExe)) { $RipgrepExe } else { Join-Path $root $RipgrepExe }
+if (Test-Path $rgPath) {
+    $rgArgs = @("/DRgExe=$((Resolve-Path $rgPath).Path)")
+    Write-Host "Bundling ripgrep sidecar: $((Resolve-Path $rgPath).Path)"
+} else {
+    Write-Host "Ripgrep sidecar not provided; installer builds without rg.exe (scan fallback remains)."
+}
+
+& $iscc "installer\Awaf.iss" "/DAwafExe=$exe" "/DAwafVersion=$Version" @rgArgs | Out-Host
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $setup = Join-Path $root "artifacts\Awaf-Setup.exe"

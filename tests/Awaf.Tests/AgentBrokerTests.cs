@@ -398,6 +398,69 @@ public class AgentBrokerTests
     }
 
     [Fact]
+    public async Task Broker_OptionsFactory_ReloadsPerConnectionPolicy()
+    {
+        using var ws = new TempWorkspace("broker-factory");
+        string pipeName = UniquePipe("factory");
+        TimeSpan idle = TimeSpan.FromSeconds(2);
+        string targetDir = ws.PathOf("created");
+        bool allowWrite = false;
+        var baseOptions = new McpServerOptions
+        {
+            AllowWrite = false,
+            AllowedRoots = [ws.Root],
+            AuditEnabled = false,
+            ParentProcessNameResolver = _ => "factory-parent",
+        };
+        var brokerOptions = new AgentBrokerOptions
+        {
+            PipeName = pipeName,
+            IdleTimeout = idle,
+            McpOptions = baseOptions,
+            McpOptionsFactory = () => new McpServerOptions
+            {
+                AllowWrite = allowWrite,
+                AllowedRoots = [ws.Root],
+                AuditEnabled = false,
+                ParentProcessNameResolver = _ => "factory-parent",
+            },
+        };
+
+        Task<int> brokerTask = AgentBrokerServer.RunAsync(brokerOptions, idle, CancellationToken.None);
+        try
+        {
+            await WaitForPipeReadyAsync(pipeName);
+            string args = $"{{\"path\":{J(targetDir)}}}";
+            var denied = RunProxyWithOptions(
+                ProxyOptions(pipeName),
+                Initialize("\"1:init\"", "client-1", "1.0.0"),
+                ToolCall("awaf_create_folder", args, "\"1:call\""));
+            Assert.True(denied.Handled);
+            Assert.False(Directory.Exists(targetDir));
+            List<JsonElement> deniedMessages = ParseLines(denied.Output);
+            Assert.True(deniedMessages[1].GetProperty("result").GetProperty("isError").GetBoolean());
+
+            allowWrite = true;
+            var allowed = RunProxyWithOptions(
+                ProxyOptions(pipeName),
+                Initialize("\"2:init\"", "client-2", "1.0.0"),
+                ToolCall("awaf_create_folder", args, "\"2:call\""));
+            Assert.True(allowed.Handled);
+            Assert.True(Directory.Exists(targetDir));
+            List<JsonElement> allowedMessages = ParseLines(allowed.Output);
+            Assert.False(allowedMessages[1].GetProperty("result").GetProperty("isError").GetBoolean());
+
+            Assert.True(await CompletesWithinAsync(brokerTask, 8000), "Broker did not exit after idle timeout.");
+            Assert.Equal(0, await brokerTask);
+        }
+        finally
+        {
+            if (!brokerTask.IsCompleted)
+                await EnsureCompletedAsync(brokerTask);
+        }
+    }
+
+    [Fact]
     public void PipeNaming_IdleTimeout_AndDisableFlags_RespectOverridesAndEnvironment()
     {
         string defaultPipe = AgentBroker.DefaultPipeName();

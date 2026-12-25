@@ -297,6 +297,15 @@ public sealed class RipgrepSearchServiceTests
         Assert.Equal(1, contextHit.LineNumber);
         Assert.Equal(7, contextHit.Column);
         Assert.Contains("needle", contextHit.Snippet);
+        Assert.Empty(contextHit.ContextBefore);
+        Assert.Equal(["first"], contextHit.ContextAfter);
+        ContentSearchOutcome contextFallback = RipgrepSearchService.Search(
+            ws.Root, "needle", Opt(rgPath: ws.PathOf("missing-rg.exe"), contextLines: 2));
+        Assert.True(contextFallback.Succeeded, contextFallback.Error);
+        Assert.Equal("scan", contextFallback.Engine);
+        ContentSearchHit fallbackHit = contextFallback.Hits.Single(h => h.Name == "a.cs");
+        Assert.Empty(fallbackHit.ContextBefore);
+        Assert.Equal(["first"], fallbackHit.ContextAfter);
 
         ContentSearchOutcome sized = RipgrepSearchService.Search(
             ws.Root, "needle", Opt(rgPath: rgPath, maxFileSizeBytes: 1000));
@@ -437,5 +446,20 @@ public sealed class RipgrepSearchServiceTests
         Assert.True(globScan.Succeeded, globScan.Error);
         Assert.Equal(["b.txt"], globRg.Hits.Select(h => h.Name).ToArray());
         Assert.Equal(["b.txt"], globScan.Hits.Select(h => h.Name).ToArray());
+
+        string contextRoot = ws.Dir("context-root");
+        ws.Write("context-root/note.txt", "before line\nneedle here\nafter line\n");
+        LocalContentSearchResult contextRg = LocalTools.SearchContent(
+            "needle", [contextRoot], 50, false,
+            new ContentSearchOptions { ContextLines = 1, RipgrepPath = hasRg ? rgPath : missing });
+        LocalContentSearchResult contextScan = LocalTools.SearchContent(
+            "needle", [contextRoot], 50, false,
+            new ContentSearchOptions { ContextLines = 1, RipgrepPath = missing });
+        Assert.True(contextRg.Succeeded, contextRg.Error);
+        Assert.True(contextScan.Succeeded, contextScan.Error);
+        Assert.Equal(["before line"], contextRg.Hits[0].ContextBefore);
+        Assert.Equal(["after line"], contextRg.Hits[0].ContextAfter);
+        Assert.Equal(["before line"], contextScan.Hits[0].ContextBefore);
+        Assert.Equal(["after line"], contextScan.Hits[0].ContextAfter);
     }
 }

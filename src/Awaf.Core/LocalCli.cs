@@ -16,6 +16,8 @@ public static class LocalCli
           Awaf.exe --cli [--json] search <root> <query...> [--max N] [--hidden]
           Awaf.exe --cli [--json] search-all <query...> [--root DIR]... [--max N] [--hidden] [--no-index]
           Awaf.exe --cli [--json] search-content <query...> [--root DIR]... [--max N] [--hidden]
+                                    [--regex | --fixed-strings] [--case-sensitive] [--glob PATTERN]...
+                                    [--context N] [--timeout-ms N]
           Awaf.exe --cli [--json] info <path> [--hash]
           Awaf.exe --cli [--json] read <path> [--max-chars N]
           Awaf.exe --cli [--json] archive <path> [--limit N]
@@ -29,6 +31,12 @@ public static class LocalCli
           --max N         搜索命中数量上限（search/search-all 默认 100 最大 500；search-content 默认 50 最大 200）
           --root DIR      搜索根目录，可重复指定（最多 16 个；search-all/search-content 默认所有就绪的固定磁盘）
           --no-index      全局搜索不复用持久化索引（只直接扫描；默认只读复用新鲜索引，从不写入索引）
+          --regex         内容搜索按正则表达式匹配（默认智能筛选 + 多词 AND 字面匹配）
+          --fixed-strings 内容搜索按单个固定字符串匹配（不解析筛选/正则）
+          --case-sensitive 内容搜索区分大小写
+          --glob PATTERN  内容搜索 include/exclude glob（可重复，最多 32 条，例如 *.cs 或 !bin/**）
+          --context N     内容搜索附带匹配行前后 N 行上下文（0-50，默认 0）
+          --timeout-ms N  内容搜索整体超时毫秒数（0-600000，默认 0 不超时）
           --max-chars N   文本字符数量上限（默认 4000 最大 16000）
           --hash          计算 SHA-256（常规文件，最大 64 MB）
           -h, --help      显示此帮助
@@ -213,20 +221,56 @@ public static class LocalCli
     static int RunSearchContent(string[] args, bool json, TextWriter stdout, TextWriter stderr)
     {
         var multi = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        if (!TryParseArguments(args, ["--hidden"], ["--root", "--max"], out var positionals, out var flags, out var values, out string parseError, multi))
+        if (!TryParseArguments(args, ["--hidden", "--regex", "--fixed-strings", "--case-sensitive"],
+            ["--root", "--max", "--glob", "--context", "--timeout-ms"],
+            out var positionals, out var flags, out var values, out string parseError, multi))
             return UsageError(stdout, stderr, json, parseError);
         if (positionals.Count == 0)
             return UsageError(stdout, stderr, json, "search-content 需要搜索内容关键字参数。");
         if (!TryGetPositiveInt(values, "--max", out int max, out string optionError))
             return UsageError(stdout, stderr, json, optionError);
+        if (!TryGetRangedInt(values, "--context", 0, 50, out int contextLines, out optionError))
+            return UsageError(stdout, stderr, json, optionError);
+        if (!TryGetRangedInt(values, "--timeout-ms", 0, 600000, out int timeoutMs, out optionError))
+            return UsageError(stdout, stderr, json, optionError);
 
         multi.TryGetValue("--root", out List<string>? roots);
+        var globs = new List<string>();
+        if (multi.TryGetValue("--glob", out List<string>? rawGlobs))
+        {
+            foreach (string rawGlob in rawGlobs)
+            {
+                string trimmedGlob = rawGlob.Trim();
+                if (trimmedGlob.Length == 0)
+                    return UsageError(stdout, stderr, json, "选项 --glob 的值不能为空。");
+                if (globs.Count >= 32)
+                    return UsageError(stdout, stderr, json, "选项 --glob 最多指定 32 条。");
+                globs.Add(trimmedGlob);
+            }
+        }
+        bool regex = flags.Contains("--regex");
+        bool fixedStrings = flags.Contains("--fixed-strings");
+        bool caseSensitive = flags.Contains("--case-sensitive");
+        ContentSearchOptions? contentOptions = null;
+        if (regex || fixedStrings || caseSensitive || globs.Count > 0 || contextLines > 0 || timeoutMs > 0)
+        {
+            contentOptions = new ContentSearchOptions
+            {
+                Regex = regex,
+                FixedStrings = fixedStrings,
+                CaseSensitive = caseSensitive,
+                Globs = globs.Count > 0 ? globs : null,
+                ContextLines = contextLines,
+                TimeoutMs = timeoutMs,
+            };
+        }
         string query = string.Join(' ', positionals);
         LocalContentSearchResult result = LocalTools.SearchContent(
             query,
             roots,
             max > 0 ? max : LocalTools.DefaultContentMaxResults,
-            flags.Contains("--hidden"));
+            flags.Contains("--hidden"),
+            contentOptions);
         if (!result.Succeeded)
             return ToolError(stdout, stderr, json, result.Error ?? "内容搜索失败。");
 
@@ -254,7 +298,9 @@ public static class LocalCli
         foreach (LocalContentSearchHit hit in result.Hits)
         {
             stdout.WriteLine($"{hit.Path}:{hit.Line}:{hit.Column}");
+            foreach (string line in hit.ContextBefore) stdout.WriteLine($"  {line}");
             stdout.WriteLine($"  {hit.Snippet}");
+            foreach (string line in hit.ContextAfter) stdout.WriteLine($"  {line}");
         }
         return 0;
     }
@@ -437,6 +483,20 @@ public static class LocalCli
         if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) || value <= 0)
         {
             error = $"选项 {option} 的值必须是正整数：{raw}";
+            return false;
+        }
+        result = value;
+        return true;
+    }
+
+    static bool TryGetRangedInt(Dictionary<string, string> values, string option, int min, int max, out int result, out string error)
+    {
+        result = 0;
+        error = "";
+        if (!values.TryGetValue(option, out string? raw)) return true;
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) || value < min || value > max)
+        {
+            error = $"选项 {option} 的值必须是 {min}-{max} 的整数：{raw}";
             return false;
         }
         result = value;

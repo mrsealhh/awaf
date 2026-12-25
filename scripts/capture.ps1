@@ -33,6 +33,8 @@ $shots = @(
     @{ Name = "screenshot-command-dark.png";   Scene = "command";   Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-context-dark.png";   Scene = "context";   Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-settings-dark.png";  Scene = "settings";  Theme = "dark";  Accent = "aurora" },
+    @{ Name = "screenshot-settings-agent-dark.png"; Scene = "settings-agent"; Theme = "dark"; Accent = "aurora" },
+    @{ Name = "screenshot-agent-activity-dark.png"; Scene = "agent-activity"; Theme = "dark"; Accent = "aurora" },
     @{ Name = "screenshot-theme-dark.png";     Scene = "theme";     Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-history-dark.png";   Scene = "history";   Theme = "dark";  Accent = "aurora" },
     @{ Name = "screenshot-minimal-dark.png";   Scene = "minimal";   Theme = "dark";  Accent = "aurora" },

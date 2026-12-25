@@ -362,7 +362,7 @@ public sealed class NativeMenuAndConflictTests
         app.Pump(3);
         Assert.NotNull(app.FindById("place-paste"));
         app.Click(app.RequireById("place-paste"));
-        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(target, "Alpha.txt"))));
+        Assert.True(app.WaitUntil(() => File.Exists(Path.Combine(target, "Alpha.txt")) && store.HistoryEntries.Count > 0 && !store.ActiveTasks.Any()));
         app.Pump(3);
         Assert.Equal("alpha", File.ReadAllText(Path.Combine(target, "Alpha.txt")));
         Assert.Equal(0, app.ErrorCount);

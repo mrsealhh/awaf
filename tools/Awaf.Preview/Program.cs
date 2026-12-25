@@ -35,7 +35,12 @@ public static class Program
 
         AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
         AwAUI.UI.Reactive.DefaultDispatcher = null;
-        var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        AgentIntegrationService? previewAgentIntegration = scene == "settings-agent"
+            ? new AgentIntegrationService(@"C:\Users\Awaf", @"C:\Program Files\Awaf\Awaf.exe",
+                Path.Combine(Path.GetTempPath(), "awaf-preview-agent-backups"))
+            : null;
+        var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
+            agentIntegration: previewAgentIntegration);
         store.IsLight.Value = theme == "light";
         store.Accent.Value = accent;
 
@@ -50,6 +55,7 @@ public static class Program
         var clock = new ManualUIClock();
         int errorCount = 0;
         int warningCount = 0;
+        UIHost? hostRef = null;
 
         var lifetime = new SingleViewApplicationLifetime(window, platform, renderer, CreateTextEngine())
         {
@@ -63,6 +69,7 @@ public static class Program
                     else if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
                 };
                 host.UseFluentTheme();
+                hostRef = host;
                 store.RegisterHost(host.Root);
             },
         };
@@ -96,6 +103,8 @@ public static class Program
             }
         }
 
+        string? previewLedger = null;
+        byte[]? previewLedgerBackup = null;
         switch (scene)
         {
             case "home":
@@ -208,6 +217,58 @@ public static class Program
             case "settings":
                 store.OpenSettings();
                 break;
+            case "settings-agent":
+                store.OpenSettings();
+                Pump(platform, clock, 4);
+                ScrollSettingsTo("settings-agent-section", 16);
+                break;
+            case "agent-activity":
+            {
+                string ledgerDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Awaf", "agent");
+                Directory.CreateDirectory(ledgerDir);
+                previewLedger = Path.Combine(ledgerDir, "ledger.jsonl");
+                if (File.Exists(previewLedger)) previewLedgerBackup = File.ReadAllBytes(previewLedger);
+                File.WriteAllBytes(previewLedger, []);
+                DateTime now = DateTime.UtcNow;
+                void AddRecord(string client, string tool, string category, string operation, string? query, string? path,
+                    int count, long bytes, double durationMs, bool success, bool blocked, bool dryRun, int minutesAgo)
+                {
+                    AgentLedger.Append(previewLedger, new AgentAuditRecord
+                    {
+                        TimestampUtc = now.AddMinutes(-minutesAgo),
+                        SessionId = "preview-session-" + client.Replace(" ", "-"),
+                        Client = client,
+                        ClientVersion = "1.0.0",
+                        ParentProcess = client,
+                        ProcessId = 1000 + Math.Abs(client.GetHashCode() % 500),
+                        Tool = tool,
+                        Category = category,
+                        Operation = operation,
+                        Query = query,
+                        Paths = path is null ? [] : [path],
+                        Count = count,
+                        Bytes = bytes,
+                        DurationMs = durationMs,
+                        Success = success,
+                        Blocked = blocked,
+                        DryRun = dryRun,
+                        Error = success ? null : "路径不在允许写入的根目录内",
+                    });
+                }
+                AddRecord("Claude Code", "awaf_search_content", "search", "search", "needle ext:cs", @"D:\Work", 12, 0, 24.6, true, false, false, 8);
+                AddRecord("Claude Code", "awaf_read_text", "read", "read", null, @"D:\Work\src\Program.cs", 1, 2048, 3.2, true, false, false, 7);
+                AddRecord("Claude Code", "awaf_write_text", "write", "write", null, @"D:\Work\src\Program.cs", 1, 4096, 12.8, true, false, false, 6);
+                AddRecord("Claude Code", "awaf_delete", "write", "delete", null, @"D:\Work\tmp\old.log", 1, 0, 2.1, false, true, false, 5);
+                AddRecord("Codex CLI", "awaf_global_search", "search", "search", "report ext:pdf", @"C:\", 5, 0, 48.3, true, false, false, 22);
+                AddRecord("Codex CLI", "awaf_copy", "write", "copy", null, @"D:\Work\docs\report.pdf", 3, 12582912, 132.4, true, false, true, 20);
+                AddRecord("Cursor", "awaf_search_files", "search", "search", "theme", @"D:\Work", 7, 0, 15.9, true, false, false, 55);
+                AddRecord("Gemini CLI", "awaf_list_directory", "list", "list", null, @"D:\Work", 24, 0, 6.4, true, false, false, 90);
+                store.AgentLedgerPathOverride = previewLedger;
+                store.OpenAgentActivity();
+                WaitUntil(platform, clock, () => !store.AgentActivityLoading.Peek() && store.AgentActivitySnapshot is not null, 6000);
+                Pump(platform, clock, 3);
+                break;
+            }
             case "content":
                 store.SetQuickSearchRoots(folder);
                 store.OpenQuickSearch();
@@ -360,8 +421,42 @@ public static class Program
         string? dir = Path.GetDirectoryName(fullOutput);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         PngCodec.Save(framebuffer, fullOutput);
+        if (previewLedger is not null)
+        {
+            try
+            {
+                if (previewLedgerBackup is not null) File.WriteAllBytes(previewLedger, previewLedgerBackup);
+                else File.Delete(previewLedger);
+            }
+            catch { }
+        }
         Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, scene={scene}, theme={theme}, accent={accent}, warnings={warningCount}, errors={errorCount})");
         return errorCount == 0 && warningCount == 0 ? 0 : 1;
+
+        IEnumerable<Element> Elements()
+        {
+            if (hostRef is null) yield break;
+            var stack = new Stack<Element>();
+            stack.Push(hostRef.Root.RootElement);
+            while (stack.Count > 0)
+            {
+                Element element = stack.Pop();
+                yield return element;
+                for (int i = element.Children.Count - 1; i >= 0; i--) stack.Push(element.Children[i]);
+            }
+        }
+
+        void ScrollSettingsTo(string targetId, double topPadding)
+        {
+            Element? target = Elements().FirstOrDefault(e => e.Id == targetId);
+            Element? scroll = Elements().FirstOrDefault(e => e.Classes.Contains("settings-scroll"));
+            var controller = scroll?.ScrollController ?? scroll?.GetScrollContainer();
+            if (target is null || scroll is null || controller is null) return;
+            double desired = target.BoundingRect.Y + controller.OffsetY - scroll.BoundingRect.Y - topPadding;
+            desired = Math.Clamp(desired, 0, Math.Max(0, controller.MaxOffset.Y));
+            _ = controller.ScrollTo(controller.OffsetX, desired, AwAUI.UI.ScrollAnimation.Instant);
+            Pump(platform, clock, 3);
+        }
 
         string? Option(string flag)
         {

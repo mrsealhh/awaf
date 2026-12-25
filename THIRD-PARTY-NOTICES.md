@@ -15,6 +15,7 @@ dispatcher-aware stores, verification scripts) informed the project structure.
 | [xUnit.net](https://xunit.net/) | 2.9.3 | Apache-2.0 | Automated tests |
 | [.NET](https://dotnet.microsoft.com/) | 10 (built with .NET 11 SDK) | MIT | Runtime, BCL, NativeAOT toolchain |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | 6 | Inno Setup License | Build-time installer compiler only; not bundled as source or runtime dependency |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg.exe` sidecar) | 15.0.0 | MIT / Unlicense (bundles PCRE2, BSD-3-Clause) | Optional fast full-text content search sidecar installed beside Awaf.exe; missing binary falls back to Awaf's built-in scan engine |
 
 The application icon is derived from the project-supplied "未来玻璃感轨道文件夹图标" artwork. The original
 file is kept at [`docs/assets/icon-source.png`](docs/assets/icon-source.png); transparent PNG and `.ico`

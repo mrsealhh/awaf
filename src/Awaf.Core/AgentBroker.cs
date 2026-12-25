@@ -28,6 +28,13 @@ public sealed class AgentBrokerOptions
     public IReadOnlyList<string> SpawnArguments { get; init; } = [];
 
     /// <summary>
+    /// Optional per-connection options factory. When set, the broker calls it for every new connection so
+    /// persisted settings changes take effect for new MCP sessions without restarting the resident broker.
+    /// Falls back to <see cref="McpOptions"/> when null or when the factory throws.
+    /// </summary>
+    public Func<McpServerOptions>? McpOptionsFactory { get; init; }
+
+    /// <summary>
     /// Optional test hook that starts the broker process. Receives the resolved pipe name and the full
     /// argument list (including the leading <c>--agent-broker</c>). Returning null disables spawning.
     /// </summary>
@@ -179,7 +186,7 @@ public static class AgentBrokerServer
             var connections = new ConcurrentDictionary<Task, byte>();
             var streams = new ConcurrentDictionary<NamedPipeServerStream, byte>();
 
-            async Task HandleConnectionAsync(NamedPipeServerStream stream, McpServerOptions mcpOptions, CancellationToken token)
+            async Task HandleConnectionAsync(NamedPipeServerStream stream, CancellationToken token)
             {
                 try
                 {
@@ -187,11 +194,17 @@ public static class AgentBrokerServer
                     {
                         using var reader = new StreamReader(stream, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
                         using var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+                        McpServerOptions connectionOptions = options.McpOptions;
+                        if (options.McpOptionsFactory is not null)
+                        {
+                            try { connectionOptions = options.McpOptionsFactory() ?? connectionOptions; }
+                            catch { /* Keep the broker's last known options. */ }
+                        }
                         await Task.Run(() =>
                         {
                             try
                             {
-                                LocalMcpServer.Run(reader, writer, null, mcpOptions, token);
+                                LocalMcpServer.Run(reader, writer, null, connectionOptions, token);
                             }
                             catch
                             {
@@ -326,7 +339,7 @@ public static class AgentBrokerServer
                         break;
                     }
                     streams.TryAdd(connectionStream, 0);
-                    Task task = Task.Run(() => HandleConnectionAsync(connectionStream, options.McpOptions, serverCts.Token), CancellationToken.None);
+                    Task task = Task.Run(() => HandleConnectionAsync(connectionStream, serverCts.Token), CancellationToken.None);
                     connections.TryAdd(task, 0);
                     _ = task.ContinueWith(static (t, state) =>
                     {
