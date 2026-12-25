@@ -22,6 +22,12 @@ public sealed class QuickSearchOverlay : Component
         var contentResults = store.QuickSearchContentResults.Value;
         _ = store.QuickSearchContentScannedFiles.Value;
         bool contentMode = mode == QuickSearchMode.Content;
+        bool contentRegex = store.QuickSearchContentRegex.Value;
+        bool contentCaseSensitive = store.QuickSearchContentCaseSensitive.Value;
+        bool contentFixed = store.QuickSearchContentFixed.Value;
+        int contentContextLines = Math.Clamp(store.QuickSearchContentContextLines.Value, 0, AwafStore.MaxQuickSearchContentContextLines);
+        string contentGlobs = store.QuickSearchContentGlobs.Value;
+        string contentOptionsSummary = store.QuickSearchContentOptionsSummary;
         int resultCount = contentMode ? contentResults.Count : results.Count;
         bool loading = store.QuickSearchLoading.Value;
         bool indexing = store.QuickSearchIndexing.Value;
@@ -103,6 +109,115 @@ public sealed class QuickSearchOverlay : Component
             ],
         };
 
+        Div? contentOptionsBar = null;
+        if (contentMode)
+        {
+            Button regexButton = Ui.Button(
+                "quick-search-opt-regex",
+                "正则",
+                e =>
+                {
+                    e.StopPropagation();
+                    store.ToggleQuickSearchContentRegex();
+                    store.FocusLater(store.QuickSearchInputRef);
+                },
+                "btn sm quick-search-opt-btn" + (contentRegex ? " is-active" : ""),
+                tooltip: "正则表达式匹配（如 needle\\d+、^class）；与固定字符串同时开启时固定字符串优先");
+            regexButton.Attributes["aria-label"] = "正则表达式匹配";
+            regexButton.Attributes["aria-pressed"] = contentRegex ? "true" : "false";
+
+            Button caseButton = Ui.Button(
+                "quick-search-opt-case",
+                "区分大小写",
+                e =>
+                {
+                    e.StopPropagation();
+                    store.ToggleQuickSearchContentCaseSensitive();
+                    store.FocusLater(store.QuickSearchInputRef);
+                },
+                "btn sm quick-search-opt-btn" + (contentCaseSensitive ? " is-active" : ""),
+                tooltip: "区分大小写匹配（关闭时忽略大小写）");
+            caseButton.Attributes["aria-label"] = "区分大小写";
+            caseButton.Attributes["aria-pressed"] = contentCaseSensitive ? "true" : "false";
+
+            Button fixedButton = Ui.Button(
+                "quick-search-opt-fixed",
+                "固定字符串",
+                e =>
+                {
+                    e.StopPropagation();
+                    store.ToggleQuickSearchContentFixed();
+                    store.FocusLater(store.QuickSearchInputRef);
+                },
+                "btn sm quick-search-opt-btn" + (contentFixed ? " is-active" : ""),
+                tooltip: "按字面量匹配整段查询（特殊字符不再解释）；优先于正则");
+            fixedButton.Attributes["aria-label"] = "固定字符串匹配";
+            fixedButton.Attributes["aria-pressed"] = contentFixed ? "true" : "false";
+
+            string contextLabel = contentContextLines == 0 ? "上下文:关" : $"上下文:{contentContextLines}";
+            string contextTooltip = contentContextLines == 0
+                ? "上下文行数：关闭（点击切换 0/1/2/3 行）"
+                : $"上下文行数：{contentContextLines} 行（点击切换 0/1/2/3 行）";
+            Button contextButton = Ui.Button(
+                "quick-search-opt-context",
+                contextLabel,
+                e =>
+                {
+                    e.StopPropagation();
+                    store.CycleQuickSearchContentContextLines();
+                    store.FocusLater(store.QuickSearchInputRef);
+                },
+                "btn sm quick-search-opt-btn" + (contentContextLines > 0 ? " is-active" : ""),
+                tooltip: contextTooltip);
+            contextButton.Attributes["aria-label"] = contextTooltip;
+            contextButton.Attributes["aria-pressed"] = contentContextLines > 0 ? "true" : "false";
+
+            var globsInput = new Input
+            {
+                Id = "quick-search-opt-globs",
+                Ref = store.QuickSearchGlobsInputRef,
+                Class = (ClassValue)"cmdk-input quick-search-opt-globs",
+                Value = contentGlobs,
+                Placeholder = "文件过滤 glob：*.cs, !bin/**（逗号或空格分隔）",
+                OnInput = e => store.SetQuickSearchContentGlobs(e.Value),
+                OnKeyDown = e =>
+                {
+                    string key = e.Key ?? "";
+                    if (key.Equals("Enter", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Globs are applied live; Enter must not submit/close/activate a result.
+                        e.PreventDefault();
+                        e.StopPropagation();
+                        return;
+                    }
+                    if (store.HandleQuickSearchKeyDown(e))
+                    {
+                        e.PreventDefault();
+                        e.StopPropagation();
+                    }
+                },
+            };
+            globsInput.Attributes["aria-label"] = "文件过滤 glob（逗号或空格分隔，最多 32 条）";
+            globsInput.Attributes["title"] = "包含/排除模式，例如 *.cs !bin/**；逗号或空格分隔，最多 32 条";
+
+            contentOptionsBar = new Div
+            {
+                Id = "quick-search-content-options",
+                Class = (ClassValue)"quick-search-content-options",
+                Children =
+                [
+                    new Text("内容选项") { Class = (ClassValue)"quick-search-opt-label" },
+                    regexButton,
+                    caseButton,
+                    fixedButton,
+                    contextButton,
+                    globsInput,
+                ],
+            };
+            contentOptionsBar.Attributes["role"] = "toolbar";
+            contentOptionsBar.Attributes["aria-label"] = "内容搜索高级选项";
+        }
+
         var statusChildren = new NodeList();
         if (loading)
         {
@@ -143,12 +258,13 @@ public sealed class QuickSearchOverlay : Component
             ? "quick-search-row-" + selected.ToString(System.Globalization.CultureInfo.InvariantCulture)
             : "";
 
+        string contentOptionSuffix = contentOptionsSummary.Length == 0 ? "" : $" · 当前选项：{contentOptionsSummary}";
         if (string.IsNullOrWhiteSpace(query))
         {
             if (contentMode)
             {
                 list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, "全局内容搜索",
-                    $"范围：{scope} · 在文本、代码、Markdown、配置文件中搜索内容（多词 AND，引号短语），支持 ext: / type: / size: / modified: 附加筛选；Ctrl+Tab 切换模式。"));
+                    $"范围：{scope} · 在文本、代码、Markdown、配置文件中搜索内容（多词 AND，引号短语），支持 ext: / type: / size: / modified: 附加筛选；Ctrl+Tab 切换模式。{contentOptionSuffix}"));
             }
             else
             {
@@ -163,8 +279,8 @@ public sealed class QuickSearchOverlay : Component
             {
                 int scannedFiles = store.QuickSearchContentScannedFiles.Value;
                 hint = scannedFiles > 0
-                    ? $"正在搜索文件内容…（已扫描 {scannedFiles} 个文件）"
-                    : "正在搜索文件内容…";
+                    ? $"正在搜索文件内容…（已扫描 {scannedFiles} 个文件）{contentOptionSuffix}"
+                    : "正在搜索文件内容…" + contentOptionSuffix;
             }
             else
             {
@@ -188,7 +304,7 @@ public sealed class QuickSearchOverlay : Component
         {
             string title = error ?? "没有找到匹配项";
             string subtitle = contentMode
-                ? $"范围：{scope} · 内容模式：试试更短的关键字（多词需同时出现），或减少 ext: / type: / size: / modified: 筛选。"
+                ? $"范围：{scope} · 内容模式：试试更短的关键字（多词需同时出现），或减少 ext: / type: / size: / modified: 筛选。{contentOptionSuffix}"
                 : $"范围：{scope} · 试试更短的关键字，或使用 type: / ext: / size: / modified: 筛选。";
             list.Children.Add(EmptyPanel("quick-search-empty", error is null ? UiIcons.Search : UiIcons.AlertCircle, title, subtitle));
         }
@@ -201,6 +317,23 @@ public sealed class QuickSearchOverlay : Component
                 bool active = i == selected;
                 string folder = string.IsNullOrEmpty(hit.RelativeFolder) ? hit.Root : Path.Combine(hit.Root, hit.RelativeFolder);
                 string kindLabel = hit.Entry.TypeName;
+                var contentTextChildren = new NodeList { NameNode(hit.Name, terms) };
+                if (hit.ContextBefore.Count > 0)
+                {
+                    foreach (string line in hit.ContextBefore)
+                        contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
+                }
+                contentTextChildren.Add(SnippetNode(hit.Snippet, hit.MatchStart, hit.MatchLength,
+                    i == 0 ? "quick-search-snippet" : "quick-search-snippet-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                if (hit.ContextAfter.Count > 0)
+                {
+                    foreach (string line in hit.ContextAfter)
+                        contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
+                }
+                contentTextChildren.Add(new Text($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列")
+                {
+                    Class = (ClassValue)"cmdk-item-sub quick-search-location",
+                });
                 var row = new Div
                 {
                     Id = "quick-search-row-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -217,16 +350,7 @@ public sealed class QuickSearchOverlay : Component
                         new Div
                         {
                             Class = (ClassValue)"cmdk-item-text",
-                            Children =
-                            [
-                                NameNode(hit.Name, terms),
-                                SnippetNode(hit.Snippet, hit.MatchStart, hit.MatchLength,
-                                    i == 0 ? "quick-search-snippet" : "quick-search-snippet-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                                new Text($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列")
-                                {
-                                    Class = (ClassValue)"cmdk-item-sub quick-search-location",
-                                },
-                            ],
+                            Children = contentTextChildren,
                         },
                         new Text(kindLabel) { Class = (ClassValue)"cmdk-item-cat" },
                         new Div
@@ -319,6 +443,7 @@ public sealed class QuickSearchOverlay : Component
         };
 
         var panelChildren = new NodeList { head };
+        if (contentOptionsBar is not null) panelChildren.Add(contentOptionsBar);
         if (saveBarOpen)
         {
             panelChildren.Add(new Div

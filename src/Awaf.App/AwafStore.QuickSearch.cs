@@ -34,6 +34,10 @@ public sealed partial class AwafStore
     public const int QuickSearchContentDebounceMs = 180;
     public const int MaxQuickSearchRoots = 16;
     public const int QuickSearchPageSize = 8;
+    public const int MaxQuickSearchContentContextLines = 3;
+    public const int MaxQuickSearchContentGlobs = 32;
+    public const int MaxQuickSearchContentGlobLength = 80;
+    public const int MaxQuickSearchContentGlobsInputLength = 512;
 
     // ---- Quick search reactive state -------------------------------------------------------------------
 
@@ -68,6 +72,171 @@ public sealed partial class AwafStore
     public State<string> QuickSearchScopeLabel { get; } = new("固定磁盘");
     public State<string?> QuickSearchError { get; } = new((string?)null);
     public Ref<Element> QuickSearchInputRef { get; } = new();
+    public Ref<Element> QuickSearchGlobsInputRef { get; } = new();
+
+    // ---- Quick search content advanced options --------------------------------------------------------
+
+    public State<bool> QuickSearchContentRegex { get; } = new(false);
+    public State<bool> QuickSearchContentCaseSensitive { get; } = new(false);
+    public State<bool> QuickSearchContentFixed { get; } = new(false);
+    public State<int> QuickSearchContentContextLines { get; } = new(0);
+    public State<string> QuickSearchContentGlobs { get; } = new("");
+    public State<string> QuickSearchContentEngine { get; } = new("");
+
+    /// <summary>True when regex mode is enabled and not overridden by fixed-string mode.</summary>
+    public bool QuickSearchContentRegexEffective =>
+        QuickSearchContentRegex.Peek() && !QuickSearchContentFixed.Peek();
+
+    /// <summary>Sanitized include/exclude glob patterns parsed from <see cref="QuickSearchContentGlobs"/>.</summary>
+    public IReadOnlyList<string> QuickSearchContentGlobList => ParseQuickSearchGlobs(QuickSearchContentGlobs.Peek());
+
+    /// <summary>Short human-readable summary of the active content-mode options (empty when all defaults).</summary>
+    public string QuickSearchContentOptionsSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            bool fixedStrings = QuickSearchContentFixed.Peek();
+            bool regex = QuickSearchContentRegex.Peek();
+            if (fixedStrings && regex) parts.Add("固定字符串（优先于正则）");
+            else if (fixedStrings) parts.Add("固定字符串");
+            else if (regex) parts.Add("正则");
+            if (QuickSearchContentCaseSensitive.Peek()) parts.Add("区分大小写");
+            int context = Math.Clamp(QuickSearchContentContextLines.Peek(), 0, MaxQuickSearchContentContextLines);
+            if (context > 0) parts.Add($"上下文 {context} 行");
+            int globCount = QuickSearchContentGlobList.Count;
+            if (globCount > 0) parts.Add($"Glob {globCount} 条");
+            return parts.Count == 0 ? "" : string.Join(" · ", parts);
+        }
+    }
+
+    /// <summary>
+    /// Parses comma/space/semicolon separated include/exclude glob patterns, sanitizing whitespace,
+    /// quotes, leading "./" and backslashes, deduplicating and capping at <see cref="MaxQuickSearchContentGlobs"/>.
+    /// </summary>
+    public static IReadOnlyList<string> ParseQuickSearchGlobs(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
+        var patterns = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int start = -1;
+        for (int i = 0; i <= raw.Length; i++)
+        {
+            char c = i < raw.Length ? raw[i] : ',';
+            bool separator = i == raw.Length || c == ',' || c == ';' || char.IsWhiteSpace(c);
+            if (!separator)
+            {
+                if (start < 0) start = i;
+                continue;
+            }
+            if (start < 0) continue;
+            string token = raw[start..i];
+            start = -1;
+            var clean = new StringBuilder(token.Length + 1);
+            foreach (char ch in token)
+                if (!char.IsControl(ch)) clean.Append(ch);
+            token = clean.ToString().Trim();
+            if (token.Length >= 2 &&
+                ((token[0] == '"' && token[^1] == '"') || (token[0] == '\'' && token[^1] == '\'')))
+                token = token[1..^1].Trim();
+            if (token.Length == 0) continue;
+            bool negate = token[0] == '!';
+            if (negate) token = token[1..].Trim();
+            if (token.Length == 0) continue;
+            token = token.Replace('\\', '/');
+            if (token.StartsWith("./", StringComparison.Ordinal)) token = token[2..];
+            if (token.Length == 0) continue;
+            if (token.Length > MaxQuickSearchContentGlobLength)
+                token = token[..MaxQuickSearchContentGlobLength];
+            string pattern = negate ? "!" + token : token;
+            if (!seen.Add(pattern)) continue;
+            patterns.Add(pattern);
+            if (patterns.Count >= MaxQuickSearchContentGlobs) break;
+        }
+        return patterns.Count == 0 ? Array.Empty<string>() : patterns.ToArray();
+    }
+
+    public void SetQuickSearchContentRegex(bool enabled)
+    {
+        if (_disposed) return;
+        if (QuickSearchContentRegex.Peek() == enabled) return;
+        QuickSearchContentRegex.Value = enabled;
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    public void ToggleQuickSearchContentRegex() => SetQuickSearchContentRegex(!QuickSearchContentRegex.Peek());
+
+    public void SetQuickSearchContentCaseSensitive(bool enabled)
+    {
+        if (_disposed) return;
+        if (QuickSearchContentCaseSensitive.Peek() == enabled) return;
+        QuickSearchContentCaseSensitive.Value = enabled;
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    public void ToggleQuickSearchContentCaseSensitive() => SetQuickSearchContentCaseSensitive(!QuickSearchContentCaseSensitive.Peek());
+
+    public void SetQuickSearchContentFixed(bool enabled)
+    {
+        if (_disposed) return;
+        if (QuickSearchContentFixed.Peek() == enabled) return;
+        QuickSearchContentFixed.Value = enabled;
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    public void ToggleQuickSearchContentFixed() => SetQuickSearchContentFixed(!QuickSearchContentFixed.Peek());
+
+    public void SetQuickSearchContentContextLines(int lines)
+    {
+        if (_disposed) return;
+        int clamped = Math.Clamp(lines, 0, MaxQuickSearchContentContextLines);
+        if (QuickSearchContentContextLines.Peek() == clamped) return;
+        QuickSearchContentContextLines.Value = clamped;
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    public int CycleQuickSearchContentContextLines()
+    {
+        int next = (Math.Clamp(QuickSearchContentContextLines.Peek(), 0, MaxQuickSearchContentContextLines) + 1) % (MaxQuickSearchContentContextLines + 1);
+        SetQuickSearchContentContextLines(next);
+        return next;
+    }
+
+    public void SetQuickSearchContentGlobs(string? value)
+    {
+        if (_disposed) return;
+        string text = (value ?? "").Replace('\r', ' ').Replace('\n', ' ');
+        if (text.Length > MaxQuickSearchContentGlobsInputLength)
+            text = text[..MaxQuickSearchContentGlobsInputLength];
+        if (string.Equals(QuickSearchContentGlobs.Peek(), text, StringComparison.Ordinal)) return;
+        QuickSearchContentGlobs.Value = text;
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    /// <summary>Resets all content-mode advanced options back to their defaults (query/mode stay untouched).</summary>
+    public void ResetQuickSearchContentOptions()
+    {
+        if (_disposed) return;
+        bool changed = QuickSearchContentRegex.Peek() || QuickSearchContentCaseSensitive.Peek() ||
+                       QuickSearchContentFixed.Peek() || QuickSearchContentContextLines.Peek() != 0 ||
+                       QuickSearchContentGlobs.Peek().Length != 0;
+        if (!changed) return;
+        QuickSearchContentRegex.Value = false;
+        QuickSearchContentCaseSensitive.Value = false;
+        QuickSearchContentFixed.Value = false;
+        QuickSearchContentContextLines.Value = 0;
+        QuickSearchContentGlobs.Value = "";
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    void NotifyQuickSearchContentOptionsChanged()
+    {
+        QuickSearchVersion.Value++;
+        if (!QuickSearchOpen.Peek() || QuickSearchMode.Peek() != QuickSearchModeValue.Content) return;
+        string query = QuickSearchQuery.Peek();
+        if (!string.IsNullOrWhiteSpace(query))
+            ScheduleQuickSearch(query, preserveResults: true);
+    }
 
     /// <summary>
     /// Optional explicit root override for quick search. Null (default) searches every ready fixed drive;
@@ -225,14 +394,19 @@ public sealed partial class AwafStore
             string query = QuickSearchQuery.Peek().Trim();
             if (QuickSearchMode.Peek() == QuickSearchModeValue.Content)
             {
+                string optionsSummary = QuickSearchContentOptionsSummary;
                 if (query.Length == 0)
-                    return $"范围：{scope}（{total} 个根目录）· 内容模式：输入文件内容关键字，可用 type: / ext: / size: / modified: 附加筛选";
+                {
+                    string suffix = optionsSummary.Length == 0 ? "" : $" · 当前选项：{optionsSummary}";
+                    return $"范围：{scope}（{total} 个根目录）· 内容模式：输入文件内容关键字，可用 type: / ext: / size: / modified: 附加筛选{suffix}";
+                }
                 if (QuickSearchLoading.Peek())
                 {
                     int scanned = QuickSearchContentScannedFiles.Peek();
                     string folder = QuickSearchProgressFolder.Peek();
                     string tail = string.IsNullOrEmpty(folder) ? "" : " · " + folder;
-                    return $"范围：{scope} · 正在搜索文件内容（已扫描 {scanned} 个文件）{tail}";
+                    string suffix = optionsSummary.Length == 0 ? "" : " · " + optionsSummary;
+                    return $"范围：{scope} · 正在搜索文件内容（已扫描 {scanned} 个文件）{tail}{suffix}";
                 }
                 if (QuickSearchError.Peek() is { } contentError)
                     return $"范围：{scope}（{total} 个根目录）· {contentError}";
@@ -246,6 +420,9 @@ public sealed partial class AwafStore
                 csb.Append(" · 已扫描 ").Append(QuickSearchContentScannedFiles.Peek()).Append(" 个文件");
                 csb.Append(" · 用时 ").Append(QuickSearchElapsedMs.Peek().ToString("0.#", CultureInfo.InvariantCulture)).Append(" ms");
                 if (QuickSearchTruncated.Peek()) csb.Append(" · 已截断（最多 ").Append(Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit)).Append(" 项）");
+                if (optionsSummary.Length > 0) csb.Append(" · 选项：").Append(optionsSummary);
+                string engine = QuickSearchContentEngine.Peek();
+                if (engine.Length > 0) csb.Append(" · 引擎 ").Append(engine);
                 if (contentErrorCount > 0) csb.Append(" · ").Append(contentErrorCount).Append(" 个根目录不可用");
                 return csb.ToString();
             }
@@ -582,6 +759,7 @@ public sealed partial class AwafStore
         QuickSearchSearchedRoots.Value = 0;
         QuickSearchIndexedRoots.Value = 0;
         QuickSearchError.Value = null;
+        QuickSearchContentEngine.Value = "";
         QuickSearchVersion.Value++;
     }
 
@@ -626,6 +804,7 @@ public sealed partial class AwafStore
             QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
             QuickSearchContentResults.Value = Array.Empty<ContentSearchHit>();
             QuickSearchContentScannedFiles.Value = 0;
+            QuickSearchContentEngine.Value = "";
             QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
             QuickSearchWarnings.Value = Array.Empty<string>();
             QuickSearchTruncated.Value = false;
@@ -703,6 +882,7 @@ public sealed partial class AwafStore
         QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
         QuickSearchContentResults.Value = Array.Empty<ContentSearchHit>();
         QuickSearchContentScannedFiles.Value = 0;
+        QuickSearchContentEngine.Value = "";
         QuickSearchRootStatuses.Value = Array.Empty<QuickSearchRootStatus>();
         QuickSearchWarnings.Value = Array.Empty<string>();
         QuickSearchTruncated.Value = false;
@@ -909,10 +1089,16 @@ public sealed partial class AwafStore
         }
 
         bool includeHidden = ShowHidden.Peek();
+        var globPatterns = QuickSearchContentGlobList;
         var options = new ContentSearchOptions
         {
             IncludeHidden = includeHidden,
             MaxResults = limit,
+            Regex = QuickSearchContentRegex.Peek(),
+            FixedStrings = QuickSearchContentFixed.Peek(),
+            CaseSensitive = QuickSearchContentCaseSensitive.Peek(),
+            Globs = globPatterns.Count > 0 ? globPatterns : null,
+            ContextLines = Math.Clamp(QuickSearchContentContextLines.Peek(), 0, MaxQuickSearchContentContextLines),
         };
         var progress = new QuickSearchContentProgress(this, generation);
         ContentSearchOutcome outcome;
@@ -949,6 +1135,7 @@ public sealed partial class AwafStore
         QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
         QuickSearchContentResults.Value = outcome.Hits;
         QuickSearchContentScannedFiles.Value = outcome.ScannedFiles;
+        QuickSearchContentEngine.Value = string.IsNullOrWhiteSpace(outcome.Engine) ? "scan" : outcome.Engine;
         QuickSearchRootStatuses.Value = statuses.ToArray();
         QuickSearchWarnings.Value = outcome.Warnings;
         QuickSearchTruncated.Value = outcome.Truncated;
@@ -970,6 +1157,7 @@ public sealed partial class AwafStore
         QuickSearchResults.Value = Array.Empty<QuickSearchHit>();
         QuickSearchContentResults.Value = Array.Empty<ContentSearchHit>();
         QuickSearchContentScannedFiles.Value = 0;
+        QuickSearchContentEngine.Value = "";
         QuickSearchSelectedIndex.Value = 0;
         QuickSearchLoading.Value = false;
         QuickSearchIndexing.Value = false;

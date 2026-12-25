@@ -1384,6 +1384,18 @@ public static class AppStyles
         .cmdk-empty-title { font-size: 13px; font-weight: 700; color: var(--text-2); }
         .cmdk-empty-sub { font-size: 11px; color: var(--muted); white-space: normal; }
 
+        /* ---------- Quick Search content options ---------- */
+        .quick-search-content-options { flex-shrink: 0; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 16px; border-bottom: 1px solid var(--border-soft); background-color: var(--glass-1); }
+        .quick-search-opt-label { font-size: 10px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+        .quick-search-opt-btn { height: 26px; padding: 0 9px; border-radius: 999px; font-size: 10.5px; white-space: nowrap; }
+        .quick-search-opt-btn.is-active { border-color: var(--accent-border); color: var(--accent); background-color: var(--accent-soft); font-weight: 700; }
+        .quick-search-opt-globs { flex: 1 1 200px; min-width: 160px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background-color: var(--glass-1); color: var(--text); font-size: 11px; }
+        .quick-search-opt-globs:focus-visible { border-color: var(--accent); }
+        .quick-search-context { font-family: Consolas, ui-monospace, monospace; color: var(--faint); }
+        .app.solid-mode .quick-search-content-options, .app-scope.solid-mode .quick-search-content-options { background-color: var(--solid-header); border-bottom-color: var(--solid-border-soft); }
+        .app.solid-mode .quick-search-opt-btn, .app-scope.solid-mode .quick-search-opt-btn { border-radius: 4px; }
+        .app.solid-mode .quick-search-opt-globs, .app-scope.solid-mode .quick-search-opt-globs { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
+
         /* ---------- Quick Look ---------- */
         .ql-backdrop { display: flex; align-items: center; justify-content: center; background-color: rgba(2, 7, 11, 0.66); backdrop-filter: blur(14px); }
         .ql-window { width: 960px; max-width: 88vw; height: 720px; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; border: 1px solid var(--border-strong); background-color: var(--panel-solid); box-shadow: 0 34px 110px rgba(0, 0, 0, 0.62); }
