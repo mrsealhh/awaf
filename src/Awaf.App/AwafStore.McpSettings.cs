@@ -14,6 +14,7 @@ public sealed partial class AwafStore
     readonly List<McpClientPolicy> _mcpClientPolicies = [];
     bool _mcpAllowWrite;
     bool _mcpAllowPermanentDelete;
+    bool _mcpRequireApproval;
     bool _mcpAuditEnabled = true;
     string _mcpRootDraft = "";
     string _mcpClientDraft = "";
@@ -38,6 +39,7 @@ public sealed partial class AwafStore
 
     public bool McpAllowWrite => _mcpAllowWrite;
     public bool McpAllowPermanentDelete => _mcpAllowPermanentDelete;
+    public bool McpRequireApproval => _mcpRequireApproval;
     public bool McpAuditEnabled => _mcpAuditEnabled;
     public IReadOnlyList<string> McpAllowedRoots => _mcpAllowedRoots;
     public string McpRootInput => _mcpRootDraft;
@@ -51,6 +53,7 @@ public sealed partial class AwafStore
     {
         _mcpAllowWrite = settings.McpAllowWrite;
         _mcpAllowPermanentDelete = settings.McpAllowPermanentDelete;
+        _mcpRequireApproval = settings.McpRequireApproval;
         _mcpAuditEnabled = settings.McpAuditEnabled;
         _mcpAllowedRoots.Clear();
         _mcpAllowedRoots.AddRange(AwafSettings.NormalizeMcpAllowedRoots(settings.McpAllowedRoots));
@@ -70,6 +73,7 @@ public sealed partial class AwafStore
         settings.McpAllowWrite = _mcpAllowWrite;
         settings.McpAllowedRoots = [.. _mcpAllowedRoots];
         settings.McpAllowPermanentDelete = _mcpAllowPermanentDelete;
+        settings.McpRequireApproval = _mcpRequireApproval;
         settings.McpAuditEnabled = _mcpAuditEnabled;
         settings.McpClientPolicies = [.. _mcpClientPolicies.Select(rule => rule.Copy())];
     }
@@ -97,6 +101,19 @@ public sealed partial class AwafStore
             allowPermanentDelete
                 ? "已允许永久删除；awaf_delete 仍需 confirm=true，且需同时开启 AI 写入。"
                 : "已关闭永久删除，awaf_delete 默认移到回收站。",
+            NoticeKind.Info);
+    }
+
+    public void SetMcpRequireApproval(bool requireApproval)
+    {
+        if (_mcpRequireApproval == requireApproval) return;
+        _mcpRequireApproval = requireApproval;
+        McpSettingsVersion.Value++;
+        Persist();
+        Notify(
+            requireApproval
+                ? "已开启高风险操作人工审批；删除与覆盖复制/移动将进入本机待审批队列，新启动的 MCP 会话生效。"
+                : "已关闭高风险操作人工审批；新启动的 MCP 会话将直接执行删除与覆盖操作。",
             NoticeKind.Info);
     }
 

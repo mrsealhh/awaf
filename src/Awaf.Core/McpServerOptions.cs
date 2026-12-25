@@ -23,6 +23,18 @@ public sealed class McpServerOptions
     /// <summary>Allow permanent deletion (otherwise only the recycle bin is available). Default false.</summary>
     public bool AllowPermanentDelete { get; init; }
 
+    /// <summary>
+    /// When true, high-risk write tools do not execute immediately: non-dry-run deletes and
+    /// copy/move operations using <c>conflict=overwrite</c> with <c>confirm=true</c> are queued in the local
+    /// approval file and must be approved by the local user in the Awaf settings UI. Default false preserves
+    /// existing workflows. Policy/protected-path/allowed-root/confirm checks still run before queueing and
+    /// again when the queued operation is approved.
+    /// </summary>
+    public bool RequireApproval { get; init; }
+
+    /// <summary>Path of the local pending-approval queue JSON file.</summary>
+    public string ApprovalPath { get; init; } = AppPaths.AgentApprovalsFile;
+
     /// <summary>Write metadata-only audit records for all tool calls. Default false for direct Run calls.</summary>
     public bool AuditEnabled { get; init; }
 

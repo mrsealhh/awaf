@@ -141,7 +141,9 @@ public sealed partial class AwafStore : IDisposable
         string? operationsDirectory = null,
         FileIndexWorkerClientOptions? indexWorkerOptions = null,
         ISystemClipboardBackend? clipboardBackend = null,
-        AgentIntegrationService? agentIntegration = null)
+        AgentIntegrationService? agentIntegration = null,
+        string? agentApprovalPath = null,
+        string? agentLedgerPath = null)
     {
         _persist = persist;
         _indexWorkerOptions = indexWorkerOptions;
@@ -163,6 +165,7 @@ public sealed partial class AwafStore : IDisposable
         _updateDirectory = updateDirectory ?? UpdateInstaller.UpdateDirectory;
         _searchIndexDirectory = string.IsNullOrWhiteSpace(indexDirectory) ? FilenameIndex.DefaultDirectory : indexDirectory!;
         _settingsPath = settingsPath ?? AppPaths.SettingsFile;
+        ConfigureAgentApprovals(agentApprovalPath, agentLedgerPath, isolated: !persist || settingsPath is not null);
         _recycleRootOverride = recycleBinRootOverride;
         _recoveryPath = string.IsNullOrWhiteSpace(recoveryPath)
             ? SessionRecoveryStore.DefaultPathFor(_settingsPath)
@@ -172,6 +175,7 @@ public sealed partial class AwafStore : IDisposable
         AwafSettings settings = persist ? SettingsStore.Load(_settingsPath) : new AwafSettings();
         StartupTrace.Mark("store-settings-loaded");
         ApplySettings(settings);
+        LoadAgentApprovals();
         ApplyMemoryBudget();
         StartupTrace.Mark("store-settings-applied");
 

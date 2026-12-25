@@ -13,6 +13,9 @@ public sealed partial class SettingsOverlay
         _ = store.McpRootError.Value;
         _ = store.McpClientDraftVersion.Value;
         _ = store.McpClientError.Value;
+        _ = store.AgentApprovalVersion.Value;
+        _ = store.AgentApprovalError.Value;
+        _ = store.AgentApprovalExpiredCount.Value;
         var targets = store.GetAgentIntegrationTargets();
         bool anyDetected = false;
         foreach (var target in targets)

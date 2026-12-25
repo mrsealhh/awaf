@@ -86,6 +86,7 @@ public sealed partial class AwafStore
         if (AgentActivityOpen.Peek()) CloseAgentActivity();
         CommandOpen.Value = false;
         RefreshBackdrop();
+        RefreshAgentApprovals();
         SettingsOpen.Value = true;
         Persist();
     }
