@@ -93,12 +93,14 @@ public sealed class FilenameIndexDelta
 public sealed class FilenameIndex
 {
     public const int FormatVersion = 1;
-    public const int DefaultMaxEntries = 200_000;
-    public const int DefaultMaxDirectories = 50_000;
+    // Sized to cover whole normal local NTFS drives without truncation (measured: C:\ ~1.44M entries /
+    // ~368k dirs, F:\ ~1.83M entries) while still bounding worst-case memory and on-disk payloads.
+    public const int DefaultMaxEntries = 2_500_000;
+    public const int DefaultMaxDirectories = 500_000;
     public const int DefaultMaxDepth = 64;
     public static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(10);
 
-    const int MaxPayloadBytes = 256 * 1024 * 1024;
+    const int MaxPayloadBytes = 512 * 1024 * 1024;
     const int HeaderOverhead = 16 + 8; // magic + version + payload length + checksum
     const int MaxTableCount = 1_000_000;
     const int MaxEntryCount = 5_000_000;

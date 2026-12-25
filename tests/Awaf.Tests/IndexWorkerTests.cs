@@ -280,6 +280,132 @@ public sealed class IndexWorkerTests
     }
 
     [Fact]
+    public async Task Engine_RefreshFailureWithoutRuntimePreservesLastError()
+    {
+        using var ws = new TempWorkspace("idx-refresh-missing");
+        string missing = ws.PathOf("does-not-exist");
+        string indexDir = ws.Dir("index");
+        using var engine = new IndexWorkerEngine(new IndexWorkerOptions
+        {
+            IndexDirectory = indexDir,
+            EnableWatchers = false,
+            EnableUsn = false,
+            IdleTrim = TimeSpan.Zero,
+        });
+
+        var refresh = await engine.RefreshAsync(missing, full: true);
+        Assert.False(refresh.Cancelled);
+        Assert.False(refresh.Index.Loaded);
+        Assert.Equal("missing", refresh.Index.State);
+        Assert.False(string.IsNullOrWhiteSpace(refresh.Index.LastError));
+
+        var state = engine.GetState(missing);
+        Assert.Equal("missing", state.State);
+        Assert.False(string.IsNullOrWhiteSpace(state.LastError));
+        Assert.Contains(engine.GetStatus().Roots, r => string.Equals(r.Root, missing, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(r.LastError));
+    }
+
+    [Fact]
+    public async Task Engine_SingleRootExceedingByteBudgetIsRetainedWithWarning()
+    {
+        using var ws = new TempWorkspace("idx-cache-single");
+        MakeTree(ws);
+        string root = ws.Dir("data");
+        string indexDir = ws.Dir("index");
+        using var engine = new IndexWorkerEngine(new IndexWorkerOptions
+        {
+            IndexDirectory = indexDir,
+            MaxEntries = 300_000,
+            MaxCachedBytes = 1,
+            EnableWatchers = false,
+            EnableUsn = false,
+            IdleTrim = TimeSpan.Zero,
+        });
+
+        var first = await engine.SearchAsync(root, "type:text");
+        Assert.True(first.Outcome.FromIndex);
+        Assert.True(first.Index.Loaded);
+        Assert.Equal("fresh", first.Index.State);
+        Assert.Contains("超过缓存上限", first.Index.LastError ?? "");
+        Assert.Contains("--max-cached-bytes", first.Index.LastError ?? "");
+        var status = engine.GetStatus();
+        Assert.Equal(1, status.CachedRoots);
+        Assert.True(status.CachedBytes > 1);
+
+        // A refresh and subsequent searches keep the only root instead of evicting it.
+        var refresh = await engine.RefreshAsync(root, full: true);
+        Assert.True(refresh.Index.Loaded);
+        Assert.Contains("超过缓存上限", refresh.Index.LastError ?? "");
+        var second = await engine.SearchAsync(root, "keep");
+        Assert.True(second.Outcome.FromIndex);
+        Assert.True(second.Index.Loaded);
+        Assert.Contains(second.Outcome.Hits, h => h.Entry.Name == "keep.txt");
+        Assert.Equal(1, engine.GetStatus().CachedRoots);
+    }
+
+    [Fact]
+    public async Task Engine_EnforceCacheLimitsEvictsLeastRecentlyUsedRootAndKeepsActiveRoot()
+    {
+        using var ws = new TempWorkspace("idx-cache-bytes");
+        ws.Write("a/one.txt", "1");
+        ws.Write("b/two.txt", "2");
+        string rootA = ws.Dir("a");
+        string rootB = ws.Dir("b");
+        string indexDir = ws.Dir("index");
+        long estimateA = FilenameIndex.Build(rootA).EstimatedMemoryBytes;
+        long estimateB = FilenameIndex.Build(rootB).EstimatedMemoryBytes;
+        long budget = estimateA + estimateB - 1; // Fits either root alone, but not both together.
+
+        using var engine = new IndexWorkerEngine(new IndexWorkerOptions
+        {
+            IndexDirectory = indexDir,
+            MaxCachedBytes = budget,
+            EnableWatchers = false,
+            EnableUsn = false,
+            IdleTrim = TimeSpan.Zero,
+        });
+
+        var firstA = await engine.SearchAsync(rootA, "txt");
+        Assert.True(firstA.Index.Loaded);
+        Assert.Null(firstA.Index.LastError);
+        Assert.Equal(1, engine.GetStatus().CachedRoots);
+
+        var firstB = await engine.SearchAsync(rootB, "txt");
+        Assert.True(firstB.Index.Loaded);
+        Assert.True(firstB.Outcome.FromIndex);
+        Assert.Null(firstB.Index.LastError);
+        var status = engine.GetStatus();
+        Assert.Equal(1, status.CachedRoots);
+        Assert.True(status.CachedBytes <= budget);
+        Assert.True(engine.GetState(rootB).Loaded);
+        Assert.False(engine.GetState(rootA).Loaded);
+
+        // Re-opening A evicts the older B; the active root is never the victim.
+        var secondA = await engine.SearchAsync(rootA, "one");
+        Assert.True(secondA.Index.Loaded);
+        Assert.Contains(secondA.Outcome.Hits, h => h.Entry.Name == "one.txt");
+        Assert.True(engine.GetState(rootA).Loaded);
+        Assert.False(engine.GetState(rootB).Loaded);
+        Assert.Equal(1, engine.GetStatus().CachedRoots);
+    }
+
+    [Fact]
+    public void IndexWorkerOptions_DefaultsCoverFullDrivesAndAlignCacheBudget()
+    {
+        var options = new IndexWorkerOptions();
+        Assert.Equal(2_500_000, FilenameIndex.DefaultMaxEntries);
+        Assert.Equal(500_000, FilenameIndex.DefaultMaxDirectories);
+        Assert.Equal(FilenameIndex.DefaultMaxEntries, options.MaxEntries);
+        Assert.Equal(FilenameIndex.DefaultMaxDirectories, options.MaxDirectories);
+        Assert.Equal(1L * 1024 * 1024 * 1024, IndexWorkerOptions.DefaultMaxCachedBytes);
+        Assert.Equal(IndexWorkerOptions.DefaultMaxCachedBytes, options.MaxCachedBytes);
+        Assert.True(options.MaxCachedBytes >= 512L * 1024 * 1024);
+        Assert.Contains("2500000", IndexWorkerOptions.UsageText);
+        Assert.Contains("500000", IndexWorkerOptions.UsageText);
+        Assert.Contains("1073741824", IndexWorkerOptions.UsageText);
+    }
+
+    [Fact]
     public async Task Engine_BackgroundRefreshCancellationAndMissingRootKeepOldSnapshot()
     {
         using var ws = new TempWorkspace("idx-refresh-failure");

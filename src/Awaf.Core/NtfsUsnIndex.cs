@@ -114,7 +114,8 @@ public static class NtfsUsnIndex
     const int MaxEnumRecords = 5_000_000;
     const int MaxSyncRecords = 2_000_000;
     const int MaxSyncIterations = 200_000;
-    const int SidecarMaxPayloadBytes = 128 * 1024 * 1024;
+    // Full C:\ / F:\ USN FileId maps are ~240-300 MB at the default entry cap.
+    internal const int SidecarMaxPayloadBytes = 512 * 1024 * 1024;
     const int SidecarVersion = 1;
     static readonly byte[] s_sidecarMagic = "AWAFUSN\u0000"u8.ToArray();
     static readonly ConcurrentDictionary<string, object> s_fileLocks = new(StringComparer.OrdinalIgnoreCase);
@@ -1118,7 +1119,7 @@ public sealed class UsnState
         Directory.CreateDirectory(dir);
         string path = SidecarPathForRoot(Root, dir);
         byte[] payload = SerializePayload();
-        if (payload.Length > 128 * 1024 * 1024) throw new InvalidOperationException("USN 状态数据过大，无法保存。");
+        if (payload.Length > NtfsUsnIndex.SidecarMaxPayloadBytes) throw new InvalidOperationException("USN 状态数据过大，无法保存。");
         ulong checksum = Fnv1a64(payload);
         lock (LockFor(path))
         {
@@ -1203,7 +1204,7 @@ public sealed class UsnState
             }
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             long length = fs.Length;
-            if (length < HeaderOverhead + 8 || length > HeaderOverhead + 128L * 1024 * 1024)
+            if (length < HeaderOverhead + 8 || length > HeaderOverhead + (long)NtfsUsnIndex.SidecarMaxPayloadBytes)
             {
                 error = "USN 状态文件已损坏或截断。";
                 return null;
@@ -1222,7 +1223,7 @@ public sealed class UsnState
                 return null;
             }
             int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header[12..16]);
-            if (payloadLength <= 0 || payloadLength > 128 * 1024 * 1024 || HeaderOverhead + (long)payloadLength != length)
+            if (payloadLength <= 0 || payloadLength > NtfsUsnIndex.SidecarMaxPayloadBytes || HeaderOverhead + (long)payloadLength != length)
             {
                 error = "USN 状态文件已损坏或截断。";
                 return null;
