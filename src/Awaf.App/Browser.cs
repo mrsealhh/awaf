@@ -74,7 +74,7 @@ public sealed class MainAreaView : Component
         }
 
         var areaChildren = new NodeList();
-        if (!home) areaChildren.Add(new PathBarView());
+        areaChildren.Add(new PathBarView());
         areaChildren.Add(body);
         areaChildren.Add(new StatusBarView());
 
@@ -106,6 +106,7 @@ public sealed class PathBarView : Component
         string? activeLibrary = store.ActiveLibraryId;
         bool archiveView = store.IsArchiveView;
         bool recycleView = store.IsRecycleView;
+        bool homeView = store.IsHome;
         if (activeLibrary is not null)
         {
             var library = store.GetLibrary(activeLibrary);
@@ -193,7 +194,7 @@ public sealed class PathBarView : Component
             archiveCrumbs.Attributes["title"] = "归档视图的位置是虚拟路径；点击面包屑可在归档目录与真实文件夹之间跳转";
             bar.Children.Add(archiveCrumbs);
         }
-        else if (store.AddressEditing.Value)
+        else if (store.AddressEditing.Value || homeView)
         {
             var addressInput = new Input
             {
@@ -201,7 +202,7 @@ public sealed class PathBarView : Component
                 Ref = store.AddressInputRef,
                 Class = (ClassValue)"address-input",
                 Value = store.AddressDraft.Value,
-                Placeholder = "输入路径，例如 C:\\Users 或 ~\\Documents",
+                Placeholder = homeView ? @"输入路径跳转，例如 \\server\share 或 C:\Users" : @"输入路径，例如 C:\Users、\\server\share 或 ~\Documents",
                 OnInput = e => store.AddressDraft.Value = e.Value,
                 OnSubmit = __ => _ = store.SubmitAddressAsync(),
                 OnKeyDown = e =>
@@ -264,6 +265,8 @@ public sealed class PathBarView : Component
             }, "icon-btn crumb-edit", size: "13px"));
             bar.Children.Add(crumbs);
         }
+
+        if (homeView) return bar;
 
         int selectedCount = store.SelectionCount;
         bool hasSelection = selectedCount > 0;

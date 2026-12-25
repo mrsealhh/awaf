@@ -39,6 +39,9 @@ public static class DirectoryLister
             return new DirectoryListing(path, [], [], 0, sw.Elapsed, ex.Message);
         }
 
+        if (UncPath.IsServerRoot(full, out string server))
+            return ListServerShares(full, server, options, sw);
+
         var directory = new DirectoryInfo(full);
         if (!directory.Exists)
         {
@@ -97,6 +100,48 @@ public static class DirectoryLister
     /// Allocation-light raw child enumeration for recursive scanners (search fallback / filename index). Hidden and
     /// system entries are included; callers apply their own filtering. Inaccessible directories yield nothing.
     /// </summary>
+    static DirectoryListing ListServerShares(string path, string server, FileListOptions options, System.Diagnostics.Stopwatch sw)
+    {
+        NetworkShareEnumeration result;
+        try
+        {
+            result = NetworkShareService.EnumerateShares(server);
+        }
+        catch (Exception ex)
+        {
+            return new DirectoryListing(path, [], [], 0, sw.Elapsed, FriendlyError(ex));
+        }
+        if (!result.Success)
+            return new DirectoryListing(path, [], [], 0, sw.Elapsed, result.Error);
+
+        var all = new List<FileEntry>(result.Shares.Count);
+        int hidden = 0;
+        DateTime now = DateTime.Now;
+        foreach (NetworkShare share in result.Shares)
+        {
+            if (!options.ShowHidden && share.IsHidden)
+            {
+                hidden++;
+                continue;
+            }
+            all.Add(new FileEntry(
+                share.UncPath,
+                share.Name,
+                null,
+                true,
+                share.IsHidden,
+                false,
+                false,
+                0,
+                now,
+                now,
+                FileKind.Folder,
+                null));
+        }
+        var sorted = FileSorter.Apply(all, options);
+        return new DirectoryListing(path, all, sorted, hidden, sw.Elapsed, null);
+    }
+
     public static IEnumerable<FileEntry> EnumerateChildren(string directory, CancellationToken ct = default)
     {
         return new FileSystemEnumerable<FileEntry>(

@@ -242,7 +242,7 @@ public sealed partial class AwafStore
             if (notifyOnError) Notify(error, NoticeKind.Error);
             return false;
         }
-        if (!Directory.Exists(loc))
+        if (!Directory.Exists(loc) && !UncPath.IsServerRoot(loc))
         {
             if (notifyOnError) Notify($"找不到文件夹“{Path.GetFileName(loc)}”。", NoticeKind.Error);
             return false;

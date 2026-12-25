@@ -613,7 +613,7 @@ public sealed partial class AwafStore : IDisposable
                 if (notifyOnError) Notify(error, NoticeKind.Error);
                 return false;
             }
-            if (!Directory.Exists(loc))
+            if (!Directory.Exists(loc) && !UncPath.IsServerRoot(loc))
             {
                 loc = Path.GetDirectoryName(loc) ?? "";
                 if (loc.Length == 0 || !Directory.Exists(loc))
@@ -653,6 +653,7 @@ public sealed partial class AwafStore : IDisposable
         VisibleLimit.Value = 400;
         ResetFileScrollWindow();
         AddressEditing.Value = false;
+        AddressDraft.Value = "";
         CloseContextMenu();
         CloseQuickLook();
         ClearSelectionInternal(updatePreview: false);
@@ -1065,7 +1066,7 @@ public sealed partial class AwafStore : IDisposable
             Notify(error, NoticeKind.Error);
             return;
         }
-        if (Directory.Exists(path))
+        if (Directory.Exists(path) || UncPath.IsServerRoot(path))
         {
             AddressEditing.Value = false;
             await NavigateAsync(path).ConfigureAwait(true);
@@ -1106,8 +1107,9 @@ public sealed partial class AwafStore : IDisposable
 
     public void CancelEditAddress()
     {
-        if (!AddressEditing.Peek()) return;
+        if (!AddressEditing.Peek() && !IsHome) return;
         AddressEditing.Value = false;
+        AddressDraft.Value = "";
         TabsVersion.Value++;
     }
 
