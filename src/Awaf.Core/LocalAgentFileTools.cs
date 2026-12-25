@@ -7,8 +7,13 @@ namespace Awaf.Core;
 
 /// <summary>
 /// Write-capable MCP tools. Every mutation is gated by <see cref="McpPolicy"/> (AllowWrite, allowed roots,
-/// protected locations, permanent-delete flag and confirm requirements). Mutating tools return a consistent
-/// JSON object in MCP content: succeeded, dry_run, operation, blocked, items, errors, skipped, bytes.
+/// protected locations, permanent-delete flag and confirm requirements). When
+/// <see cref="McpServerOptions.RequireApproval"/> is enabled, high-risk mutations (non-dry-run deletes and
+/// copy/move with <c>conflict=overwrite</c> and <c>confirm=true</c>) do not execute; they return a structured
+/// pending-approval result with MCP <c>isError=true</c> (nothing ran yet), plus <c>approvalRequired</c>,
+/// <c>executed=false</c>, <c>approvalId</c>, planned <c>items</c>, <c>message</c> and an errors entry mentioning
+/// the pending approval. Mutating tools return a consistent JSON object in MCP content: succeeded, dry_run,
+/// operation, blocked, items, errors, skipped, bytes.
 /// </summary>
 internal static class LocalAgentFileTools
 {
@@ -34,9 +39,12 @@ internal static class LocalAgentFileTools
         public List<string> Errors { get; } = [];
         public int Skipped { get; set; }
         public long Bytes { get; set; }
+        public bool ApprovalRequired { get; set; }
+        public string? ApprovalId { get; set; }
+        public string? ApprovalMessage { get; set; }
     }
 
-    public static (string Text, bool IsError) Handle(string name, JsonElement args, McpToolContext context, McpToolAuditInfo audit)
+    public static (string Text, bool IsError) Handle(string name, JsonElement args, McpToolContext context, McpToolAuditInfo audit, bool approvalGranted = false)
     {
         string operation = OperationFor(name);
         audit.Category = "write";
@@ -54,10 +62,10 @@ internal static class LocalAgentFileTools
                 "awaf_create_folder" => CreateFolder(args, context, audit),
                 "awaf_create_file" => CreateFile(args, context, audit),
                 "awaf_write_text" => WriteText(args, context, audit),
-                "awaf_copy" => Transfer(move: false, args, context, audit),
-                "awaf_move" => Transfer(move: true, args, context, audit),
+                "awaf_copy" => Transfer(move: false, args, context, audit, approvalGranted),
+                "awaf_move" => Transfer(move: true, args, context, audit, approvalGranted),
                 "awaf_rename" => Rename(args, context, audit),
-                "awaf_delete" => Delete(args, context, audit),
+                "awaf_delete" => Delete(args, context, audit, approvalGranted),
                 _ => Complete(Failure(operation, $"未知工具：{name}", blocked: false, dryRun: false), audit),
             };
         }
@@ -288,7 +296,7 @@ internal static class LocalAgentFileTools
 
     // ---- copy / move ---------------------------------------------------------------------------------
 
-    static (string Text, bool IsError) Transfer(bool move, JsonElement args, McpToolContext context, McpToolAuditInfo audit)
+    static (string Text, bool IsError) Transfer(bool move, JsonElement args, McpToolContext context, McpToolAuditInfo audit, bool approvalGranted)
     {
         string op = move ? "move" : "copy";
         bool dryRun = OptionalBool(args, "dry_run") ?? false;
@@ -401,6 +409,22 @@ internal static class LocalAgentFileTools
             return Complete(plan, audit);
         }
 
+        if (!approvalGranted && context.Options.RequireApproval && conflict == "overwrite")
+        {
+            var plan = new WriteResult { Succeeded = false, DryRun = false, Operation = op, Skipped = preSkipped };
+            long totalBytes = 0;
+            foreach (var p in planned)
+            {
+                if (p.Skip || p.NoOp) continue;
+                plan.Items.Add(new WriteItem(p.Source, p.Destination, p.IsDirectory, op, p.Bytes, p.Overwritten));
+                totalBytes += p.Bytes;
+            }
+            plan.Bytes = totalBytes;
+            var approvalPaths = new List<string>(sources) { destDir };
+            return Complete(QueueApproval(plan, move ? "awaf_move" : "awaf_copy", op, context, audit,
+                approvalPaths, sources, destDir, permanent: false, confirm: true, conflict: conflict), audit);
+        }
+
         var toRun = planned.Where(p => !p.Skip && !p.NoOp).Select(p => p.Source).ToList();
         var plannedBySource = planned.Where(p => !p.Skip).GroupBy(p => p.Source, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -499,7 +523,7 @@ internal static class LocalAgentFileTools
 
     // ---- delete --------------------------------------------------------------------------------------
 
-    static (string Text, bool IsError) Delete(JsonElement args, McpToolContext context, McpToolAuditInfo audit)
+    static (string Text, bool IsError) Delete(JsonElement args, McpToolContext context, McpToolAuditInfo audit, bool approvalGranted)
     {
         const string op = "delete";
         bool dryRun = OptionalBool(args, "dry_run") ?? false;
@@ -530,15 +554,17 @@ internal static class LocalAgentFileTools
                 return Complete(Failure(op, "找不到要删除的项目：" + path, blocked: false, dryRun), audit);
             if (!isDir) totalBytes += SafeFileSize(path);
         }
-        if (dryRun)
+        var plan = new WriteResult { Succeeded = dryRun, DryRun = dryRun, Operation = op, Bytes = totalBytes };
+        foreach (string path in paths)
         {
-            var plan = new WriteResult { Succeeded = true, DryRun = true, Operation = op, Bytes = totalBytes };
-            foreach (string path in paths)
-            {
-                bool isDir = Directory.Exists(path);
-                plan.Items.Add(new WriteItem(path, null, isDir, permanent ? "permanent" : "recycle", isDir ? 0 : SafeFileSize(path), false));
-            }
-            return Complete(plan, audit);
+            bool isDir = Directory.Exists(path);
+            plan.Items.Add(new WriteItem(path, null, isDir, permanent ? "permanent" : "recycle", isDir ? 0 : SafeFileSize(path), false));
+        }
+        if (dryRun) return Complete(plan, audit);
+        if (!approvalGranted && context.Options.RequireApproval)
+        {
+            return Complete(QueueApproval(plan, "awaf_delete", op, context, audit,
+                paths, sources: null, destination: null, permanent, confirm, conflict: null), audit);
         }
         var service = new FileOperationService();
         FileOperationResult result = permanent
@@ -553,6 +579,66 @@ internal static class LocalAgentFileTools
         }
         outcome.Errors.AddRange(result.Errors);
         return Complete(outcome, audit);
+    }
+
+    // ---- approval queue ---------------------------------------------------------------------------------
+
+    static WriteResult QueueApproval(
+        WriteResult plan,
+        string tool,
+        string operation,
+        McpToolContext context,
+        McpToolAuditInfo audit,
+        List<string> paths,
+        List<string>? sources,
+        string? destination,
+        bool permanent,
+        bool confirm,
+        string? conflict)
+    {
+        DateTime now = DateTime.UtcNow;
+        var service = new AgentApprovalService(context.Options.ApprovalPath);
+        AgentApprovalEnqueueResult queued = service.Add(new AgentApprovalRequest
+        {
+            Tool = tool,
+            Operation = operation,
+            Client = context.Session.EffectiveClient,
+            ClientVersion = context.Session.ClientVersion,
+            ParentProcess = context.Session.ParentProcessName,
+            SessionId = context.Session.SessionId,
+            ProcessId = context.Session.ProcessId,
+            CreatedUtc = now,
+            ExpiresUtc = now + AgentApprovalService.Lifetime,
+            Paths = [.. paths],
+            Sources = sources is null ? [] : [.. sources],
+            Destination = destination,
+            Permanent = permanent,
+            Confirm = confirm,
+            Conflict = conflict,
+            Message = "高风险操作需要本机人工审批。",
+        }, now);
+
+        plan.Succeeded = false;
+        plan.DryRun = false;
+        plan.Blocked = true;
+        plan.ApprovalRequired = true;
+        plan.Bytes = 0;
+        plan.Errors.Clear();
+        if (!queued.Queued || queued.Approval is null)
+        {
+            string error = string.IsNullOrWhiteSpace(queued.Error) ? "无法创建人工审批请求。" : queued.Error;
+            plan.ApprovalId = null;
+            plan.ApprovalMessage = error;
+            plan.Errors.Add("无法创建人工审批请求：" + error);
+            audit.Count = plan.Items.Count;
+            return plan;
+        }
+
+        plan.ApprovalId = queued.Approval.Id;
+        plan.ApprovalMessage = "此操作需要本机人工审批，尚未执行。请在 Awaf 设置 → AI 集成与 MCP → 待审批的高风险操作中批准或拒绝。";
+        plan.Errors.Add($"已进入人工审批队列（approvalId: {queued.Approval.Id}），等待本机用户批准后执行。");
+        audit.Count = plan.Items.Count;
+        return plan;
     }
 
     // ---- helpers -------------------------------------------------------------------------------------
@@ -616,6 +702,14 @@ internal static class LocalAgentFileTools
             w.WriteNumber("skipped", result.Skipped);
             w.WriteNumber("bytes", result.Bytes);
             w.WriteNumber("overwritten", result.Items.Count(i => i.Overwritten));
+            if (result.ApprovalRequired)
+            {
+                w.WriteBoolean("approvalRequired", true);
+                w.WriteBoolean("executed", false);
+                if (result.ApprovalId is null) w.WriteNull("approvalId");
+                else w.WriteString("approvalId", result.ApprovalId);
+                w.WriteString("message", result.ApprovalMessage ?? "");
+            }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);

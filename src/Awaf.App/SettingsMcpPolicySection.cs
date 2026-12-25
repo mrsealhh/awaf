@@ -65,6 +65,14 @@ public sealed partial class SettingsOverlay
             () => store.SetMcpAllowPermanentDelete(!store.McpAllowPermanentDelete)));
 
         card.Children.Add(McpToggleRow(
+            "settings-mcp-require-approval",
+            "高风险操作需人工审批",
+            "开启后，awaf_delete 与非 dry_run 的 conflict=overwrite 的 awaf_copy/awaf_move 不会立即执行，而是进入本机待审批队列，需在本机设置中批准后才会按当前权限重新校验并执行。dry_run 预览不受影响；新启动的 MCP 会话生效。",
+            store.McpRequireApproval,
+            disabled: false,
+            () => store.SetMcpRequireApproval(!store.McpRequireApproval)));
+
+        card.Children.Add(McpToggleRow(
             "settings-mcp-audit",
             "记录 AI 调用审计",
             "仅记录调用元数据（工具名、路径、结果等，不含文件内容）到 %LOCALAPPDATA%\\Awaf\\agent\\ledger.jsonl，便于追溯。",
@@ -176,6 +184,7 @@ public sealed partial class SettingsOverlay
         _ = store.McpClientDraftVersion.Value;
         _ = store.McpClientError.Value;
         card.Children.Add(BuildMcpClientPoliciesPanel(store));
+        card.Children.Add(BuildMcpApprovalsPanel(store));
 
         var commandRow = new Div { Class = (ClassValue)"mcp-command-row" };
         commandRow.Children.Add(new Text("MCP 启动命令") { Class = (ClassValue)"mcp-command-label" });
@@ -359,6 +368,138 @@ public sealed partial class SettingsOverlay
             Id = "settings-mcp-client-hint",
             Class = (ClassValue)"set-desc mcp-hint",
         });
+        return wrap;
+    }
+
+    static Node BuildMcpApprovalsPanel(AwafStore store)
+    {
+        var pending = store.PendingAgentApprovals;
+        string error = store.AgentApprovalError.Value;
+        int expired = store.AgentApprovalExpiredCount.Value;
+
+        var wrap = new Div
+        {
+            Id = "settings-mcp-approvals",
+            Class = (ClassValue)"mcp-approvals",
+        };
+        var head = new Div
+        {
+            Class = (ClassValue)"mcp-roots-head mcp-approvals-head",
+            Children =
+            [
+                new Text("待审批的高风险操作") { Class = (ClassValue)"mcp-roots-title" },
+                new Text($"{pending.Count}/{AgentApprovalService.MaxPending}")
+                {
+                    Id = "mcp-approval-count",
+                    Class = (ClassValue)"mcp-roots-count",
+                },
+            ],
+        };
+        var refresh = Ui.Button(
+            "mcp-approval-refresh",
+            "刷新",
+            _ => store.RefreshAgentApprovals(),
+            "btn sm mcp-approval-refresh",
+            tooltip: "重新读取待审批操作");
+        refresh.Attributes["aria-label"] = "刷新待审批操作";
+        head.Children.Add(refresh);
+        wrap.Children.Add(head);
+        wrap.Children.Add(new Text("仅本机用户可在此批准或拒绝；MCP 工具无法自行批准。批准时会按当前 MCP 权限重新校验后执行；超过 24 小时自动过期清理。")
+        {
+            Id = "mcp-approval-note",
+            Class = (ClassValue)"set-desc mcp-hint mcp-approval-note",
+        });
+
+        if (error.Length > 0)
+        {
+            wrap.Children.Add(new Text(error)
+            {
+                Id = "mcp-approval-error",
+                Class = (ClassValue)"mcp-error",
+            });
+        }
+        if (expired > 0)
+        {
+            wrap.Children.Add(new Text($"已忽略并清理 {expired} 条过期审批（超过 24 小时）。")
+            {
+                Id = "mcp-approval-expired",
+                Class = (ClassValue)"set-desc mcp-approval-expired",
+            });
+        }
+
+        if (pending.Count == 0)
+        {
+            wrap.Children.Add(new Text(error.Length > 0 ? "无法读取待审批操作。" : "当前没有待审批的高风险操作。")
+            {
+                Id = "mcp-approval-empty",
+                Class = (ClassValue)"mcp-empty",
+            });
+            return wrap;
+        }
+
+        var list = new Div { Class = (ClassValue)"mcp-approvals-list" };
+        for (int i = 0; i < pending.Count; i++)
+        {
+            int index = i;
+            AgentApprovalRequest request = pending[i];
+            string operationLabel = request.Operation switch
+            {
+                "delete" => request.Permanent ? "永久删除" : "删除",
+                "copy" => "覆盖复制",
+                "move" => "覆盖移动",
+                _ => string.IsNullOrWhiteSpace(request.Operation) ? "未知操作" : request.Operation,
+            };
+            string title = $"{operationLabel} · {request.Tool}";
+            string client = string.IsNullOrWhiteSpace(request.Client) ? "unknown" : request.Client;
+            string pathText = request.Paths.Count == 0
+                ? "(无路径)"
+                : string.Join("; ", request.Paths.Take(4)) + (request.Paths.Count > 4 ? $" … (+{request.Paths.Count - 4})" : "");
+            string created = request.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            string expires = request.ExpiresUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+            var row = new Div
+            {
+                Id = "mcp-approval-row-" + index,
+                Class = (ClassValue)"mcp-approval-row",
+            };
+            row.Children.Add(new Text(title)
+            {
+                Id = "mcp-approval-title-" + index,
+                Class = (ClassValue)"mcp-approval-title",
+            });
+            row.Children.Add(new Text($"操作：{request.Operation} · 工具：{request.Tool} · 客户端：{client} · 时间：{created} · 有效期至：{expires}")
+            {
+                Id = "mcp-approval-meta-" + index,
+                Class = (ClassValue)"set-desc mcp-approval-meta",
+            });
+            row.Children.Add(new Text("目标：" + pathText)
+            {
+                Id = "mcp-approval-paths-" + index,
+                Class = (ClassValue)"set-desc mcp-approval-paths",
+            });
+
+            var actions = new Div { Class = (ClassValue)"mcp-approval-actions" };
+            var approve = Ui.Button(
+                "mcp-approval-approve-" + index,
+                "批准并执行",
+                _ => store.ApproveAgentApprovalAt(index),
+                "btn sm primary mcp-approval-approve",
+                tooltip: $"批准并执行 {operationLabel}（{request.Tool}）");
+            approve.Attributes["aria-label"] = $"批准并执行 {title}";
+            var reject = Ui.Button(
+                "mcp-approval-reject-" + index,
+                "拒绝",
+                _ => store.RejectAgentApprovalAt(index),
+                "btn sm mcp-approval-reject",
+                tooltip: $"拒绝 {operationLabel}（{request.Tool}）");
+            reject.Attributes["aria-label"] = $"拒绝 {title}";
+            actions.Children.Add(approve);
+            actions.Children.Add(reject);
+            row.Children.Add(actions);
+            row.Attributes["title"] = $"{title} · {client} · {pathText}";
+            list.Children.Add(row);
+        }
+        wrap.Children.Add(list);
         return wrap;
     }
 

@@ -229,12 +229,14 @@ public sealed partial class AwafSettings
     public bool McpAllowWrite { get; set; }
     public List<string> McpAllowedRoots { get; set; } = [];
     public bool McpAllowPermanentDelete { get; set; }
+    public bool McpRequireApproval { get; set; }
     public bool McpAuditEnabled { get; set; } = true;
     public List<McpClientPolicy> McpClientPolicies { get; set; } = [];
 
     public const int MaxMcpAllowedRoots = 32;
     public const int MaxMcpClientPolicies = 32;
     public const int MaxMcpClientPatternLength = 96;
+    public const int McpApprovalMaxPending = 32;
     public const int CurrentSchemaVersion = 1;
     public const int CurrentShortcutConfigVersion = ShortcutCatalog.ConfigVersion;
     public const int MaxShortcutOverrides = 64;
@@ -475,6 +477,9 @@ public static class AppPaths
     public static string AgentLedgerFile => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         "Awaf", "agent", "ledger.jsonl");
+    public static string AgentApprovalsFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        "Awaf", "agent", "approvals.json");
 
     public static void Log(string scope, Exception ex)
     {
