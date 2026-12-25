@@ -31,6 +31,8 @@ public static partial class PathUtil
             text = Environment.ExpandEnvironmentVariables(text);
             if (text == "~" || text.StartsWith("~\\", StringComparison.Ordinal) || text.StartsWith("~/", StringComparison.Ordinal))
                 text = HomeDirectory + text[1..];
+            if (UncPath.LooksLikeUnc(text))
+                return UncPath.TryNormalize(text, out normalized, out error);
             if (OperatingSystem.IsWindows()) text = text.Replace('/', '\\');
             if (text.StartsWith(@"\\", StringComparison.Ordinal) is false && !Path.IsPathFullyQualified(text) &&
                 !string.IsNullOrWhiteSpace(currentDirectory))
@@ -84,6 +86,17 @@ public static partial class PathUtil
         if (Locations.TryGetLibraryId(path, out _)) return "";
         if (Locations.IsHome(path)) return "";
         if (string.IsNullOrWhiteSpace(path)) return "";
+        if (UncPath.TryParse(path, out string server, out string share, out string[] uncSegments))
+        {
+            if (uncSegments.Length > 0)
+            {
+                if (uncSegments.Length == 1)
+                    return share.Length == 0 ? UncPath.ServerRoot(server) : UncPath.ShareRoot(server, share);
+                return @"\\" + server + "\\" + share + "\\" + string.Join('\\', uncSegments[..^1]);
+            }
+            if (share.Length > 0) return UncPath.ServerRoot(server);
+            return "";
+        }
         string full = NormalizeOrThrow(path);
         var parent = Directory.GetParent(full);
         return parent is null ? full : Path.TrimEndingDirectorySeparator(parent.FullName);
@@ -91,6 +104,7 @@ public static partial class PathUtil
 
     public static bool IsDriveRoot(string path)
     {
+        if (UncPath.IsServerRoot(path) || UncPath.IsShareRoot(path)) return true;
         try
         {
             string full = NormalizeOrThrow(path);
@@ -120,6 +134,12 @@ public static partial class PathUtil
         if (Locations.TryGetLibraryId(location, out string libraryId)) return LibraryCatalog.TabTitle(libraryId);
         if (Locations.IsHome(location)) return "主页";
         if (string.IsNullOrWhiteSpace(location)) return "主页";
+        if (UncPath.TryParse(location, out string uncServer, out string uncShare, out string[] uncSegments))
+        {
+            if (uncSegments.Length > 0) return uncSegments[^1];
+            if (uncShare.Length > 0) return uncShare;
+            return uncServer;
+        }
         string path = location;
         try
         {
@@ -195,6 +215,19 @@ public static partial class PathUtil
             return result;
         }
         if (Locations.IsHome(path) || string.IsNullOrWhiteSpace(path)) return result;
+        if (UncPath.TryParse(path, out string uncServer, out string uncShare, out string[] uncSegments))
+        {
+            result.Add(new PathCrumb(uncServer, UncPath.ServerRoot(uncServer), uncShare.Length == 0));
+            if (uncShare.Length == 0) return result;
+            string currentShare = UncPath.ShareRoot(uncServer, uncShare);
+            result.Add(new PathCrumb(uncShare, currentShare, uncSegments.Length == 0));
+            for (int i = 0; i < uncSegments.Length; i++)
+            {
+                currentShare += "\\" + uncSegments[i];
+                result.Add(new PathCrumb(uncSegments[i], currentShare, i == uncSegments.Length - 1));
+            }
+            return result;
+        }
         string full;
         try { full = NormalizeOrThrow(path); } catch { return result; }
         string? root = Path.GetPathRoot(full);
