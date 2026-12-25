@@ -8,6 +8,8 @@ public sealed partial class SettingsOverlay
     static Node BuildAgentIntegrationSection(AwafStore store)
     {
         _ = store.AgentIntegrationVersion.Value;
+        _ = store.AgentIntegrationDoctorVersion.Value;
+        _ = store.AgentBrokerHealthVersion.Value;
         _ = store.McpSettingsVersion.Value;
         _ = store.McpRootDraftVersion.Value;
         _ = store.McpRootError.Value;
@@ -37,7 +39,7 @@ public sealed partial class SettingsOverlay
             "settings-agent-refresh",
             UiIcons.Refresh,
             "刷新检测",
-            _ => store.RefreshAgentIntegrations(),
+            _ => { store.RefreshAgentIntegrations(); store.RefreshAgentBrokerHealth(notify: false); },
             "btn sm",
             tooltip: "重新检测本机 AI 工具与配置状态",
             iconSize: "13px");
@@ -60,12 +62,104 @@ public sealed partial class SettingsOverlay
             Class = (ClassValue)"set-desc agent-section-desc",
         });
         section.Children.Add(BuildMcpPolicyCard(store));
+        section.Children.Add(BuildBrokerHealthRow(store));
 
         foreach (var target in targets)
             section.Children.Add(BuildAgentCard(store, target));
 
         return section;
     }
+
+    static Node BuildBrokerHealthRow(AwafStore store)
+    {
+        var health = store.GetAgentBrokerHealth();
+        string statusClass = "is-" + health.StatusKey;
+        var row = new Div
+        {
+            Id = "agent-broker-health",
+            Class = (ClassValue)("broker-health-row " + statusClass),
+        };
+        row.Attributes["aria-label"] = "常驻 Agent Broker 状态：" + health.StatusText;
+
+        row.Children.Add(new Div
+        {
+            Class = (ClassValue)"broker-health-icon",
+            Children = [Ui.Glyph(UiIcons.CircleDot, "13px")],
+        });
+        string ageSuffix = health.LockFileAge is TimeSpan age ? $"（锁文件更新于 {FormatBrokerAge(age)}前）" : "";
+        var main = new Div
+        {
+            Class = (ClassValue)"broker-health-main",
+            Children =
+            [
+                new Text("常驻 Agent Broker") { Class = (ClassValue)"broker-health-title" },
+                new Text(health.Message + ageSuffix)
+                {
+                    Id = "agent-broker-health-message",
+                    Class = (ClassValue)"set-desc broker-health-message",
+                },
+            ],
+        };
+        row.Children.Add(main);
+        row.Children.Add(new Div { Class = (ClassValue)"flex-spacer" });
+        var brokerBadge = new Text(health.StatusText)
+        {
+            Id = "agent-broker-health-badge",
+            Class = (ClassValue)("agent-badge broker-health-badge " + statusClass),
+        };
+        brokerBadge.Attributes["aria-label"] = "Broker 状态：" + health.StatusText;
+        row.Children.Add(brokerBadge);
+        row.Children.Add(Ui.IconButton(
+            "agent-broker-health-refresh",
+            UiIcons.Refresh,
+            "刷新 Broker 状态（仅检查锁文件，不连接管道）",
+            _ => store.RefreshAgentBrokerHealth(),
+            "icon-btn",
+            size: "13px"));
+        return row;
+    }
+
+    static string FormatBrokerAge(TimeSpan age)
+    {
+        if (age.TotalSeconds < 60) return $"{Math.Max(0, (int)age.TotalSeconds)} 秒";
+        if (age.TotalMinutes < 60) return $"{(int)age.TotalMinutes} 分钟";
+        if (age.TotalHours < 24) return $"{(int)age.TotalHours} 小时";
+        return $"{(int)age.TotalDays} 天";
+    }
+
+    static string DoctorStatusClass(AgentIntegrationDiagnosisStatus status) => status switch
+    {
+        AgentIntegrationDiagnosisStatus.Healthy => "is-healthy",
+        AgentIntegrationDiagnosisStatus.NotInstalled => "is-notinstalled",
+        AgentIntegrationDiagnosisStatus.NotConfigured => "is-notconfigured",
+        AgentIntegrationDiagnosisStatus.NeedsRepair => "is-needsrepair",
+        AgentIntegrationDiagnosisStatus.StaleExecutable => "is-stale",
+        AgentIntegrationDiagnosisStatus.InvalidConfig => "is-error",
+        AgentIntegrationDiagnosisStatus.InvalidInstruction => "is-error",
+        AgentIntegrationDiagnosisStatus.UnmanagedConflict => "is-error",
+        _ => "is-unknown",
+    };
+
+    static string DoctorStatusLabel(AgentIntegrationDiagnosisStatus status) => status switch
+    {
+        AgentIntegrationDiagnosisStatus.Healthy => "健康",
+        AgentIntegrationDiagnosisStatus.NotInstalled => "未检测到",
+        AgentIntegrationDiagnosisStatus.NotConfigured => "未配置",
+        AgentIntegrationDiagnosisStatus.NeedsRepair => "需修复",
+        AgentIntegrationDiagnosisStatus.StaleExecutable => "路径过期",
+        AgentIntegrationDiagnosisStatus.InvalidConfig => "配置无效",
+        AgentIntegrationDiagnosisStatus.InvalidInstruction => "指令异常",
+        AgentIntegrationDiagnosisStatus.UnmanagedConflict => "文件冲突",
+        _ => "未知",
+    };
+
+    static string BackupRoleLabel(string role) => role switch
+    {
+        "config" => "MCP 配置",
+        "skill" => "Skill",
+        "instruction" => "指令",
+        _ => role.StartsWith("pre-restore-", StringComparison.OrdinalIgnoreCase) ? "恢复前备份" : role,
+    };
 
     static Node BuildAgentCard(AwafStore store, AgentIntegrationTarget target)
     {
@@ -131,6 +225,36 @@ public sealed partial class SettingsOverlay
             "btn sm primary agent-apply-btn",
             disabled: !target.Detected,
             tooltip: applyTip));
+        var backupList = store.GetAgentIntegrationBackups(id);
+        var latestBackup = backupList.Count > 0 ? backupList[0] : null;
+        actions.Children.Add(Ui.Button(
+            "agent-diagnose-" + id,
+            "诊断",
+            _ => store.DiagnoseAgentIntegration(id),
+            "btn sm agent-diagnose-btn",
+            tooltip: $"诊断 {target.DisplayName} 的 Awaf 配置、指令与备份状态（只读）"));
+        actions.Children.Add(Ui.Button(
+            "agent-repair-" + id,
+            "修复",
+            _ => store.RepairAgentIntegration(id),
+            "btn sm agent-repair-btn",
+            disabled: !target.Detected,
+            tooltip: target.Detected
+                ? "重新写入并回读验证 Awaf 托管配置（先备份现有文件）"
+                : "未检测到该工具；无法修复"));
+        actions.Children.Add(Ui.Button(
+            "agent-restore-" + id,
+            "恢复备份",
+            _ =>
+            {
+                var current = store.GetAgentIntegrationBackups(id);
+                if (current.Count > 0) store.RestoreAgentIntegrationBackup(current[0].BackupPath);
+            },
+            "btn sm agent-restore-btn",
+            disabled: latestBackup is null,
+            tooltip: latestBackup is null
+                ? "没有可恢复的备份"
+                : $"恢复最近备份到 {latestBackup.OriginalPath}（恢复前会再次备份当前文件）"));
         actions.Children.Add(Ui.Button(
             "agent-remove-" + id,
             "移除",
@@ -155,6 +279,39 @@ public sealed partial class SettingsOverlay
             Id = "agent-status-text-" + id,
             Class = (ClassValue)"set-desc agent-status-text",
         });
+
+        var diagnosis = store.GetAgentIntegrationDiagnosis(id);
+        if (diagnosis is not null)
+        {
+            string doctorClass = DoctorStatusClass(diagnosis.Status);
+            var doctorWrap = new Div
+            {
+                Class = (ClassValue)("agent-doctor " + doctorClass),
+            };
+            doctorWrap.Attributes["aria-label"] = $"诊断状态：{DoctorStatusLabel(diagnosis.Status)}。{diagnosis.Summary}";
+            var doctorLine = new Div { Class = (ClassValue)"agent-doctor-line" };
+            var doctorBadge = new Text("诊断：" + DoctorStatusLabel(diagnosis.Status))
+            {
+                Id = "agent-doctor-" + id,
+                Class = (ClassValue)("agent-badge agent-doctor-badge " + doctorClass),
+            };
+            doctorBadge.Attributes["aria-label"] = "诊断：" + DoctorStatusLabel(diagnosis.Status);
+            doctorLine.Children.Add(doctorBadge);
+            doctorLine.Children.Add(new Text(diagnosis.BackupCount > 0 && diagnosis.LatestBackupTime is DateTimeOffset latest
+                    ? $"最近备份：{latest.ToLocalTime():yyyy-MM-dd HH:mm}（共 {diagnosis.BackupCount} 份）"
+                    : "尚无备份")
+            {
+                Id = "agent-backup-info-" + id,
+                Class = (ClassValue)"agent-backup-info",
+            });
+            doctorWrap.Children.Add(doctorLine);
+            doctorWrap.Children.Add(new Text(diagnosis.Summary + (diagnosis.IsHealthy ? "" : " " + diagnosis.ActionMessage))
+            {
+                Id = "agent-doctor-message-" + id,
+                Class = (ClassValue)"set-desc agent-doctor-message",
+            });
+            card.Children.Add(doctorWrap);
+        }
 
         var paths = new Div { Class = (ClassValue)"agent-paths" };
         paths.Children.Add(new Text("配置：" + target.ConfigPath)

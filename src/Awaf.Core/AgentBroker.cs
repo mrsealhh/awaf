@@ -53,6 +53,41 @@ public sealed class AgentBrokerOptions
     public TimeSpan PendingDrainTimeout { get; init; } = TimeSpan.FromSeconds(15);
 }
 
+public enum AgentBrokerHealthState
+{
+    Running,
+    NotRunning,
+    Disabled,
+    Unknown,
+}
+
+public sealed record AgentBrokerHealth(
+    AgentBrokerHealthState State,
+    bool Running,
+    bool DisabledByEnvironment,
+    string PipeName,
+    string LockFilePath,
+    DateTimeOffset? LockFileModifiedAt,
+    TimeSpan? LockFileAge,
+    string Message)
+{
+    public string StatusKey => State switch
+    {
+        AgentBrokerHealthState.Running => "running",
+        AgentBrokerHealthState.NotRunning => "not-running",
+        AgentBrokerHealthState.Disabled => "disabled",
+        _ => "unknown",
+    };
+
+    public string StatusText => State switch
+    {
+        AgentBrokerHealthState.Running => "运行中",
+        AgentBrokerHealthState.NotRunning => "未运行",
+        AgentBrokerHealthState.Disabled => "已禁用",
+        _ => "未知",
+    };
+}
+
 /// <summary>
 /// Named-pipe naming and configuration helpers for the resident per-user Agent Broker.
 /// No TCP/UDP/HTTP is used: only a current-user-only Windows named pipe.
@@ -135,6 +170,153 @@ public static class AgentBroker
                v.Equals("on", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Lock file path used by the per-pipe resident broker singleton guard.</summary>
+    public static string LockFilePath(string? overridePipeName = null)
+    {
+        string pipeName = ResolvePipeName(overridePipeName);
+        return Path.Combine(Path.GetTempPath(), "awaf-agent-broker-" + HashName(pipeName) + ".lock");
+    }
+
+    internal static string HashName(string value)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        return Convert.ToHexString(hash.AsSpan(0, 12)).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Reports whether the resident broker is likely running for the resolved pipe by inspecting the lock file
+    /// and its exclusive lock contention. This never spawns a broker, never connects to or sends traffic over the
+    /// named pipe, never kills anything, and never throws.
+    /// </summary>
+    public static AgentBrokerHealth GetHealth(string? overridePipeName = null, string? lockFilePathOverride = null)
+    {
+        string pipeName = "";
+        string lockPath = "";
+        try
+        {
+            pipeName = ResolvePipeName(overridePipeName);
+            lockPath = string.IsNullOrWhiteSpace(lockFilePathOverride)
+                ? LockFilePath(pipeName)
+                : Path.GetFullPath(lockFilePathOverride);
+            bool disabled = IsBrokerDisabledByEnvironment();
+
+            DateTimeOffset? modified = null;
+            TimeSpan? age = null;
+            bool exists = false;
+            try
+            {
+                if (File.Exists(lockPath))
+                {
+                    exists = true;
+                    DateTime utc = File.GetLastWriteTimeUtc(lockPath);
+                    if (utc.Year > 1601)
+                    {
+                        modified = new DateTimeOffset(utc, TimeSpan.Zero);
+                        age = DateTimeOffset.UtcNow - modified.Value;
+                        if (age < TimeSpan.Zero) age = TimeSpan.Zero;
+                    }
+                }
+            }
+            catch
+            {
+                // Metadata is best-effort; lock state detection below remains authoritative.
+            }
+
+            if (disabled)
+            {
+                return new AgentBrokerHealth(
+                    AgentBrokerHealthState.Disabled,
+                    false,
+                    true,
+                    pipeName,
+                    lockPath,
+                    modified,
+                    age,
+                    "常驻 Agent Broker 已通过环境变量 AWAF_MCP_NO_BROKER 禁用。");
+            }
+
+            if (!exists)
+            {
+                return new AgentBrokerHealth(
+                    AgentBrokerHealthState.NotRunning,
+                    false,
+                    false,
+                    pipeName,
+                    lockPath,
+                    modified,
+                    age,
+                    "未发现 Broker 锁文件，常驻 Agent Broker 尚未运行（首次 MCP 会话会按需启动）。");
+            }
+
+            bool locked = false;
+            bool unknown = false;
+            try
+            {
+                using var probe = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.None);
+                locked = false;
+            }
+            catch (IOException)
+            {
+                // Sharing violation means the broker holds the exclusive lock handle; a missing file is a race.
+                if (File.Exists(lockPath)) locked = true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                unknown = true;
+            }
+            catch (Exception)
+            {
+                unknown = true;
+            }
+
+            if (unknown)
+            {
+                return new AgentBrokerHealth(
+                    AgentBrokerHealthState.Unknown,
+                    false,
+                    false,
+                    pipeName,
+                    lockPath,
+                    modified,
+                    age,
+                    "无法检测 Broker 锁文件占用状态。");
+            }
+            if (locked)
+            {
+                return new AgentBrokerHealth(
+                    AgentBrokerHealthState.Running,
+                    true,
+                    false,
+                    pipeName,
+                    lockPath,
+                    modified,
+                    age,
+                    "常驻 Agent Broker 正在运行。");
+            }
+            return new AgentBrokerHealth(
+                AgentBrokerHealthState.NotRunning,
+                false,
+                false,
+                pipeName,
+                lockPath,
+                modified,
+                age,
+                "发现未被占用的残留锁文件，常驻 Agent Broker 未运行。");
+        }
+        catch (Exception)
+        {
+            return new AgentBrokerHealth(
+                AgentBrokerHealthState.Unknown,
+                false,
+                false,
+                pipeName,
+                lockPath,
+                null,
+                null,
+                "无法检测常驻 Agent Broker 状态。");
+        }
+    }
+
     static bool IsValidSeconds(double value) =>
         !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0;
 
@@ -168,7 +350,7 @@ public static class AgentBrokerServer
         FileStream? lockHandle = null;
         try
         {
-            string lockPath = Path.Combine(Path.GetTempPath(), "awaf-agent-broker-" + HashName(pipeName) + ".lock");
+            string lockPath = AgentBroker.LockFilePath(pipeName);
             try
             {
                 lockHandle = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
@@ -392,12 +574,6 @@ public static class AgentBrokerServer
             NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-
-    static string HashName(string value)
-    {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
-        return Convert.ToHexString(hash.AsSpan(0, 12)).ToLowerInvariant();
-    }
 }
 
 /// <summary>

@@ -106,6 +106,74 @@ public sealed class AgentIntegrationUiTests
     }
 
     [Fact]
+    public void Headless_AgentDoctorRepairRestoreAndBrokerHealth_ZeroDiagnostics()
+    {
+        using var ws = new TempWorkspace("agent-doctor-ui");
+        Directory.CreateDirectory(Path.Combine(Home(ws), ".claude"));
+        string claudeJson = ws.Write("home/.claude.json", "{ \"existing\": true }");
+        string originalConfig = File.ReadAllText(claudeJson);
+        var service = new AgentIntegrationService(Home(ws), ExePath, ws.PathOf("backups"));
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, agentIntegration: service);
+        using var app = HeadlessApp.Start(store);
+        store.OpenSettings();
+        app.Pump(4);
+
+        Assert.NotNull(app.FindById("agent-broker-health"));
+        var brokerBadge = app.RequireById("agent-broker-health-badge");
+        Assert.Contains(brokerBadge.TextContent, new[] { "运行中", "未运行", "已禁用", "未知" });
+        Assert.NotNull(app.FindById("agent-broker-health-message"));
+        Assert.NotNull(app.FindById("agent-broker-health-refresh"));
+
+        foreach (string id in new[] { "claude-code", "codex", "cursor", "gemini" })
+        {
+            Assert.NotNull(app.FindById("agent-doctor-" + id));
+            Assert.NotNull(app.FindById("agent-doctor-message-" + id));
+            Assert.NotNull(app.FindById("agent-backup-info-" + id));
+            Assert.NotNull(app.FindById("agent-diagnose-" + id));
+            Assert.NotNull(app.FindById("agent-repair-" + id));
+            Assert.NotNull(app.FindById("agent-restore-" + id));
+            Assert.Contains("disabled", app.RequireById("agent-restore-" + id).Classes);
+        }
+        Assert.Equal("诊断：未配置", app.RequireById("agent-doctor-claude-code").TextContent);
+        Assert.Contains("disabled", app.RequireById("agent-repair-codex").Classes);
+        Assert.DoesNotContain("disabled", app.RequireById("agent-repair-claude-code").Classes);
+
+        int version = store.AgentIntegrationVersion.Peek();
+        ClickSetting(app, "agent-repair-claude-code");
+        Assert.True(store.AgentIntegrationVersion.Peek() > version);
+        Assert.Equal("诊断：健康", app.RequireById("agent-doctor-claude-code").TextContent);
+        Assert.Equal("已配置", app.RequireById("agent-status-claude-code").TextContent);
+        Assert.Contains("1 份", app.RequireById("agent-backup-info-claude-code").TextContent);
+        Assert.DoesNotContain("disabled", app.RequireById("agent-restore-claude-code").Classes);
+        Assert.Equal(NoticeKind.Success, store.Notice.Peek()!.Kind);
+        Assert.Contains("回读验证", store.Notice.Peek()!.Text);
+        Assert.Contains("--mcp", File.ReadAllText(claudeJson));
+
+        // Break config then diagnose: warning notice and doctor shows needs repair.
+        ws.Write("home/.claude.json", "{ \"existing\": true, \"tampered\": 1 }");
+        ClickSetting(app, "agent-diagnose-claude-code");
+        Assert.Equal("诊断：需修复", app.RequireById("agent-doctor-claude-code").TextContent);
+        Assert.Contains("修复", app.RequireById("agent-doctor-message-claude-code").TextContent);
+        Assert.Equal(NoticeKind.Warning, store.Notice.Peek()!.Kind);
+
+        // Restore latest backup via UI.
+        ClickSetting(app, "agent-restore-claude-code");
+        Assert.Equal(originalConfig, File.ReadAllText(claudeJson));
+        Assert.Equal(NoticeKind.Success, store.Notice.Peek()!.Kind);
+        Assert.Contains("恢复", store.Notice.Peek()!.Text);
+
+        ClickSetting(app, "agent-repair-claude-code");
+        Assert.Equal("诊断：健康", app.RequireById("agent-doctor-claude-code").TextContent);
+
+        int brokerVersion = store.AgentBrokerHealthVersion.Peek();
+        ClickSetting(app, "agent-broker-health-refresh");
+        Assert.True(store.AgentBrokerHealthVersion.Peek() > brokerVersion);
+        Assert.NotNull(app.FindById("agent-broker-health"));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
     public void Headless_PaletteCommandAiIntegration_OpensSettingsSection()
     {
         using var ws = new TempWorkspace("agent-ui-palette");
