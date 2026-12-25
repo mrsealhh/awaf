@@ -135,6 +135,9 @@ public sealed record LocalContentSearchResult(
 
     /// <summary>Backing engine used for this search: <c>rg</c> or <c>scan</c>.</summary>
     public string Engine { get; init; } = "scan";
+
+    /// <summary>Effective per-file hit limit (1..20, default 1).</summary>
+    public int MaxHitsPerFile { get; init; } = 1;
 }
 
 public sealed record LocalFileInfoResult(
@@ -207,6 +210,8 @@ public static class LocalTools
     public const int MaxGlobalRoots = 16;
     public const int DefaultContentMaxResults = 50;
     public const int MaxContentMaxResults = 200;
+    public const int DefaultContentMaxHitsPerFile = 1;
+    public const int MaxContentMaxHitsPerFile = 20;
     public const int DefaultArchiveLimit = 100;
     public const int MaxArchiveLimit = 500;
     public const int DefaultReadTextChars = 4000;
@@ -720,6 +725,7 @@ public static class LocalTools
             outcome.Error)
         {
             Engine = outcome.Engine,
+            MaxHitsPerFile = Math.Clamp(searchOptions.MaxHitsPerFile, 1, MaxContentMaxHitsPerFile),
         };
     }
 
@@ -727,6 +733,7 @@ public static class LocalTools
     {
         IncludeHidden = includeHidden,
         MaxResults = maxResults,
+        MaxHitsPerFile = Math.Clamp(source.MaxHitsPerFile, 1, MaxContentMaxHitsPerFile),
         MaxFileBytes = source.MaxFileBytes,
         MaxScanBytesPerFile = source.MaxScanBytesPerFile,
         MaxTotalScannedBytes = source.MaxTotalScannedBytes,
@@ -1370,6 +1377,7 @@ public static class LocalJson
             foreach (string term in result.Terms) w.WriteStringValue(term);
             w.WriteEndArray();
             w.WriteNumber("maxResults", result.MaxResults);
+            w.WriteNumber("maxHitsPerFile", result.MaxHitsPerFile);
             w.WriteStartArray("roots");
             foreach (string root in result.Roots) w.WriteStringValue(root);
             w.WriteEndArray();

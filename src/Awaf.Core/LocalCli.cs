@@ -16,7 +16,7 @@ public static class LocalCli
           Awaf.exe --cli [--json] search <root> <query...> [--max N] [--hidden]
           Awaf.exe --cli [--json] search-all <query...> [--root DIR]... [--max N] [--hidden] [--no-index]
           Awaf.exe --cli [--json] search-content <query...> [--root DIR]... [--max N] [--hidden]
-                                    [--regex | --fixed-strings] [--case-sensitive] [--glob PATTERN]...
+                                    [--max-per-file N] [--regex | --fixed-strings] [--case-sensitive] [--glob PATTERN]...
                                     [--context N] [--timeout-ms N]
           Awaf.exe --cli [--json] info <path> [--hash]
           Awaf.exe --cli [--json] read <path> [--max-chars N]
@@ -29,6 +29,7 @@ public static class LocalCli
           --hidden        包含隐藏和系统项（list / search / search-all / search-content）
           --limit N       条目数量上限（list 默认 200 最大 1000；archive 默认 100 最大 500）
           --max N         搜索命中数量上限（search/search-all 默认 100 最大 500；search-content 默认 50 最大 200）
+          --max-per-file N 内容搜索每个文件最多返回的命中数量（1-20，默认 1）
           --root DIR      搜索根目录，可重复指定（最多 16 个；search-all/search-content 默认所有就绪的固定磁盘）
           --no-index      全局搜索不复用持久化索引（只直接扫描；默认只读复用新鲜索引，从不写入索引）
           --regex         内容搜索按正则表达式匹配（默认智能筛选 + 多词 AND 字面匹配）
@@ -222,7 +223,7 @@ public static class LocalCli
     {
         var multi = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (!TryParseArguments(args, ["--hidden", "--regex", "--fixed-strings", "--case-sensitive"],
-            ["--root", "--max", "--glob", "--context", "--timeout-ms"],
+            ["--root", "--max", "--max-per-file", "--glob", "--context", "--timeout-ms"],
             out var positionals, out var flags, out var values, out string parseError, multi))
             return UsageError(stdout, stderr, json, parseError);
         if (positionals.Count == 0)
@@ -232,6 +233,10 @@ public static class LocalCli
         if (!TryGetRangedInt(values, "--context", 0, 50, out int contextLines, out optionError))
             return UsageError(stdout, stderr, json, optionError);
         if (!TryGetRangedInt(values, "--timeout-ms", 0, 600000, out int timeoutMs, out optionError))
+            return UsageError(stdout, stderr, json, optionError);
+        if (!TryGetRangedInt(values, "--max-per-file",
+            LocalTools.DefaultContentMaxHitsPerFile, LocalTools.MaxContentMaxHitsPerFile,
+            out int maxPerFile, out optionError))
             return UsageError(stdout, stderr, json, optionError);
 
         multi.TryGetValue("--root", out List<string>? roots);
@@ -252,7 +257,8 @@ public static class LocalCli
         bool fixedStrings = flags.Contains("--fixed-strings");
         bool caseSensitive = flags.Contains("--case-sensitive");
         ContentSearchOptions? contentOptions = null;
-        if (regex || fixedStrings || caseSensitive || globs.Count > 0 || contextLines > 0 || timeoutMs > 0)
+        if (regex || fixedStrings || caseSensitive || globs.Count > 0 || contextLines > 0 || timeoutMs > 0
+            || maxPerFile > LocalTools.DefaultContentMaxHitsPerFile)
         {
             contentOptions = new ContentSearchOptions
             {
@@ -262,6 +268,7 @@ public static class LocalCli
                 Globs = globs.Count > 0 ? globs : null,
                 ContextLines = contextLines,
                 TimeoutMs = timeoutMs,
+                MaxHitsPerFile = maxPerFile,
             };
         }
         string query = string.Join(' ', positionals);
