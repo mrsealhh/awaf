@@ -26,6 +26,13 @@ public sealed class McpServerOptions
     /// <summary>Write metadata-only audit records for all tool calls. Default false for direct Run calls.</summary>
     public bool AuditEnabled { get; init; }
 
+    /// <summary>
+    /// Optional per-client permission rules matched against the session's <c>clientInfo.name</c> first and
+    /// then its parent process name. Empty keeps global <see cref="AllowWrite"/>/<see cref="AllowPermanentDelete"/>/
+    /// <see cref="AllowedRoots"/> behavior.
+    /// </summary>
+    public IReadOnlyList<McpClientPolicy> ClientPolicies { get; init; } = [];
+
     /// <summary>JSONL ledger path. Required together with <see cref="AuditEnabled"/> for audit writes.</summary>
     public string? LedgerPath { get; init; }
 
@@ -63,14 +70,20 @@ internal sealed class McpToolContext
     public McpToolContext(McpServerOptions options)
     {
         Options = options;
-        Policy = McpPolicy.FromOptions(options);
         Session = new McpSession();
         Session.ParentProcessName = ResolveParentProcessName(options, Session.ProcessId);
+        Policy = McpPolicy.ForClient(options, Session.ClientName, Session.ParentProcessName);
     }
 
     public McpServerOptions Options { get; }
-    public McpPolicy Policy { get; }
+    public McpPolicy Policy { get; private set; }
     public McpSession Session { get; }
+
+    /// <summary>Re-resolves <see cref="Policy"/> after the initialize handshake updates the client identity.</summary>
+    public void RefreshPolicy()
+    {
+        Policy = McpPolicy.ForClient(Options, Session.ClientName, Session.ParentProcessName);
+    }
 
     static string? ResolveParentProcessName(McpServerOptions options, int processId)
     {

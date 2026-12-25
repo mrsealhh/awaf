@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -56,13 +57,23 @@ public sealed class AgentAuditRecord
     public string? Error { get; init; }
 }
 
-/// <summary>Thread/process-safe append-only JSONL ledger writer. Failures never break tool responses.</summary>
+/// <summary>
+/// Thread/process-safe append-only JSONL ledger writer with bounded retention. Failures never break tool responses.
+/// Before an append would push the current file past <see cref="MaxLedgerBytes"/>, the current file is rotated to
+/// <c>ledger.jsonl.1</c>, <c>.1</c> to <c>.2</c> and <c>.2</c> to <c>.3</c> (the previous <c>.3</c> is dropped),
+/// keeping the current file plus up to <see cref="MaxRotatedFiles"/> rotated files. Rotation is best-effort:
+/// if it fails, the append still proceeds against the current file.
+/// </summary>
 public static class AgentLedger
 {
     public const int MaxPaths = 16;
     public const int MaxPathLength = 512;
     public const int MaxQueryLength = 512;
     public const int MaxErrorLength = 240;
+    /// <summary>Current ledger rotates before an append would push it past 8 MiB.</summary>
+    public const long MaxLedgerBytes = 8L * 1024 * 1024;
+    /// <summary>Number of historical rotated ledgers kept (<c>.1</c> newest through <c>.3</c> oldest).</summary>
+    public const int MaxRotatedFiles = 3;
 
     static readonly ConcurrentDictionary<string, object> s_locks = new(StringComparer.OrdinalIgnoreCase);
     static readonly JsonWriterOptions s_writerOptions = new()
@@ -71,7 +82,38 @@ public static class AgentLedger
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>Appends one record. Returns false when the path is empty/invalid or writing fails.</summary>
+    /// <summary>Path of rotated ledger number <paramref name="index"/> (1 = newest).</summary>
+    public static string RotatedPath(string ledgerPath, int index) => ledgerPath + "." + index.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Returns existing files for a ledger in read order (oldest first): <c>.3</c>, <c>.2</c>, <c>.1</c>, then the
+    /// current file. Empty for blank/invalid paths or when no file exists.
+    /// </summary>
+    public static IReadOnlyList<string> EnumerateExistingLedgerFiles(string? ledgerPath)
+    {
+        var files = new List<string>();
+        string path = (ledgerPath ?? "").Trim();
+        if (path.Length == 0 || path.IndexOf('\0') >= 0) return files;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            if (Directory.Exists(full)) return files;
+            for (int i = MaxRotatedFiles; i >= 1; i--)
+            {
+                string rotated = RotatedPath(full, i);
+                if (File.Exists(rotated)) files.Add(rotated);
+            }
+            if (File.Exists(full)) files.Add(full);
+        }
+        catch
+        {
+            // Unresolvable path: treat as no ledger files.
+        }
+        return files;
+    }
+
+    /// <summary>Appends one record, rotating first when the current file would exceed the size cap.
+    /// Returns false when the path is empty/invalid or writing fails.</summary>
     public static bool Append(string? ledgerPath, AgentAuditRecord record)
     {
         if (string.IsNullOrWhiteSpace(ledgerPath) || record is null) return false;
@@ -93,23 +135,36 @@ public static class AgentLedger
             object gate = s_locks.GetOrAdd(full, static _ => new object());
             lock (gate)
             {
-                for (int attempt = 0; attempt < 8; attempt++)
+                Mutex? processLock = TryAcquireProcessLock(full);
+                try
                 {
-                    try
+                    TryRotate(full, line.Length);
+                    for (int attempt = 0; attempt < 8; attempt++)
                     {
-                        using var stream = new FileStream(full, FileMode.Append, FileAccess.Write,
-                            FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.None);
-                        stream.Write(line, 0, line.Length);
-                        stream.Flush(flushToDisk: true);
-                        return true;
+                        try
+                        {
+                            using var stream = new FileStream(full, FileMode.Append, FileAccess.Write,
+                                FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.None);
+                            stream.Write(line, 0, line.Length);
+                            stream.Flush(flushToDisk: true);
+                            return true;
+                        }
+                        catch (IOException) when (attempt < 7)
+                        {
+                            Thread.Sleep(5 * (attempt + 1));
+                        }
+                        catch (UnauthorizedAccessException) when (attempt < 7)
+                        {
+                            Thread.Sleep(5 * (attempt + 1));
+                        }
                     }
-                    catch (IOException) when (attempt < 7)
+                }
+                finally
+                {
+                    if (processLock is not null)
                     {
-                        Thread.Sleep(5 * (attempt + 1));
-                    }
-                    catch (UnauthorizedAccessException) when (attempt < 7)
-                    {
-                        Thread.Sleep(5 * (attempt + 1));
+                        try { processLock.ReleaseMutex(); } catch { }
+                        try { processLock.Dispose(); } catch { }
                     }
                 }
             }
@@ -119,6 +174,57 @@ public static class AgentLedger
             // Audit failures are best-effort and must never affect tool responses.
         }
         return false;
+    }
+
+    static Mutex? TryAcquireProcessLock(string fullPath)
+    {
+        Mutex? mutex = null;
+        try
+        {
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(fullPath.ToUpperInvariant()));
+            string name = "Local\\Awaf.AgentLedger." + Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
+            mutex = new Mutex(false, name);
+            bool acquired;
+            try
+            {
+                acquired = mutex.WaitOne(TimeSpan.FromSeconds(5));
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+            if (acquired) return mutex;
+            try { mutex.Dispose(); } catch { }
+            return null;
+        }
+        catch
+        {
+            // Named mutex unavailable (e.g. unsupported platform): keep the in-process lock only.
+            try { mutex?.Dispose(); } catch { }
+            return null;
+        }
+    }
+
+    static void TryRotate(string fullPath, int pendingBytes)
+    {
+        try
+        {
+            var info = new FileInfo(fullPath);
+            if (!info.Exists || info.Length <= 0) return;
+            if (info.Length + pendingBytes <= MaxLedgerBytes) return;
+            for (int i = MaxRotatedFiles; i >= 2; i--)
+            {
+                string source = RotatedPath(fullPath, i - 1);
+                string destination = RotatedPath(fullPath, i);
+                if (!File.Exists(source)) continue;
+                File.Move(source, destination, overwrite: true);
+            }
+            File.Move(fullPath, RotatedPath(fullPath, 1), overwrite: true);
+        }
+        catch
+        {
+            // Best-effort retention: keep appending to the current file if rotation fails.
+        }
     }
 
     public static string Serialize(AgentAuditRecord record)

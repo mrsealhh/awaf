@@ -320,6 +320,7 @@ public static class Program
             AllowWrite = allowWrite,
             AllowedRoots = settings.McpAllowedRoots,
             AllowPermanentDelete = settings.McpAllowPermanentDelete,
+            ClientPolicies = AwafSettings.NormalizeMcpClientPolicies(settings.McpClientPolicies),
             AuditEnabled = auditEnabled,
             LedgerPath = AppPaths.AgentLedgerFile,
         };

@@ -207,10 +207,10 @@ public static class AgentActivityService
         if (displayPath.Length == 0)
             return BuildEmpty(normalizedPeriod, now, "", null);
 
-        bool exists;
-        try { exists = File.Exists(displayPath); }
-        catch { exists = false; }
-        if (!exists)
+        // Read the current ledger plus any rotated ledgers (.1 newest .. .3 oldest) in oldest-to-newest order
+        // so bounded maxLines keeps consistent physical order and recent entry sequence ties favor newer files.
+        IReadOnlyList<string> ledgerFiles = AgentLedger.EnumerateExistingLedgerFiles(displayPath);
+        if (ledgerFiles.Count == 0)
             return BuildEmpty(normalizedPeriod, now, displayPath, null);
 
         if (maxLines < 1) maxLines = 1;
@@ -331,63 +331,84 @@ public static class AgentActivityService
 
         try
         {
-            using var stream = new FileStream(displayPath, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete, bufferSize: 32 * 1024, FileOptions.SequentialScan);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 32 * 1024);
-            char[] buffer = ArrayPool<char>.Shared.Rent(ReadBufferChars);
-            var line = new StringBuilder(512);
-            bool oversized = false;
             bool stop = false;
-            try
+            foreach (string filePath in ledgerFiles)
             {
-                while (!stop)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (stop) break;
+                try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    int read = reader.Read(buffer, 0, buffer.Length);
-                    if (read <= 0) break;
-                    for (int i = 0; i < read; i++)
+                    using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete, bufferSize: 32 * 1024, FileOptions.SequentialScan);
+                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 32 * 1024);
+                    char[] buffer = ArrayPool<char>.Shared.Rent(ReadBufferChars);
+                    var line = new StringBuilder(512);
+                    bool oversized = false;
+                    try
                     {
-                        char c = buffer[i];
-                        if (c == '\n')
+                        while (!stop)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            int read = reader.Read(buffer, 0, buffer.Length);
+                            if (read <= 0) break;
+                            for (int i = 0; i < read; i++)
+                            {
+                                char c = buffer[i];
+                                if (c == '\n')
+                                {
+                                    linesRead++;
+                                    ProcessLine(line, oversized);
+                                    line.Clear();
+                                    oversized = false;
+                                    if (linesRead >= maxLines)
+                                    {
+                                        truncated = i < read - 1 || reader.Peek() >= 0 || HasRemainingFileBytes(ledgerFiles, filePath);
+                                        stop = true;
+                                        break;
+                                    }
+                                }
+                                else if (c == '\r')
+                                {
+                                    // Handles CRLF and lone CR-only blank lines without retaining the terminator.
+                                }
+                                else if (!oversized)
+                                {
+                                    if (line.Length >= MaxLineChars)
+                                    {
+                                        oversized = true;
+                                        line.Clear();
+                                    }
+                                    else
+                                    {
+                                        line.Append(c);
+                                    }
+                                }
+                            }
+                        }
+                        if (!stop && (oversized || line.Length > 0))
                         {
                             linesRead++;
                             ProcessLine(line, oversized);
-                            line.Clear();
-                            oversized = false;
                             if (linesRead >= maxLines)
                             {
-                                truncated = i < read - 1 || reader.Peek() >= 0;
+                                truncated = HasRemainingFileBytes(ledgerFiles, filePath);
                                 stop = true;
-                                break;
-                            }
-                        }
-                        else if (c == '\r')
-                        {
-                            // Handles CRLF and lone CR-only blank lines without retaining the terminator.
-                        }
-                        else if (!oversized)
-                        {
-                            if (line.Length >= MaxLineChars)
-                            {
-                                oversized = true;
-                                line.Clear();
-                            }
-                            else
-                            {
-                                line.Append(c);
                             }
                         }
                     }
+                    finally
+                    {
+                        ArrayPool<char>.Shared.Return(buffer);
+                    }
                 }
-                if (!stop && (oversized || line.Length > 0))
+                catch (FileNotFoundException)
                 {
-                    linesRead++;
-                    ProcessLine(line, oversized);
+                    // A rotated ledger may disappear concurrently; continue with the remaining files.
                 }
-            }
-            finally
-            {
-                ArrayPool<char>.Shared.Return(buffer);
+                catch (DirectoryNotFoundException)
+                {
+                    // Same as above: the directory vanished between enumeration and open.
+                }
             }
         }
         catch (OperationCanceledException)
@@ -680,8 +701,9 @@ public static class AgentActivityService
     }
 
     /// <summary>
-    /// Truncates the ledger file in place while preserving the append-only writer's sharing mode.
-    /// Returns true when the ledger is absent or cleared; false for invalid paths or I/O failures.
+    /// Removes the current ledger (truncated in place to preserve the append-only writer's sharing mode) plus all
+    /// rotated ledgers (<c>.1</c> through <c>.3</c>). Returns true when no ledger files remain; false for invalid
+    /// paths or I/O failures.
     /// </summary>
     public static bool ClearLedger(string? ledgerPath)
     {
@@ -690,17 +712,67 @@ public static class AgentActivityService
         try
         {
             if (Directory.Exists(path)) return false;
-            if (!File.Exists(path)) return true;
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Write,
-                FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.None);
-            stream.SetLength(0);
-            stream.Flush(flushToDisk: true);
-            return true;
+            string full = Path.GetFullPath(path);
+            bool ok = true;
+            if (File.Exists(full))
+            {
+                try
+                {
+                    using var stream = new FileStream(full, FileMode.Open, FileAccess.Write,
+                        FileShare.ReadWrite | FileShare.Delete, bufferSize: 4096, FileOptions.None);
+                    stream.SetLength(0);
+                    stream.Flush(flushToDisk: true);
+                }
+                catch
+                {
+                    ok = false;
+                }
+            }
+            for (int i = 1; i <= AgentLedger.MaxRotatedFiles; i++)
+            {
+                string rotated = AgentLedger.RotatedPath(full, i);
+                try
+                {
+                    if (File.Exists(rotated)) File.Delete(rotated);
+                }
+                catch
+                {
+                    ok = false;
+                }
+            }
+            return ok;
         }
         catch
         {
             return false;
         }
+    }
+
+    /// <summary>True when the current ledger or any rotated ledger file exists for this path.</summary>
+    public static bool LedgerExists(string? ledgerPath) => AgentLedger.EnumerateExistingLedgerFiles(ledgerPath).Count > 0;
+
+    static bool HasRemainingFileBytes(IReadOnlyList<string> files, string currentFile)
+    {
+        bool after = false;
+        for (int i = 0; i < files.Count; i++)
+        {
+            if (after)
+            {
+                try
+                {
+                    if (new FileInfo(files[i]).Length > 0) return true;
+                }
+                catch
+                {
+                    // Ignore a concurrently removed rotated file.
+                }
+            }
+            else if (string.Equals(files[i], currentFile, StringComparison.OrdinalIgnoreCase))
+            {
+                after = true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Nearest-rank percentile over a non-empty ascending sorted list; includes zero durations.</summary>

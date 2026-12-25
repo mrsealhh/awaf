@@ -236,6 +236,9 @@ public static class LocalMcpServer
                     context.Session.ClientVersion = CleanIdentity(clientVersion.GetString()) ?? context.Session.ClientVersion;
             }
         }
+        // The handshake determines clientInfo.name, which takes precedence over the parent process name
+        // when resolving per-client permission rules.
+        context.RefreshPolicy();
 
         string protocol = requested is "2024-11-05" or "2025-06-18" ? requested : DefaultProtocolVersion;
         string serverVersion = typeof(LocalMcpServer).Assembly.GetName().Version?.ToString() ?? "0.0.0";
