@@ -98,6 +98,9 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
     /// <summary>True when requests are currently served by the in-process fallback engine.</summary>
     public bool IsUsingInProcessFallback => Volatile.Read(ref _inProcessActive) != 0;
 
+    /// <summary>True when the client was explicitly configured to run in-process (tests/tools) rather than fallback.</summary>
+    public bool IsInProcessRequested => _options.InProcess;
+
     /// <summary>Number of worker requests currently in flight across all sessions.</summary>
     public int ActiveRequestCount => Volatile.Read(ref _activeRequests);
 

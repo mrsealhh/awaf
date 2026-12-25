@@ -35,6 +35,10 @@ public sealed class QuickSearchOverlay : Component
         string status = store.QuickSearchStatusText;
         string indexIndicatorText = store.QuickSearchIndexIndicator;
         string indexIndicatorDetail = store.QuickSearchIndexIndicatorDetail;
+        _ = store.IndexDiagnosticsVersion.Value;
+        string indexDiagnosticText = store.QuickSearchIndexDiagnosticText;
+        string indexDiagnosticDetail = store.QuickSearchIndexDiagnosticDetail;
+        string indexEngineBadge = store.QuickSearchIndexEngineBadge;
         string? error = store.QuickSearchError.Value;
         int selected = resultCount == 0 ? 0 : Math.Clamp(store.QuickSearchSelectedIndex.Value, 0, resultCount - 1);
         IReadOnlyList<string> terms = SearchQuery.TryParse(query, out SearchQuery parsed, out _) ? parsed.Terms : Array.Empty<string>();
@@ -230,17 +234,36 @@ public sealed class QuickSearchOverlay : Component
             Style = "display:inline-flex;align-items:center;font-size:11px;line-height:1.4;padding:1px 7px;border-radius:999px;border:1px solid var(--border);white-space:nowrap;flex:none;margin-right:8px;",
             Children = [new Text(indexIndicatorText)],
         };
-        indexIndicator.Attributes["title"] = indexIndicatorDetail;
-        indexIndicator.Attributes["aria-label"] = indexIndicatorDetail;
+        indexIndicator.Attributes["title"] = indexIndicatorDetail + " · " + indexDiagnosticText;
+        indexIndicator.Attributes["aria-label"] = indexIndicatorDetail + " · " + indexDiagnosticText;
         indexIndicator.Attributes["data-state"] = indexIndicatorText;
         statusChildren.Add(indexIndicator);
         var statusText = new Text(status) { Class = (ClassValue)"quick-search-status-text" };
         statusChildren.Add(statusText);
+        var indexDetail = new Div
+        {
+            Id = "quick-search-index-detail",
+            Class = (ClassValue)"quick-search-index-detail",
+            Children =
+            [
+                new Div
+                {
+                    Id = "quick-search-index-badge",
+                    Class = (ClassValue)"quick-search-index-badge",
+                    Children = [new Text(indexEngineBadge)],
+                },
+                new Text(indexDiagnosticText) { Class = (ClassValue)"quick-search-index-detail-text" },
+            ],
+        };
+        indexDetail.Attributes["title"] = indexDiagnosticDetail;
+        indexDetail.Attributes["aria-label"] = indexDiagnosticDetail;
+        indexDetail.Attributes["role"] = "note";
+        statusChildren.Add(indexDetail);
         var statusBar = new Div
         {
             Id = "quick-search-status",
             Class = (ClassValue)"cmdk-foot quick-search-status",
-            Style = "height:auto;min-height:36px;padding:7px 16px;white-space:normal;",
+            Style = "height:auto;min-height:36px;padding:7px 16px;white-space:normal;flex-wrap:wrap;row-gap:4px;",
             Children = statusChildren,
         };
         statusBar.Attributes["role"] = "status";

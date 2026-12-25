@@ -1238,6 +1238,7 @@ public sealed partial class SettingsOverlay : Component
         body.Children.Add(BuildLibrarySection(store));
         body.Children.Add(BuildShellIntegrationSection(store));
         body.Children.Add(BuildAgentIntegrationSection(store));
+        body.Children.Add(BuildIndexDiagnosticsSection(store));
 
         // Remappable keyboard shortcuts
         body.Children.Add(BuildShortcutsSection(store));

@@ -7,8 +7,10 @@ public sealed class IndexWorkerOptions
 {
     public const int ProtocolVersion = 1;
     public const int DefaultMaxCachedRoots = 4;
-    // Aligned with FilenameIndex.DefaultMaxEntries: a full system drive estimates ~300 MB, so 1 GiB keeps
-    // multiple full local drives cached while staying bounded (EstimatedMemoryBytes includes SearchCacheBytes).
+    // Aligned with FilenameIndex.DefaultMaxEntries: measured full local drives estimate ~288-309 MB each
+    // (C:\ 1.44M entries / F:\ 1.83M entries), so 1 GiB keeps multiple full drives cached at once (all fixed
+    // drives on a typical machine fit) while staying bounded. Lowering to 512 MiB would evict between quick
+    // searches spanning drives; EstimatedMemoryBytes includes SearchCacheBytes.
     public const long DefaultMaxCachedBytes = 1L * 1024 * 1024 * 1024;
     public const int DefaultIdleTrimSeconds = 60;
     public const int DefaultWatchDebounceMs = 250;

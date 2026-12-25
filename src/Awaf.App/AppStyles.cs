@@ -2644,5 +2644,27 @@ public static class AppStyles
         .solid-mode .aa-periods { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
         .solid-mode .aa-period-btn.is-active { background-color: var(--solid-header); border-color: var(--solid-border-strong); color: var(--accent); }
         .solid-mode .aa-bar { border-radius: 0; }
+        /* ---------- v0.18 index diagnostics (quick search line + settings section) ---------- */
+        .quick-search-index-detail { flex-basis: 100%; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 10px; line-height: 1.45; color: var(--muted); white-space: normal; }
+        .quick-search-index-detail-text { min-width: 0; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+        .quick-search-index-badge { flex: none; display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); background-color: var(--glass-1); color: var(--accent); font-size: 9px; line-height: 14px; font-weight: 800; white-space: nowrap; }
+        .index-diag-card { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border-soft); background-color: var(--glass-1); min-width: 0; }
+        .index-diag-worker-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+        .index-diag-worker-title { font-size: 11px; font-weight: 800; color: var(--text); white-space: nowrap; }
+        .index-diag-worker-mode { font-size: 11px; font-weight: 700; color: var(--accent); white-space: normal; overflow-wrap: anywhere; }
+        .index-diag-worker-meta { font-size: 10px; line-height: 15px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+        .index-diag-error { font-size: 10px; line-height: 15px; color: var(--danger); white-space: normal; overflow-wrap: anywhere; }
+        .index-diag-roots { display: flex; flex-direction: column; gap: 6px; }
+        .index-diag-root { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border-soft); background-color: var(--glass-1); min-width: 0; }
+        .index-diag-root-head { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+        .index-diag-root-path { font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .index-diag-badge { flex: none; display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); background-color: var(--glass-2); color: var(--text-2); font-size: 9px; line-height: 14px; font-weight: 800; white-space: nowrap; }
+        .index-diag-badge.is-usn { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
+        .index-diag-root-summary { font-size: 10.5px; line-height: 15px; color: var(--text-2); white-space: normal; overflow-wrap: anywhere; }
+        .index-diag-root-detail { font-size: 9.5px; line-height: 14px; color: var(--faint); white-space: normal; overflow-wrap: anywhere; }
+        .index-diag-empty { padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--border-soft); background-color: var(--glass-1); font-size: 10.5px; line-height: 16px; color: var(--muted); white-space: normal; }
+        .index-diag-note { font-size: 9.5px; line-height: 14px; color: var(--faint); white-space: normal; }
+        .solid-mode .quick-search-index-badge, .solid-mode .index-diag-badge { border-radius: 4px; background-color: var(--solid-control); border-color: var(--solid-border); }
+        .solid-mode .index-diag-card, .solid-mode .index-diag-root, .solid-mode .index-diag-empty { border-radius: 4px; background-color: var(--solid-control); border-color: var(--solid-border); }
         """;
 }

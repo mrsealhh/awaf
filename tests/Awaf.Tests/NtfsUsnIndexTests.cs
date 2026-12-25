@@ -661,4 +661,174 @@ public sealed class NtfsUsnIndexTests
             Assert.False(string.IsNullOrWhiteSpace(sync.Reason));
         }
     }
+
+    static ulong TestFnv1a64(ReadOnlySpan<byte> data)
+    {
+        ulong hash = 14695981039346656037UL;
+        foreach (byte b in data)
+        {
+            hash ^= b;
+            hash *= 1099511628211UL;
+        }
+        return hash;
+    }
+
+    static byte[] BuildLegacyUsnPayload(UsnState state)
+    {
+        using var ms = new MemoryStream();
+        using (var writer = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(state.Root);
+            writer.Write(state.JournalId);
+            writer.Write(state.NextUsn);
+            writer.Write(state.SyncedAtUtcTicks);
+            writer.Write(state.Entries.Count);
+            foreach (var pair in state.Entries)
+            {
+                IndexEntry entry = pair.Value;
+                writer.Write(pair.Key);
+                writer.Write(entry.RelativeFolder);
+                writer.Write(entry.Name);
+                writer.Write(entry.Extension is null ? (byte)0 : (byte)1);
+                if (entry.Extension is not null) writer.Write(entry.Extension);
+                byte flags = 0;
+                if (entry.IsDirectory) flags |= 1 << 0;
+                if (entry.IsHidden) flags |= 1 << 1;
+                if (entry.IsSystem) flags |= 1 << 2;
+                if (entry.IsReparsePoint) flags |= 1 << 3;
+                if (entry.InHiddenFolder) flags |= 1 << 4;
+                writer.Write(flags);
+                writer.Write((byte)entry.Kind);
+                writer.Write(entry.Size);
+                writer.Write(entry.ModifiedTicks);
+                writer.Write(entry.CreatedTicks);
+            }
+        }
+        return ms.ToArray();
+    }
+
+    static void WriteLegacyV1Sidecar(UsnState state, string path)
+    {
+        byte[] payload = BuildLegacyUsnPayload(state);
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: true);
+        writer.Write("AWAFUSN\0"u8.ToArray());
+        writer.Write(1);
+        writer.Write(payload.Length);
+        writer.Write(payload);
+        writer.Write(TestFnv1a64(payload));
+    }
+
+    [Fact]
+    public void Usn_State_V2CompactRoundtripLegacyCompatibilityAndCorruption()
+    {
+        using var ws = new TempWorkspace("usn-state-v2");
+        string root = ws.Dir("root");
+        string indexDir = ws.Dir("index");
+        string legacyDir = ws.Dir("legacy-index");
+        var state = new UsnState(root)
+        {
+            JournalId = 0x123456789ABCDEF0UL,
+            NextUsn = 987654321,
+            SyncedAtUtcTicks = new DateTime(2025, 4, 5, 6, 7, 8, DateTimeKind.Utc).Ticks,
+        };
+        string[] folders = ["", "Docs", "Docs\\深层", "Media\\Photos", "Media\\Photos\\2025", "very\\long\\folder\\path\\with\\segments\\for\\compression"];
+        for (int i = 0; i < 1500; i++)
+        {
+            bool dir = i % 5 == 0;
+            string folder = folders[i % folders.Length];
+            string? ext = dir ? null : (i % 3 == 0 ? ".txt" : i % 3 == 1 ? ".cs" : ".报告");
+            string name = dir ? "目录_" + i : "file_" + i + "_名称" + ext;
+            state.Entries[(ulong)(1000 + i)] = new IndexEntry(
+                name, folder, ext, dir,
+                i % 7 == 0, i % 11 == 0, i % 13 == 0, i % 17 == 0,
+                dir ? 0 : i * 10L, 100 + i, 200 + i,
+                dir ? FileKind.Folder : (i % 2 == 0 ? FileKind.Text : FileKind.Code));
+        }
+
+        state.Save(indexDir);
+        string sidecar = UsnState.SidecarPathForRoot(root, indexDir);
+        Assert.True(File.Exists(sidecar));
+        Assert.Empty(Directory.EnumerateFiles(indexDir, "*.tmp"));
+        byte[] compact = File.ReadAllBytes(sidecar);
+        Assert.True(compact.AsSpan(0, 8).SequenceEqual("AWAFUSN\0"u8));
+        Assert.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(compact.AsSpan(8, 4)));
+
+        var loaded = UsnState.TryLoad(root, indexDir, out string error);
+        Assert.NotNull(loaded);
+        Assert.Equal("", error);
+        Assert.Equal(state.Root, loaded!.Root);
+        Assert.Equal(state.JournalId, loaded.JournalId);
+        Assert.Equal(state.NextUsn, loaded.NextUsn);
+        Assert.Equal(state.SyncedAtUtcTicks, loaded.SyncedAtUtcTicks);
+        Assert.Equal(state.Entries.Count, loaded.Entries.Count);
+        foreach (var pair in state.Entries)
+        {
+            Assert.True(loaded.Entries.TryGetValue(pair.Key, out IndexEntry entry), $"missing {pair.Key}");
+            Assert.Equal(pair.Value, entry);
+        }
+        // Folder/extension strings are interned from the v2 tables (shared references across entries).
+        IndexEntry a = loaded.Entries[1001UL];
+        IndexEntry b = loaded.Entries[(ulong)(1001 + folders.Length)];
+        Assert.Same(a.RelativeFolder, b.RelativeFolder);
+
+        // Legacy v1 sidecars remain readable; v2 is significantly smaller than the raw v1 payload.
+        WriteLegacyV1Sidecar(state, UsnState.SidecarPathForRoot(root, legacyDir));
+        long legacySize = new FileInfo(UsnState.SidecarPathForRoot(root, legacyDir)).Length;
+        var legacyLoaded = UsnState.TryLoad(root, legacyDir, out error);
+        Assert.NotNull(legacyLoaded);
+        Assert.Equal("", error);
+        Assert.Equal(state.Entries.Count, legacyLoaded!.Entries.Count);
+        Assert.Equal(state.Entries[1000UL], legacyLoaded.Entries[1000UL]);
+        Assert.True(compact.Length * 2 < legacySize, $"expected compact v2 sidecar ({compact.Length} B) < half legacy ({legacySize} B)");
+
+        // Corrupt compressed payload fails checksum.
+        byte[] badChecksum = (byte[])compact.Clone();
+        badChecksum[^1] ^= 0x5A;
+        File.WriteAllBytes(sidecar, badChecksum);
+        Assert.Null(UsnState.TryLoad(root, indexDir, out error));
+        Assert.Contains("校验", error);
+
+        // Corrupt gzip body with a valid checksum fails decompression/parse safely.
+        byte[] garbage = "not-a-gzip-stream"u8.ToArray();
+        using (var fs = new FileStream(sidecar, FileMode.Create, FileAccess.Write, FileShare.None))
+        using (var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write("AWAFUSN\0"u8.ToArray());
+            writer.Write(2);
+            writer.Write(garbage.Length);
+            writer.Write(garbage);
+            writer.Write(TestFnv1a64(garbage));
+        }
+        Assert.Null(UsnState.TryLoad(root, indexDir, out error));
+        Assert.NotEqual("", error);
+
+        // Incompatible version and truncated files are rejected gracefully.
+        byte[] badVersion = (byte[])compact.Clone();
+        BinaryPrimitives.WriteInt32LittleEndian(badVersion.AsSpan(8, 4), 99);
+        File.WriteAllBytes(sidecar, badVersion);
+        Assert.Null(UsnState.TryLoad(root, indexDir, out error));
+        Assert.Contains("版本", error);
+        File.WriteAllBytes(sidecar, compact.AsSpan(0, compact.Length - 6).ToArray());
+        Assert.Null(UsnState.TryLoad(root, indexDir, out error));
+        Assert.NotEqual("", error);
+
+        UsnState.DeleteSidecar(root, indexDir);
+        Assert.False(File.Exists(sidecar));
+    }
+
+    [Fact]
+    public void Usn_State_EmptyMapRoundtrip()
+    {
+        using var ws = new TempWorkspace("usn-state-empty");
+        string root = ws.Dir("root");
+        string indexDir = ws.Dir("index");
+        var state = new UsnState(root) { JournalId = 1, NextUsn = 0, SyncedAtUtcTicks = 12345 };
+        state.Save(indexDir);
+        var loaded = UsnState.TryLoad(root, indexDir, out string error);
+        Assert.NotNull(loaded);
+        Assert.Equal("", error);
+        Assert.Empty(loaded!.Entries);
+        Assert.Equal(12345, loaded.SyncedAtUtcTicks);
+    }
 }

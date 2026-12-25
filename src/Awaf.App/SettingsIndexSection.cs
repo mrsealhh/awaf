@@ -1,0 +1,171 @@
+using Awaf.Core;
+using AwAUI.UI;
+
+namespace Awaf.App;
+
+public sealed partial class SettingsOverlay
+{
+    static Node BuildIndexDiagnosticsSection(AwafStore store)
+    {
+        store.EnsureIndexDiagnosticsLoaded();
+        _ = store.IndexDiagnosticsVersion.Value;
+        _ = store.IndexDiagnosticsRefreshing.Value;
+        IndexDiagnosticsSnapshot snapshot = store.CurrentIndexDiagnostics;
+        bool refreshing = store.IndexDiagnosticsRefreshing.Value;
+
+        var section = new Div
+        {
+            Id = "settings-index-section",
+            Class = (ClassValue)"set-section index-diag-section",
+        };
+        section.Attributes["aria-label"] = "索引与搜索诊断";
+
+        var refresh = Ui.IconTextButton(
+            "settings-index-refresh-diagnostics",
+            UiIcons.Refresh,
+            refreshing ? "刷新中…" : "刷新诊断",
+            _ => store.RefreshIndexDiagnostics(),
+            "btn sm index-diag-refresh",
+            disabled: refreshing,
+            tooltip: "重新读取索引工作进程状态与各根目录诊断（不会重建索引）",
+            iconSize: "13px");
+        var head = new Div
+        {
+            Class = (ClassValue)"set-section-head index-diag-head",
+            Children =
+            [
+                new Text("索引与搜索诊断") { Class = (ClassValue)"set-section-title" },
+                new Text("INDEX DIAGNOSTICS") { Class = (ClassValue)"set-section-tag" },
+                new Div { Class = (ClassValue)"flex-spacer" },
+                refresh,
+            ],
+        };
+        section.Children.Add(head);
+        section.Children.Add(new Text("快速搜索的文件名索引由独立工作进程持有；NTFS USN/MFT 快速索引需要管理员权限，未提权、非 NTFS 或工作进程不可用时会自动回退到目录扫描（较慢但结果一致）。")
+        {
+            Class = (ClassValue)"set-desc index-diag-desc",
+        });
+
+        string transportText = IndexDiagnosticsFormatter.FormatTransport(snapshot);
+        var meta = new List<string>();
+        if (snapshot.Status is { } status)
+        {
+            meta.Add(status.UsnEnabled ? "USN：已启用" : "USN：已禁用");
+            meta.Add("缓存根：" + snapshot.Roots.Count(r => r.Loaded).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (status.CachedBytes > 0) meta.Add("索引估算：" + IndexDiagnosticsFormatter.FormatBytes(status.CachedBytes));
+            if (status.WorkingSetBytes > 0) meta.Add("工作集：" + IndexDiagnosticsFormatter.FormatBytes(status.WorkingSetBytes));
+            if (status.MaxCachedBytes > 0) meta.Add("缓存预算：" + IndexDiagnosticsFormatter.FormatBytes(status.MaxCachedBytes));
+            if (!string.IsNullOrWhiteSpace(status.IndexDirectory)) meta.Add("目录：" + status.IndexDirectory);
+        }
+        else
+        {
+            meta.Add("尚未启用独立工作进程；诊断随搜索更新");
+            meta.Add("目录：" + store.SearchIndexDirectory);
+        }
+        meta.Add(snapshot.RefreshedAtUtc is { } refreshed
+            ? "上次刷新：" + refreshed.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : "尚未刷新");
+        if (!string.IsNullOrWhiteSpace(snapshot.Error)) meta.Add("刷新失败：" + snapshot.Error!.Trim());
+
+        var workerCard = new Div
+        {
+            Id = "settings-index-worker-status",
+            Class = (ClassValue)"index-diag-card index-diag-worker",
+        };
+        workerCard.Attributes["role"] = "group";
+        workerCard.Attributes["aria-label"] = "索引工作进程状态";
+        workerCard.Attributes["title"] = transportText + " · " + string.Join(" · ", meta);
+        workerCard.Children.Add(new Div
+        {
+            Class = (ClassValue)"index-diag-worker-head",
+            Children =
+            [
+                new Text("工作进程状态") { Class = (ClassValue)"index-diag-worker-title" },
+                new Text(transportText) { Id = "settings-index-worker-mode", Class = (ClassValue)"index-diag-worker-mode" },
+            ],
+        });
+        workerCard.Children.Add(new Text(string.Join(" · ", meta))
+        {
+            Id = "settings-index-worker-meta",
+            Class = (ClassValue)"index-diag-worker-meta",
+        });
+        if (!string.IsNullOrWhiteSpace(snapshot.Error))
+        {
+            var errorText = new Text("刷新诊断失败：" + snapshot.Error!.Trim())
+            {
+                Id = "settings-index-error",
+                Class = (ClassValue)"index-diag-error",
+            };
+            errorText.Attributes["role"] = "alert";
+            workerCard.Children.Add(errorText);
+        }
+        section.Children.Add(workerCard);
+
+        var roots = snapshot.Roots;
+        if (roots.Count == 0)
+        {
+            section.Children.Add(new Div
+            {
+                Id = "settings-index-root-empty",
+                Class = (ClassValue)"index-diag-empty",
+                Children =
+                [
+                    new Text("尚无已加载的索引根。执行一次快速搜索后，这里会显示各磁盘的引擎（USN/扫描回退）、条目与目录覆盖、截断和错误；也可点击“刷新诊断”读取工作进程当前缓存的根状态。"),
+                ],
+            });
+        }
+        else
+        {
+            var list = new Div
+            {
+                Id = "settings-index-roots",
+                Class = (ClassValue)"index-diag-roots",
+            };
+            list.Attributes["role"] = "list";
+            list.Attributes["aria-label"] = "已缓存索引根诊断";
+            for (int i = 0; i < roots.Count; i++)
+            {
+                IndexRootState root = roots[i];
+                string summary = IndexDiagnosticsFormatter.FormatRootSummary(root);
+                string detail = IndexDiagnosticsFormatter.FormatRootDetail(root);
+                bool usn = string.Equals(root.EngineMode, "usn", StringComparison.OrdinalIgnoreCase);
+                string index = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var row = new Div
+                {
+                    Id = "settings-index-root-" + index,
+                    Class = (ClassValue)"index-diag-root",
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = (ClassValue)"index-diag-root-head",
+                            Children =
+                            [
+                                new Text(root.Root) { Id = "settings-index-root-path-" + index, Class = (ClassValue)"index-diag-root-path" },
+                                new Text(usn ? "USN" : "扫描")
+                                {
+                                    Id = "settings-index-root-engine-" + index,
+                                    Class = (ClassValue)("index-diag-badge" + (usn ? " is-usn" : " is-scan")),
+                                },
+                            ],
+                        },
+                        new Text(summary) { Id = "settings-index-root-summary-" + index, Class = (ClassValue)"index-diag-root-summary" },
+                        new Text(detail) { Id = "settings-index-root-detail-" + index, Class = (ClassValue)"set-desc index-diag-root-detail" },
+                    ],
+                };
+                row.Attributes["role"] = "listitem";
+                row.Attributes["aria-label"] = root.Root + "：" + summary;
+                row.Attributes["title"] = root.Root + "：" + summary + "\n" + detail;
+                list.Children.Add(row);
+            }
+            section.Children.Add(list);
+        }
+
+        section.Children.Add(new Text("提示：USN 需要管理员权限，未能使用时会自动回退到目录扫描；独立工作进程空闲或释放内存后会退出并释放工作集，下次搜索按需从持久化索引恢复。")
+        {
+            Id = "settings-index-note",
+            Class = (ClassValue)"set-desc index-diag-note",
+        });
+        return section;
+    }
+}
