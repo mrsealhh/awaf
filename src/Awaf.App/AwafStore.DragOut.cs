@@ -14,14 +14,20 @@ public sealed record ExternalDragOutRequest(
     Point ReleasePoint,
     bool Shortcut = false);
 
+/// <summary>Test/verification seam replacing the modal native DoDragDrop call for both regular and staged shortcut drags.</summary>
+internal delegate bool ExternalDragOutNativeRunner(string[] paths, uint preferredEffect, out uint resultEffect, out string? error);
+
 /// <summary>
-/// External Explorer drag-out (v0.11, fixed for desktop/Explorer in v0.12): when an internal entry drag leaves
-/// the Awaf window while the left button is still down, the internal drag session is ended and a native OLE
-/// drag exposing the selected real file-system paths through CF_HDROP + Preferred DropEffect is started.
-/// Starting OLE before button release is required for cross-process targets such as Explorer/desktop; starting
-/// after release only works for in-process targets and stalls cross-process drop targets.
-/// Alt starts a LINK (shortcut) drag; virtual archive/recycle/library locations and non-existent entries are
-/// skipped; headless/no-HWND hosts do nothing.
+/// External Explorer drag-out: when an internal entry drag leaves the Awaf window while the left button is
+/// still down, the internal drag session is ended and a native OLE drag exposing the selected real file-system
+/// paths through CF_HDROP + Preferred DropEffect is started. Starting OLE before button release is required
+/// for cross-process targets such as Explorer/desktop; starting after release only works for in-process targets
+/// and stalls cross-process drop targets.
+/// Alt (shortcut) drags stage real temporary .lnk files in a unique temp folder and drag those as normal copy
+/// items, because Explorer/Desktop reject DROPEFFECT_LINK for raw external CF_HDROP sources. Drops copy the
+/// staged shortcut into the destination while the original item stays untouched; the temp folder is cleaned
+/// after a delay and stale folders are swept automatically. Virtual archive/recycle/library locations and
+/// non-existent entries are skipped; headless/no-HWND hosts do nothing.
 /// </summary>
 public sealed partial class AwafStore
 {
@@ -38,6 +44,10 @@ public sealed partial class AwafStore
     internal Func<IntPtr>? ExternalDragOutWindowHandleProvider { get; set; }
     /// <summary>Test seam: intercepts the native drag-out request; return true to simulate a started OLE drag.</summary>
     internal Func<ExternalDragOutRequest, bool>? ExternalDragOutStarter { get; set; }
+    /// <summary>Test seam: intercepts the actual paths/effect handed to OLE after any shortcut staging.</summary>
+    internal ExternalDragOutNativeRunner? ExternalDragOutNativeOverride { get; set; }
+    /// <summary>Delay before deleting staged temporary .lnk files (0 cleans synchronously in tests).</summary>
+    internal int ExternalDragOutCleanupDelayMs { get; set; } = DragOutShortcutStaging.DefaultCleanupDelayMs;
 
     internal bool TryStartExternalDragOut(IReadOnlyList<FileEntry> entries, bool copy, Point releasePoint, bool shortcut = false)
     {
@@ -68,7 +78,32 @@ public sealed partial class AwafStore
                 RecordExternalDragOut(request, preferred);
                 return true;
             }
-            if (!DragOutNative.TryDoDragDrop(paths, preferred, out uint resultEffect, out string? error))
+            if (shortcut)
+            {
+                // Explorer/Desktop reject DROPEFFECT_LINK for raw external CF_HDROP data. Drag real
+                // temporary .lnk files instead (offered as normal copy/move): the shell copies the
+                // shortcut into the destination while the source item stays untouched.
+                if (!DragOutShortcutStaging.TryStage(paths, out StagedShortcutSet staged, out string? stageError))
+                {
+                    ReportExternalDragOutFailure(stageError ?? "无法创建临时快捷方式", null);
+                    return false;
+                }
+                try
+                {
+                    if (!RunExternalDragOutNative(staged.Paths, DragOutData.DropEffectCopy, out uint stagedEffect, out string? stagedError))
+                    {
+                        ReportExternalDragOutFailure(stagedError ?? "系统拖放初始化失败。", null);
+                        return false;
+                    }
+                    RecordExternalDragOut(request, stagedEffect);
+                    return true;
+                }
+                finally
+                {
+                    DragOutShortcutStaging.ScheduleCleanup(staged, ExternalDragOutCleanupDelayMs);
+                }
+            }
+            if (!RunExternalDragOutNative(paths, preferred, out uint resultEffect, out string? error))
             {
                 ReportExternalDragOutFailure(error ?? "系统拖放初始化失败。", null);
                 return false;
@@ -105,6 +140,13 @@ public sealed partial class AwafStore
         LastExternalDragOutRequest = request;
         LastExternalDragOutResultEffect = resultEffect;
         ExternalDragOutCount++;
+    }
+
+    bool RunExternalDragOutNative(string[] paths, uint preferredEffect, out uint resultEffect, out string? error)
+    {
+        var native = ExternalDragOutNativeOverride;
+        if (native is not null) return native(paths, preferredEffect, out resultEffect, out error);
+        return DragOutNative.TryDoDragDrop(paths, preferredEffect, out resultEffect, out error);
     }
 
     void ReportExternalDragOutFailure(string? message, Exception? ex)

@@ -1,9 +1,9 @@
 # Awaf 演进状态 · 已完善能力与待完善能力
 
-> 每轮迭代更新一次。当前基线：**v0.20.2 · Lumen（补丁）**（2026-12-26，awaf#8 Shift 连续多选 + 鼠标框选；Round 3 完成）。
+> 每轮迭代更新一次。当前基线：**v0.20.3 · Lumen（补丁）**（2026-12-26，awaf#7 外部 Alt+拖放快捷方式彻底解决；Round 3 完成）。
 > 本文只记录“已验证事实”和“明确待办”，未经验证的设想不会标为完成。
 
-## 当前完成度快照（v0.20.2）
+## 当前完成度快照（v0.20.3）
 
 | 维度 | 估计完成度 | 说明 |
 | --- | ---: | --- |
@@ -14,6 +14,11 @@
 | v1.0 Stable 门槛 | 约 72%–75% | 缺签名、完整读屏/双语、长期稳定性与竞品对照、外部系统纵深 |
 
 ## 已完成并验证
+
+### v0.20.3 · Lumen 补丁（awaf#7 外部 Alt+拖放快捷方式）
+- [x] **外部 Alt+拖放生成快捷方式**：Alt 拖出到 Explorer / 桌面时先把真实 `.lnk` 暂存到每次拖放唯一的临时目录，再以普通文件 copy/move 交给 OLE/Shell；Shell 将快捷方式复制到目标并将原始文件/文件夹保持不动。临时目录延迟 45s 清理并自动清扫过期目录；正常外部拖放/复制/移动路径不变。
+- [x] **OLE SetData 补全**：`IDataObject::SetData` 接受并记录 `Performed DropEffect` / `Logical Performed DropEffect`，正确释放 STGMEDIUM。
+- [x] **验证**：新增 3 项 `DragOutTests`（暂存创建/回读/清理/过期清扫、Store native 暂存路径与普通拖放路径、SetData performed effect）；真实跨进程 Explorer 探针用两个暂存 `.lnk` 成功复制到目标文件夹，目标路径正确、源文件/文件夹保留；全量测试 **1282 / 1282 通过**；Release 0 警告 / 0 错误；30 张截图零诊断；`perf-gate.ps1` PASS；安装器 0.20.3 静默安装/卸载通过；awaf#7 已回复并关闭。
 
 ### v0.20.2 · Lumen 补丁（awaf#8 选择体验修复）
 - [x] **Shift 连续多选**：主/副窗格维护范围锚点与独立活动光标；按住 Shift+↑/↓/PageUp/PageDown 的重复 keydown（含 `IsRepeat=true`）持续扩展/收缩范围；非 Shift 导航从活动光标继续；Home/End、Ctrl 点击、筛选/刷新后的锚点状态同步。

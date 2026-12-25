@@ -30,10 +30,9 @@ public static class DragOutData
 
     /// <summary>
     /// Preferred DropEffect for drag-out: Alt = link/shortcut, otherwise Ctrl = copy and default move.
-    /// Internal Alt drops create .lnk shortcuts deterministically. For external drag-out the LINK effect is offered
-    /// through CF_HDROP/"Preferred DropEffect" for targets that support it; Windows Explorer/desktop currently
-    /// reject DROPEFFECT_LINK for external CF_HDROP sources (returns DROPEFFECT_NONE), so Alt shortcuts are an
-    /// internal-target feature (see the manual verification notes in the round report).
+    /// Internal Alt drops create .lnk shortcuts deterministically. External Alt drags stage real temporary
+    /// .lnk files and drag those as a normal file copy (Windows Explorer rejects DROPEFFECT_LINK for raw
+    /// external CF_HDROP sources), so dropping on Desktop/Explorer creates a shortcut without touching the source.
     /// </summary>
     public static uint PreferredEffectFor(bool copy, bool shortcut) =>
         shortcut ? DropEffectLink : PreferredEffectFor(copy);

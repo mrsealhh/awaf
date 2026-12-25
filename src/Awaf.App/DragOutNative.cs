@@ -41,6 +41,8 @@ internal static unsafe class DragOutNative
     static readonly Guid IID_IEnumFORMATETC = new("00000103-0000-0000-C000-000000000046");
 
     static readonly ushort s_preferredDropEffectFormat;
+    static readonly ushort s_performedDropEffectFormat;
+    static readonly ushort s_logicalPerformedDropEffectFormat;
 
     static readonly IntPtr s_dataObjectVTable = CreateVTable(
         (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)&DataObject_QueryInterface,
@@ -77,10 +79,14 @@ internal static unsafe class DragOutNative
         try
         {
             s_preferredDropEffectFormat = unchecked((ushort)RegisterClipboardFormatW("Preferred DropEffect"));
+            s_performedDropEffectFormat = unchecked((ushort)RegisterClipboardFormatW("Performed DropEffect"));
+            s_logicalPerformedDropEffectFormat = unchecked((ushort)RegisterClipboardFormatW("Logical Performed DropEffect"));
         }
         catch
         {
             s_preferredDropEffectFormat = 0;
+            s_performedDropEffectFormat = 0;
+            s_logicalPerformedDropEffectFormat = 0;
         }
     }
 
@@ -116,6 +122,8 @@ internal static unsafe class DragOutNative
         public required byte[] PreferredEffect { get; init; }
         public required ushort PreferredFormat { get; init; }
         public required DragFormatEtc[] Formats { get; init; }
+        public uint PerformedEffect { get; set; }
+        public uint LogicalPerformedEffect { get; set; }
     }
 
     sealed class EnumFormatEtcState
@@ -418,7 +426,27 @@ internal static unsafe class DragOutNative
     {
         try
         {
-            return E_NOTIMPL;
+            if (pformatetc == null || pmedium == null) return E_POINTER;
+            var state = State<DataObjectState>(self);
+            if (state is null) return E_FAIL;
+            ushort format = pformatetc->cfFormat;
+            bool performed = format != 0 && format == s_performedDropEffectFormat;
+            bool logical = format != 0 && format == s_logicalPerformedDropEffectFormat;
+            if (!performed && !logical) return E_NOTIMPL;
+            uint value = 0;
+            if (pmedium->tymed == TYMED_HGLOBAL && pmedium->unionmember != IntPtr.Zero)
+            {
+                IntPtr ptr = GlobalLock(pmedium->unionmember);
+                if (ptr != IntPtr.Zero)
+                {
+                    try { value = *(uint*)ptr; }
+                    finally { GlobalUnlock(pmedium->unionmember); }
+                }
+            }
+            if (performed) state.PerformedEffect = value;
+            else state.LogicalPerformedEffect = value;
+            if (fRelease != 0) ReleaseStgMedium(pmedium);
+            return S_OK;
         }
         catch
         {
@@ -595,6 +623,28 @@ internal static unsafe class DragOutNative
     // ---- Test-only vtable smoke helpers (never invoke the modal DoDragDrop loop) --------------------------
 
     internal static ushort PreferredDropEffectFormatForTest => s_preferredDropEffectFormat;
+    internal static ushort PerformedDropEffectFormatForTest => s_performedDropEffectFormat;
+    internal static ushort LogicalPerformedDropEffectFormatForTest => s_logicalPerformedDropEffectFormat;
+
+    internal static int SetPerformedEffectForTest(IntPtr dataObject, ushort format, uint effect)
+    {
+        if (dataObject == IntPtr.Zero) return E_POINTER;
+        IntPtr hGlobal = AllocateGlobal(DragOutData.BuildPreferredDropEffectBytes(effect));
+        if (hGlobal == IntPtr.Zero) return E_OUTOFMEMORY;
+        DragStgMedium medium = new() { tymed = TYMED_HGLOBAL, unionmember = hGlobal, pUnkForRelease = IntPtr.Zero };
+        DragFormatEtc fmt = MakeFormatEtc(format);
+        IntPtr* vtable = *(IntPtr**)dataObject;
+        var setData = (delegate* unmanaged[Stdcall]<IntPtr, DragFormatEtc*, DragStgMedium*, int, int>)vtable[7];
+        int hr = setData(dataObject, &fmt, &medium, 1);
+        if (hr < 0 && medium.unionmember != IntPtr.Zero) GlobalFree(medium.unionmember);
+        return hr;
+    }
+
+    internal static uint PerformedEffectForTest(IntPtr dataObject, bool logical = false)
+    {
+        if (State<DataObjectState>(dataObject) is not { } state) return 0;
+        return logical ? state.LogicalPerformedEffect : state.PerformedEffect;
+    }
 
     internal static IntPtr CreateDataObjectForTest(string[] paths, uint preferredEffect)
     {
@@ -682,6 +732,9 @@ internal static unsafe class DragOutNative
 
     [DllImport("ole32.dll", ExactSpelling = true)]
     static extern int DoDragDrop(IntPtr pDataObj, IntPtr pDropSource, uint dwOKEffects, ref uint pdwEffect);
+
+    [DllImport("ole32.dll", ExactSpelling = true)]
+    static extern void ReleaseStgMedium(DragStgMedium* pmedium);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern uint RegisterClipboardFormatW(string lpszFormat);

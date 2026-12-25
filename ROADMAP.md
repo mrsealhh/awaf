@@ -3,7 +3,16 @@
 每个版本都以「可运行、可测试、可截图验证」为完成标准。版本号遵循语义化版本；每个里程碑都会打 tag 并更新
 [`CHANGELOG.md`](CHANGELOG.md)。对标对象与能力差距见 [`docs/ARKE_RESEARCH.md`](docs/ARKE_RESEARCH.md)。
 
-> 当前版本：**v0.20.2 · Lumen（补丁）**（2026-12-26）。以下为历史里程碑记录。
+> 当前版本：**v0.20.3 · Lumen（补丁）**（2026-12-26）。以下为历史里程碑记录。
+
+## v0.20.3 · Lumen 补丁（已落地 · 2026-12-26）
+
+**主题：彻底解决 awaf#7 外部 Alt+拖放——拖到桌面 / Explorer 直接生成快捷方式。**
+
+- [x] 外部 Alt+拖出改为临时 `.lnk` 文件拖放（真实 `.lnk` 经 Shell 复制到目标），原始文件/文件夹保持不变；拖到 Explorer 文件夹与桌面均可生成快捷方式
+- [x] 临时快捷方式目录延迟清理（45s）+ 过期目录清扫；正常外部拖放/复制/移动路径保持不变
+- [x] `IDataObject::SetData` 支持 `Performed DropEffect` / `Logical Performed DropEffect`；新增 3 项 `DragOutTests` 与真实 Explorer 探针验证
+- [x] 全量测试 **1282 / 1282 通过**；Release 0 警告 / 0 错误；30 张截图零诊断；`perf-gate.ps1` PASS；安装器 0.20.3 静默安装/卸载通过；awaf#7 已回复并关闭
 
 ## v0.20.2 · Lumen 补丁（已落地 · 2026-12-26）
 

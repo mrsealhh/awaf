@@ -198,6 +198,34 @@ public sealed class DragOutTests
         Assert.False(string.IsNullOrWhiteSpace(error));
     }
 
+    [Fact]
+    public void NativeDataObject_SetDataAcceptsPerformedDropEffectsAndRejectsOtherFormats()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        ushort performedFormat = DragOutNative.PerformedDropEffectFormatForTest;
+        ushort logicalFormat = DragOutNative.LogicalPerformedDropEffectFormatForTest;
+        Assert.NotEqual((ushort)0, performedFormat);
+        Assert.NotEqual((ushort)0, logicalFormat);
+        Assert.NotEqual(performedFormat, logicalFormat);
+
+        IntPtr dataObject = DragOutNative.CreateDataObjectForTest([@"C:\a b\c.txt"], DragOutData.DropEffectCopy);
+        Assert.NotEqual(IntPtr.Zero, dataObject);
+        try
+        {
+            Assert.Equal(0, DragOutNative.SetPerformedEffectForTest(dataObject, performedFormat, DragOutData.DropEffectMove));
+            Assert.Equal(DragOutData.DropEffectMove, DragOutNative.PerformedEffectForTest(dataObject));
+            Assert.Equal(0, DragOutNative.SetPerformedEffectForTest(dataObject, logicalFormat, DragOutData.DropEffectLink));
+            Assert.Equal(DragOutData.DropEffectLink, DragOutNative.PerformedEffectForTest(dataObject, logical: true));
+            // Unrelated formats are rejected and leave the recorded outcome untouched.
+            Assert.NotEqual(0, DragOutNative.SetPerformedEffectForTest(dataObject, 1, DragOutData.DropEffectCopy));
+            Assert.Equal(DragOutData.DropEffectMove, DragOutNative.PerformedEffectForTest(dataObject));
+        }
+        finally
+        {
+            DragOutNative.ReleaseComForTest(dataObject);
+        }
+    }
+
     // ---- Store integration (seamed: no native OLE modal loop in headless tests) -------------------------
 
     [Fact]
@@ -462,6 +490,119 @@ public sealed class DragOutTests
         Assert.Equal(1, store.ExternalDragOutCount);
         Assert.False(store.IsDraggingEntries);
         Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void DragOutShortcutStaging_CreatesRealLnkFilesForFilesAndFolders_AndCleansUp()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var ws = new TempWorkspace("drag-out-stage");
+        string file = ws.Write("data/Alpha 测试.txt", "alpha");
+        string folder = ws.Dir("data/Projects");
+        string baseDir = ws.Dir("stage-base");
+        string missing = ws.PathOf("data/missing.txt");
+
+        Assert.True(DragOutShortcutStaging.TryStage([file, folder, missing], out StagedShortcutSet staged, out string? error, baseDir));
+        Assert.Null(error);
+        Assert.Equal(2, staged.Paths.Length);
+        Assert.All(staged.Paths, path =>
+        {
+            Assert.True(File.Exists(path));
+            Assert.EndsWith(".lnk", path, StringComparison.OrdinalIgnoreCase);
+            Assert.StartsWith(Path.GetFullPath(baseDir), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.Equal(PathUtil.NormalizeOrThrow(file), ShortcutService.TryReadShortcutTarget(staged.Paths[0]));
+        Assert.Equal(PathUtil.NormalizeOrThrow(folder), ShortcutService.TryReadShortcutTarget(staged.Paths[1]));
+        Assert.True(Directory.Exists(staged.Directory));
+
+        DragOutShortcutStaging.Cleanup(staged);
+        Assert.All(staged.Paths, path => Assert.False(File.Exists(path)));
+        Assert.False(Directory.Exists(staged.Directory));
+
+        // Only missing sources fail cleanly and leave no staging directory behind.
+        Assert.False(DragOutShortcutStaging.TryStage([missing], out _, out string? stageError, baseDir));
+        Assert.False(string.IsNullOrWhiteSpace(stageError));
+        Assert.Empty(Directory.EnumerateDirectories(baseDir));
+
+        // Stale staging directories are swept; fresh ones are kept.
+        string stale = ws.Dir("stage-base/stale");
+        Directory.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-1));
+        DragOutShortcutStaging.SweepStale(baseDir);
+        Assert.False(Directory.Exists(stale));
+    }
+
+    [Fact]
+    public async Task EntryDrag_AltExternalNativeDrag_UsesStagedShortcutFilesAndCleansUp()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var ws = new TempWorkspace("drag-out-alt-native");
+        string data = ws.Dir("data");
+        string file = ws.Write("data/Alpha.txt", "alpha");
+        string folder = ws.Dir("data/Projects");
+        using var store = NewStore();
+        Assert.True(await store.NavigateAsync(data));
+        var entries = store.CurrentRows.Where(e => e.Name is "Alpha.txt" or "Projects").ToList();
+        Assert.Equal(2, entries.Count);
+
+        store.ExternalDragOutOutsideCheck = _ => true;
+        store.ExternalDragOutWindowHandleProvider = () => new IntPtr(0x1234);
+        store.ExternalDragOutCleanupDelayMs = 0;
+        string[]? handedPaths = null;
+        string?[] targets = [];
+        bool existedDuringNativeCall = false;
+        uint handedEffect = 0;
+        store.ExternalDragOutNativeOverride = (string[] paths, uint effect, out uint result, out string? error) =>
+        {
+            handedPaths = paths;
+            handedEffect = effect;
+            result = DragOutData.DropEffectCopy;
+            error = null;
+            existedDuringNativeCall = paths.Length == 2 && paths.All(File.Exists);
+            targets = paths.Select(path => ShortcutService.TryReadShortcutTarget(path)).ToArray();
+            return true;
+        };
+
+        Assert.True(store.TryStartExternalDragOut(entries, copy: false, P(-20, -20), shortcut: true));
+        Assert.NotNull(handedPaths);
+        Assert.Equal(2, handedPaths!.Length);
+        Assert.True(existedDuringNativeCall);
+        Assert.All(handedPaths, path =>
+        {
+            Assert.EndsWith(".lnk", path, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(PathUtil.NormalizeOrThrow(file), path, StringComparison.OrdinalIgnoreCase);
+            Assert.False(File.Exists(path)); // cleanup delay is 0 in this test
+        });
+        Assert.Contains(PathUtil.NormalizeOrThrow(file), targets);
+        Assert.Contains(PathUtil.NormalizeOrThrow(folder), targets);
+        Assert.Equal(DragOutData.DropEffectCopy, handedEffect);
+        Assert.True(File.Exists(file));
+        Assert.True(Directory.Exists(folder));
+        Assert.NotNull(store.LastExternalDragOutRequest);
+        Assert.True(store.LastExternalDragOutRequest!.Shortcut);
+        Assert.Equal(DragOutData.DropEffectLink, store.LastExternalDragOutRequest.PreferredEffect);
+        Assert.Equal(DragOutData.DropEffectCopy, store.LastExternalDragOutResultEffect);
+        Assert.Equal(1, store.ExternalDragOutCount);
+        Assert.Null(store.Notice.Peek());
+
+        // Regular external drags still hand the original real paths to OLE with the requested effect.
+        handedPaths = null;
+        handedEffect = 0;
+        store.ExternalDragOutNativeOverride = (string[] paths, uint effect, out uint result, out string? error) =>
+        {
+            handedPaths = paths;
+            handedEffect = effect;
+            result = effect;
+            error = null;
+            return true;
+        };
+        Assert.True(store.TryStartExternalDragOut(entries, copy: true, P(-20, -20), shortcut: false));
+        Assert.NotNull(handedPaths);
+        Assert.Equal(2, handedPaths!.Length);
+        Assert.All(handedPaths, path => Assert.True(File.Exists(path) || Directory.Exists(path)));
+        Assert.Contains(PathUtil.NormalizeOrThrow(file), handedPaths);
+        Assert.Contains(PathUtil.NormalizeOrThrow(folder), handedPaths);
+        Assert.Equal(DragOutData.DropEffectCopy, handedEffect);
+        Assert.False(store.LastExternalDragOutRequest!.Shortcut);
     }
 
     [Fact]

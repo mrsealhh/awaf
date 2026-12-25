@@ -3,6 +3,16 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.3] - 2026-12-26
+
+**Lumen patch: complete external Alt+drag shortcut creation on Desktop/Explorer (#7).**
+
+### Fixed / Changed
+
+- **External Alt+drag shortcut creation on Desktop/Explorer (#7)**: Alt-dragging entries out of Awaf now creates real Windows `.lnk` shortcuts when dropped on Desktop or into Explorer folders. Root cause: Explorer/Desktop reject `DROPEFFECT_LINK` for raw external `CF_HDROP` data objects. External Alt drags now stage real temporary `.lnk` files (via `ShortcutService`) in a unique per-drag temp directory and offer those as normal copy/move items; the shell copies them into the drop target while the original files/folders stay untouched. Internal Alt+drag and normal external drag/copy/move remain unchanged. Staged files are cleaned after 45 s (0 in tests) and stale staging folders are swept on later drags.
+- **OLE data object completeness**: `IDataObject::SetData` now accepts and records `CFSTR_PERFORMEDDROPEFFECT` and `CFSTR_LOGICALPERFORMEDDROPEFFECT` (freeing the STGMEDIUM when requested) instead of returning `E_NOTIMPL`, matching shell drop-target expectations.
+- **Tests**: 3 new `DragOutTests` cover temporary `.lnk` staging/readback/cleanup/stale sweep, store native staging vs regular path handing, and `SetData` performed effects. A real cross-process Explorer probe dropped two staged shortcuts into an Explorer folder: both `.lnk` files were copied with correct targets, the original file/folder remained intact, and OLE reported `DROPEFFECT_COPY`. Full suite **1282 / 1282** pass; Release build 0 warnings / 0 errors; 30 headless screenshots zero diagnostics; installer 0.20.3 and performance gate (48 metrics) verified.
+
 ## [0.20.2] - 2026-12-26
 
 **Lumen patch: hold-to-repeat Shift range multi-selection and Explorer-style mouse marquee selection (#8).**
@@ -716,7 +726,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.2...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.3...HEAD
+[0.20.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.3
 [0.20.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.2
 [0.20.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.1
 [0.20.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.0
