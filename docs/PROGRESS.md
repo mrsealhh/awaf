@@ -48,16 +48,21 @@
 ### v0.17.0 · Vega（基础）
 - [x] USN/MFT 文件名索引、ripgrep 内容搜索、MCP 14 工具 + 策略 + Ledger、Agent Broker、一键 AI 集成、AI 活动面板、系统集成底座（Shell 注册/外部拖放/回收站/托盘/单实例）。
 
-## Round 3 · 待启动
+## Round 3 · 进行中（基于 v0.19.1）
 
-| 工作流（建议） | 目标 | 对应短板 |
-| --- | --- | --- |
-| AI 客户端广度与实时连接自检 | Windsurf/Cline/Continue/Zed/VS Code Copilot 等适配；写入后真实 MCP 握手/工具探测；Broker 健康更细指标（连接/内存/最近调用） | P1 AI 护城河 |
-| 搜索体验纵深 | Quick Search UI 使用每文件多命中分组展示；保存高级选项为预设；可选持久化全文索引 | P2 搜索体验 |
-| 系统集成与稳定性 | Shell 扩展宿主进程外隔离、默认文件管理器回归加固、长路径/权限变化/睡眠唤醒/海量操作压测 | P0 稳定性 |
-| 签名与分发 | Authenticode 签名、稳定/预览渠道、自动更新热切换回归测试 | v1.0 门槛 |
-| 竞品同机对照 | Arke / Explorer / RustFiles 可比环境基准报告（启动、内存、索引、搜索、滚动帧） | P0 对外宣称 |
-| 功能纵深 | 归档旁路修改+原子替换、PDF/Office 渲染预览、列宽记忆/多列排序/分组、拆分标签/多窗口、双语与 NVDA 审计 | P2 对标 Arke |
+| 工作流 | 分支 / 工作树 | 目标 | 状态 |
+| --- | --- | --- | --- |
+| 修复 awaf#6 双窗格图标闪烁 | `fix/r3-dualpane-flicker` / `awa-fm-wt/v018-r3-dualpane` | 定位双窗格重复重建/闪烁根因；稳定图标/预览/状态版本；回归测试 | 进行中 |
+| 修复 awaf#7 外部拖放与 Alt 快捷方式 | `fix/r3-drag-shortcut` / `awa-fm-wt/v018-r3-drag` | 拖到桌面/Explorer 的 OLE 拖出修复；Alt+拖放创建 `.lnk` 快捷方式（可撤销、冲突安全） | 进行中 |
+| Quick Search 多命中分组 + 高级预设 | `feat/r3-quicksearch-multihit` / `awa-fm-wt/v018-r3-multihit-ui` | 内容模式每文件多命中分组展示；保存/应用正则/大小写/固定字符串/上下文/glob/多命中预设并兼容旧设置 | 进行中 |
+| 性能门禁 GUI 指标 | `feat/r3-perf-gui-gate` / `awa-fm-wt/v018-r3-perf-gui` | Preview 指标输出（首页/文件/大目录首帧、节点、滚动帧时间）接入 Gate/基线/文档 | 进行中 |
+
+### Round 3 后续待办（Agent 之后）
+- AI 客户端广度与实时握手自检、Broker 细粒度健康指标
+- 归档旁路修改 + 原子替换；PDF/Office 渲染级预览、音视频播放
+- Shell 扩展宿主进程外隔离、长期稳定性/权限变化/睡眠唤醒/海量操作压测
+- Authenticode 签名、稳定/预览渠道、竞品（Arke/Explorer/RustFiles）同机对照
+- 列宽记忆/多列排序/分组、拆分标签/多窗口、双语与 NVDA 审计
 
 ## 待完善能力清单（按优先级）
 
