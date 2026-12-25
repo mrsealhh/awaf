@@ -3,6 +3,16 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.2] - 2026-12-26
+
+**Lumen patch: hold-to-repeat Shift range multi-selection and Explorer-style mouse marquee selection (#8).**
+
+### Fixed / Changed
+
+- **Continuous Shift keyboard multi-selection (#8)**: selection now tracks a range anchor and an independent active cursor for both primary and secondary panes. Repeated Shift+ArrowUp/Down/PageUp/PageDown key events (including `IsRepeat=true`) keep extending/shrinking the range instead of sticking after one row; non-Shift navigation continues from the active cursor; Home/End, Ctrl-click and selection reconciliation keep anchor/cursor state consistent. Updated the existing PageUp-after-Shift expectation to move from the active cursor.
+- **Mouse marquee/rubber-band selection (#8)**: pressing the left button on blank file-area background and dragging draws a fixed click-through `marquee-box` overlay clamped to the scroll viewport, selecting all rendered rows/items whose bounds intersect the rectangle. Works in Details / List / Icons / Photos views (primary and secondary dual panes), supports Ctrl+drag additive union with the pre-drag selection, plain drag replaces selection, suppresses the post-drag synthetic click, and keeps selection/preview/status synchronized. The overlay is an isolated component so pointer moves only rebuild the rectangle, not the file tree.
+- **Tests**: 7 new `Issue8SelectionTests` covering repeat Shift arrow/PageUp range growth and shrink, active-cursor navigation, marquee in all four view modes, Ctrl-additive + plain replacement, click suppression expiry, and secondary-pane marquee without touching primary selection; existing virtual-scroll expectation updated. Full suite **1279 / 1279** pass; Release build 0 warnings / 0 errors; 30 headless screenshots zero diagnostics; installer 0.20.2 and performance gate (48 metrics) verified.
+
 ## [0.20.1] - 2026-12-25
 
 **Lumen patch: in-app updater resilience when GitHub API is rate-limited or the local/system proxy breaks TLS/downloads.**
@@ -706,7 +716,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.2...HEAD
+[0.20.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.2
 [0.20.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.1
 [0.20.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.0
 [0.19.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.1

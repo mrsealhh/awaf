@@ -322,7 +322,9 @@ public sealed partial class AwafStore
         if (IsSecondaryActive) { MoveSecondarySelectionBy(delta, extendRange); return; }
         var rows = CurrentRows;
         if (rows.Count == 0) return;
-        int current = _selectionAnchorIndex;
+        int current = _selectionCursorIndex >= 0 && _selectionCursorIndex < rows.Count
+            ? _selectionCursorIndex
+            : _selectionAnchorIndex;
         if (current < 0 || current >= rows.Count || _selected.Count == 0)
             current = delta >= 0 ? 0 : rows.Count - 1;
         else
@@ -355,6 +357,7 @@ public sealed partial class AwafStore
         _selected.Clear();
         int from = Math.Min(anchor, index), to = Math.Max(anchor, index);
         for (int i = from; i <= to; i++) _selected.Add(rows[i].Path);
+        _selectionCursorIndex = index;
         OnSelectionChanged();
         EnsureFileRowVisible(index, rows.Count);
     }

@@ -417,11 +417,13 @@ public sealed partial class AwafStore
         }
         _selectionAnchor = "";
         _selectionAnchorIndex = -1;
+        _selectionCursorIndex = _selectionAnchorIndex;
         for (int i = 0; i < filtered.Count; i++)
         {
             if (!_selected.Contains(filtered[i].Path)) continue;
             _selectionAnchor = filtered[i].Path;
             _selectionAnchorIndex = i;
+            _selectionCursorIndex = _selectionAnchorIndex;
             break;
         }
         if (_selectionAnchor.Length == 0 && _selected.Count > 0)

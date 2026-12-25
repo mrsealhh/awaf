@@ -2131,6 +2131,7 @@ public static class AppStyles
         .density-compact .lib-source-row { min-height: 25px; }
 
         /* ---- v0.9 internal drag & drop + sidebar tab drag reorder ---- */
+        .marquee-box { position: fixed; pointer-events: none; z-index: 55; border: 1px solid var(--accent); border-radius: 2px; background-color: var(--accent-soft); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset; }
         .drag-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
         .drag-ghost { position: fixed; display: flex; flex-direction: column; gap: 5px; min-width: 168px; max-width: 300px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--accent-border); background-color: var(--panel-solid); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32); pointer-events: none; }
         .drag-ghost.is-invalid { border-color: rgba(255, 117, 117, 0.55); }

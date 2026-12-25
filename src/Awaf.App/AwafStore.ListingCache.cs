@@ -70,11 +70,13 @@ public sealed partial class AwafStore
             _selected.Add(selected);
             _selectionAnchor = selected;
             _selectionAnchorIndex = IndexOfRow(entries, selected);
+            _selectionCursorIndex = _selectionAnchorIndex;
         }
         else
         {
             _selectionAnchor = "";
             _selectionAnchorIndex = -1;
+            _selectionCursorIndex = _selectionAnchorIndex;
         }
     }
 
@@ -96,6 +98,7 @@ public sealed partial class AwafStore
             var stillSelected = SelectedEntries();
             _selectionAnchor = stillSelected.Count > 0 ? stillSelected[0].Path : "";
             _selectionAnchorIndex = stillSelected.Count > 0 ? IndexOfRow(entries, stillSelected[0].Path) : -1;
+            _selectionCursorIndex = _selectionAnchorIndex;
             OnSelectionChanged();
         }
         else if (_selected.Count == 1 && ShowPreview.Peek())
@@ -191,6 +194,7 @@ public sealed partial class AwafStore
             var stillSelected = SecondarySelectedEntries();
             _secondarySelectionAnchor = stillSelected.Count > 0 ? stillSelected[0].Path : "";
             _secondarySelectionAnchorIndex = stillSelected.Count > 0 ? IndexOfRow(entries, stillSelected[0].Path) : -1;
+            _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
             SecondarySelectionVersion.Value++;
             RefreshSecondaryPreviewForSelection();
         }

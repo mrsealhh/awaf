@@ -211,6 +211,7 @@ public sealed partial class AwafStore
                 var stillSelected = SelectedEntries();
                 _selectionAnchor = stillSelected.Count > 0 ? stillSelected[0].Path : "";
                 _selectionAnchorIndex = stillSelected.Count > 0 ? IndexOfRow(entries, stillSelected[0].Path) : -1;
+                _selectionCursorIndex = _selectionAnchorIndex;
                 OnSelectionChanged();
             }
             else if (_selected.Count == 1 && ShowPreview.Peek())

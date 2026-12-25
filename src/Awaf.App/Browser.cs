@@ -708,6 +708,7 @@ public sealed class FileAreaView : Component
         int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
         var scroll = new Div
         {
+            Id = "file-scroll",
             Key = "file-scroll",
             Class = (ClassValue)"file-scroll",
             ScrollController = store.FileScrollController,
@@ -732,6 +733,7 @@ public sealed class FileAreaView : Component
         int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
         var scroll = new Div
         {
+            Id = "file-scroll",
             Key = "file-scroll",
             Class = (ClassValue)"file-scroll icons-scroll",
             ScrollController = store.FileScrollController,
@@ -758,6 +760,7 @@ public sealed class FileAreaView : Component
         int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
         var scroll = new Div
         {
+            Id = "file-scroll",
             Key = "file-scroll",
             Class = (ClassValue)"file-scroll list-scroll",
             ScrollController = store.FileScrollController,
@@ -784,6 +787,7 @@ public sealed class FileAreaView : Component
         int count = windowed ? Math.Min(window.Count, rows.Count - start) : rows.Count;
         var scroll = new Div
         {
+            Id = "file-scroll",
             Key = "file-scroll",
             Class = (ClassValue)"file-scroll photos-scroll",
             ScrollController = store.FileScrollController,
@@ -806,15 +810,21 @@ public sealed class FileAreaView : Component
     {
         scroll.OnPointerDown = e =>
         {
-            if (e.Button != PointerButtons.Right) return;
-            if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
-            e.PreventDefault();
-            e.StopPropagation();
-            store.OpenBackgroundContextMenu(e.Position.X, e.Position.Y);
+            if (e.Button == PointerButtons.Right)
+            {
+                if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+                e.PreventDefault();
+                e.StopPropagation();
+                store.OpenBackgroundContextMenu(e.Position.X, e.Position.Y);
+                return;
+            }
+            if (e.Button == PointerButtons.Left && !AwafStore.HasFileRowTarget(e.Target) && !AwafStore.IsInteractivePointerTarget(e.Target))
+                store.ArmMarqueeSelection(e.Position, e.PointerId, e.Modifiers, PaneSide.Primary, "file-scroll");
         };
         scroll.OnClick = e =>
         {
-            if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+            if (store.ConsumeDragClickSuppression()) { e.StopPropagation(); return; }
+            if (AwafStore.HasFileRowTarget(e.Target) || AwafStore.IsInteractivePointerTarget(e.Target)) return;
             store.ActivatePane(PaneSide.Primary);
             store.ClearSelection();
         };

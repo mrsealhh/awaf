@@ -383,8 +383,9 @@ public sealed class VirtualScrollTests
         app.PressKey(PhysicalKey.ArrowDown, KeyModifiers.Shift);
         Assert.Equal(2, store.SelectionCount);
         Assert.True(store.IsSelected(rows[10].Path) && store.IsSelected(rows[11].Path));
+        // PageUp moves from the active cursor (rows[11]), not the range anchor (rows[10]).
         app.PressKey(PhysicalKey.PageUp);
-        Assert.Equal(rows[1].Path, store.SelectedEntries().Single().Path);
+        Assert.Equal(rows[2].Path, store.SelectedEntries().Single().Path);
 
         app.PressKey(PhysicalKey.End);
         app.Pump(3);

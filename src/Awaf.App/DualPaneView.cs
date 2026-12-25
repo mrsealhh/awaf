@@ -299,7 +299,8 @@ public sealed class SecondaryFileAreaView : Component
         };
         card.OnClick = e =>
         {
-            if (AwafStore.IsInteractivePointerTarget(e.Target)) return;
+            if (store.ConsumeDragClickSuppression()) { e.StopPropagation(); return; }
+            if (AwafStore.HasFileRowTarget(e.Target) || AwafStore.IsInteractivePointerTarget(e.Target)) return;
             store.ActivatePane(PaneSide.Secondary);
             store.ClearSecondarySelection();
         };
@@ -345,15 +346,21 @@ public sealed class SecondaryFileAreaView : Component
         scroll.Attributes["aria-multiselectable"] = "true";
         scroll.OnPointerDown = e =>
         {
-            if (e.Button != PointerButtons.Right) return;
-            if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
-            e.PreventDefault();
-            e.StopPropagation();
-            store.OpenSecondaryBackgroundContextMenu(e.Position.X, e.Position.Y);
+            if (e.Button == PointerButtons.Right)
+            {
+                if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+                e.PreventDefault();
+                e.StopPropagation();
+                store.OpenSecondaryBackgroundContextMenu(e.Position.X, e.Position.Y);
+                return;
+            }
+            if (e.Button == PointerButtons.Left && !AwafStore.HasFileRowTarget(e.Target) && !AwafStore.IsInteractivePointerTarget(e.Target))
+                store.ArmMarqueeSelection(e.Position, e.PointerId, e.Modifiers, PaneSide.Secondary, "secondary-file-scroll");
         };
         scroll.OnClick = e =>
         {
-            if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+            if (store.ConsumeDragClickSuppression()) { e.StopPropagation(); return; }
+            if (AwafStore.HasFileRowTarget(e.Target) || AwafStore.IsInteractivePointerTarget(e.Target)) return;
             store.ActivatePane(PaneSide.Secondary);
             store.ClearSecondarySelection();
         };

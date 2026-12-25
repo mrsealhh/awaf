@@ -224,6 +224,7 @@ public sealed partial class AwafStore
     {
         if (_disposed) return;
         _suppressClickAfterDrag = false;
+        CancelMarqueeForPointerDown();
         _pendingEntryDrag = null;
         _pendingTabDrag = null;
         if (_entryDrag is not null || _tabDrag is not null) CancelDragInternal(suppressClick: false);
@@ -255,6 +256,7 @@ public sealed partial class AwafStore
         _selected.Add(entry.Path);
         _selectionAnchor = entry.Path;
         _selectionAnchorIndex = IndexOfRow(CurrentRows, entry.Path);
+        _selectionCursorIndex = _selectionAnchorIndex;
         SelectionVersion.Value++;
         RefreshPreviewForSelection();
         if (QuickLookOpen.Peek())
@@ -1197,6 +1199,7 @@ public sealed partial class AwafStore
     public void HandlePointerMove(Point position, PointerButtons buttons, KeyModifiers modifiers = KeyModifiers.None)
     {
         if (_disposed) return;
+        if (HandleMarqueePointerMove(position, buttons, modifiers)) return;
         bool leftDown = (buttons & PointerButtons.Left) != 0;
         if (_pendingEntryDrag is { } pendingEntry)
         {
@@ -1235,6 +1238,7 @@ public sealed partial class AwafStore
     public async Task<bool> HandlePointerUpAsync(long pointerId, Point position, KeyModifiers modifiers = KeyModifiers.None)
     {
         if (_disposed) return false;
+        if (HandleMarqueePointerUp(pointerId, position, modifiers)) return true;
         _pendingEntryDrag = null;
         _pendingTabDrag = null;
         if (_entryDrag is not null)

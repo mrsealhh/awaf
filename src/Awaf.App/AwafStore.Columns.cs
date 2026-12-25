@@ -215,6 +215,7 @@ public sealed partial class AwafStore
             if (!_selected.Remove(entry.Path)) _selected.Add(entry.Path);
             _selectionAnchor = entry.Path;
             _selectionAnchorIndex = -1;
+            _selectionCursorIndex = _selectionAnchorIndex;
             OnSelectionChanged();
         }
         else if (!isDouble)

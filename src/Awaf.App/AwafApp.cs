@@ -143,6 +143,7 @@ public sealed class AwafApp : Component
                 ],
             },
         };
+        rootChildren.Add(new MarqueeOverlayView());
         rootChildren.Add(new DragLayerView());
 
         if (store.ContextMenu.Value is not null && !store.HasContextMenuPopupHost)
@@ -190,6 +191,7 @@ public sealed class AwafApp : Component
             {
                 store.CancelPreviewResize();
                 store.CancelDrag();
+                store.CancelMarquee();
             },
             Children = rootChildren,
         };

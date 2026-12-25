@@ -31,11 +31,13 @@ public sealed partial class AwafStore
                 string first = inverted[0];
                 _secondarySelectionAnchor = first;
                 _secondarySelectionAnchorIndex = IndexOfRow(secondaryRows, first);
+                _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
             }
             else
             {
                 _secondarySelectionAnchor = "";
                 _secondarySelectionAnchorIndex = -1;
+                _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
             }
             OnSecondarySelectionChanged();
             return;
@@ -53,11 +55,13 @@ public sealed partial class AwafStore
             string first = next[0];
             _selectionAnchor = first;
             _selectionAnchorIndex = IndexOfRow(rows, first);
+            _selectionCursorIndex = _selectionAnchorIndex;
         }
         else
         {
             _selectionAnchor = "";
             _selectionAnchorIndex = -1;
+            _selectionCursorIndex = _selectionAnchorIndex;
         }
         OnSelectionChanged();
     }

@@ -188,11 +188,13 @@ public sealed partial class AwafStore
             _selected.Add(selected);
             _selectionAnchor = selected;
             _selectionAnchorIndex = IndexOfRow(filtered, selected);
+            _selectionCursorIndex = _selectionAnchorIndex;
         }
         else
         {
             _selectionAnchor = "";
             _selectionAnchorIndex = -1;
+            _selectionCursorIndex = _selectionAnchorIndex;
         }
         ResetFileScrollWindow();
         TabsVersion.Value++;

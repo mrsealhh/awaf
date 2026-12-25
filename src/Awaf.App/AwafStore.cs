@@ -48,6 +48,7 @@ public sealed partial class AwafStore : IDisposable
     int _noticeSeq;
     string _selectionAnchor = "";
     int _selectionAnchorIndex = -1;
+    int _selectionCursorIndex = -1;
     string? _startupSelectPath;
     string _lastRowClickPath = "";
     long _lastRowClickTick;
@@ -1358,6 +1359,7 @@ public sealed partial class AwafStore : IDisposable
         _selected.Add(path);
         _selectionAnchor = path;
         _selectionAnchorIndex = index >= 0 ? index : IndexOfRow(CurrentRows, path);
+        _selectionCursorIndex = _selectionAnchorIndex;
         OnSelectionChanged();
         if (_selectionAnchorIndex >= 0) EnsureFileRowVisible(_selectionAnchorIndex);
     }
@@ -1376,6 +1378,7 @@ public sealed partial class AwafStore : IDisposable
         if (!_selected.Remove(path)) _selected.Add(path);
         _selectionAnchor = path;
         _selectionAnchorIndex = index;
+        _selectionCursorIndex = index;
         OnSelectionChanged();
     }
 
@@ -1389,6 +1392,7 @@ public sealed partial class AwafStore : IDisposable
         int from = Math.Min(anchor, index);
         int to = Math.Max(anchor, index);
         for (int i = from; i <= to; i++) _selected.Add(rows[i].Path);
+        _selectionCursorIndex = index;
         OnSelectionChanged();
     }
 
@@ -1401,6 +1405,7 @@ public sealed partial class AwafStore : IDisposable
         {
             _selectionAnchor = rows[0].Path;
             _selectionAnchorIndex = 0;
+            _selectionCursorIndex = rows.Count - 1;
         }
         OnSelectionChanged();
     }
@@ -1416,6 +1421,7 @@ public sealed partial class AwafStore : IDisposable
         _selected.Clear();
         _selectionAnchor = "";
         _selectionAnchorIndex = -1;
+        _selectionCursorIndex = -1;
         SelectionVersion.Value++;
         if (updatePreview)
         {

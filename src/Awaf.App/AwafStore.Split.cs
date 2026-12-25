@@ -24,6 +24,7 @@ public sealed partial class AwafStore
     readonly HashSet<string> _secondarySelected = new(StringComparer.OrdinalIgnoreCase);
     string _secondarySelectionAnchor = "";
     int _secondarySelectionAnchorIndex = -1;
+    int _secondarySelectionCursorIndex = -1;
     string _secondaryLastClickPath = "";
     long _secondaryLastClickTick;
     CancellationTokenSource? _secondaryLoadCts;
@@ -300,11 +301,13 @@ public sealed partial class AwafStore
                 _secondarySelected.Add(cachedSelected);
                 _secondarySelectionAnchor = cachedSelected;
                 _secondarySelectionAnchorIndex = IndexOfRow(cachedEntries, cachedSelected);
+                _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
             }
             else
             {
                 _secondarySelectionAnchor = "";
                 _secondarySelectionAnchorIndex = -1;
+                _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
             }
             SecondarySelectionVersion.Value++;
             SplitVersion.Value++;
@@ -326,6 +329,7 @@ public sealed partial class AwafStore
         _secondarySelected.Clear();
         _secondarySelectionAnchor = "";
         _secondarySelectionAnchorIndex = -1;
+        _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
         CancelSecondaryPreview();
         SecondaryPreview.Value = new PreviewTargetState(null, false);
         SecondarySelectionVersion.Value++;
@@ -369,11 +373,13 @@ public sealed partial class AwafStore
             _secondarySelected.Add(selected);
             _secondarySelectionAnchor = selected;
             _secondarySelectionAnchorIndex = IndexOfRow(result.Entries, selected);
+            _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
         }
         else
         {
             _secondarySelectionAnchor = "";
             _secondarySelectionAnchorIndex = -1;
+            _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
         }
         SecondarySelectionVersion.Value++;
         SplitVersion.Value++;
@@ -532,6 +538,7 @@ public sealed partial class AwafStore
         _secondarySelected.Add(path);
         _secondarySelectionAnchor = path;
         _secondarySelectionAnchorIndex = index >= 0 ? index : IndexOfRow(SecondaryRows, path);
+        _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
         OnSecondarySelectionChanged();
     }
 
@@ -540,6 +547,7 @@ public sealed partial class AwafStore
         if (!_secondarySelected.Remove(path)) _secondarySelected.Add(path);
         _secondarySelectionAnchor = path;
         _secondarySelectionAnchorIndex = index;
+        _secondarySelectionCursorIndex = index;
         OnSecondarySelectionChanged();
     }
 
@@ -553,6 +561,7 @@ public sealed partial class AwafStore
         int from = Math.Min(anchor, index);
         int to = Math.Max(anchor, index);
         for (int i = from; i <= to; i++) _secondarySelected.Add(rows[i].Path);
+        _secondarySelectionCursorIndex = index;
         OnSecondarySelectionChanged();
     }
 
@@ -565,6 +574,7 @@ public sealed partial class AwafStore
         {
             _secondarySelectionAnchor = rows[0].Path;
             _secondarySelectionAnchorIndex = 0;
+            _secondarySelectionCursorIndex = rows.Count - 1;
         }
         OnSecondarySelectionChanged();
     }
@@ -580,6 +590,7 @@ public sealed partial class AwafStore
         _secondarySelected.Clear();
         _secondarySelectionAnchor = "";
         _secondarySelectionAnchorIndex = -1;
+        _secondarySelectionCursorIndex = -1;
         SecondarySelectionVersion.Value++;
         SplitVersion.Value++;
         CancelSecondaryPreview();
@@ -598,7 +609,9 @@ public sealed partial class AwafStore
         var rows = SecondaryRows;
         if (rows.Count == 0) return;
         ActivatePane(PaneSide.Secondary);
-        int current = _secondarySelectionAnchorIndex;
+        int current = _secondarySelectionCursorIndex >= 0 && _secondarySelectionCursorIndex < rows.Count
+            ? _secondarySelectionCursorIndex
+            : _secondarySelectionAnchorIndex;
         if (current < 0 || current >= rows.Count || _secondarySelected.Count == 0)
             current = delta >= 0 ? 0 : rows.Count - 1;
         else
@@ -625,12 +638,14 @@ public sealed partial class AwafStore
         if (_secondarySelectionAnchorIndex < 0 || _secondarySelectionAnchorIndex >= rows.Count)
         {
             _secondarySelectionAnchorIndex = index;
+            _secondarySelectionCursorIndex = _secondarySelectionAnchorIndex;
             _secondarySelectionAnchor = rows[index].Path;
         }
         int anchor = _secondarySelectionAnchorIndex;
         _secondarySelected.Clear();
         int from = Math.Min(anchor, index), to = Math.Max(anchor, index);
         for (int i = from; i <= to; i++) _secondarySelected.Add(rows[i].Path);
+        _secondarySelectionCursorIndex = index;
         OnSecondarySelectionChanged();
     }
 
