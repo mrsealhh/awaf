@@ -3,6 +3,17 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.19.1] - 2026-12-25
+
+**Polaris patch: SMB/UNC navigation & home address bar (#4), folder-size calculation toggle + settings search (#5), merged from remote fix branches.**
+
+### Added / Changed
+
+- **UNC/SMB navigation (#4)**: new `UncPath` parser/normalizer and `NetworkShareService` (`NetShareEnum` level 1) enable browsing a bare server root `\\server` by listing published disk shares (hidden/admin `$` shares hidden unless ShowHidden), with friendly errors for access denied/not found/credentials/RPC/invalid name; UNC support wired into `PathUtil` normalization, parent/display/breadcrumbs, `DirectoryLister.List` and split-pane/navigation validation; server roots treated as roots for write guards. Home view now shows the editable path bar so users can type `\\server\share` or local paths directly; Escape clears the draft and keeps home; toolbar actions remain hidden on home.
+- **Folder-size toggle (#5)**: new persisted `ComputeFolderSizes` setting (default true) and Settings → 浏览 toggle (`set-folder-size`); turning it off cancels/clears folder-size cache and in-flight work, shows “—” in size column/tooltip/properties instead of recursively scanning large/network trees; turning on recalculates visible folders.
+- **Settings search (#5 + scan follow-up)**: header search box (`settings-search-input`, clear button `settings-search-clear`, empty state `settings-search-empty`) with token AND matching over titles/descriptions; `SettingsQuery` resets when opening/closing settings; filtering now also covers custom sections (Window/Tray, Library, Shell Integration, AI Integration/MCP, Index Diagnostics, Shortcuts) and preserves all rows when a section title itself matches.
+- **Quality**: merged both remote fix branches with conflicts resolved; new/updated tests (`UncPathTests`, `FolderSizeTests`, `SettingsStoreTests`, headless home address bar, custom-section settings search); full suite **1242 / 1242** pass; Release build 0 warnings / 0 errors; 30 screenshots regenerated zero diagnostics; installer 0.19.1 silent install/uninstall verified; performance gate PASS.
+
 ## [0.19.0] - 2026-12-25
 
 **Polaris milestone: local-only MCP high-risk approval queue, AI integration doctor + backup restore + broker health, index diagnostics with compact USN sidecar v2, and multi-hit content search (four parallel workstreams, Round 2 of v0.18).**
@@ -673,7 +684,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.1
 [0.19.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.0
 [0.18.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.18.0
 [0.17.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.17.0

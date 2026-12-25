@@ -742,6 +742,16 @@ public sealed class UiTests
         Assert.NotNull(app.FindById("set-view-list"));
         Assert.NotNull(app.FindById("set-view-photos"));
         Assert.NotNull(app.FindById("set-view-columns"));
+        var columnsSetting = app.RequireById("set-view-columns");
+        var settingsScroll = app.Descendants().FirstOrDefault(e => e.Classes.Contains("settings-scroll"));
+        var scrollController = settingsScroll?.ScrollController ?? settingsScroll?.GetScrollContainer();
+        if (settingsScroll is not null && scrollController is not null)
+        {
+            double desired = columnsSetting.BoundingRect.Y + scrollController.OffsetY - settingsScroll.BoundingRect.Y - 180;
+            desired = Math.Clamp(desired, 0, Math.Max(0, scrollController.MaxOffset.Y));
+            _ = scrollController.ScrollTo(scrollController.OffsetX, desired, AwAUI.UI.ScrollAnimation.Instant);
+            app.Pump(3);
+        }
         app.Click(app.RequireById("set-view-columns"));
         app.Pump(3);
         Assert.Equal(Awaf.App.ViewMode.Columns, store.ViewMode.Peek());

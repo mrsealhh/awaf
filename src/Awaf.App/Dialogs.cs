@@ -1263,16 +1263,20 @@ public sealed partial class SettingsOverlay : Component
             BuildShellIconRow(store)));
 
         // Window placement, tray and recent history cleanup
-        body.Children.Add(BuildWindowSection(store));
-
-        // Aggregated library directories (自定义聚合下载/文档/图片/音乐/视频来源)
-        body.Children.Add(BuildLibrarySection(store));
-        body.Children.Add(BuildShellIntegrationSection(store));
-        body.Children.Add(BuildAgentIntegrationSection(store));
-        body.Children.Add(BuildIndexDiagnosticsSection(store));
+        body.Children.Add(FilterCustomSection(BuildWindowSection(store),
+            "窗口", "托盘", "关闭到托盘", "记住窗口", "最近记录", "Window", "Tray"));
+        body.Children.Add(FilterCustomSection(BuildLibrarySection(store),
+            "聚合", "聚合库", "来源目录", "文档", "图片", "音乐", "视频", "下载", "Library"));
+        body.Children.Add(FilterCustomSection(BuildShellIntegrationSection(store),
+            "系统集成", "Shell", "右键菜单", "默认文件管理器", "资源管理器", "注册"));
+        body.Children.Add(FilterCustomSection(BuildAgentIntegrationSection(store),
+            "AI 集成", "MCP", "Claude", "Codex", "Cursor", "Gemini", "Skill", "Broker", "审批", "权限", "审计", "客户端"));
+        body.Children.Add(FilterCustomSection(BuildIndexDiagnosticsSection(store),
+            "索引", "搜索诊断", "USN", "MFT", "扫描", "工作进程", "缓存", "Index", "Diagnostics"));
 
         // Remappable keyboard shortcuts
-        body.Children.Add(BuildShortcutsSection(store));
+        body.Children.Add(FilterCustomSection(BuildShortcutsSection(store),
+            "快捷键", "键盘", "按键", "热键", "Shortcut", "Keymap"));
 
         // Preview
         body.Children.Add(Section("预览窗格", "Preview",
@@ -1453,6 +1457,16 @@ public sealed partial class SettingsOverlay : Component
         return button;
     }
 
+    static Node FilterCustomSection(Node section, params string[] keywords)
+    {
+        string filter = s_settingsFilter ?? "";
+        if (filter.Length == 0) return section;
+        if (!SettingsMatches(keywords))
+            return new Div { Class = (ClassValue)"set-section is-filtered-out", Style = "display:none;" };
+        s_settingsMatchCount++;
+        return section;
+    }
+
     static Node Section(string title, string tag, params Node[] rows)
     {
         string filter = s_settingsFilter ?? "";
@@ -1522,8 +1536,7 @@ public sealed partial class SettingsOverlay : Component
         bool match = SettingsMatches(title, desc);
         var row = new Div
         {
-            Class = (ClassValue)("set-row" + (match ? "" : " is-filtered-out")),
-            Style = match ? "" : "display:none;",
+            Class = (ClassValue)"set-row",
             Children =
             [
                 new Div
@@ -1559,8 +1572,7 @@ public sealed partial class SettingsOverlay : Component
         button.Attributes["title"] = title;
         var row = new Div
         {
-            Class = (ClassValue)("set-row" + (match ? "" : " is-filtered-out")),
-            Style = match ? "" : "display:none;",
+            Class = (ClassValue)"set-row",
             Children =
             [
                 new Div

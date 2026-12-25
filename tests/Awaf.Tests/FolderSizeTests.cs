@@ -186,4 +186,54 @@ public sealed class FolderSizeTests
         Assert.Equal("", store.SettingsQuery.Peek());
         Assert.Equal(0, app.ErrorCount);
     }
+
+    [Fact]
+    public void Headless_SettingsSearch_FiltersCustomSectionsToo()
+    {
+        AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
+        AwAUI.UI.Reactive.DefaultDispatcher = null;
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false);
+        using var app = HeadlessApp.Start(store);
+        store.OpenSettings();
+        app.Pump(4);
+
+        store.SetSettingsQuery("MCP");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("settings-agent-section"));
+        Assert.Null(app.FindById("settings-index-section"));
+        Assert.Null(app.FindById("settings-library-section"));
+        Assert.Null(app.FindById("settings-shortcuts-section"));
+        Assert.Null(app.FindById("set-hidden"));
+
+        store.SetSettingsQuery("索引");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("settings-index-section"));
+        Assert.Null(app.FindById("settings-agent-section"));
+        Assert.Null(app.FindById("settings-library-section"));
+
+        store.SetSettingsQuery("快捷键");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("settings-shortcuts-section"));
+        Assert.Null(app.FindById("settings-index-section"));
+        Assert.Null(app.FindById("settings-agent-section"));
+
+        store.SetSettingsQuery("聚合");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("settings-library-section"));
+        Assert.Null(app.FindById("settings-index-section"));
+
+        // Section-title matches show all rows in that section (not just rows whose own text matched).
+        store.SetSettingsQuery("Browsing");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("set-hidden"));
+        Assert.NotNull(app.FindById("set-folder-size"));
+        Assert.Null(app.FindById("settings-agent-section"));
+
+        store.SetSettingsQuery("不存在的设置关键字");
+        app.Pump(3);
+        Assert.NotNull(app.FindById("settings-search-empty"));
+        Assert.Null(app.FindById("settings-agent-section"));
+        Assert.Null(app.FindById("settings-index-section"));
+        Assert.Equal(0, app.ErrorCount);
+    }
 }
