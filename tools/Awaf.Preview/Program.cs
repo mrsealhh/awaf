@@ -1,5 +1,9 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Awaf.App;
 using Awaf.Core;
 using AwAUI;
@@ -23,15 +27,28 @@ public static class Program
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
         string output = Option("--out") ?? @"artifacts\awaf.png";
+        bool outputExplicit = Option("--out") is not null;
         string scene = (Option("--scene") ?? "files").ToLowerInvariant();
+        string requestedScene = scene;
         string theme = (Option("--theme") ?? "dark").ToLowerInvariant();
         string accent = ThemeRuntime.NormalizeAccent(Option("--accent") ?? "aurora");
         int width = Dimension("--width", 1440);
         int height = Dimension("--height", 900);
+        int largeCount = Integer("--large-count", 10000, 2, 200000);
+        string? metricsPath = Option("--metrics");
+        bool metricsMode = metricsPath is not null;
         string? query = Option("--query");
         string repoRoot = FindRepoRoot();
         string folder = Option("--folder") is { } custom ? Path.GetFullPath(Path.Combine(repoRoot, custom)) : Path.Combine(repoRoot, "demo", "Studio");
         string? selectName = Option("--select");
+        using var tempScope = new TempDirectoryScope();
+        if (scene is "perf-large" or "large")
+        {
+            scene = "perf-large";
+            tempScope.Create("awaf-preview-perf-");
+            folder = Path.Combine(tempScope.DirectoryPath!, "files");
+            CreateLargeFolder(folder, largeCount);
+        }
 
         AwAUI.UI.Reactive.CurrentThreadDispatcher = null;
         AwAUI.UI.Reactive.DefaultDispatcher = null;
@@ -56,6 +73,25 @@ public static class Program
         int errorCount = 0;
         int warningCount = 0;
         UIHost? hostRef = null;
+        var metrics = new PreviewMetrics
+        {
+            Scene = requestedScene,
+            Width = width,
+            Height = height,
+            LargeCount = largeCount,
+        };
+        var totalSw = Stopwatch.StartNew();
+        int measuredFrames = 0;
+
+        double RunFrameMeasured()
+        {
+            clock.Advance(platform.FrameInterval);
+            var frameSw = Stopwatch.StartNew();
+            platform.RunFrame();
+            frameSw.Stop();
+            measuredFrames++;
+            return frameSw.Elapsed.TotalMilliseconds;
+        }
 
         var lifetime = new SingleViewApplicationLifetime(window, platform, renderer, CreateTextEngine())
         {
@@ -74,8 +110,28 @@ public static class Program
             },
         };
 
+        var attachSw = Stopwatch.StartNew();
         using var session = lifetime.Attach(application, args);
-        Pump(platform, clock, 2);
+        double? firstRenderAtMs = null;
+        int attachFrames = 0;
+        while (attachFrames < 6 && (attachFrames < 2 || window.Framebuffer is null ||
+            (metricsMode && attachFrames < 4 && hostRef?.Root.NeedsFrame == true)))
+        {
+            _ = RunFrameMeasured();
+            attachFrames++;
+            if (firstRenderAtMs is null && window.Framebuffer is not null)
+                firstRenderAtMs = attachSw.Elapsed.TotalMilliseconds;
+        }
+        attachSw.Stop();
+        double attachFirstFrameMs = attachSw.Elapsed.TotalMilliseconds;
+        metrics.FirstRenderMs = RoundMs(firstRenderAtMs ?? attachFirstFrameMs);
+        metrics.AttachFrameMs = RoundMs(attachFirstFrameMs);
+        metrics.AttachFrames = attachFrames;
+        if (scene == "home")
+        {
+            metrics.FirstFrameMs = metrics.AttachFrameMs;
+            metrics.NodeCount = CountNodes();
+        }
 
         if (scene is not ("home" or "home-solid"))
         {
@@ -85,20 +141,46 @@ public static class Program
                 return 2;
             }
             string? selectPath = string.IsNullOrEmpty(selectName) ? null : Path.Combine(folder, selectName);
+            double navigationMs = 0;
+            double navigationFirstFrameMs = 0;
+            double navigationFrameMs = 0;
+            var navSw = Stopwatch.StartNew();
             _ = store.NavigateAsync(folder, addToHistory: true, forceReload: true, selectPath: selectPath);
-            WaitUntil(platform, clock, () =>
+            bool metricsListingOnly = metricsMode && scene is "files" or "perf-large";
+            Func<bool> listingReady = () =>
             {
                 var listing = store.Listing.Peek();
                 return !listing.Loading && listing.LoadedAt != DateTime.MinValue && !string.Equals(listing.Path, Locations.Home, StringComparison.OrdinalIgnoreCase);
-            }, 6000);
-            WaitPreview(platform, clock, store, 6000);
-            if (string.IsNullOrEmpty(selectName))
+            };
+            if (metricsListingOnly)
             {
-                var cover = store.CurrentRows.FirstOrDefault(e => e.Name == "Cover art.png");
-                if (cover is not null)
+                if (!WaitUntilResponsive(platform, clock, listingReady, 15000))
+                    throw new InvalidOperationException($"Listing did not load within 15s: {folder}");
+            }
+            else WaitUntil(platform, clock, listingReady, 6000);
+            navigationMs = navSw.Elapsed.TotalMilliseconds;
+            if (metricsListingOnly)
+            {
+                navigationFrameMs = RunFrameMeasured();
+                navigationFirstFrameMs = navSw.Elapsed.TotalMilliseconds;
+                metrics.NavigationMs = RoundMs(navigationMs);
+                metrics.NavigationFrameMs = RoundMs(navigationFrameMs);
+                metrics.NavigationFirstFrameMs = RoundMs(navigationFirstFrameMs);
+                metrics.FirstFrameMs = metrics.NavigationFirstFrameMs;
+                metrics.NodeCount = CountNodes();
+                if (scene == "perf-large") MeasureLargeScroll();
+            }
+            else
+            {
+                WaitPreview(platform, clock, store, 6000);
+                if (!metricsMode && string.IsNullOrEmpty(selectName))
                 {
-                    store.SelectSingle(cover.Path, 0);
-                    WaitPreview(platform, clock, store, 6000);
+                    var cover = store.CurrentRows.FirstOrDefault(e => e.Name == "Cover art.png");
+                    if (cover is not null)
+                    {
+                        store.SelectSingle(cover.Path, 0);
+                        WaitPreview(platform, clock, store, 6000);
+                    }
                 }
             }
         }
@@ -108,6 +190,8 @@ public static class Program
         switch (scene)
         {
             case "home":
+                break;
+            case "perf-large":
                 break;
             case "home-solid":
                 store.SetSolidMode(true);
@@ -413,14 +497,51 @@ public static class Program
                 break;
         }
 
+        bool writeScreenshot = !metricsMode || outputExplicit;
+        if (metricsMode && metrics.NodeCount == 0)
+        {
+            _ = RunFrameMeasured();
+            _ = RunFrameMeasured();
+            metrics.NodeCount = CountNodes();
+            if (metrics.FirstFrameMs <= 0) metrics.FirstFrameMs = metrics.AttachFrameMs;
+        }
+        if (metricsMode)
+        {
+            metrics.ElapsedMs = RoundMs(totalSw.Elapsed.TotalMilliseconds);
+            metrics.FrameCount = (int)Math.Min(int.MaxValue, hostRef?.Root.FrameNumber ?? measuredFrames);
+            metrics.MeasuredFrames = measuredFrames;
+            metrics.Warnings = warningCount;
+            metrics.Errors = errorCount;
+            metrics.MeasurementScope = "Headless AwAUI SoftwareRenderBackend + ManualUIClock (1440x900 default). " +
+                "firstFrameMs is wall-clock from before host attach through the initial stable frame for home, or from NavigateAsync through listing-loaded + one rendered frame for files/perf-large; " +
+                "excludes process startup and PNG encoding. Large-scene scroll samples are single RunFrame calls after store.ScrollFileTo (reactive rebuild + software render). " +
+                "The perf-large temp folder is generated before navigation and excluded from firstFrameMs.";
+        }
+
         // Let decoders, thumbnails and reactive rebuilds settle, then capture the real framebuffer.
-        Pump(platform, clock, 18, 35);
+        if (writeScreenshot) Pump(platform, clock, 18, 35);
 
         var framebuffer = window.Framebuffer ?? throw new InvalidOperationException("No frame was rendered.");
-        string fullOutput = Path.GetFullPath(output);
-        string? dir = Path.GetDirectoryName(fullOutput);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        PngCodec.Save(framebuffer, fullOutput);
+        if (writeScreenshot)
+        {
+            string fullOutput = Path.GetFullPath(output);
+            string? dir = Path.GetDirectoryName(fullOutput);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            PngCodec.Save(framebuffer, fullOutput);
+            Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, scene={scene}, theme={theme}, accent={accent}, warnings={warningCount}, errors={errorCount})");
+        }
+        if (metricsMode)
+        {
+            metrics.Warnings = warningCount;
+            metrics.Errors = errorCount;
+            metrics.FrameCount = (int)Math.Min(int.MaxValue, hostRef?.Root.FrameNumber ?? measuredFrames);
+            string fullMetrics = Path.GetFullPath(metricsPath!);
+            string? metricsDir = Path.GetDirectoryName(fullMetrics);
+            if (!string.IsNullOrEmpty(metricsDir)) Directory.CreateDirectory(metricsDir);
+            string json = JsonSerializer.Serialize(metrics, MetricsJson) + "\n";
+            File.WriteAllText(fullMetrics, json.Replace("\r\n", "\n"), new UTF8Encoding(false));
+            Console.WriteLine($"Wrote metrics {fullMetrics} (scene={scene}, firstFrame={metrics.FirstFrameMs.ToString("0.###", CultureInfo.InvariantCulture)}ms, nodes={metrics.NodeCount}, warnings={warningCount}, errors={errorCount})");
+        }
         if (previewLedger is not null)
         {
             try
@@ -430,7 +551,6 @@ public static class Program
             }
             catch { }
         }
-        Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, scene={scene}, theme={theme}, accent={accent}, warnings={warningCount}, errors={errorCount})");
         return errorCount == 0 && warningCount == 0 ? 0 : 1;
 
         IEnumerable<Element> Elements()
@@ -458,6 +578,59 @@ public static class Program
             Pump(platform, clock, 3);
         }
 
+        int CountNodes()
+        {
+            int count = 0;
+            foreach (Element _ in Elements()) count++;
+            return count;
+        }
+
+        void MeasureLargeScroll()
+        {
+            var state = store.FileWindow.Peek();
+            metrics.TotalRows = store.CurrentRows.Count;
+            metrics.VisibleRows = state.Count;
+            metrics.WindowStart = state.Start;
+            metrics.WindowColumns = state.Columns;
+            metrics.Virtualized = state.Virtualized;
+            metrics.RowStride = RoundMs(state.RowStride);
+            metrics.ViewportHeight = RoundMs(state.ViewportHeight);
+            metrics.NodeCount = CountNodes();
+
+            double viewport = store.FileScrollViewportHeight > 0.5 ? store.FileScrollViewportHeight : state.ViewportHeight;
+            double stride = state.RowStride > 0.5 ? state.RowStride : 38;
+            double maxOffset = Math.Max(0, store.FileScrollController.MaxOffset.Y);
+            if (maxOffset <= 0.5 && metrics.TotalRows > 0)
+                maxOffset = Math.Max(0, metrics.TotalRows * stride - viewport);
+            const int steps = 24;
+            var samples = new List<double>(steps);
+            int previousStart = store.FileWindow.Peek().Start;
+            int windowChanges = 0;
+            int maxNodes = metrics.NodeCount;
+            int minStart = previousStart;
+            int maxStart = previousStart;
+            for (int i = 1; i <= steps; i++)
+            {
+                double target = maxOffset * i / steps;
+                store.ScrollFileTo(target);
+                samples.Add(RunFrameMeasured());
+                var current = store.FileWindow.Peek();
+                if (current.Start != previousStart) windowChanges++;
+                previousStart = current.Start;
+                minStart = Math.Min(minStart, current.Start);
+                maxStart = Math.Max(maxStart, current.Start);
+                int nodes = CountNodes();
+                if (nodes > maxNodes) maxNodes = nodes;
+            }
+            metrics.ScrollSteps = steps;
+            metrics.ScrollWindowChanges = windowChanges;
+            metrics.ScrollP50Ms = RoundMs(Percentile(samples, 50));
+            metrics.ScrollP95Ms = RoundMs(Percentile(samples, 95));
+            metrics.ScrollMaxNodes = maxNodes;
+            metrics.ScrollMinWindowStart = minStart;
+            metrics.ScrollMaxWindowStart = maxStart;
+        }
+
         string? Option(string flag)
         {
             int i = Array.IndexOf(args, flag);
@@ -465,6 +638,149 @@ public static class Program
         }
         int Dimension(string flag, int fallback) =>
             Option(flag) is { } text && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v is >= 1 and <= 4096 ? v : fallback;
+        int Integer(string flag, int fallback, int min, int max) =>
+            Option(flag) is { } text && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v >= min && v <= max ? v : fallback;
+    }
+
+    static readonly JsonSerializerOptions MetricsJson = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateHardLinkW(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+
+    static bool WaitUntilResponsive(HeadlessPlatform platform, ManualUIClock clock, Func<bool> condition, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        long nextFrameAt = 0;
+        while (!condition())
+        {
+            if (sw.ElapsedMilliseconds >= timeoutMs) return false;
+            if (sw.ElapsedMilliseconds >= nextFrameAt)
+            {
+                clock.Advance(platform.FrameInterval);
+                platform.RunFrame();
+                nextFrameAt = sw.ElapsedMilliseconds + 16;
+            }
+            Thread.Sleep(1);
+        }
+        return true;
+    }
+
+    static void CreateLargeFolder(string root, int count)
+    {
+        Directory.CreateDirectory(root);
+        string seedRoot = Path.Combine(Path.GetDirectoryName(root)!, "seeds");
+        Directory.CreateDirectory(seedRoot);
+        string[] extensions = [".txt", ".md", ".cs", ".json", ".log", ".png", ".csv", ".pdf", ".docx", ".dat"];
+        string? seedPath = null;
+        int seedIndex = -1;
+        int linksOnSeed = 0;
+        bool useHardLinks = OperatingSystem.IsWindows();
+        for (int i = 0; i < count; i++)
+        {
+            string name = "item-" + i.ToString("00000", CultureInfo.InvariantCulture) + extensions[i % extensions.Length];
+            string path = Path.Combine(root, name);
+            bool created = false;
+            if (useHardLinks)
+            {
+                if (seedPath is null || linksOnSeed >= 1000)
+                {
+                    seedIndex++;
+                    seedPath = Path.Combine(seedRoot, $"seed-{seedIndex:000}.bin");
+                    File.WriteAllBytes(seedPath, []);
+                    linksOnSeed = 0;
+                }
+                created = CreateHardLinkW(path, seedPath, IntPtr.Zero);
+                if (created) linksOnSeed++;
+                else useHardLinks = false;
+            }
+            if (!created) File.WriteAllBytes(path, []);
+        }
+    }
+
+    static double Percentile(List<double> samples, double percentile)
+    {
+        if (samples.Count == 0) return 0;
+        var sorted = new List<double>(samples);
+        sorted.Sort();
+        int index = (int)Math.Ceiling(percentile / 100.0 * sorted.Count) - 1;
+        index = Math.Clamp(index, 0, sorted.Count - 1);
+        return sorted[index];
+    }
+
+    static double RoundMs(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
+
+    sealed class TempDirectoryScope : IDisposable
+    {
+        public string? DirectoryPath { get; private set; }
+
+        public void Create(string prefix)
+        {
+            DirectoryPath = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(DirectoryPath);
+        }
+
+        public void Dispose()
+        {
+            string? dir = DirectoryPath;
+            if (dir is null) return;
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(100 * (attempt + 1));
+                }
+                catch
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    sealed class PreviewMetrics
+    {
+        public string Scene { get; set; } = "";
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public int LargeCount { get; set; }
+        public string MeasurementScope { get; set; } = "";
+        public double ElapsedMs { get; set; }
+        public double FirstRenderMs { get; set; }
+        public double AttachFrameMs { get; set; }
+        public int AttachFrames { get; set; }
+        public double FirstFrameMs { get; set; }
+        public double NavigationMs { get; set; }
+        public double NavigationFrameMs { get; set; }
+        public double NavigationFirstFrameMs { get; set; }
+        public int FrameCount { get; set; }
+        public int MeasuredFrames { get; set; }
+        public int NodeCount { get; set; }
+        public int Warnings { get; set; }
+        public int Errors { get; set; }
+        public int TotalRows { get; set; }
+        public int VisibleRows { get; set; }
+        public int WindowStart { get; set; }
+        public int WindowColumns { get; set; }
+        public bool Virtualized { get; set; }
+        public double RowStride { get; set; }
+        public double ViewportHeight { get; set; }
+        public int ScrollSteps { get; set; }
+        public int ScrollWindowChanges { get; set; }
+        public double ScrollP50Ms { get; set; }
+        public double ScrollP95Ms { get; set; }
+        public int ScrollMaxNodes { get; set; }
+        public int ScrollMinWindowStart { get; set; }
+        public int ScrollMaxWindowStart { get; set; }
     }
 
     static void Pump(HeadlessPlatform platform, ManualUIClock clock, int frames, int delayMs = 0)

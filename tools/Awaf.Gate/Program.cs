@@ -30,6 +30,10 @@ public static class Program
         Options:
           --exe <path>         Packaged Awaf.exe to measure (default: <repo>/artifacts/publish-aot/Awaf.exe)
           --rg <path>          rg sidecar (default: publish-aot/rg.exe, artifacts/rg.exe, tools/rg.exe, then PATH)
+          --preview <path>     Awaf.Preview.exe for headless GUI metrics
+                               (default: <repo>/tools/Awaf.Preview/bin/Release/net10.0-windows/Awaf.Preview.exe)
+          --skip-preview       Skip headless GUI metrics (GUI baseline metrics are reported as skipped)
+          --require-preview    Fail if Awaf.Preview.exe is missing instead of skipping GUI metrics
           --baseline <path>    Baseline JSON (default: <repo>/tools/perf-baseline.json)
           --report <path>      Report JSON output (default: <repo>/artifacts/perf/gate-report.json)
           --root <path>        Repository root used for default paths
@@ -48,6 +52,7 @@ public static class Program
         GateOptions options;
         string repoRoot;
         string exePath;
+        string previewPath;
         string? rgPath;
         string rgSource;
         string baselinePath;
@@ -64,6 +69,12 @@ public static class Program
             exePath = Path.GetFullPath(options.Exe ?? Path.Combine(repoRoot, "artifacts", "publish-aot", "Awaf.exe"));
             if (options.ExeExplicit && !options.SkipExe && !File.Exists(exePath))
                 throw new UsageException("exe not found: " + exePath);
+            previewPath = Path.GetFullPath(options.Preview ?? Path.Combine(repoRoot, "tools", "Awaf.Preview", "bin", "Release", "net10.0-windows", "Awaf.Preview.exe"));
+            if (!File.Exists(previewPath) && !options.PreviewExplicit)
+            {
+                string debugPreview = Path.Combine(repoRoot, "tools", "Awaf.Preview", "bin", "Debug", "net10.0-windows", "Awaf.Preview.exe");
+                if (File.Exists(debugPreview)) previewPath = Path.GetFullPath(debugPreview);
+            }
             ResolveRg(options.Rg, options.RgExplicit, repoRoot, out rgPath, out rgSource);
             baselinePath = Path.GetFullPath(options.Baseline ?? Path.Combine(repoRoot, "tools", "perf-baseline.json"));
             reportPath = Path.GetFullPath(options.Report ?? Path.Combine(repoRoot, "artifacts", "perf", "gate-report.json"));
@@ -77,17 +88,21 @@ public static class Program
         }
 
         bool skipExe = options.SkipExe || !File.Exists(exePath);
+        bool skipPreview = options.SkipPreview || !File.Exists(previewPath);
         var report = new GateReport
         {
             TimestampUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             Machine = MachineInfo.Collect(),
             ExePath = exePath,
             ExeExists = File.Exists(exePath),
+            PreviewPath = previewPath,
+            PreviewExists = File.Exists(previewPath),
             RgPath = rgPath,
             RgSource = rgSource,
             BaselinePath = baselinePath,
             ReportPath = reportPath,
             SkippedExe = skipExe,
+            SkippedPreview = skipPreview,
         };
 
         var measured = new List<MeasuredMetric>();
@@ -107,6 +122,16 @@ public static class Program
             else
             {
                 report.Info["exe_skipped_reason"] = options.SkipExe ? "--skip-exe" : "exe not found at " + exePath;
+            }
+            if (!skipPreview)
+            {
+                PerfMeasurements.RunPreview(previewPath, repoRoot, tempRoot, measured, report.Info);
+            }
+            else
+            {
+                report.Info["gui_skipped_reason"] = options.SkipPreview ? "--skip-preview" : "preview not found at " + previewPath;
+                if (options.RequirePreview)
+                    report.Failures.Add("preview required but not available: " + previewPath);
             }
         }
         catch (Exception ex)
@@ -141,7 +166,7 @@ public static class Program
         {
             if (report.Failures.Count == 0)
             {
-                BaselineFile updated = BuildUpdatedBaseline(baseline, measured, report, skipExe);
+                BaselineFile updated = BuildUpdatedBaseline(baseline, measured, report, skipExe, skipPreview);
                 try
                 {
                     SaveJson(baselinePath, updated);
@@ -159,7 +184,7 @@ public static class Program
             report.Failures.Add("baseline file not found: " + baselinePath + " (run with --update-baseline to create it)");
         }
 
-        Evaluate(report, measured, baseline, skipExe);
+        Evaluate(report, measured, baseline, skipExe, skipPreview);
         report.Passed = report.Failures.Count == 0;
 
         string reportJson;
@@ -222,7 +247,7 @@ public static class Program
         rgSource = "none";
     }
 
-    static BaselineFile BuildUpdatedBaseline(BaselineFile? existing, List<MeasuredMetric> measured, GateReport report, bool skippedExe)
+    static BaselineFile BuildUpdatedBaseline(BaselineFile? existing, List<MeasuredMetric> measured, GateReport report, bool skippedExe, bool skippedPreview)
     {
         var updated = new BaselineFile
         {
@@ -240,7 +265,8 @@ public static class Program
         {
             foreach (var pair in existing.Metrics)
             {
-                if (skippedExe && IsExeMetric(pair.Key, pair.Value.Category))
+                if ((skippedExe && IsExeMetric(pair.Key, pair.Value.Category)) ||
+                    (skippedPreview && IsPreviewMetric(pair.Key, pair.Value.Category)))
                     updated.Metrics[pair.Key] = pair.Value;
             }
         }
@@ -288,6 +314,23 @@ public static class Program
 
     static (double Ratio, double Slack, string Rationale) DefaultTolerance(string name, string unit)
     {
+        if (name.StartsWith("gui_", StringComparison.Ordinal))
+        {
+            if (unit == "ms")
+            {
+                if (name.Contains("scroll_p50", StringComparison.Ordinal))
+                    return (3.5, 20, "Headless software-rendered frame after virtual-list ScrollFileTo (reactive rebuild + render); allow 3.5x + 20ms for shared-runner CPU/GC scheduling.");
+                if (name.Contains("scroll_p95", StringComparison.Ordinal))
+                    return (4.5, 40, "P95 scroll frame is sensitive to single GC/scheduling spikes on shared runners; allow 4.5x + 40ms while still catching broad regressions.");
+                if (name.Contains("first_frame", StringComparison.Ordinal))
+                    return (3.5, 400, "Headless Preview first-frame readiness includes cold JIT/theme setup or directory enumeration/polling on shared runners; allow 3.5x + 400ms while catching order-of-magnitude regressions.");
+            }
+            if (unit == "nodes")
+                return (1.5, 50, "Element-tree node count for a fixed headless scene; allow 50% + 50 nodes for small UI/build differences while catching unbounded row rendering.");
+            if (unit == "rows")
+                return (1.5, 4, "Virtualized rendered window row count; allow 50% + 4 rows for viewport/overscan changes while health checks enforce a hard bound.");
+            return (2.0, 10, "Headless GUI metric; allow 2x + 10 for shared-runner variance.");
+        }
         if (name == "exe_size_bytes")
             return (1.08, 320 * 1024, "NativeAOT binary size; allow 8% + 320 KiB for toolchain drift while catching accidental dependency growth.");
         if (name.Contains("memory_", StringComparison.Ordinal) && unit == "bytes")
@@ -337,7 +380,11 @@ public static class Program
         category.StartsWith("exe", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("exe_", StringComparison.OrdinalIgnoreCase);
 
-    static void Evaluate(GateReport report, List<MeasuredMetric> measured, BaselineFile? baseline, bool skippedExe)
+    static bool IsPreviewMetric(string name, string category) =>
+        category.StartsWith("gui", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("gui_", StringComparison.OrdinalIgnoreCase);
+
+    static void Evaluate(GateReport report, List<MeasuredMetric> measured, BaselineFile? baseline, bool skippedExe, bool skippedPreview)
     {
         report.Metrics.Clear();
         if (baseline is null)
@@ -363,7 +410,8 @@ public static class Program
         {
             string name = pair.Key;
             BaselineMetric bm = pair.Value;
-            if (skippedExe && IsExeMetric(name, bm.Category))
+            if ((skippedExe && IsExeMetric(name, bm.Category)) ||
+                (skippedPreview && IsPreviewMetric(name, bm.Category)))
             {
                 report.Metrics.Add(new MetricResult
                 {
@@ -454,6 +502,14 @@ public static class Program
             string size = report.ExeExists ? " (" + FormatBytes(new FileInfo(report.ExePath!).Length) + ")" : "";
             Console.WriteLine("  exe      : " + report.ExePath + size);
         }
+        if (report.SkippedPreview)
+        {
+            Console.WriteLine("  preview  : skipped" + (report.Info.TryGetValue("gui_skipped_reason", out object? guiReason) && guiReason is not null ? " (" + guiReason + ")" : ""));
+        }
+        else
+        {
+            Console.WriteLine("  preview  : " + report.PreviewPath);
+        }
         Console.WriteLine("  rg       : " + (string.IsNullOrEmpty(report.RgPath) ? "(not found; scan fallback)" : report.RgPath) + " [" + report.RgSource + "]");
         Console.WriteLine($"  machine  : {report.Machine.Os} / {report.Machine.Architecture} / {report.Machine.ProcessorCount} cores / {report.Machine.Runtime}");
         Console.WriteLine();
@@ -464,7 +520,10 @@ public static class Program
             "exe_cli_content_engine", "exe_cli_content_hits",
             "exe_mcp_no_broker_tools_count", "exe_mcp_no_broker_exit_code", "exe_mcp_no_broker_stdin_exit_ms",
             "exe_mcp_broker_pid", "exe_mcp_broker_exited", "exe_mcp_broker_client_exit_ms",
-            "ledger_record_added", "exe_skipped_reason", "temp_cleanup_error",
+            "ledger_record_added", "exe_skipped_reason", "gui_skipped_reason",
+            "gui_preview_version", "gui_large_10000_total_rows", "gui_large_10000_visible_rows",
+            "gui_large_10000_virtualized", "gui_large_10000_scroll_max_nodes",
+            "gui_home_frames", "gui_files_frames", "gui_large_10000_frames", "temp_cleanup_error",
         ];
         bool anyInfo = false;
         foreach (string key in keyInfo)
@@ -620,6 +679,12 @@ public static class Program
                 case "--skip-exe":
                     options.SkipExe = true;
                     break;
+                case "--skip-preview":
+                    options.SkipPreview = true;
+                    break;
+                case "--require-preview":
+                    options.RequirePreview = true;
+                    break;
                 case "--json":
                     options.Json = true;
                     break;
@@ -630,6 +695,10 @@ public static class Program
                 case "--rg":
                     options.Rg = RequireValue(args, ref i, arg);
                     options.RgExplicit = true;
+                    break;
+                case "--preview":
+                    options.Preview = RequireValue(args, ref i, arg);
+                    options.PreviewExplicit = true;
                     break;
                 case "--baseline":
                     options.Baseline = RequireValue(args, ref i, arg);
@@ -659,9 +728,13 @@ public static class Program
         public bool Help { get; set; }
         public bool UpdateBaseline { get; set; }
         public bool SkipExe { get; set; }
+        public bool SkipPreview { get; set; }
+        public bool RequirePreview { get; set; }
         public bool Json { get; set; }
         public string? Exe { get; set; }
         public bool ExeExplicit { get; set; }
+        public string? Preview { get; set; }
+        public bool PreviewExplicit { get; set; }
         public string? Rg { get; set; }
         public bool RgExplicit { get; set; }
         public string? Baseline { get; set; }

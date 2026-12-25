@@ -1,6 +1,7 @@
 param(
     [string]$Exe = "",
     [string]$Rg = "",
+    [string]$Preview = "",
     [string]$Baseline = "",
     [string]$Report = "",
     [string]$Runtime = "win-x64",
@@ -8,6 +9,7 @@ param(
     [switch]$SkipPublish,
     [switch]$SkipBuild,
     [switch]$SkipExe,
+    [switch]$SkipPreview,
     [switch]$UpdateBaseline,
     [switch]$Json
 )
@@ -55,6 +57,15 @@ if ($Publish) {
     }
 }
 
+$previewExe = Join-Path $root "tools\Awaf.Preview\bin\Release\net10.0-windows\Awaf.Preview.exe"
+if (-not $SkipPreview -and -not $Preview) {
+    if (-not $SkipBuild -or -not (Test-Path $previewExe)) {
+        Write-Host "== Build Awaf.Preview =="
+        dotnet build (Join-Path $root "tools\Awaf.Preview\Awaf.Preview.csproj") -c Release --nologo -v q | Out-Host
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+
 $gateExe = Join-Path $root "tools\Awaf.Gate\bin\Release\net10.0\Awaf.Gate.exe"
 if (-not (Test-Path $gateExe)) {
     Write-Host "== Build Awaf.Gate =="
@@ -65,9 +76,12 @@ if (-not (Test-Path $gateExe)) {
 $gateArgs = @()
 if ($Exe) { $gateArgs += @("--exe", $Exe) }
 if ($Rg) { $gateArgs += @("--rg", $Rg) }
+if ($Preview) { $gateArgs += @("--preview", $Preview) }
+elseif (-not $SkipPreview -and (Test-Path $previewExe)) { $gateArgs += @("--preview", $previewExe) }
 if ($Baseline) { $gateArgs += @("--baseline", $Baseline) }
 if ($Report) { $gateArgs += @("--report", $Report) }
 if ($SkipExe) { $gateArgs += "--skip-exe" }
+if ($SkipPreview) { $gateArgs += "--skip-preview" }
 if ($UpdateBaseline) { $gateArgs += "--update-baseline" }
 if ($Json) { $gateArgs += "--json" }
 
