@@ -3,6 +3,14 @@ namespace Awaf.Core;
 /// <summary>
 /// Permission policy for MCP write operations.
 /// Read tools keep their existing permissions; every mutating tool must pass <see cref="TryAuthorizeWrite"/>.
+/// Effective policy precedence for a session:
+/// (1) a matching per-client rule (<see cref="McpServerOptions.ClientPolicies"/>) replaces AllowWrite,
+/// AllowPermanentDelete and (when its AllowedRoots list is non-empty) the global AllowedRoots; an empty rule root
+/// list inherits the global roots. Rules are matched against <c>clientInfo.name</c> first and then the parent
+/// process name; within one identity an exact (wildcard-free) case-insensitive match always beats wildcard matches,
+/// and more specific wildcard patterns (more literal characters) beat broader ones, ties keeping rule order.
+/// (2) with no matching rule, the global options apply unchanged.
+/// (3) protected locations, drive-root guards and 8 MiB content limits are always enforced regardless of any rule.
 /// Protected locations (always denied for writes): Windows directory, Program Files / Program Files (x86) /
 /// ProgramW6432, directories containing "$Recycle.Bin" or "System Volume Information", Awaf roaming data
 /// (%APPDATA%\Awaf), Awaf local data (%LOCALAPPDATA%\Awaf, including updates and the agent ledger) and the
@@ -13,14 +21,27 @@ public sealed class McpPolicy
     public const int MaxAllowedRoots = 32;
 
     public McpPolicy(McpServerOptions options)
+        : this(options, options?.AllowWrite ?? false, options?.AllowPermanentDelete ?? false, NormalizeRoots(options?.AllowedRoots), null)
     {
-        AllowWrite = options.AllowWrite;
-        AllowPermanentDelete = options.AllowPermanentDelete;
+    }
+
+    McpPolicy(McpServerOptions options, bool allowWrite, bool allowPermanentDelete, IReadOnlyList<string> roots, string? matchedPattern)
+    {
+        Options = options;
+        AllowWrite = allowWrite;
+        AllowPermanentDelete = allowPermanentDelete;
+        AllowedRoots = roots;
+        MatchedClientPattern = matchedPattern;
+    }
+
+    static IReadOnlyList<string> NormalizeRoots(IEnumerable<string?>? raw)
+    {
         var roots = new List<string>();
+        if (raw is null) return roots;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string raw in options.AllowedRoots ?? [])
+        foreach (string? rawRoot in raw)
         {
-            string candidate = (raw ?? "").Trim().Trim('"').Trim();
+            string candidate = (rawRoot ?? "").Trim().Trim('"').Trim();
             if (candidate.Length == 0) continue;
             string normalized;
             if (Path.IsPathFullyQualified(candidate) && PathUtil.TryNormalize(candidate, null, out string full, out _))
@@ -31,7 +52,7 @@ public sealed class McpPolicy
             roots.Add(normalized);
             if (roots.Count >= MaxAllowedRoots) break;
         }
-        AllowedRoots = roots;
+        return roots;
     }
 
     public static McpPolicy ReadOnly { get; } = new(new McpServerOptions());
@@ -39,10 +60,64 @@ public sealed class McpPolicy
     public bool AllowWrite { get; }
     public bool AllowPermanentDelete { get; }
     public IReadOnlyList<string> AllowedRoots { get; }
+    /// <summary>The per-client rule pattern that produced this policy, or null when global defaults applied.</summary>
+    public string? MatchedClientPattern { get; }
+    internal McpServerOptions? Options { get; }
 
     static readonly Lazy<string[]> s_protectedRoots = new(BuildProtectedRoots, LazyThreadSafetyMode.ExecutionAndPublication);
 
     public static McpPolicy FromOptions(McpServerOptions options) => new(options);
+
+    /// <summary>
+    /// Resolves the effective policy for one MCP session identity. See the type remarks for the exact
+    /// precedence between per-client rules and global options.
+    /// </summary>
+    public static McpPolicy ForClient(McpServerOptions options, string? clientName, string? parentProcessName)
+    {
+        options ??= new McpServerOptions();
+        McpClientPolicy? matched = MatchClientPolicy(options.ClientPolicies, clientName, parentProcessName);
+        if (matched is null) return new McpPolicy(options);
+        IReadOnlyList<string> roots = matched.AllowedRoots is { Count: > 0 }
+            ? NormalizeRoots(matched.AllowedRoots)
+            : NormalizeRoots(options.AllowedRoots);
+        return new McpPolicy(options, matched.AllowWrite, matched.AllowPermanentDelete, roots, matched.ClientPattern);
+    }
+
+    static McpClientPolicy? MatchClientPolicy(IReadOnlyList<McpClientPolicy>? rules, string? clientName, string? parentProcessName)
+    {
+        if (rules is null || rules.Count == 0) return null;
+        List<McpClientPolicy> normalized = AwafSettings.NormalizeMcpClientPolicies(rules);
+        if (normalized.Count == 0) return null;
+        string?[] identities = [CleanIdentity(clientName), CleanIdentity(parentProcessName)];
+        foreach (string? identity in identities)
+        {
+            if (identity is null) continue;
+            McpClientPolicy? best = null;
+            bool bestExact = false;
+            int bestLiteral = -1;
+            foreach (McpClientPolicy rule in normalized)
+            {
+                if (!McpClientPolicy.MatchesPattern(rule.ClientPattern, identity)) continue;
+                bool exact = McpClientPolicy.IsExactPattern(rule.ClientPattern);
+                int literal = McpClientPolicy.LiteralCount(rule.ClientPattern);
+                if (best is null || (exact && !bestExact) || (exact == bestExact && literal > bestLiteral))
+                {
+                    best = rule;
+                    bestExact = exact;
+                    bestLiteral = literal;
+                    if (exact) break;
+                }
+            }
+            if (best is not null) return best;
+        }
+        return null;
+    }
+
+    static string? CleanIdentity(string? raw)
+    {
+        string text = (raw ?? "").Trim();
+        return text.Length == 0 ? null : text;
+    }
 
     /// <summary>
     /// Validates that <paramref name="raw"/> is a fully-qualified local path and not a virtual, archive,

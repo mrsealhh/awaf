@@ -303,4 +303,223 @@ public sealed class McpSettingsUiTests
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
     }
+
+    [Fact]
+    public void Store_McpClientPolicies_ValidatePersistRemoveAndClear()
+    {
+        using var ws = new TempWorkspace("mcp-client-policies-store");
+        string settingsPath = ws.PathOf("settings.json");
+        string rootA = ws.Dir("client-root-a");
+        string rootB = ws.Dir("client-root-b");
+        string missing = ws.PathOf("missing-client-root");
+
+        using (var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.Empty(store.McpClientPolicies);
+            Assert.Equal("", store.McpClientInput);
+            Assert.Equal("", store.McpClientRootsInput);
+            Assert.False(store.McpClientAllowWriteDraft);
+            Assert.False(store.McpClientAllowPermanentDeleteDraft);
+            Assert.Equal("", store.McpClientError.Value);
+
+            Assert.False(store.TryAddMcpClientPolicy(null, true, false, null, out string error));
+            Assert.NotEqual("", error);
+            Assert.NotEqual("", store.McpClientError.Value);
+            store.SetMcpClientDraft("x");
+            Assert.Equal("", store.McpClientError.Value);
+            store.SetMcpClientDraft("");
+            Assert.False(store.TryAddMcpClientPolicy("   ", true, false, null, out error));
+            Assert.False(store.TryAddMcpClientPolicy(new string('a', AwafSettings.MaxMcpClientPatternLength + 1), true, false, null, out error));
+            Assert.Contains(AwafSettings.MaxMcpClientPatternLength.ToString(), error);
+            Assert.False(store.TryAddMcpClientPolicy("Codex", true, false, "relative-folder", out error));
+            Assert.False(store.TryAddMcpClientPolicy("Codex", true, false, missing, out error));
+            Assert.Contains("不存在", error);
+            Assert.False(store.TryAddMcpClientPolicy("Codex", true, false, "awaf://recycle", out error));
+            Assert.Empty(store.McpClientPolicies);
+
+            int version = store.McpSettingsVersion.Peek();
+            Assert.True(store.TryAddMcpClientPolicy("  Codex*  ", true, true, $" {rootA} ; {rootB} ; {rootA} ", out error), error);
+            Assert.Equal("", error);
+            Assert.Equal("", store.McpClientError.Value);
+            var rule = Assert.Single(store.McpClientPolicies);
+            Assert.Equal("Codex*", rule.ClientPattern);
+            Assert.True(rule.AllowWrite);
+            Assert.True(rule.AllowPermanentDelete);
+            Assert.Equal([rootA, rootB], rule.AllowedRoots);
+            Assert.True(store.McpSettingsVersion.Peek() > version);
+            AwafSettings saved = SettingsStore.LoadReadOnly(settingsPath);
+            var savedRule = Assert.Single(saved.McpClientPolicies);
+            Assert.Equal("Codex*", savedRule.ClientPattern);
+            Assert.Equal([rootA, rootB], savedRule.AllowedRoots);
+
+            // Duplicate patterns are rejected case-insensitively and do not clobber existing rules.
+            Assert.False(store.TryAddMcpClientPolicy("codex*", false, false, null, out error));
+            Assert.Contains("已存在", error);
+            Assert.Single(store.McpClientPolicies);
+
+            Assert.True(store.TryAddMcpClientPolicy("claude-code", false, false, "", out error), error);
+            Assert.Equal(2, store.McpClientPolicies.Count);
+            Assert.False(store.RemoveMcpClientPolicyAt(-1));
+            Assert.False(store.RemoveMcpClientPolicyAt(5));
+            Assert.True(store.RemoveMcpClientPolicyAt(0));
+            Assert.Single(store.McpClientPolicies);
+            Assert.Equal("claude-code", store.McpClientPolicies[0].ClientPattern);
+            Assert.Equal("claude-code", Assert.Single(SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies).ClientPattern);
+
+            // Fill to the cap; the next rule is rejected.
+            for (int i = store.McpClientPolicies.Count; i < AwafSettings.MaxMcpClientPolicies; i++)
+                Assert.True(store.TryAddMcpClientPolicy("ai-" + i, i % 2 == 0, false, null, out error), error);
+            Assert.Equal(AwafSettings.MaxMcpClientPolicies, store.McpClientPolicies.Count);
+            Assert.False(store.TryAddMcpClientPolicy("overflow-ai", true, false, null, out error));
+            Assert.Contains(AwafSettings.MaxMcpClientPolicies.ToString(), error);
+            Assert.Equal(AwafSettings.MaxMcpClientPolicies, store.McpClientPolicies.Count);
+
+            store.ClearMcpClientPolicies();
+            Assert.Empty(store.McpClientPolicies);
+            Assert.Empty(SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies);
+            store.ClearMcpClientPolicies();
+        }
+
+        using (var reloaded = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false))
+        {
+            Assert.Empty(reloaded.McpClientPolicies);
+            Assert.True(reloaded.TryAddMcpClientPolicy("reloaded-ai", false, false, rootA, out string error), error);
+            Assert.Single(reloaded.McpClientPolicies);
+            Assert.Equal([rootA], reloaded.McpClientPolicies[0].AllowedRoots);
+            reloaded.SetLight(true);
+            var persisted = Assert.Single(SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies);
+            Assert.Equal("reloaded-ai", persisted.ClientPattern);
+            Assert.Equal([rootA], persisted.AllowedRoots);
+        }
+    }
+
+    [Fact]
+    public void Headless_SettingsMcpClientPolicies_AddValidateRemoveClearAndPersist()
+    {
+        using var ws = new TempWorkspace("mcp-client-policies-ui");
+        string settingsPath = ws.PathOf("settings.json");
+        string rootA = ws.Dir("client-root-a");
+        string rootB = ws.Dir("client-root-b");
+        string missing = ws.PathOf("missing-client-root");
+
+        using var store = new AwafStore(persist: true, settingsPath: settingsPath, restoreSession: false, autoLoad: false);
+        using var app = HeadlessApp.Start(store);
+        store.OpenSettings();
+        app.Pump(4);
+
+        Assert.NotNull(app.FindById("settings-mcp-clients"));
+        Assert.NotNull(app.FindById("settings-mcp-clients-empty"));
+        Assert.NotNull(app.FindById("settings-mcp-clients-desc"));
+        Assert.NotNull(app.FindById("settings-mcp-client-input"));
+        Assert.NotNull(app.FindById("settings-mcp-client-roots-input"));
+        Assert.NotNull(app.FindById("settings-mcp-client-add"));
+        Assert.NotNull(app.FindById("settings-mcp-client-hint"));
+        Element draftWrite = app.RequireById("settings-mcp-client-allow-write");
+        Element draftPermanent = app.RequireById("settings-mcp-client-allow-permanent-delete");
+        Assert.Equal("false", draftWrite.GetAttribute("aria-checked"));
+        Assert.Equal("false", draftPermanent.GetAttribute("aria-checked"));
+        Assert.Contains("disabled", draftPermanent.Classes);
+        Assert.Equal("true", draftPermanent.GetAttribute("aria-disabled"));
+
+        // Draft toggles update store/render and unlock permanent delete once write is enabled.
+        ClickSetting(app, "settings-mcp-client-allow-write");
+        Assert.True(store.McpClientAllowWriteDraft);
+        Assert.Equal("true", app.RequireById("settings-mcp-client-allow-write").GetAttribute("aria-checked"));
+        Assert.DoesNotContain("disabled", app.RequireById("settings-mcp-client-allow-permanent-delete").Classes);
+        ClickSetting(app, "settings-mcp-client-allow-permanent-delete");
+        Assert.True(store.McpClientAllowPermanentDeleteDraft);
+        Assert.Equal("true", app.RequireById("settings-mcp-client-allow-permanent-delete").GetAttribute("aria-checked"));
+
+        // Type pattern + optional roots, then add.
+        ScrollTo(app, "settings-mcp-client-input");
+        app.Click(app.RequireById("settings-mcp-client-input"));
+        app.Pump(1);
+        app.SendText("Codex*");
+        app.Pump(2);
+        Assert.Equal("Codex*", store.McpClientInput);
+        ScrollTo(app, "settings-mcp-client-roots-input");
+        app.Click(app.RequireById("settings-mcp-client-roots-input"));
+        app.Pump(1);
+        app.SendText(rootA + ";" + rootB);
+        app.Pump(2);
+        Assert.Equal(rootA + ";" + rootB, store.McpClientRootsInput);
+        ClickSetting(app, "settings-mcp-client-add");
+
+        var created = Assert.Single(store.McpClientPolicies);
+        Assert.Equal("Codex*", created.ClientPattern);
+        Assert.True(created.AllowWrite);
+        Assert.True(created.AllowPermanentDelete);
+        Assert.Equal([rootA, rootB], created.AllowedRoots);
+        Assert.Equal("", store.McpClientInput);
+        Assert.Equal("", store.McpClientRootsInput);
+        Assert.False(store.McpClientAllowWriteDraft);
+        Assert.False(store.McpClientAllowPermanentDeleteDraft);
+        Assert.Null(app.FindById("settings-mcp-clients-empty"));
+        Assert.NotNull(app.FindById("settings-mcp-client-row-0"));
+        string label = app.RequireById("settings-mcp-client-label-0").TextContent;
+        Assert.Contains("Codex*", label);
+        Assert.Contains("允许写入", label);
+        Assert.Contains("允许永久删除", label);
+        Assert.Contains(rootA, label);
+        Assert.NotNull(app.FindById("settings-mcp-client-remove-0"));
+        Assert.NotNull(app.FindById("settings-mcp-client-clear"));
+        var persisted = Assert.Single(SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies);
+        Assert.Equal("Codex*", persisted.ClientPattern);
+        Assert.Equal([rootA, rootB], persisted.AllowedRoots);
+
+        // Blank pattern shows an inline error without adding a rule; editing clears the error.
+        ClickSetting(app, "settings-mcp-client-add");
+        Assert.Single(store.McpClientPolicies);
+        Assert.NotNull(app.FindById("settings-mcp-client-error"));
+        Assert.Equal(NoticeKind.Warning, store.Notice.Peek()?.Kind);
+        ScrollTo(app, "settings-mcp-client-input");
+        app.Click(app.RequireById("settings-mcp-client-input"));
+        app.Pump(1);
+        app.SendText("x");
+        app.Pump(2);
+        Assert.Null(app.FindById("settings-mcp-client-error"));
+        Assert.Equal("x", store.McpClientInput);
+
+        // A non-existent rule root is rejected inline and leaves existing rules intact.
+        store.SetMcpClientDraft("claude-code");
+        store.SetMcpClientAllowWriteDraft(false);
+        store.SetMcpClientAllowPermanentDeleteDraft(false);
+        store.SetMcpClientRootsDraft(missing);
+        app.Pump(2);
+        ClickSetting(app, "settings-mcp-client-add");
+        Assert.Single(store.McpClientPolicies);
+        Assert.Contains("不存在", app.RequireById("settings-mcp-client-error").TextContent);
+        Assert.Equal(NoticeKind.Warning, store.Notice.Peek()?.Kind);
+
+        // Adding a read-only rule with inherited roots renders its summary and persists.
+        store.SetMcpClientRootsDraft("");
+        store.SetMcpClientDraft("claude-code");
+        app.Pump(2);
+        ClickSetting(app, "settings-mcp-client-add");
+        Assert.Equal(2, store.McpClientPolicies.Count);
+        Assert.Null(app.FindById("settings-mcp-client-error"));
+        string secondLabel = app.RequireById("settings-mcp-client-label-1").TextContent;
+        Assert.Contains("claude-code", secondLabel);
+        Assert.Contains("只读", secondLabel);
+        Assert.Contains("沿用全局", secondLabel);
+        Assert.Equal(2, SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies.Count);
+
+        // Remove first row via its remove button.
+        ClickSetting(app, "settings-mcp-client-remove-0");
+        var remaining = Assert.Single(store.McpClientPolicies);
+        Assert.Equal("claude-code", remaining.ClientPattern);
+        Assert.Equal("claude-code", app.RequireById("settings-mcp-client-label-0").TextContent.Split(' ')[0]);
+        Assert.Null(app.FindById("settings-mcp-client-row-1"));
+        Assert.Equal("claude-code", Assert.Single(SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies).ClientPattern);
+
+        // Clear all rules and persist the empty list.
+        ClickSetting(app, "settings-mcp-client-clear");
+        Assert.Empty(store.McpClientPolicies);
+        Assert.NotNull(app.FindById("settings-mcp-clients-empty"));
+        Assert.Null(app.FindById("settings-mcp-client-row-0"));
+        Assert.Empty(SettingsStore.LoadReadOnly(settingsPath).McpClientPolicies);
+
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
 }

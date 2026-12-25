@@ -11,10 +11,15 @@ namespace Awaf.App;
 public sealed partial class AwafStore
 {
     readonly List<string> _mcpAllowedRoots = [];
+    readonly List<McpClientPolicy> _mcpClientPolicies = [];
     bool _mcpAllowWrite;
     bool _mcpAllowPermanentDelete;
     bool _mcpAuditEnabled = true;
     string _mcpRootDraft = "";
+    string _mcpClientDraft = "";
+    string _mcpClientRootsDraft = "";
+    bool _mcpClientAllowWriteDraft;
+    bool _mcpClientAllowPermanentDeleteDraft;
 
     /// <summary>Bumps whenever any persisted MCP permission/audit setting or allowed root changes.</summary>
     public State<int> McpSettingsVersion { get; } = new(0);
@@ -25,11 +30,22 @@ public sealed partial class AwafStore
     /// <summary>Inline validation error for the allowed-root input; empty when there is no error.</summary>
     public State<string> McpRootError { get; } = new("");
 
+    /// <summary>Bumps when any per-client rule draft field or its inline error changes.</summary>
+    public State<int> McpClientDraftVersion { get; } = new(0);
+
+    /// <summary>Inline validation error for the per-client rule form; empty when there is no error.</summary>
+    public State<string> McpClientError { get; } = new("");
+
     public bool McpAllowWrite => _mcpAllowWrite;
     public bool McpAllowPermanentDelete => _mcpAllowPermanentDelete;
     public bool McpAuditEnabled => _mcpAuditEnabled;
     public IReadOnlyList<string> McpAllowedRoots => _mcpAllowedRoots;
     public string McpRootInput => _mcpRootDraft;
+    public IReadOnlyList<McpClientPolicy> McpClientPolicies => _mcpClientPolicies;
+    public string McpClientInput => _mcpClientDraft;
+    public string McpClientRootsInput => _mcpClientRootsDraft;
+    public bool McpClientAllowWriteDraft => _mcpClientAllowWriteDraft;
+    public bool McpClientAllowPermanentDeleteDraft => _mcpClientAllowPermanentDeleteDraft;
 
     void ApplyMcpSettings(AwafSettings settings)
     {
@@ -40,6 +56,13 @@ public sealed partial class AwafStore
         _mcpAllowedRoots.AddRange(AwafSettings.NormalizeMcpAllowedRoots(settings.McpAllowedRoots));
         _mcpRootDraft = "";
         McpRootError.Value = "";
+        _mcpClientPolicies.Clear();
+        _mcpClientPolicies.AddRange(AwafSettings.NormalizeMcpClientPolicies(settings.McpClientPolicies));
+        _mcpClientDraft = "";
+        _mcpClientRootsDraft = "";
+        _mcpClientAllowWriteDraft = false;
+        _mcpClientAllowPermanentDeleteDraft = false;
+        McpClientError.Value = "";
     }
 
     void WriteMcpSettings(AwafSettings settings)
@@ -48,6 +71,7 @@ public sealed partial class AwafStore
         settings.McpAllowedRoots = [.. _mcpAllowedRoots];
         settings.McpAllowPermanentDelete = _mcpAllowPermanentDelete;
         settings.McpAuditEnabled = _mcpAuditEnabled;
+        settings.McpClientPolicies = [.. _mcpClientPolicies.Select(rule => rule.Copy())];
     }
 
     public void SetMcpAllowWrite(bool allowWrite)
@@ -155,6 +179,127 @@ public sealed partial class AwafStore
         McpSettingsVersion.Value++;
         Persist();
         Notify("已清空允许写入的根目录；新启动的 MCP 会话将允许写入任意非受保护本地路径。", NoticeKind.Info);
+    }
+
+    public void SetMcpClientDraft(string? value) => UpdateMcpClientDraft(_mcpClientDraft == (value ?? ""), () => _mcpClientDraft = value ?? "");
+
+    public void SetMcpClientRootsDraft(string? value) => UpdateMcpClientDraft(_mcpClientRootsDraft == (value ?? ""), () => _mcpClientRootsDraft = value ?? "");
+
+    public void SetMcpClientAllowWriteDraft(bool allowWrite)
+    {
+        UpdateMcpClientDraft(_mcpClientAllowWriteDraft == allowWrite, () => _mcpClientAllowWriteDraft = allowWrite);
+    }
+
+    public void SetMcpClientAllowPermanentDeleteDraft(bool allowPermanentDelete)
+    {
+        UpdateMcpClientDraft(_mcpClientAllowPermanentDeleteDraft == allowPermanentDelete, () => _mcpClientAllowPermanentDeleteDraft = allowPermanentDelete);
+    }
+
+    void UpdateMcpClientDraft(bool unchanged, Action apply)
+    {
+        bool errorCleared = false;
+        if (McpClientError.Value.Length > 0)
+        {
+            McpClientError.Value = "";
+            errorCleared = true;
+        }
+        if (unchanged && !errorCleared) return;
+        apply();
+        McpClientDraftVersion.Value++;
+    }
+
+    /// <summary>
+    /// Validates and adds a per-client permission rule. A blank pattern is rejected; patterns are trimmed,
+    /// bounded to <see cref="AwafSettings.MaxMcpClientPatternLength"/> and unique case-insensitively.
+    /// <paramref name="rootsText"/> is optional (newline/';' separated): when present every entry must be an
+    /// existing fully-qualified local folder and at most <see cref="AwafSettings.MaxMcpAllowedRoots"/> are allowed.
+    /// </summary>
+    public bool TryAddMcpClientPolicy(string? pattern, bool allowWrite, bool allowPermanentDelete, string? rootsText, out string error)
+    {
+        string cleaned = (pattern ?? "").Trim();
+        if (cleaned.Length == 0)
+            return FailMcpClient("请输入 AI 客户端名称或通配符模式（例如 Codex、claude-code 或 *）。", out error);
+        if (cleaned.Length > AwafSettings.MaxMcpClientPatternLength)
+            return FailMcpClient($"客户端名称模式过长（最多 {AwafSettings.MaxMcpClientPatternLength} 个字符）。", out error);
+        if (_mcpClientPolicies.Any(rule => string.Equals(rule.ClientPattern, cleaned, StringComparison.OrdinalIgnoreCase)))
+            return FailMcpClient("已存在相同的客户端权限规则：" + cleaned, out error);
+        if (_mcpClientPolicies.Count >= AwafSettings.MaxMcpClientPolicies)
+            return FailMcpClient($"最多添加 {AwafSettings.MaxMcpClientPolicies} 条客户端权限规则。", out error);
+
+        var roots = new List<string>();
+        var lines = (rootsText ?? "").Split([';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        foreach (string rawLine in lines)
+        {
+            string candidate = rawLine.Trim().Trim('"').Trim();
+            if (candidate.Length == 0) continue;
+            if (LooksLikeVirtualMcpRoot(candidate))
+                return FailMcpClient("不支持的虚拟路径、压缩包内部路径或资源库路径：" + candidate, out error);
+            if (!Path.IsPathFullyQualified(candidate))
+                return FailMcpClient("客户端允许目录必须是完整本地路径（例如 D:\\Work）：" + candidate, out error);
+            if (!PathUtil.TryNormalize(candidate, null, out string normalized, out string formatError))
+                return FailMcpClient(formatError, out error);
+            if (!Directory.Exists(normalized))
+                return FailMcpClient("客户端允许目录不存在：" + normalized, out error);
+            if (!roots.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)))
+                roots.Add(normalized);
+            if (roots.Count > AwafSettings.MaxMcpAllowedRoots)
+                return FailMcpClient($"每条客户端规则最多 {AwafSettings.MaxMcpAllowedRoots} 个允许目录。", out error);
+        }
+
+        var rule = new McpClientPolicy
+        {
+            ClientPattern = cleaned,
+            AllowWrite = allowWrite,
+            AllowPermanentDelete = allowPermanentDelete,
+            AllowedRoots = roots,
+        };
+        _mcpClientPolicies.Add(rule);
+        _mcpClientDraft = "";
+        _mcpClientRootsDraft = "";
+        _mcpClientAllowWriteDraft = false;
+        _mcpClientAllowPermanentDeleteDraft = false;
+        McpClientError.Value = "";
+        McpClientDraftVersion.Value++;
+        McpSettingsVersion.Value++;
+        Persist();
+        string summary = allowWrite
+            ? allowPermanentDelete ? "允许写入与永久删除" : "允许写入"
+            : "只读";
+        Notify($"已添加 AI 客户端权限规则：{cleaned}（{summary}）", NoticeKind.Success);
+        error = "";
+        return true;
+    }
+
+    public bool RemoveMcpClientPolicyAt(int index)
+    {
+        if (index < 0 || index >= _mcpClientPolicies.Count) return false;
+        string removed = _mcpClientPolicies[index].ClientPattern;
+        _mcpClientPolicies.RemoveAt(index);
+        McpClientError.Value = "";
+        McpClientDraftVersion.Value++;
+        McpSettingsVersion.Value++;
+        Persist();
+        Notify($"已移除 AI 客户端权限规则：{removed}", NoticeKind.Info);
+        return true;
+    }
+
+    public void ClearMcpClientPolicies()
+    {
+        if (_mcpClientPolicies.Count == 0) return;
+        _mcpClientPolicies.Clear();
+        McpClientError.Value = "";
+        McpClientDraftVersion.Value++;
+        McpSettingsVersion.Value++;
+        Persist();
+        Notify("已清空 AI 客户端权限规则；所有客户端沿用全局 MCP 设置。", NoticeKind.Info);
+    }
+
+    bool FailMcpClient(string message, out string error)
+    {
+        error = message;
+        McpClientError.Value = message;
+        Notify(message, NoticeKind.Warning);
+        return false;
     }
 
     bool FailMcpRoot(string message, out string error)

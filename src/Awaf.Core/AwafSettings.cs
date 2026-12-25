@@ -116,6 +116,75 @@ public sealed class FolderViewPreference
     public FolderViewPreference Copy() => new() { View = View, SortColumn = SortColumn, SortDescending = SortDescending };
 }
 
+/// <summary>
+/// Per-AI-client MCP permission override. <see cref="ClientPattern"/> is matched case-insensitively against the
+/// MCP session's <c>clientInfo.name</c> first and then its parent process name; '*' matches any sequence
+/// (exact match without '*' always wins over wildcard matches for the same identity).
+/// When a rule matches, <see cref="AllowWrite"/> and <see cref="AllowPermanentDelete"/> replace the global
+/// defaults for that session, and a non-empty <see cref="AllowedRoots"/> replaces the global allowed roots
+/// (an empty list inherits the global allowed roots). Protected system/application paths, drive-root guards,
+/// 8 MiB content limits and confirm requirements are always enforced regardless of any rule.
+/// </summary>
+public sealed class McpClientPolicy
+{
+    public string ClientPattern { get; set; } = "";
+    public bool AllowWrite { get; set; }
+    public bool AllowPermanentDelete { get; set; }
+    public List<string> AllowedRoots { get; set; } = [];
+
+    public McpClientPolicy Copy() => new()
+    {
+        ClientPattern = ClientPattern,
+        AllowWrite = AllowWrite,
+        AllowPermanentDelete = AllowPermanentDelete,
+        AllowedRoots = AllowedRoots is null ? [] : [.. AllowedRoots],
+    };
+
+    /// <summary>Case-insensitive wildcard match where '*' matches any sequence (including empty).</summary>
+    public static bool MatchesPattern(string? pattern, string? clientName)
+    {
+        string p = (pattern ?? "").Trim();
+        string s = (clientName ?? "").Trim();
+        if (p.Length == 0 || s.Length == 0) return false;
+        int pi = 0, si = 0, star = -1, match = 0;
+        while (si < s.Length)
+        {
+            if (pi < p.Length && p[pi] == '*')
+            {
+                star = pi++;
+                match = si;
+            }
+            else if (pi < p.Length && char.ToLowerInvariant(p[pi]) == char.ToLowerInvariant(s[si]))
+            {
+                pi++;
+                si++;
+            }
+            else if (star >= 0)
+            {
+                pi = star + 1;
+                si = ++match;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        while (pi < p.Length && p[pi] == '*') pi++;
+        return pi == p.Length;
+    }
+
+    /// <summary>True when the pattern has no '*' wildcard (an exact, case-insensitive match).</summary>
+    public static bool IsExactPattern(string? pattern) => (pattern ?? "").IndexOf('*') < 0;
+
+    /// <summary>Number of literal (non-'*') characters; used to rank wildcard specificity.</summary>
+    public static int LiteralCount(string? pattern)
+    {
+        int count = 0;
+        foreach (char c in pattern ?? "") if (c != '*') count++;
+        return count;
+    }
+}
+
 public sealed partial class AwafSettings
 {
     public int SchemaVersion { get; set; } = 1;
@@ -161,8 +230,11 @@ public sealed partial class AwafSettings
     public List<string> McpAllowedRoots { get; set; } = [];
     public bool McpAllowPermanentDelete { get; set; }
     public bool McpAuditEnabled { get; set; } = true;
+    public List<McpClientPolicy> McpClientPolicies { get; set; } = [];
 
     public const int MaxMcpAllowedRoots = 32;
+    public const int MaxMcpClientPolicies = 32;
+    public const int MaxMcpClientPatternLength = 96;
     public const int CurrentSchemaVersion = 1;
     public const int CurrentShortcutConfigVersion = ShortcutCatalog.ConfigVersion;
     public const int MaxShortcutOverrides = 64;
@@ -294,7 +366,37 @@ public sealed partial class AwafSettings
         }
         FolderViews = normalized;
         McpAllowedRoots = NormalizeMcpAllowedRoots(McpAllowedRoots);
+        McpClientPolicies = NormalizeMcpClientPolicies(McpClientPolicies);
         WindowPlacement = WindowPlacementRules.NormalizeForStorage(WindowPlacement);
+    }
+
+    /// <summary>
+    /// Normalizes per-client MCP rules deterministically: trims patterns, drops blank/null entries, clamps
+    /// pattern length to <see cref="MaxMcpClientPatternLength"/>, removes duplicate patterns (case-insensitive,
+    /// first wins), normalizes/bounds allowed roots and keeps at most <see cref="MaxMcpClientPolicies"/> rules.
+    /// </summary>
+    public static List<McpClientPolicy> NormalizeMcpClientPolicies(IEnumerable<McpClientPolicy?>? raw)
+    {
+        var result = new List<McpClientPolicy>();
+        if (raw is null) return result;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (McpClientPolicy? item in raw)
+        {
+            if (item is null) continue;
+            string pattern = (item.ClientPattern ?? "").Trim();
+            if (pattern.Length > MaxMcpClientPatternLength) pattern = pattern[..MaxMcpClientPatternLength].TrimEnd();
+            if (pattern.Length == 0) continue;
+            if (!seen.Add(pattern)) continue;
+            result.Add(new McpClientPolicy
+            {
+                ClientPattern = pattern,
+                AllowWrite = item.AllowWrite,
+                AllowPermanentDelete = item.AllowPermanentDelete,
+                AllowedRoots = NormalizeMcpAllowedRoots(item.AllowedRoots),
+            });
+            if (result.Count >= MaxMcpClientPolicies) break;
+        }
+        return result;
     }
 
     /// <summary>Trims MCP allowed roots, canonicalizes fully-qualified paths and keeps distinct entries (max 32).</summary>
@@ -346,6 +448,7 @@ public sealed partial class AwafSettings
         copy.Libraries = LibraryCatalog.CloneCollections(Libraries);
         copy.FolderViews = FolderViews.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.OrdinalIgnoreCase);
         copy.McpAllowedRoots = McpAllowedRoots is null ? [] : [.. McpAllowedRoots];
+        copy.McpClientPolicies = McpClientPolicies is null ? [] : [.. McpClientPolicies.Select(rule => rule.Copy())];
         copy.BackdropImagePath = BackdropImagePath;
         copy.BackdropOpacity = BackdropOpacity;
         copy.SolidMode = SolidMode;

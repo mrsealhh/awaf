@@ -44,7 +44,7 @@ internal static class LocalAgentFileTools
         PopulateAuditMetadata(name, args, audit);
         try
         {
-            if (!context.Options.AllowWrite)
+            if (!context.Policy.AllowWrite)
             {
                 WriteResult blocked = Failure(operation, "写操作未启用：请在设置中开启 MCP 写入（McpAllowWrite，或高级用法 --allow-write）。", blocked: true, dryRun: audit.DryRun);
                 return Complete(blocked, audit);

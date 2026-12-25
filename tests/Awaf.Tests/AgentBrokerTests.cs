@@ -461,6 +461,85 @@ public class AgentBrokerTests
     }
 
     [Fact]
+    public async Task Broker_OptionsFactory_ReloadsPerClientPolicyForNewConnections()
+    {
+        using var ws = new TempWorkspace("broker-client-factory");
+        string pipeName = UniquePipe("client-factory");
+        TimeSpan idle = TimeSpan.FromSeconds(4);
+        string root = ws.Dir("work");
+        string codexTarget = Path.Combine(root, "codex.txt");
+        string claudeTarget = Path.Combine(root, "claude.txt");
+        bool allowCodex = false;
+        var baseOptions = new McpServerOptions
+        {
+            AllowWrite = false,
+            AllowedRoots = [root],
+            AuditEnabled = false,
+            ParentProcessNameResolver = _ => "factory-parent",
+        };
+        var brokerOptions = new AgentBrokerOptions
+        {
+            PipeName = pipeName,
+            IdleTimeout = idle,
+            McpOptions = baseOptions,
+            McpOptionsFactory = () => new McpServerOptions
+            {
+                AllowWrite = false,
+                AllowedRoots = [root],
+                AuditEnabled = false,
+                ParentProcessNameResolver = _ => "factory-parent",
+                ClientPolicies =
+                [
+                    new McpClientPolicy { ClientPattern = "claude-code", AllowWrite = false },
+                    new McpClientPolicy { ClientPattern = "Codex", AllowWrite = allowCodex, AllowedRoots = [root] },
+                ],
+            },
+        };
+
+        Task<int> brokerTask = AgentBrokerServer.RunAsync(brokerOptions, idle, CancellationToken.None);
+        try
+        {
+            await WaitForPipeReadyAsync(pipeName);
+
+            var denied = RunProxyWithOptions(
+                ProxyOptions(pipeName),
+                Initialize("\"1:init\"", "Codex", "1.0.0"),
+                ToolCall("awaf_create_file", $"{{\"path\":{J(codexTarget)},\"content\":\"x\"}}", "\"1:call\""));
+            Assert.True(denied.Handled);
+            Assert.False(File.Exists(codexTarget));
+            List<JsonElement> deniedMessages = ParseLines(denied.Output);
+            Assert.True(deniedMessages[1].GetProperty("result").GetProperty("isError").GetBoolean());
+
+            allowCodex = true;
+            var allowed = RunProxyWithOptions(
+                ProxyOptions(pipeName),
+                Initialize("\"2:init\"", "Codex", "1.0.0"),
+                ToolCall("awaf_create_file", $"{{\"path\":{J(codexTarget)},\"content\":\"x\"}}", "\"2:call\""));
+            Assert.True(allowed.Handled);
+            Assert.True(File.Exists(codexTarget));
+            List<JsonElement> allowedMessages = ParseLines(allowed.Output);
+            Assert.False(allowedMessages[1].GetProperty("result").GetProperty("isError").GetBoolean());
+
+            var claudeDenied = RunProxyWithOptions(
+                ProxyOptions(pipeName),
+                Initialize("\"3:init\"", "claude-code", "1.0.0"),
+                ToolCall("awaf_create_file", $"{{\"path\":{J(claudeTarget)},\"content\":\"x\"}}", "\"3:call\""));
+            Assert.True(claudeDenied.Handled);
+            Assert.False(File.Exists(claudeTarget));
+            List<JsonElement> claudeMessages = ParseLines(claudeDenied.Output);
+            Assert.True(claudeMessages[1].GetProperty("result").GetProperty("isError").GetBoolean());
+
+            Assert.True(await CompletesWithinAsync(brokerTask, 12000), "Broker did not exit after idle timeout.");
+            Assert.Equal(0, await brokerTask);
+        }
+        finally
+        {
+            if (!brokerTask.IsCompleted)
+                await EnsureCompletedAsync(brokerTask);
+        }
+    }
+
+    [Fact]
     public void PipeNaming_IdleTimeout_AndDisableFlags_RespectOverridesAndEnvironment()
     {
         string defaultPipe = AgentBroker.DefaultPipeName();

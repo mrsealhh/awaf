@@ -2512,6 +2512,16 @@ public static class AppStyles
         .solid-mode .mcp-root-input:focus { border-color: var(--accent); }
         .solid-mode .mcp-root-remove { border-radius: 4px; }
         .solid-mode .mcp-root-remove:hover { background-color: var(--solid-hover); }
+        .mcp-clients { display: flex; flex-direction: column; gap: 5px; padding-top: 8px; border-top: 1px solid var(--border-soft); }
+        .mcp-clients-head { display: flex; align-items: baseline; gap: 6px; }
+        .mcp-clients-title { font-size: 11.5px; font-weight: 700; color: var(--text); }
+        .mcp-clients-count { font-size: 9.5px; font-weight: 700; color: var(--faint); }
+        .mcp-clients-list { display: flex; flex-direction: column; gap: 3px; }
+        .mcp-client-row { min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 2px 4px 2px 7px; border-radius: 8px; border: 1px solid var(--border-soft); background-color: var(--glass-2); }
+        .mcp-client-label { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mcp-client-fields { display: flex; flex-direction: column; gap: 5px; }
+        .mcp-client-fields .mcp-root-input { width: 100%; flex: none; box-sizing: border-box; }
+        .solid-mode .mcp-client-row { border-radius: 4px; background-color: var(--solid-control); border-color: var(--solid-border); }
         /* ---------- AI Activity (v0.17) ---------- */
         .agent-activity-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 47; display: flex; align-items: center; justify-content: center; padding: 24px; background-color: rgba(2, 8, 12, 0.58); backdrop-filter: blur(12px); }
         .agent-activity-panel { width: 920px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; border: 1px solid var(--border-strong); background-color: var(--panel-solid); box-shadow: 0 30px 100px rgba(0, 0, 0, 0.58); outline: none; }

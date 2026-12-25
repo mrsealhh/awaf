@@ -136,9 +136,7 @@ public sealed partial class AwafStore
         AgentActivityLoading.Value = true;
         AgentActivityVersion.Value++;
 
-        bool exists;
-        try { exists = ledgerPath is not null && File.Exists(ledgerPath); }
-        catch { exists = false; }
+        bool exists = ledgerPath is not null && AgentActivityService.LedgerExists(ledgerPath);
         if (ledgerPath is null || !exists)
         {
             _agentActivitySnapshot = AgentActivityService.BuildEmpty(period, nowUtc, ledgerPath ?? "");
@@ -240,9 +238,7 @@ public sealed partial class AwafStore
             return;
         }
         var snapshot = _agentActivitySnapshot;
-        bool fileExists;
-        try { fileExists = File.Exists(path); }
-        catch { fileExists = false; }
+        bool fileExists = AgentActivityService.LedgerExists(path);
         if ((snapshot?.TotalRecords ?? 0) == 0 && !fileExists)
         {
             Notify("AI 活动记录已经为空。", NoticeKind.Info);
