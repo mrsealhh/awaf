@@ -62,6 +62,7 @@ public sealed class IndexWorkerEngine : IDisposable
         public bool UsnAvailable;
         public string? UsnUnavailableReason;
         public long LastUsnSyncTicks;
+        public string? CacheWarning;
     }
 
     sealed class RefreshJob
@@ -201,6 +202,7 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.Index = loaded;
                             runtime.Persisted = true;
                             runtime.LastError = null;
+                            runtime.CacheWarning = null;
                             runtime.Usn = loadedUsn;
                             runtime.UsnAvailable = loadedUsn is not null;
                             runtime.UsnUnavailableReason = loadedUsn is not null ? null : usnReason;
@@ -317,6 +319,7 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.Index = built;
                             runtime.Persisted = saved;
                             runtime.LastError = saveError;
+                            runtime.CacheWarning = null;
                             runtime.Usn = builtUsn;
                             runtime.UsnAvailable = builtUsn is not null;
                             runtime.UsnUnavailableReason = builtUsn is not null ? null : usnUnavailableReason;
@@ -580,7 +583,8 @@ public sealed class IndexWorkerEngine : IDisposable
             string message = DirectoryLister.FriendlyError(ex);
             lock (_gate)
             {
-                if (_roots.TryGetValue(job.Root, out var runtime)) runtime.LastError = message;
+                // Preserve the failure even when no runtime existed yet (for example a refresh of a missing root).
+                GetOrCreateRuntimeLocked(job.Root).LastError = message;
             }
             FinishRefreshJob(job);
             IndexRootState failed = GetState(job.Root);
@@ -716,6 +720,7 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.Index = built;
             runtime.Persisted = saved;
             runtime.LastError = saveError;
+            runtime.CacheWarning = null;
             runtime.Usn = newUsn;
             runtime.UsnAvailable = newUsn is not null;
             runtime.UsnUnavailableReason = newUsn is not null ? null : usnUnavailableReason;
@@ -811,6 +816,7 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.Index = updated;
             runtime.Persisted = saved;
             runtime.LastError = saveError;
+            runtime.CacheWarning = null;
             runtime.Usn = newUsn;
             runtime.UsnAvailable = newUsn is not null;
             runtime.UsnUnavailableReason = newUsn is not null ? null : usnAvailableReason;
@@ -911,6 +917,9 @@ public sealed class IndexWorkerEngine : IDisposable
         string engineMode = runtime.Usn is not null
             ? "usn"
             : runtime.Watcher is not null ? "watcher" : "scan";
+        string? lastError = runtime.LastError;
+        if (!string.IsNullOrEmpty(runtime.CacheWarning))
+            lastError = string.IsNullOrEmpty(lastError) ? runtime.CacheWarning : lastError + " " + runtime.CacheWarning;
         return new IndexRootState(
             runtime.Root,
             state,
@@ -924,7 +933,7 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.Persisted,
             runtime.Watcher is not null,
             dirtyCount,
-            runtime.LastError,
+            lastError,
             engineMode,
             runtime.UsnAvailable,
             runtime.UsnUnavailableReason,
@@ -969,6 +978,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 runtime.Index = null;
                 runtime.Persisted = false;
                 runtime.LastError = null;
+                runtime.CacheWarning = null;
                 runtime.Usn = null;
                 runtime.UsnAvailable = false;
                 runtime.UsnUnavailableReason = null;
@@ -1133,13 +1143,33 @@ public sealed class IndexWorkerEngine : IDisposable
         {
             int loadedCount = 0;
             long totalBytes = 0;
+            RootRuntime? onlyLoaded = null;
             foreach (var runtime in _roots.Values)
             {
                 if (runtime.Index is null) continue;
                 loadedCount++;
                 totalBytes += runtime.Index.EstimatedMemoryBytes;
+                onlyLoaded = runtime;
             }
-            if (loadedCount <= _options.MaxCachedRoots && totalBytes <= _options.MaxCachedBytes) break;
+            bool overRoots = loadedCount > _options.MaxCachedRoots;
+            bool overBytes = totalBytes > _options.MaxCachedBytes;
+            if (!overRoots && !overBytes)
+            {
+                foreach (var runtime in _roots.Values)
+                    if (runtime.Index is not null) runtime.CacheWarning = null;
+                break;
+            }
+            if (loadedCount <= 1)
+            {
+                // A single root that exceeds the byte budget is kept so a successfully built/refreshed index is
+                // never silently discarded due to a config mismatch; surface a clear warning instead.
+                if (onlyLoaded is not null && overBytes)
+                {
+                    onlyLoaded.CacheWarning =
+                        $"索引估算内存 {totalBytes} 字节超过缓存上限 {_options.MaxCachedBytes} 字节，已保留当前根索引；请提高 --max-cached-bytes 或降低 --max-entries。";
+                }
+                break;
+            }
             RootRuntime? victim = null;
             bool victimPending = false;
             foreach (var runtime in _roots.Values)
@@ -1157,6 +1187,7 @@ public sealed class IndexWorkerEngine : IDisposable
             if (victim is null) break;
             victim.Index = null;
             victim.Persisted = false;
+            victim.CacheWarning = null;
             victim.Usn = null;
             victim.UsnAvailable = false;
             victim.UsnUnavailableReason = null;

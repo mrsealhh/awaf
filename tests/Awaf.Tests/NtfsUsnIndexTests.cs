@@ -588,6 +588,15 @@ public sealed class NtfsUsnIndexTests
     }
 
     [Fact]
+    public void Usn_SidecarPayloadLimitCoversFullDriveFileIdMaps()
+    {
+        // Measured full C:\ USN state map payload is ~240 MB (F:\ ~300 MB); the sidecar cap must allow saving it.
+        Assert.True(NtfsUsnIndex.SidecarMaxPayloadBytes >= 512 * 1024 * 1024);
+        Assert.True(FilenameIndex.DefaultMaxEntries >= 2_000_000);
+        Assert.True(FilenameIndex.DefaultMaxDirectories >= 400_000);
+    }
+
+    [Fact]
     public void Usn_NonDriveRoot_IsNeverACandidate()
     {
         using var ws = new TempWorkspace("usn-candidate");

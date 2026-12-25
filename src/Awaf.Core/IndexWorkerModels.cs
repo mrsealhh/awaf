@@ -7,7 +7,9 @@ public sealed class IndexWorkerOptions
 {
     public const int ProtocolVersion = 1;
     public const int DefaultMaxCachedRoots = 4;
-    public const long DefaultMaxCachedBytes = 64L * 1024 * 1024;
+    // Aligned with FilenameIndex.DefaultMaxEntries: a full system drive estimates ~300 MB, so 1 GiB keeps
+    // multiple full local drives cached while staying bounded (EstimatedMemoryBytes includes SearchCacheBytes).
+    public const long DefaultMaxCachedBytes = 1L * 1024 * 1024 * 1024;
     public const int DefaultIdleTrimSeconds = 60;
     public const int DefaultWatchDebounceMs = 250;
 
@@ -84,11 +86,11 @@ public sealed class IndexWorkerOptions
         选项：
           --index-dir <dir>             索引持久化目录（默认 %LOCALAPPDATA%\Awaf\index）
           --ttl-seconds <n>             索引新鲜度阈值（秒，默认 600；过期索引立即返回并后台刷新）
-          --max-entries <n>             条目上限（默认 200000）
-          --max-directories <n>         目录上限（默认 50000）
+          --max-entries <n>             条目上限（默认 2500000）
+          --max-directories <n>         目录上限（默认 500000）
           --max-depth <n>               最大递归深度（默认 64）
           --max-cached-roots <n>        内存中最多保留的根索引数（默认 4）
-          --max-cached-bytes <n>        内存中根索引字节上限（默认 67108864）
+          --max-cached-bytes <n>        内存中根索引字节上限（默认 1073741824）
           --idle-trim-seconds <n>       空闲回收秒数（0 禁用，默认 60）
           --watch-debounce-ms <n>       FileSystemWatcher 增量合并延迟（毫秒，默认 250）
           --no-watch                    禁用 FileSystemWatcher 增量刷新
