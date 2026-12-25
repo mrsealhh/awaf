@@ -4,8 +4,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Awaf.App</RootNamespace>
     <AssemblyName>Awaf</AssemblyName>
-    <Version>0.20.0</Version>
-    <InformationalVersion>0.20.0</InformationalVersion>
+    <Version>0.20.1</Version>
+    <InformationalVersion>0.20.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyTitle>Awaf</AssemblyTitle>
     <Product>Awaf</Product>

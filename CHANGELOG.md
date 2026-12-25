@@ -3,6 +3,16 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.1] - 2026-12-25
+
+**Lumen patch: in-app updater resilience when GitHub API is rate-limited or the local/system proxy breaks TLS/downloads.**
+
+### Fixed / Changed
+
+- **Release page fallback (no GitHub API dependency)**: when `/repos/.../releases/latest` returns 403/rate-limit/404/other errors or fails TLS/network, `UpdateService.FetchLatestAsync` falls back to the public `https://github.com/mrsealhh/awaf/releases/latest` redirect, parses the redirected stable tag, and builds deterministic asset URLs (`Awaf.exe` + `SHA256SUMS.txt`) under `/releases/download/<tag>/`. SHA-256 still enforced via asset digest or downloaded `SHA256SUMS.txt`. No draft/prerelease selection; invalid page/tag fails safely.
+- **Direct HTTPS retry for broken proxies**: `AwafStore` (production-owned HTTP only; injected test clients stay deterministic) retries update check and asset download once with a no-proxy `HttpClient` (`UpdateService.CreateDirectHttpClient`, `UseProxy=false`) when the proxy-configured client fails with SSL/connection/timeout/download transport errors. This fixes in-app update failures where a local proxy (e.g. `127.0.0.1:7890`) returns TLS EOF for GitHub API or `release-assets.githubusercontent.com` while direct HTTPS works.
+- **Tests**: 4 new `UpdateServiceTests` (page-URL parser, API-rate-limit→release-page→SHA256SUMS download fallback, page/API failure, injected proxy-failure→direct retry end-to-end); `UpdateServiceTests` 17 / 17 pass. Real-network probe with broken proxy verified: check sees v0.20.0 and download completes 19,671,552 bytes with SHA-256 verified via direct fallback. Release build 0 warnings / 0 errors; 30 screenshots zero diagnostics; installer 0.20.1 and perf gate (48 metrics) verified. (v0.20.0 full suite was 1268 / 1268; under very high shared-machine load the v0.20.1 full UI suite hit timing timeouts that pass individually and are unrelated to updater changes.)
+
 ## [0.20.0] - 2026-12-25
 
 **Lumen milestone (Round 3): dual-pane icon flicker fix (#6), external drag-out to Desktop/Explorer + Alt+drag shortcut creation (#7), Quick Search grouped multi-hit results with saved advanced content presets, and headless GUI performance metrics in the perf gate (four parallel workstreams).**
@@ -696,7 +706,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.1
 [0.20.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.0
 [0.19.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.1
 [0.19.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.0

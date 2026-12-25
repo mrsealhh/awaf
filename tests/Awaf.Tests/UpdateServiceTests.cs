@@ -284,6 +284,118 @@ public sealed class UpdateServiceTests
         Assert.NotNull(failing.Notice.Peek());
     }
 
+    [Fact]
+    public void ParseLatestReleaseFromPageUrl_BuildsTagAndDeterministicAssetUrls()
+    {
+        var outcome = UpdateService.ParseLatestReleaseFromPageUrl(
+            "https://github.com/mrsealhh/awaf/releases/tag/v9.9.9", new Version(0, 20, 0));
+        Assert.True(outcome.Succeeded, outcome.Message);
+        Assert.Equal("v9.9.9", outcome.Release!.TagName);
+        Assert.Equal("9.9.9", outcome.Release.VersionText);
+        Assert.Equal("https://github.com/mrsealhh/awaf/releases/tag/v9.9.9", outcome.Release.HtmlUrl);
+        Assert.Equal("https://github.com/mrsealhh/awaf/releases/download/v9.9.9/Awaf.exe", outcome.Release.PortableAsset!.DownloadUrl);
+        Assert.NotNull(outcome.Release.ChecksumsAsset);
+        Assert.Null(outcome.Release.PortableAsset.Sha256);
+        Assert.Contains("发现新版本", outcome.Message);
+
+        Assert.False(UpdateService.ParseLatestReleaseFromPageUrl("https://example.com/releases/tag/v9.9.9", new Version(0, 20, 0), "api down").Succeeded);
+        Assert.False(UpdateService.ParseLatestReleaseFromPageUrl("https://github.com/mrsealhh/awaf/releases", new Version(0, 20, 0), "api down").Succeeded);
+        Assert.False(UpdateService.ParseLatestReleaseFromPageUrl("https://github.com/mrsealhh/awaf/releases/tag/not-a-version", new Version(0, 20, 0), "api down").Succeeded);
+    }
+
+    [Fact]
+    public async Task FetchLatestAsync_FallsBackToReleasePage_WhenApiIsRateLimited_AndDownloadsViaSums()
+    {
+        using var ws = new TempWorkspace("update-fallback");
+        byte[] payload = new byte[64_000];
+        new Random(11).NextBytes(payload);
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+        string tagUrl = "https://github.com/mrsealhh/awaf/releases/tag/v9.9.9";
+        string assetUrl = "https://github.com/mrsealhh/awaf/releases/download/v9.9.9/Awaf.exe";
+        string sumsUrl = "https://github.com/mrsealhh/awaf/releases/download/v9.9.9/SHA256SUMS.txt";
+        var handler = new FakeHttpHandler(new()
+        {
+            ["https://api.github.com/repos/mrsealhh/awaf/releases/latest"] = () =>
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.Forbidden);
+                r.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "0");
+                return r;
+            },
+            ["https://github.com/mrsealhh/awaf/releases/latest"] = () =>
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.Redirect);
+                r.Headers.Location = new Uri(tagUrl);
+                return r;
+            },
+            [tagUrl] = () => FakeHttpHandler.Text("ok"),
+            [sumsUrl] = () => FakeHttpHandler.Bytes(Encoding.UTF8.GetBytes($"{sha}  Awaf.exe\n")),
+            [assetUrl] = () => FakeHttpHandler.Bytes(payload),
+        });
+        using var http = new HttpClient(handler);
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
+            updateHttp: http, updateDirectory: ws.PathOf("updates"));
+        var checkedSnap = await store.CheckForUpdatesAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.Available, checkedSnap.Phase);
+        Assert.Equal("9.9.9", checkedSnap.Latest!.VersionText);
+        var ready = await store.StartUpdateDownloadAsync();
+        Assert.Equal(UpdatePhase.Ready, ready.Phase);
+        Assert.Equal(sha, ready.ExpectedSha256);
+        Assert.True(File.Exists(ready.DownloadPath));
+        Assert.Contains("https://api.github.com/repos/mrsealhh/awaf/releases/latest", handler.Requests);
+        Assert.Contains("https://github.com/mrsealhh/awaf/releases/latest", handler.Requests);
+        Assert.Contains(tagUrl, handler.Requests);
+        Assert.Contains(sumsUrl, handler.Requests);
+    }
+
+    [Fact]
+    public async Task FetchLatestAsync_ReturnsFailure_WhenApiAndReleasePageFail()
+    {
+        using var http = new HttpClient(new FakeHttpHandler(new()
+        {
+            ["https://api.github.com/repos/mrsealhh/awaf/releases/latest"] = () =>
+                new HttpResponseMessage(HttpStatusCode.Forbidden),
+            ["https://github.com/mrsealhh/awaf/releases/latest"] = () =>
+                new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+        }));
+        var outcome = await UpdateService.FetchLatestAsync(http, new Version(0, 20, 0));
+        Assert.False(outcome.Succeeded);
+        Assert.NotEmpty(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Store_RetriesWithDirectClient_WhenProxyClientFailsSslCheckAndDownload()
+    {
+        using var ws = new TempWorkspace("update-direct-fallback");
+        byte[] payload = new byte[32_000];
+        new Random(13).NextBytes(payload);
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+        string assetUrl = "https://github.com/mrsealhh/awaf/releases/download/v9.9.9/Awaf.exe";
+        string json = ReleaseJson("v9.9.9", "Awaf v9.9.9", "notes", "https://github.com/mrsealhh/awaf/releases/tag/v9.9.9",
+            [("Awaf.exe", payload.Length, assetUrl, "sha256:" + sha)]);
+        var proxyHandler = new ThrowingHandler();
+        var directHandler = new FakeHttpHandler(new()
+        {
+            ["https://api.github.com/repos/mrsealhh/awaf/releases/latest"] = () => FakeHttpHandler.Text(json),
+            [assetUrl] = () => FakeHttpHandler.Bytes(payload),
+        });
+        using var proxyHttp = new HttpClient(proxyHandler);
+        using var directHttp = new HttpClient(directHandler);
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
+            updateHttp: proxyHttp, updateDirectHttp: directHttp, updateDirectory: ws.PathOf("updates"));
+
+        var snap = await store.CheckForUpdatesAsync(userInitiated: true);
+        Assert.Equal(UpdatePhase.Available, snap.Phase);
+        Assert.Equal("9.9.9", snap.Latest!.VersionText);
+        Assert.NotEmpty(proxyHandler.Requests);
+        Assert.Contains("https://api.github.com/repos/mrsealhh/awaf/releases/latest", directHandler.Requests);
+
+        var ready = await store.StartUpdateDownloadAsync();
+        Assert.Equal(UpdatePhase.Ready, ready.Phase);
+        Assert.Equal(sha, ready.ExpectedSha256);
+        Assert.True(File.Exists(ready.DownloadPath));
+        Assert.Contains(assetUrl, directHandler.Requests);
+    }
+
     static ReleaseInfo MakeRelease(string tag, string assetUrl, string? sha, long size, string? sumsUrl = null)
     {
         UpdateService.TryParseVersion(tag, out var version);
@@ -325,6 +437,18 @@ public sealed class UpdateServiceTests
     sealed class InlineProgress(Action<UpdateDownloadProgress> report) : IProgress<UpdateDownloadProgress>
     {
         public void Report(UpdateDownloadProgress value) => report(value);
+    }
+}
+
+internal sealed class ThrowingHandler : HttpMessageHandler
+{
+    public List<string> Requests { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Requests.Add(request.RequestUri?.AbsoluteUri ?? "");
+        throw new HttpRequestException("The SSL connection could not be established, see inner exception.");
     }
 }
 

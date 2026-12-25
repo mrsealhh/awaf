@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.20.0%20Lumen-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.20.1%20Lumen-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/%E9%A1%B9%E7%9B%AE%E4%B8%BB%E9%A1%B5-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 ## 下载
 
-最新稳定版 **v0.20.0 · Lumen**（Windows 10 22H2+ / 11 x64）：
+最新稳定版 **v0.20.1 · Lumen**（Windows 10 22H2+ / 11 x64）：
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@
 dotnet build Awaf.slnx -c Release
 dotnet test tests\Awaf.Tests\Awaf.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -SizeOptimized
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.20.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.20.1 -SkipPublish
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish
 ```
 

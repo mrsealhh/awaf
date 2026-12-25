@@ -49,6 +49,7 @@ public static class UpdateService
     public const string RepoName = "awaf";
     public const string RepositoryUrl = "https://github.com/mrsealhh/awaf";
     public const string ReleasesPageUrl = "https://github.com/mrsealhh/awaf/releases";
+    public const string LatestReleasePageUrl = "https://github.com/mrsealhh/awaf/releases/latest";
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/mrsealhh/awaf/releases/latest";
     public const string PagesUrl = "https://mrsealhh.github.io/awaf/";
     public const string PortableAssetName = "Awaf.exe";
@@ -83,13 +84,32 @@ public static class UpdateService
     public static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+        ConfigureClientHeaders(client);
+        return client;
+    }
+
+    /// <summary>
+    /// Direct HTTPS client bypassing system/environment proxies. Used only as a fallback when the proxy-configured
+    /// client fails TLS/transport during GitHub update checks or asset downloads (a broken local proxy otherwise
+    /// makes in-app updates impossible even though direct HTTPS works).
+    /// </summary>
+    public static HttpClient CreateDirectHttpClient()
+    {
+        var handler = new HttpClientHandler { UseProxy = false };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45) };
+        ConfigureClientHeaders(client);
+        return client;
+    }
+
+    static void ConfigureClientHeaders(HttpClient client)
+    {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Awaf-Updater/1.0");
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        return client;
     }
 
     public static async Task<UpdateCheckOutcome> FetchLatestAsync(HttpClient http, Version current, CancellationToken ct = default)
     {
+        string apiFailure;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUrl);
@@ -98,18 +118,25 @@ public static class UpdateService
                 response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) &&
                 string.Equals(remaining.FirstOrDefault(), "0", StringComparison.Ordinal))
             {
-                return new UpdateCheckOutcome(false, null, "GitHub API 请求频率受限，请稍后重试，或打开发布页面手动下载。");
+                apiFailure = "GitHub API 请求频率受限，请稍后重试，或打开发布页面手动下载。";
             }
-            if (response.StatusCode == HttpStatusCode.NotFound)
-                return new UpdateCheckOutcome(false, null, "尚未在 GitHub 找到公开版本，请稍后再试。");
-            if (!response.IsSuccessStatusCode)
-                return new UpdateCheckOutcome(false, null, $"GitHub 返回 HTTP {(int)response.StatusCode}，请稍后重试。");
-            string json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return ParseLatestRelease(json, current);
+            else if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                apiFailure = "尚未在 GitHub 找到公开版本，请稍后再试。";
+            }
+            else if (!response.IsSuccessStatusCode)
+            {
+                apiFailure = $"GitHub 返回 HTTP {(int)response.StatusCode}，请稍后重试。";
+            }
+            else
+            {
+                string json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                return ParseLatestRelease(json, current);
+            }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return new UpdateCheckOutcome(false, null, "连接 GitHub 超时，请检查网络后重试。");
+            apiFailure = "连接 GitHub 超时，请检查网络后重试。";
         }
         catch (OperationCanceledException)
         {
@@ -117,12 +144,91 @@ public static class UpdateService
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
-            return new UpdateCheckOutcome(false, null, "无法连接 GitHub：" + ex.Message);
+            apiFailure = "无法连接 GitHub：" + ex.Message;
         }
         catch (Exception ex)
         {
-            return new UpdateCheckOutcome(false, null, "检查更新失败：" + ex.Message);
+            apiFailure = "检查更新失败：" + ex.Message;
         }
+
+        // GitHub's unauthenticated API is rate-limited and some proxies intermittently fail API TLS;
+        // the public /releases/latest redirect does not use the API and exposes the same stable tag.
+        return await FetchLatestViaReleasePageAsync(http, current, apiFailure, ct).ConfigureAwait(false);
+    }
+
+    static async Task<UpdateCheckOutcome> FetchLatestViaReleasePageAsync(
+        HttpClient http, Version current, string apiFailure, CancellationToken ct)
+    {
+        try
+        {
+            Uri currentUri = new(LatestReleasePageUrl);
+            for (int hop = 0; hop < 5; hop++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+                request.Headers.Accept.Clear();
+                request.Headers.Accept.ParseAdd("text/html");
+                using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                int code = (int)response.StatusCode;
+                if (code is 301 or 302 or 303 or 307 or 308)
+                {
+                    Uri? location = response.Headers.Location;
+                    if (location is null) break;
+                    currentUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                    continue;
+                }
+                if (!response.IsSuccessStatusCode) break;
+                Uri finalUri = response.RequestMessage?.RequestUri ?? currentUri;
+                return ParseLatestReleaseFromPageUrl(finalUri.ToString(), current, apiFailure);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+        }
+        return new UpdateCheckOutcome(false, null, apiFailure);
+    }
+
+    /// <summary>
+    /// Fallback metadata parser for the public <c>/releases/latest</c> redirect (no GitHub API and no API rate limit).
+    /// Builds deterministic download/SHA256SUMS URLs under the redirected tag.
+    /// </summary>
+    public static UpdateCheckOutcome ParseLatestReleaseFromPageUrl(string pageUrl, Version current, string? fallbackError = null)
+    {
+        if (!Uri.TryCreate((pageUrl ?? "").Trim(), UriKind.Absolute, out Uri? uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+            return new UpdateCheckOutcome(false, null, fallbackError ?? "发布页面地址无效。");
+
+        const string marker = "/releases/tag/";
+        int index = uri.AbsolutePath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (index < 0) return new UpdateCheckOutcome(false, null, fallbackError ?? "无法从发布页面解析版本标签。");
+        string tag = uri.AbsolutePath[(index + marker.Length)..].Trim('/');
+        int slash = tag.IndexOf('/');
+        if (slash >= 0) tag = tag[..slash];
+        tag = Uri.UnescapeDataString(tag);
+        if (!TryParseVersion(tag, out Version version))
+            return new UpdateCheckOutcome(false, null, fallbackError ?? $"无法解析版本标签“{tag}”。");
+
+        string escapedTag = Uri.EscapeDataString(tag);
+        string baseUrl = $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{escapedTag}/";
+        var assets = new List<UpdateAsset>
+        {
+            new(PortableAssetName, 0, baseUrl + PortableAssetName, null),
+            new("SHA256SUMS.txt", 0, baseUrl + "SHA256SUMS.txt", null),
+        };
+        var release = new ReleaseInfo(
+            tag, version, "Awaf " + tag, "",
+            $"https://github.com/{RepoOwner}/{RepoName}/releases/tag/{escapedTag}", "", assets);
+        string message = IsNewer(release, current)
+            ? $"发现新版本 v{release.VersionText}"
+            : $"已是最新版 v{Normalize(current).ToString(3)}";
+        return new UpdateCheckOutcome(true, release, message);
     }
 
     /// <summary>Parses the GitHub "latest release" JSON payload (drafts/prereleases are rejected).</summary>

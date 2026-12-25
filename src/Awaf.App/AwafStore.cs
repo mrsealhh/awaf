@@ -18,6 +18,7 @@ public sealed partial class AwafStore : IDisposable
     readonly bool _checkUpdatesOnStart;
     readonly string _settingsPath;
     readonly HttpClient? _injectedUpdateHttp;
+    readonly HttpClient? _injectedDirectUpdateHttp;
     readonly string _updateDirectory;
     readonly string _searchIndexDirectory;
     readonly ShellIntegrationService _shellIntegration;
@@ -145,7 +146,8 @@ public sealed partial class AwafStore : IDisposable
         ISystemClipboardBackend? clipboardBackend = null,
         AgentIntegrationService? agentIntegration = null,
         string? agentApprovalPath = null,
-        string? agentLedgerPath = null)
+        string? agentLedgerPath = null,
+        HttpClient? updateDirectHttp = null)
     {
         _persist = persist;
         _indexWorkerOptions = indexWorkerOptions;
@@ -164,6 +166,7 @@ public sealed partial class AwafStore : IDisposable
         _autoLoadRequested = autoLoad;
         _checkUpdatesOnStart = checkUpdatesOnStart;
         _injectedUpdateHttp = updateHttp;
+        _injectedDirectUpdateHttp = updateDirectHttp;
         _updateDirectory = updateDirectory ?? UpdateInstaller.UpdateDirectory;
         _searchIndexDirectory = string.IsNullOrWhiteSpace(indexDirectory) ? FilenameIndex.DefaultDirectory : indexDirectory!;
         _settingsPath = settingsPath ?? AppPaths.SettingsFile;

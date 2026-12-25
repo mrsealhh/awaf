@@ -10,7 +10,9 @@ public sealed partial class AwafStore
     int _updateGeneration;
     CancellationTokenSource? _updateCts;
     bool _ownsUpdateHttp;
+    bool _ownsDirectUpdateHttp;
     bool _updatesDisposed;
+    HttpClient? _directUpdateHttp;
 
     public State<bool> AutoCheckUpdates { get; } = new(true);
     public State<UpdateSnapshot> Update { get; } = new(new UpdateSnapshot(
@@ -38,6 +40,15 @@ public sealed partial class AwafStore
         return _updateHttp = UpdateService.CreateHttpClient();
     }
 
+    HttpClient? GetDirectUpdateHttp()
+    {
+        // In production this is a no-proxy fallback client; tests may inject a deterministic replacement.
+        if (_injectedUpdateHttp is not null) return _injectedDirectUpdateHttp;
+        if (_directUpdateHttp is not null) return _directUpdateHttp;
+        _ownsDirectUpdateHttp = true;
+        return _directUpdateHttp = UpdateService.CreateDirectHttpClient();
+    }
+
     void DisposeUpdates()
     {
         if (_updatesDisposed) return;
@@ -45,7 +56,19 @@ public sealed partial class AwafStore
         _updateGeneration++;
         CancelUpdateOperation();
         if (_ownsUpdateHttp) { try { _updateHttp?.Dispose(); } catch { } }
+        if (_ownsDirectUpdateHttp) { try { _directUpdateHttp?.Dispose(); } catch { } }
         _updateHttp = null;
+        _directUpdateHttp = null;
+    }
+
+    static bool IsUpdateTransportFailure(string? message)
+    {
+        string text = message ?? "";
+        return text.Contains("SSL", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("连接", StringComparison.Ordinal) ||
+               text.Contains("超时", StringComparison.Ordinal) ||
+               text.Contains("下载更新包失败", StringComparison.Ordinal) ||
+               text.Contains("准备更新失败", StringComparison.Ordinal);
     }
 
     void CancelUpdateOperation()
@@ -177,6 +200,16 @@ public sealed partial class AwafStore
         try
         {
             outcome = await UpdateService.FetchLatestAsync(GetUpdateHttp(), CurrentAppVersion, cts.Token).ConfigureAwait(false);
+            if (!outcome.Succeeded && GetDirectUpdateHttp() is { } directCheck)
+            {
+                try
+                {
+                    var directOutcome = await UpdateService.FetchLatestAsync(directCheck, CurrentAppVersion, cts.Token).ConfigureAwait(false);
+                    if (directOutcome.Succeeded) outcome = directOutcome;
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw; }
+                catch { }
+            }
         }
         catch (OperationCanceledException)
         {
@@ -247,8 +280,21 @@ public sealed partial class AwafStore
         UpdateDownloadResult result;
         try
         {
+            var progress = new UpdateProgressBridge(Update);
             result = await UpdateService.DownloadPortableAssetAsync(
-                GetUpdateHttp(), release, _updateDirectory, new UpdateProgressBridge(Update), cts.Token).ConfigureAwait(false);
+                GetUpdateHttp(), release, _updateDirectory, progress, cts.Token).ConfigureAwait(false);
+            if (result.Status == UpdateDownloadStatus.Failed && IsUpdateTransportFailure(result.Message) &&
+                GetDirectUpdateHttp() is { } directDownload)
+            {
+                try
+                {
+                    var retried = await UpdateService.DownloadPortableAssetAsync(
+                        directDownload, release, _updateDirectory, progress, cts.Token).ConfigureAwait(false);
+                    if (retried.Status == UpdateDownloadStatus.Succeeded || result.Bytes == 0) result = retried;
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw; }
+                catch { }
+            }
         }
         catch (OperationCanceledException)
         {
