@@ -78,6 +78,9 @@ public sealed class ContentSearchOptions
     /// <summary>Maximum number of hits returned (clamped to at least 1).</summary>
     public int MaxResults { get; init; } = 100;
 
+    /// <summary>Maximum number of hits returned per file (clamped to 1..20; default 1 preserves single-hit-per-file behavior).</summary>
+    public int MaxHitsPerFile { get; init; } = 1;
+
     /// <summary>Files larger than this many bytes are skipped with a warning.</summary>
     public int MaxFileBytes { get; init; } = 8 * 1024 * 1024;
 
@@ -248,6 +251,7 @@ public static class ContentSearchService
         int maxScanBytes = options.MaxScanBytesPerFile > 0 ? options.MaxScanBytesPerFile : maxFileBytes;
         long maxTotalBytes = options.MaxTotalScannedBytes > 0 ? options.MaxTotalScannedBytes : long.MaxValue;
         int snippetLength = Math.Clamp(options.SnippetLength, 20, 1000);
+        int maxHitsPerFile = Math.Clamp(options.MaxHitsPerFile, 1, 20);
 
         var rootWorks = new List<RootWork>();
         var candidates = new List<Candidate>();
@@ -394,7 +398,6 @@ public static class ContentSearchService
         }
 
         var hits = new List<ContentSearchHit>();
-        var hitPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var scanLock = new object();
         int scannedFiles = 0;
         long scannedBytes = 0;
@@ -487,71 +490,40 @@ public static class ContentSearchService
                     Interlocked.Increment(ref scannedFiles);
                     lock (scanLock) candidate.RootWork.FilesScanned++;
 
-                    int matchIndex, termIndex, matchLength;
-                    string matchedTerm;
-                    if (regex is not null)
+                    List<ContentMatch> matches = FindMatches(
+                        text, rawQuery, terms, options.CaseSensitive, regex, maxHitsPerFile);
+                    if (matches.Count == 0) return;
+
+                    var fileHits = new List<ContentSearchHit>(matches.Count);
+                    foreach (ContentMatch match in matches)
                     {
-                        Match match;
-                        try { match = regex.Match(text); }
-                        catch (RegexMatchTimeoutException) { return; }
-                        if (!match.Success) return;
-                        matchIndex = match.Index;
-                        termIndex = 0;
-                        matchLength = Math.Max(1, Math.Min(match.Length, text.Length - matchIndex));
-                        matchedTerm = rawQuery;
+                        fileHits.Add(CreateHit(
+                            entry, candidate.Root, candidate.RelativeFolder, text, match,
+                            regex is not null, terms, options.CaseSensitive, snippetLength, options.ContextLines));
                     }
-                    else
-                    {
-                        if (!TryFindTerms(text, terms, options.CaseSensitive, out matchIndex, out termIndex)) return;
-                        matchedTerm = terms[termIndex];
-                        matchLength = Math.Min(matchedTerm.Length, text.Length - matchIndex);
-                    }
-                    ComputeLineAndColumn(text, matchIndex, out int lineNumber, out int lineStart, out int lineEnd);
-                    ExtractContextLines(text, lineStart, lineEnd, options.ContextLines, out string[] contextBefore, out string[] contextAfter);
-                    int column = matchIndex - lineStart + 1;
-                    int trimmedStart = lineStart;
-                    int trimmedEnd = lineEnd;
-                    while (trimmedStart < lineEnd && char.IsWhiteSpace(text[trimmedStart])) trimmedStart++;
-                    while (trimmedEnd > trimmedStart && char.IsWhiteSpace(text[trimmedEnd - 1])) trimmedEnd--;
-                    BuildSnippet(text, trimmedStart, trimmedEnd, matchIndex, matchLength, snippetLength,
-                        out string snippet, out int snippetMatchStart, out int snippetMatchLength);
-                    int nameHits = 0;
-                    if (regex is not null)
-                    {
-                        string matchText = text.Substring(matchIndex, Math.Min(matchLength, text.Length - matchIndex));
-                        if (entry.Name.IndexOf(matchText, StringComparison.OrdinalIgnoreCase) >= 0) nameHits = 1;
-                    }
-                    else
-                    {
-                        StringComparison nameComparison = options.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-                        foreach (string term in terms)
-                            if (entry.Name.IndexOf(term, nameComparison) >= 0) nameHits++;
-                    }
-                    int score = nameHits > 0 ? 0 : lineNumber == 1 ? 1 : 2;
 
                     bool hitWarn = false;
                     bool reachedMax = false;
                     lock (scanLock)
                     {
-                        if (hits.Count >= maxResults)
+                        foreach (ContentSearchHit fileHit in fileHits)
                         {
-                            truncated = true;
-                            hitWarn = !hitCapWarned;
-                            hitCapWarned = true;
-                        }
-                        else if (hitPaths.Add(entry.Path))
-                        {
-                            hits.Add(new ContentSearchHit(
-                                entry, candidate.Root, candidate.RelativeFolder, lineNumber, column,
-                                snippet, snippetMatchStart, snippetMatchLength, matchedTerm, score)
+                            if (hits.Count >= maxResults)
                             {
-                                ContextBefore = contextBefore,
-                                ContextAfter = contextAfter,
-                            });
+                                truncated = true;
+                                hitWarn = !hitCapWarned;
+                                hitCapWarned = true;
+                                break;
+                            }
+                            hits.Add(fileHit);
                             hitCount = hits.Count;
                             candidate.RootWork.Hits++;
-                            reachedMax = hits.Count >= maxResults;
-                            if (reachedMax) truncated = true;
+                            if (hits.Count >= maxResults)
+                            {
+                                reachedMax = true;
+                                truncated = true;
+                                break;
+                            }
                         }
                     }
                     if (hitWarn)
@@ -622,6 +594,124 @@ public static class ContentSearchService
         string? ext = entry.Extension;
         if (!string.IsNullOrEmpty(ext) && s_binaryOtherExtensions.Contains(ext)) return false;
         return entry.Kind is FileKind.Text or FileKind.Markdown or FileKind.Code or FileKind.Config or FileKind.Other;
+    }
+
+    /// <summary>A single matched span inside decoded text (line/column are computed later).</summary>
+    internal readonly record struct ContentMatch(int Index, int Length, int TermIndex, string MatchedTerm, string Display);
+
+    internal static List<ContentMatch> FindMatches(
+        string text, string rawQuery, string[] terms, bool caseSensitive, Regex? regex, int maxHits)
+    {
+        var results = new List<ContentMatch>();
+        maxHits = Math.Clamp(maxHits, 1, 20);
+        if (text.Length == 0) return results;
+
+        if (regex is not null)
+        {
+            int searchStart = 0;
+            int lastIndex = -1;
+            while (results.Count < maxHits && searchStart <= text.Length)
+            {
+                Match match;
+                try { match = regex.Match(text, searchStart); }
+                catch (RegexMatchTimeoutException) { break; }
+                if (!match.Success) break;
+                int index = match.Index;
+                int length = Math.Max(1, Math.Min(match.Length, text.Length - index));
+                if (index != lastIndex)
+                {
+                    string display = text.Substring(index, Math.Min(length, text.Length - index));
+                    results.Add(new ContentMatch(index, length, 0, rawQuery, display));
+                    lastIndex = index;
+                }
+                int advance = Math.Max(1, match.Length);
+                if (index > int.MaxValue - advance) break;
+                searchStart = index + advance;
+            }
+            return results;
+        }
+
+        if (terms.Length == 0) return results;
+        StringComparison comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        int[] positions = new int[terms.Length];
+        for (int i = 0; i < terms.Length; i++)
+        {
+            string term = terms[i] ?? "";
+            if (term.Length == 0)
+            {
+                positions[i] = -1;
+                continue;
+            }
+            positions[i] = text.IndexOf(term, comparison);
+            if (positions[i] < 0) return results;
+        }
+
+        while (results.Count < maxHits)
+        {
+            int bestTerm = -1;
+            int bestIndex = int.MaxValue;
+            for (int i = 0; i < terms.Length; i++)
+            {
+                int pos = positions[i];
+                if (pos < 0) continue;
+                if (pos < bestIndex)
+                {
+                    bestIndex = pos;
+                    bestTerm = i;
+                }
+            }
+            if (bestTerm < 0) break;
+            string matchedTerm = terms[bestTerm];
+            int matchLength = Math.Min(matchedTerm.Length, text.Length - bestIndex);
+            string display = text.Substring(bestIndex, matchLength);
+            results.Add(new ContentMatch(bestIndex, matchLength, bestTerm, matchedTerm, display));
+
+            // Advance every term occurring at this exact position (dedupe same position; ties keep earlier term index).
+            for (int i = 0; i < terms.Length; i++)
+            {
+                if (positions[i] != bestIndex) continue;
+                string term = terms[i] ?? "";
+                int next = bestIndex + Math.Max(1, term.Length);
+                positions[i] = next < text.Length ? text.IndexOf(term, next, comparison) : -1;
+            }
+        }
+        return results;
+    }
+
+    internal static ContentSearchHit CreateHit(
+        FileEntry entry, string root, string relativeFolder, string text, ContentMatch match,
+        bool regexMode, string[] terms, bool caseSensitive, int snippetLength, int contextLines)
+    {
+        int matchIndex = match.Index;
+        int matchLength = match.Length;
+        ComputeLineAndColumn(text, matchIndex, out int lineNumber, out int lineStart, out int lineEnd);
+        ExtractContextLines(text, lineStart, lineEnd, contextLines, out string[] contextBefore, out string[] contextAfter);
+        int column = matchIndex - lineStart + 1;
+        int trimmedStart = lineStart;
+        int trimmedEnd = lineEnd;
+        while (trimmedStart < lineEnd && char.IsWhiteSpace(text[trimmedStart])) trimmedStart++;
+        while (trimmedEnd > trimmedStart && char.IsWhiteSpace(text[trimmedEnd - 1])) trimmedEnd--;
+        BuildSnippet(text, trimmedStart, trimmedEnd, matchIndex, matchLength, snippetLength,
+            out string snippet, out int snippetMatchStart, out int snippetMatchLength);
+        int nameHits = 0;
+        if (regexMode)
+        {
+            if (match.Display.Length > 0 && entry.Name.IndexOf(match.Display, StringComparison.OrdinalIgnoreCase) >= 0) nameHits = 1;
+        }
+        else
+        {
+            StringComparison nameComparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            foreach (string term in terms)
+                if (term.Length > 0 && entry.Name.IndexOf(term, nameComparison) >= 0) nameHits++;
+        }
+        int score = nameHits > 0 ? 0 : lineNumber == 1 ? 1 : 2;
+        return new ContentSearchHit(
+            entry, root, relativeFolder, lineNumber, column,
+            snippet, snippetMatchStart, snippetMatchLength, match.MatchedTerm, score)
+        {
+            ContextBefore = contextBefore,
+            ContextAfter = contextAfter,
+        };
     }
 
     /// <summary>Case-insensitive (or case-sensitive) ordinal AND over all terms; picks the earliest occurrence (ties: earlier term).</summary>
@@ -883,7 +973,11 @@ public static class ContentSearchService
         if (c != 0) return c;
         c = string.Compare(a.Root, b.Root, StringComparison.OrdinalIgnoreCase);
         if (c != 0) return c;
-        return string.Compare(a.Entry.Path, b.Entry.Path, StringComparison.OrdinalIgnoreCase);
+        c = string.Compare(a.Entry.Path, b.Entry.Path, StringComparison.OrdinalIgnoreCase);
+        if (c != 0) return c;
+        c = a.LineNumber.CompareTo(b.LineNumber);
+        if (c != 0) return c;
+        return a.Column.CompareTo(b.Column);
     }
 
     internal static int RelativeDepth(string relativeFolder) =>

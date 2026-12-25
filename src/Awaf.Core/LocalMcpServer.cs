@@ -473,8 +473,12 @@ public static class LocalMcpServer
                 IReadOnlyList<string>? globs = OptionalStringList(args, "globs");
                 int contextLines = Math.Clamp(OptionalInt(args, "context_lines") ?? 0, 0, 50);
                 int timeoutMs = Math.Clamp(OptionalInt(args, "timeout_ms") ?? 0, 0, 600000);
+                int maxHitsPerFile = Math.Clamp(
+                    OptionalInt(args, "max_hits_per_file") ?? LocalTools.DefaultContentMaxHitsPerFile,
+                    1, LocalTools.MaxContentMaxHitsPerFile);
                 ContentSearchOptions? contentOptions = null;
-                if (regex || fixedStrings || caseSensitive || (globs is { Count: > 0 }) || contextLines > 0 || timeoutMs > 0)
+                if (regex || fixedStrings || caseSensitive || (globs is { Count: > 0 }) || contextLines > 0 || timeoutMs > 0
+                    || maxHitsPerFile > LocalTools.DefaultContentMaxHitsPerFile)
                 {
                     List<string>? cleanGlobs = null;
                     if (globs is { Count: > 0 })
@@ -496,6 +500,7 @@ public static class LocalMcpServer
                         Globs = cleanGlobs is { Count: > 0 } ? cleanGlobs : null,
                         ContextLines = contextLines,
                         TimeoutMs = timeoutMs,
+                        MaxHitsPerFile = maxHitsPerFile,
                     };
                 }
                 LocalContentSearchResult result = LocalTools.SearchContent(
@@ -637,7 +642,7 @@ public static class LocalMcpServer
         WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。", true);
         WriteSchemaEnd(w, ["query"]);
 
-        WriteToolStart(w, "awaf_search_content", "只读有界全文内容搜索：优先使用 ripgrep 后端，缺失时透明回退内置扫描；支持多词 AND、引号短语、Awaf 智能筛选 type:/ext:/size:/modified: 以及正则/固定字符串/大小写/glob/上下文/超时等高级选项。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。");
+        WriteToolStart(w, "awaf_search_content", "只读有界全文内容搜索：优先使用 ripgrep 后端，缺失时透明回退内置扫描；支持多词 AND、引号短语、Awaf 智能筛选 type:/ext:/size:/modified: 以及正则/固定字符串/大小写/glob/上下文/超时/每文件多命中（max_hits_per_file）等高级选项。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。");
         WriteProperty(w, "query", "string", "要搜索的文件内容关键字（至少一个内容词），可附加 type:/ext:/size:/modified: 筛选，例如 needle ext:cs size:>1kb。");
         w.WriteStartObject("roots");
         w.WriteString("type", "array");
@@ -648,7 +653,8 @@ public static class LocalMcpServer
         w.WriteNumber("minItems", 1);
         w.WriteNumber("maxItems", LocalTools.MaxGlobalRoots);
         w.WriteEndObject();
-        WriteIntProperty(w, "max_results", "最多返回的文件命中数量（每个文件最多一条，截断时 truncated 为 true）。", 1, LocalTools.MaxContentMaxResults, LocalTools.DefaultContentMaxResults);
+        WriteIntProperty(w, "max_results", "最多返回的命中数量（总数上限，截断时 truncated 为 true）。", 1, LocalTools.MaxContentMaxResults, LocalTools.DefaultContentMaxResults);
+        WriteIntProperty(w, "max_hits_per_file", "每个文件最多返回的命中数量（1-20，默认 1 即每个文件最多一条；超过每文件上限不设置 truncated）。", 1, LocalTools.MaxContentMaxHitsPerFile, LocalTools.DefaultContentMaxHitsPerFile);
         WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统文件。", false);
         WriteBoolProperty(w, "regex", "把 query 当作正则表达式匹配（默认按智能筛选 + 多词 AND 字面匹配；与 fixed_strings 同时为 true 时以固定字符串为准）。", false);
         WriteBoolProperty(w, "fixed_strings", "固定字符串匹配：不解析智能筛选或正则，整个 query 作为单个字面字符串。", false);

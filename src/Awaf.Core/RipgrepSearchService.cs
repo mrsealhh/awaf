@@ -422,6 +422,7 @@ public static class RipgrepSearchService
 
         bool includeHidden = options.IncludeHidden;
         int snippetLength = Math.Clamp(options.SnippetLength, 20, 1000);
+        int maxHitsPerFile = Math.Clamp(options.MaxHitsPerFile, 1, 20);
         long configuredMaxFileBytes = options.MaxFileSizeBytes is > 0 ? options.MaxFileSizeBytes.Value : options.MaxFileBytes;
         long maxFileBytes = configuredMaxFileBytes > 0 ? configuredMaxFileBytes : long.MaxValue;
         long maxScanBytes = options.MaxScanBytesPerFile > 0 ? options.MaxScanBytesPerFile : maxFileBytes;
@@ -518,68 +519,31 @@ public static class RipgrepSearchService
             scannedFiles++;
             work.FilesScanned++;
 
-            int matchIndex;
-            int matchLength;
-            string matchedTerm;
-            string matchDisplay;
-            if (plan.Regex is not null)
-            {
-                Match match;
-                try { match = plan.Regex.Match(text); }
-                catch (RegexMatchTimeoutException) { return false; }
-                if (!match.Success) return false;
-                matchIndex = match.Index;
-                matchLength = Math.Max(1, Math.Min(match.Length, text.Length - matchIndex));
-                matchedTerm = rawQuery;
-                matchDisplay = text.Substring(matchIndex, matchLength);
-            }
-            else
-            {
-                if (!ContentSearchService.TryFindTerms(text, plan.Terms, options.CaseSensitive, out matchIndex, out int termIndex))
-                    return false;
-                matchedTerm = plan.Terms[termIndex];
-                matchLength = Math.Min(matchedTerm.Length, text.Length - matchIndex);
-                matchDisplay = text.Substring(matchIndex, Math.Min(matchLength, text.Length - matchIndex));
-            }
-
             if (hits.Count >= maxResults)
             {
                 truncated = true;
                 return false;
             }
 
-            ContentSearchService.ComputeLineAndColumn(text, matchIndex, out int lineNumber, out int lineStart, out int lineEnd);
-            ContentSearchService.ExtractContextLines(text, lineStart, lineEnd, options.ContextLines, out string[] contextBefore, out string[] contextAfter);
-            int column = matchIndex - lineStart + 1;
-            int trimmedStart = lineStart;
-            int trimmedEnd = lineEnd;
-            while (trimmedStart < lineEnd && char.IsWhiteSpace(text[trimmedStart])) trimmedStart++;
-            while (trimmedEnd > trimmedStart && char.IsWhiteSpace(text[trimmedEnd - 1])) trimmedEnd--;
-            ContentSearchService.BuildSnippet(
-                text, trimmedStart, trimmedEnd, matchIndex, matchLength, snippetLength,
-                out string snippet, out int snippetMatchStart, out int snippetMatchLength);
+            List<ContentSearchService.ContentMatch> matches = ContentSearchService.FindMatches(
+                text, rawQuery, plan.Terms, options.CaseSensitive, plan.Regex, maxHitsPerFile);
+            if (matches.Count == 0) return false;
 
-            int nameHits = 0;
-            if (plan.Regex is not null)
+            int added = 0;
+            foreach (ContentSearchService.ContentMatch match in matches)
             {
-                if (entry.Name.IndexOf(matchDisplay, StringComparison.OrdinalIgnoreCase) >= 0) nameHits = 1;
+                if (hits.Count >= maxResults)
+                {
+                    truncated = true;
+                    break;
+                }
+                hits.Add(ContentSearchService.CreateHit(
+                    entry, root, relativeFolder, text, match,
+                    plan.Regex is not null, plan.Terms, options.CaseSensitive, snippetLength, options.ContextLines));
+                work.Hits++;
+                added++;
             }
-            else
-            {
-                StringComparison comparison = options.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-                foreach (string term in plan.Terms)
-                    if (entry.Name.IndexOf(term, comparison) >= 0) nameHits++;
-            }
-            int score = nameHits > 0 ? 0 : lineNumber == 1 ? 1 : 2;
-
-            hits.Add(new ContentSearchHit(
-                entry, root, relativeFolder, lineNumber, column,
-                snippet, snippetMatchStart, snippetMatchLength, matchedTerm, score)
-            {
-                ContextBefore = contextBefore,
-                ContextAfter = contextAfter,
-            });
-            work.Hits++;
+            if (added == 0) return false;
             work.Directories.Add(relativeFolder);
             ReportProgress(entry.Path);
             return true;

@@ -242,6 +242,11 @@ public class InteropTests
         Assert.Equal(1, contentProps.GetProperty("max_results").GetProperty("minimum").GetInt32());
         Assert.Equal(LocalTools.MaxContentMaxResults, contentProps.GetProperty("max_results").GetProperty("maximum").GetInt32());
         Assert.Equal(LocalTools.DefaultContentMaxResults, contentProps.GetProperty("max_results").GetProperty("default").GetInt32());
+        Assert.Equal("integer", contentProps.GetProperty("max_hits_per_file").GetProperty("type").GetString());
+        Assert.Equal(1, contentProps.GetProperty("max_hits_per_file").GetProperty("minimum").GetInt32());
+        Assert.Equal(LocalTools.MaxContentMaxHitsPerFile, contentProps.GetProperty("max_hits_per_file").GetProperty("maximum").GetInt32());
+        Assert.Equal(LocalTools.DefaultContentMaxHitsPerFile, contentProps.GetProperty("max_hits_per_file").GetProperty("default").GetInt32());
+        Assert.False(content.GetProperty("additionalProperties").GetBoolean());
         Assert.Equal("boolean", contentProps.GetProperty("include_hidden").GetProperty("type").GetString());
         Assert.False(contentProps.GetProperty("include_hidden").GetProperty("default").GetBoolean());
     }
@@ -841,6 +846,55 @@ public class InteropTests
 
         var badContext = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"context_lines\":\"two\"}}");
         Assert.True(badContext.IsError);
+    }
+
+    [Fact]
+    public void SearchContent_Mcp_SupportsMaxHitsPerFileAndValidatesRange()
+    {
+        using var ws = new TempWorkspace("mcp-search-content-multihit");
+        string root = ws.Dir("root");
+        ws.Write("root/a.txt", "needle one\nplain\nxx needle two\nneedle three needle four\n");
+        ws.Write("root/b.txt", "needle b\n");
+        string rootsJson = "[" + JsonString(root) + "]";
+
+        var defaultCall = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson}}}");
+        Assert.False(defaultCall.IsError);
+        Assert.Equal(1, defaultCall.Data.GetProperty("maxHitsPerFile").GetInt32());
+        JsonElement defaultHits = defaultCall.Data.GetProperty("hits");
+        Assert.Equal(2, defaultHits.GetArrayLength());
+        Assert.Equal(defaultHits.GetArrayLength(), defaultHits.EnumerateArray().Select(h => h.GetProperty("path").GetString()).Distinct().Count());
+
+        var multi = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_hits_per_file\":3}}");
+        Assert.False(multi.IsError);
+        Assert.Equal(3, multi.Data.GetProperty("maxHitsPerFile").GetInt32());
+        JsonElement multiHits = multi.Data.GetProperty("hits");
+        Assert.Equal(4, multiHits.GetArrayLength());
+        JsonElement[] aHits = multiHits.EnumerateArray().Where(h => h.GetProperty("name").GetString() == "a.txt").ToArray();
+        Assert.Equal(3, aHits.Length);
+        Assert.Equal([1, 3, 4], aHits.Select(h => h.GetProperty("line").GetInt32()).ToArray());
+        Assert.Equal([1, 4, 1], aHits.Select(h => h.GetProperty("column").GetInt32()).ToArray());
+        Assert.Equal(1, multiHits.EnumerateArray().Count(h => h.GetProperty("name").GetString() == "b.txt"));
+        Assert.False(multi.Data.GetProperty("truncated").GetBoolean());
+
+        var capped = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_hits_per_file\":3,\"max_results\":2}}");
+        Assert.False(capped.IsError);
+        Assert.Equal(2, capped.Data.GetProperty("hits").GetArrayLength());
+        Assert.True(capped.Data.GetProperty("truncated").GetBoolean());
+
+        var highClamped = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_hits_per_file\":99}}");
+        Assert.False(highClamped.IsError);
+        Assert.Equal(LocalTools.MaxContentMaxHitsPerFile, highClamped.Data.GetProperty("maxHitsPerFile").GetInt32());
+        Assert.Equal(5, highClamped.Data.GetProperty("hits").GetArrayLength());
+
+        var lowClamped = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_hits_per_file\":0}}");
+        Assert.False(lowClamped.IsError);
+        Assert.Equal(1, lowClamped.Data.GetProperty("maxHitsPerFile").GetInt32());
+        Assert.Equal(2, lowClamped.Data.GetProperty("hits").GetArrayLength());
+
+        var badType = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_hits_per_file\":\"two\"}}");
+        Assert.True(badType.IsError);
+        var badFloat = CallMcpTool("awaf_search_content", $"{{\"query\":\"needle\",\"roots\":{rootsJson},\"max_hits_per_file\":1.5}}");
+        Assert.True(badFloat.IsError);
     }
 
     [Fact]
@@ -1463,6 +1517,52 @@ public class InteropTests
         Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--context", "99").Exit);
         Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--timeout-ms", "-1").Exit);
         Assert.Equal(2, RunCli("search-content", "needle", "--root", rootA, "--glob").Exit);
+
+        // Per-file multi-hit CLI option.
+        string multiRoot = ws.Dir("multiRoot");
+        ws.Write("multiRoot/m.txt", "needle one\nplain\nneedle two\nneedle three\n");
+        var multiDefault = RunCli("--json", "search-content", "needle", "--root", multiRoot);
+        Assert.Equal(0, multiDefault.Exit);
+        using (var doc = JsonDocument.Parse(multiDefault.Out.Trim()))
+        {
+            Assert.Equal(1, doc.RootElement.GetProperty("maxHitsPerFile").GetInt32());
+            Assert.Equal(1, doc.RootElement.GetProperty("hits").GetArrayLength());
+        }
+        var multiJson = RunCli("--json", "search-content", "needle", "--root", multiRoot, "--max-per-file", "3");
+        Assert.Equal(0, multiJson.Exit);
+        Assert.Equal("", multiJson.Err);
+        using (var doc = JsonDocument.Parse(multiJson.Out.Trim()))
+        {
+            JsonElement root = doc.RootElement;
+            Assert.Equal(3, root.GetProperty("maxHitsPerFile").GetInt32());
+            JsonElement hits = root.GetProperty("hits");
+            Assert.Equal(3, hits.GetArrayLength());
+            Assert.All(hits.EnumerateArray(), h => Assert.Equal("m.txt", h.GetProperty("name").GetString()));
+            Assert.Equal([1, 3, 4], hits.EnumerateArray().Select(h => h.GetProperty("line").GetInt32()).ToArray());
+            Assert.False(root.GetProperty("truncated").GetBoolean());
+        }
+        var multiHuman = RunCli("search-content", "needle", "--root", multiRoot, "--max-per-file=2");
+        Assert.Equal(0, multiHuman.Exit);
+        Assert.Equal("", multiHuman.Err);
+        Assert.Contains("命中 2 项", multiHuman.Out);
+        Assert.Contains("m.txt:1:1", multiHuman.Out);
+        Assert.Contains("m.txt:3:1", multiHuman.Out);
+        var multiCapped = RunCli("--json", "search-content", "needle", "--root", multiRoot,
+            "--max-per-file", "3", "--max", "2");
+        Assert.Equal(0, multiCapped.Exit);
+        using (var doc = JsonDocument.Parse(multiCapped.Out.Trim()))
+        {
+            Assert.Equal(2, doc.RootElement.GetProperty("hits").GetArrayLength());
+            Assert.True(doc.RootElement.GetProperty("truncated").GetBoolean());
+        }
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", multiRoot, "--max-per-file", "0").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", multiRoot, "--max-per-file", "21").Exit);
+        Assert.Equal(2, RunCli("search-content", "needle", "--root", multiRoot, "--max-per-file", "abc").Exit);
+        var multiUsage = RunCli("--json", "search-content", "needle", "--root", multiRoot, "--max-per-file", "21");
+        Assert.Equal(2, multiUsage.Exit);
+        using (var doc = JsonDocument.Parse(multiUsage.Out.Trim()))
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+        Assert.Contains("--max-per-file", help.Out);
     }
 
     [Fact]
