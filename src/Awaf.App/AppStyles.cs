@@ -1392,9 +1392,21 @@ public static class AppStyles
         .quick-search-opt-globs { flex: 1 1 200px; min-width: 160px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background-color: var(--glass-1); color: var(--text); font-size: 11px; }
         .quick-search-opt-globs:focus-visible { border-color: var(--accent); }
         .quick-search-context { font-family: Consolas, ui-monospace, monospace; color: var(--faint); }
+        .quick-search-opt-multihit { font-variant-numeric: tabular-nums; }
+        .quick-search-content-group { flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px 0; padding: 4px; border: 1px solid var(--border-soft); border-radius: 12px; background-color: var(--glass-1); }
+        .quick-search-content-group-head { min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; background-color: var(--glass-2); }
+        .quick-search-content-hitcount { flex-shrink: 0; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--border-soft); background-color: var(--glass-1); color: var(--muted); font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+        .quick-search-content-hit { min-height: 34px; margin-left: 26px; padding: 5px 10px; gap: 8px; align-items: flex-start; border-radius: 10px; }
+        .quick-search-hit-text { gap: 1px; }
+        .quick-search-hit-location { color: var(--accent); font-weight: 700; font-size: 10px; }
+        .quick-search-content-group .quick-search-snippet { display: block; }
         .app.solid-mode .quick-search-content-options, .app-scope.solid-mode .quick-search-content-options { background-color: var(--solid-header); border-bottom-color: var(--solid-border-soft); }
         .app.solid-mode .quick-search-opt-btn, .app-scope.solid-mode .quick-search-opt-btn { border-radius: 4px; }
         .app.solid-mode .quick-search-opt-globs, .app-scope.solid-mode .quick-search-opt-globs { background-color: var(--solid-control); border-color: var(--solid-border); border-radius: 4px; }
+        .app.solid-mode .quick-search-content-group, .app-scope.solid-mode .quick-search-content-group { border-radius: 4px; background-color: var(--solid-control); border-color: var(--solid-border-soft); }
+        .app.solid-mode .quick-search-content-group-head, .app-scope.solid-mode .quick-search-content-group-head { border-radius: 4px; background-color: var(--solid-header); }
+        .app.solid-mode .quick-search-content-hitcount, .app-scope.solid-mode .quick-search-content-hitcount { border-radius: 4px; background-color: var(--solid-control); border-color: var(--solid-border); }
+        .app.solid-mode .quick-search-content-hit, .app-scope.solid-mode .quick-search-content-hit { border-radius: 4px; }
 
         /* ---------- Quick Look ---------- */
         .ql-backdrop { display: flex; align-items: center; justify-content: center; background-color: rgba(2, 7, 11, 0.66); backdrop-filter: blur(14px); }

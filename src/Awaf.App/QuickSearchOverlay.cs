@@ -1,3 +1,4 @@
+using System.Globalization;
 using Awaf.Core;
 using AwAUI.Svg;
 using AwAUI.UI;
@@ -26,6 +27,7 @@ public sealed class QuickSearchOverlay : Component
         bool contentCaseSensitive = store.QuickSearchContentCaseSensitive.Value;
         bool contentFixed = store.QuickSearchContentFixed.Value;
         int contentContextLines = Math.Clamp(store.QuickSearchContentContextLines.Value, 0, AwafStore.MaxQuickSearchContentContextLines);
+        int contentMaxHits = store.QuickSearchContentMaxHitsEffective;
         string contentGlobs = store.QuickSearchContentGlobs.Value;
         string contentOptionsSummary = store.QuickSearchContentOptionsSummary;
         int resultCount = contentMode ? contentResults.Count : results.Count;
@@ -176,6 +178,22 @@ public sealed class QuickSearchOverlay : Component
             contextButton.Attributes["aria-label"] = contextTooltip;
             contextButton.Attributes["aria-pressed"] = contentContextLines > 0 ? "true" : "false";
 
+            string maxHitsTooltip = $"每文件最多返回命中数：{contentMaxHits} 条（点击循环 1/2/3/5 条；1 条为经典每文件单条）";
+            Button maxHitsButton = Ui.Button(
+                "quick-search-opt-multihit",
+                $"每文件:{contentMaxHits}",
+                e =>
+                {
+                    e.StopPropagation();
+                    store.CycleQuickSearchContentMaxHitsPerFile();
+                    store.FocusLater(store.QuickSearchInputRef);
+                },
+                "btn sm quick-search-opt-btn quick-search-opt-multihit" + (contentMaxHits > 1 ? " is-active" : ""),
+                tooltip: maxHitsTooltip);
+            maxHitsButton.Attributes["aria-label"] = $"每文件最多命中数（当前 {contentMaxHits}，可切换 1/2/3/5）";
+            maxHitsButton.Attributes["aria-pressed"] = contentMaxHits > 1 ? "true" : "false";
+            maxHitsButton.Attributes["data-max-hits"] = contentMaxHits.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
             var globsInput = new Input
             {
                 Id = "quick-search-opt-globs",
@@ -215,6 +233,7 @@ public sealed class QuickSearchOverlay : Component
                     caseButton,
                     fixedButton,
                     contextButton,
+                    maxHitsButton,
                     globsInput,
                 ],
             };
@@ -333,62 +352,173 @@ public sealed class QuickSearchOverlay : Component
         }
         else if (contentMode)
         {
-            for (int i = 0; i < contentResults.Count; i++)
+            if (contentMaxHits > 1)
             {
-                ContentSearchHit hit = contentResults[i];
-                int captured = i;
-                bool active = i == selected;
-                string folder = string.IsNullOrEmpty(hit.RelativeFolder) ? hit.Root : Path.Combine(hit.Root, hit.RelativeFolder);
-                string kindLabel = hit.Entry.TypeName;
-                var contentTextChildren = new NodeList { NameNode(hit.Name, terms) };
-                if (hit.ContextBefore.Count > 0)
+                int groupIndex = 0;
+                int hitIndex = 0;
+                while (hitIndex < contentResults.Count)
                 {
-                    foreach (string line in hit.ContextBefore)
-                        contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
-                }
-                contentTextChildren.Add(SnippetNode(hit.Snippet, hit.MatchStart, hit.MatchLength,
-                    i == 0 ? "quick-search-snippet" : "quick-search-snippet-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                if (hit.ContextAfter.Count > 0)
-                {
-                    foreach (string line in hit.ContextAfter)
-                        contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
-                }
-                contentTextChildren.Add(new Text($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列")
-                {
-                    Class = (ClassValue)"cmdk-item-sub quick-search-location",
-                });
-                var row = new Div
-                {
-                    Id = "quick-search-row-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Key = "qs:" + hit.Path,
-                    Class = (ClassValue)("cmdk-item quick-search-row quick-search-content-row" + (active ? " is-active" : "")),
-                    OnClick = e => { _ = store.ActivateQuickSearchResultAsync(captured); },
-                    OnPointerMove = _ =>
+                    ContentSearchHit first = contentResults[hitIndex];
+                    int groupEnd = hitIndex + 1;
+                    while (groupEnd < contentResults.Count &&
+                           string.Equals(contentResults[groupEnd].Path, first.Path, StringComparison.OrdinalIgnoreCase))
+                        groupEnd++;
+                    int groupCount = groupEnd - hitIndex;
+                    string groupFolder = string.IsNullOrEmpty(first.RelativeFolder) ? first.Root : Path.Combine(first.Root, first.RelativeFolder);
+                    var groupHead = new Div
                     {
-                        if (store.QuickSearchSelectedIndex.Peek() != captured) store.SetQuickSearchSelectedIndex(captured);
-                    },
-                    Children =
-                    [
-                        new Div { Class = (ClassValue)"cmdk-icon", Children = [Ui.Glyph(UiIcons.ForKind(hit.Entry.Kind), "15px")] },
-                        new Div
+                        Id = "quick-search-content-group-head-" + groupIndex.ToString(CultureInfo.InvariantCulture),
+                        Class = (ClassValue)"quick-search-content-group-head",
+                        Children =
+                        [
+                            new Div { Class = (ClassValue)"cmdk-icon", Children = [Ui.Glyph(UiIcons.ForKind(first.Entry.Kind), "15px")] },
+                            new Div
+                            {
+                                Class = (ClassValue)"cmdk-item-text",
+                                Children =
+                                [
+                                    NameNode(first.Name, terms),
+                                    new Text(groupFolder) { Class = (ClassValue)"cmdk-item-sub quick-search-content-group-path" },
+                                ],
+                            },
+                            new Text(first.Entry.TypeName) { Class = (ClassValue)"cmdk-item-cat" },
+                            new Text($"{groupCount} 处") { Class = (ClassValue)"quick-search-content-hitcount" },
+                            new Div
+                            {
+                                Class = (ClassValue)"cmdk-shortcut quick-search-source is-content",
+                                Style = "color:var(--accent);border-color:var(--accent-border);",
+                                Children = [new Text("内容")],
+                            },
+                        ],
+                    };
+                    groupHead.Attributes["title"] = first.Path;
+                    groupHead.Attributes["role"] = "presentation";
+                    groupHead.Attributes["aria-label"] = $"{first.Name} · {groupFolder} · 共 {groupCount} 处匹配";
+
+                    var groupChildren = new NodeList { groupHead };
+                    for (int j = hitIndex; j < groupEnd; j++)
+                    {
+                        ContentSearchHit hit = contentResults[j];
+                        int captured = j;
+                        bool active = j == selected;
+                        var hitChildren = new NodeList();
+                        hitChildren.Add(new Text($"行 {hit.LineNumber} · 列 {hit.Column}")
                         {
-                            Class = (ClassValue)"cmdk-item-text",
-                            Children = contentTextChildren,
-                        },
-                        new Text(kindLabel) { Class = (ClassValue)"cmdk-item-cat" },
-                        new Div
+                            Class = (ClassValue)"cmdk-item-sub quick-search-location quick-search-hit-location",
+                        });
+                        if (hit.ContextBefore.Count > 0)
                         {
-                            Class = (ClassValue)"cmdk-shortcut quick-search-source is-content",
-                            Style = "color:var(--accent);border-color:var(--accent-border);",
-                            Children = [new Text("内容")],
+                            foreach (string line in hit.ContextBefore)
+                                hitChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
+                        }
+                        hitChildren.Add(SnippetNode(hit.Snippet, hit.MatchStart, hit.MatchLength,
+                            j == 0 ? "quick-search-snippet" : "quick-search-snippet-" + j.ToString(CultureInfo.InvariantCulture)));
+                        if (hit.ContextAfter.Count > 0)
+                        {
+                            foreach (string line in hit.ContextAfter)
+                                hitChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
+                        }
+                        var hitRow = new Div
+                        {
+                            Id = "quick-search-row-" + j.ToString(CultureInfo.InvariantCulture),
+                            Key = "qs:" + hit.Path + ":" + j.ToString(CultureInfo.InvariantCulture),
+                            Class = (ClassValue)("cmdk-item quick-search-row quick-search-content-row quick-search-content-hit" + (active ? " is-active" : "")),
+                            OnClick = e => { _ = store.ActivateQuickSearchResultAsync(captured); },
+                            OnPointerMove = _ =>
+                            {
+                                if (store.QuickSearchSelectedIndex.Peek() != captured) store.SetQuickSearchSelectedIndex(captured);
+                            },
+                            Children =
+                            [
+                                new Div
+                                {
+                                    Class = (ClassValue)"cmdk-item-text quick-search-hit-text",
+                                    Children = hitChildren,
+                                },
+                            ],
+                        };
+                        hitRow.Attributes["title"] = hit.Path + " · 行 " + hit.LineNumber.ToString(CultureInfo.InvariantCulture) + " · 列 " + hit.Column.ToString(CultureInfo.InvariantCulture);
+                        hitRow.Attributes["role"] = "option";
+                        hitRow.Attributes["aria-selected"] = active ? "true" : "false";
+                        hitRow.Attributes["aria-label"] = $"{hit.Name} 第 {hit.LineNumber} 行第 {hit.Column} 列";
+                        hitRow.Attributes["data-hit-index"] = captured.ToString(CultureInfo.InvariantCulture);
+                        hitRow.Attributes["data-line"] = hit.LineNumber.ToString(CultureInfo.InvariantCulture);
+                        hitRow.Attributes["data-column"] = hit.Column.ToString(CultureInfo.InvariantCulture);
+                        groupChildren.Add(hitRow);
+                    }
+                    var group = new Div
+                    {
+                        Id = "quick-search-content-group-" + groupIndex.ToString(CultureInfo.InvariantCulture),
+                        Key = "qsg:" + first.Path + ":" + groupIndex.ToString(CultureInfo.InvariantCulture),
+                        Class = (ClassValue)"quick-search-content-group",
+                        Children = groupChildren,
+                    };
+                    group.Attributes["role"] = "group";
+                    group.Attributes["aria-label"] = $"{first.Name}（{groupCount} 处匹配）";
+                    list.Children.Add(group);
+                    groupIndex++;
+                    hitIndex = groupEnd;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < contentResults.Count; i++)
+                {
+                    ContentSearchHit hit = contentResults[i];
+                    int captured = i;
+                    bool active = i == selected;
+                    string folder = string.IsNullOrEmpty(hit.RelativeFolder) ? hit.Root : Path.Combine(hit.Root, hit.RelativeFolder);
+                    string kindLabel = hit.Entry.TypeName;
+                    var contentTextChildren = new NodeList { NameNode(hit.Name, terms) };
+                    if (hit.ContextBefore.Count > 0)
+                    {
+                        foreach (string line in hit.ContextBefore)
+                            contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
+                    }
+                    contentTextChildren.Add(SnippetNode(hit.Snippet, hit.MatchStart, hit.MatchLength,
+                        i == 0 ? "quick-search-snippet" : "quick-search-snippet-" + i.ToString(CultureInfo.InvariantCulture)));
+                    if (hit.ContextAfter.Count > 0)
+                    {
+                        foreach (string line in hit.ContextAfter)
+                            contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
+                    }
+                    contentTextChildren.Add(new Text($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列")
+                    {
+                        Class = (ClassValue)"cmdk-item-sub quick-search-location",
+                    });
+                    var row = new Div
+                    {
+                        Id = "quick-search-row-" + i.ToString(CultureInfo.InvariantCulture),
+                        Key = "qs:" + hit.Path,
+                        Class = (ClassValue)("cmdk-item quick-search-row quick-search-content-row" + (active ? " is-active" : "")),
+                        OnClick = e => { _ = store.ActivateQuickSearchResultAsync(captured); },
+                        OnPointerMove = _ =>
+                        {
+                            if (store.QuickSearchSelectedIndex.Peek() != captured) store.SetQuickSearchSelectedIndex(captured);
                         },
-                    ],
-                };
-                row.Attributes["title"] = hit.Path;
-                row.Attributes["role"] = "option";
-                row.Attributes["aria-selected"] = active ? "true" : "false";
-                row.Attributes["aria-label"] = hit.Name;
-                list.Children.Add(row);
+                        Children =
+                        [
+                            new Div { Class = (ClassValue)"cmdk-icon", Children = [Ui.Glyph(UiIcons.ForKind(hit.Entry.Kind), "15px")] },
+                            new Div
+                            {
+                                Class = (ClassValue)"cmdk-item-text",
+                                Children = contentTextChildren,
+                            },
+                            new Text(kindLabel) { Class = (ClassValue)"cmdk-item-cat" },
+                            new Div
+                            {
+                                Class = (ClassValue)"cmdk-shortcut quick-search-source is-content",
+                                Style = "color:var(--accent);border-color:var(--accent-border);",
+                                Children = [new Text("内容")],
+                            },
+                        ],
+                    };
+                    row.Attributes["title"] = hit.Path;
+                    row.Attributes["role"] = "option";
+                    row.Attributes["aria-selected"] = active ? "true" : "false";
+                    row.Attributes["aria-label"] = hit.Name;
+                    list.Children.Add(row);
+                }
             }
         }
         else
@@ -522,11 +652,15 @@ public sealed class QuickSearchOverlay : Component
                 string id = saved.Id;
                 bool isContent = string.Equals(saved.Mode, "content", StringComparison.OrdinalIgnoreCase);
                 string label = (isContent ? "内容 · " : "文件名 · ") + saved.Name;
+                string optionSummary = isContent ? saved.ContentOptionsSummary : "";
+                string applyTooltip = "应用预设：" + saved.Query + (optionSummary.Length > 0 ? " · 选项：" + optionSummary : "");
                 var apply = Ui.Button("quick-search-saved-" + id, label, e =>
                 {
                     e.StopPropagation();
                     store.ApplySavedSearch(id);
-                }, "btn sm quick-search-saved-apply", tooltip: "应用预设：" + saved.Query);
+                }, "btn sm quick-search-saved-apply", tooltip: applyTooltip);
+                apply.Attributes["aria-label"] = label + (optionSummary.Length > 0 ? "（" + optionSummary + "）" : "");
+                apply.Attributes["data-options"] = optionSummary;
                 var delete = Ui.IconButton("quick-search-saved-delete-" + id, UiIcons.Close, "删除预设：" + saved.Name, e =>
                 {
                     e.StopPropagation();

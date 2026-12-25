@@ -35,9 +35,13 @@ public sealed partial class AwafStore
     public const int MaxQuickSearchRoots = 16;
     public const int QuickSearchPageSize = 8;
     public const int MaxQuickSearchContentContextLines = 3;
-    public const int MaxQuickSearchContentGlobs = 32;
-    public const int MaxQuickSearchContentGlobLength = 80;
-    public const int MaxQuickSearchContentGlobsInputLength = 512;
+    public const int DefaultQuickSearchContentMaxHitsPerFile = SavedSearch.DefaultContentMaxHitsPerFile;
+    public const int MaxQuickSearchContentMaxHitsPerFile = SavedSearch.MaxContentMaxHitsPerFile;
+    public const int MaxQuickSearchContentGlobs = ContentGlobRules.MaxGlobPatterns;
+    public const int MaxQuickSearchContentGlobLength = ContentGlobRules.MaxGlobLength;
+    public const int MaxQuickSearchContentGlobsInputLength = ContentGlobRules.MaxGlobInputLength;
+    /// <summary>Allowed per-file hit counts cycled by the quick search content options button.</summary>
+    public static readonly int[] QuickSearchContentMaxHitsPerFileOptions = [1, 2, 3, 5];
 
     // ---- Quick search reactive state -------------------------------------------------------------------
 
@@ -82,10 +86,25 @@ public sealed partial class AwafStore
     public State<int> QuickSearchContentContextLines { get; } = new(0);
     public State<string> QuickSearchContentGlobs { get; } = new("");
     public State<string> QuickSearchContentEngine { get; } = new("");
+    public State<int> QuickSearchContentMaxHitsPerFile { get; } = new(DefaultQuickSearchContentMaxHitsPerFile);
 
     /// <summary>True when regex mode is enabled and not overridden by fixed-string mode.</summary>
     public bool QuickSearchContentRegexEffective =>
         QuickSearchContentRegex.Peek() && !QuickSearchContentFixed.Peek();
+
+    /// <summary>Sanitized, bounded effective per-file hit count (1..20; default 1 gains classic one-hit-per-file behavior).</summary>
+    public int QuickSearchContentMaxHitsEffective
+    {
+        get
+        {
+            int value = QuickSearchContentMaxHitsPerFile.Peek();
+            if (value <= 0) return DefaultQuickSearchContentMaxHitsPerFile;
+            return Math.Clamp(value, 1, MaxQuickSearchContentMaxHitsPerFile);
+        }
+    }
+
+    /// <summary>Alias of <see cref="QuickSearchContentMaxHitsEffective"/> for callers that spell out the state name.</summary>
+    public int QuickSearchContentMaxHitsPerFileEffective => QuickSearchContentMaxHitsEffective;
 
     /// <summary>Sanitized include/exclude glob patterns parsed from <see cref="QuickSearchContentGlobs"/>.</summary>
     public IReadOnlyList<string> QuickSearchContentGlobList => ParseQuickSearchGlobs(QuickSearchContentGlobs.Peek());
@@ -106,6 +125,8 @@ public sealed partial class AwafStore
             if (context > 0) parts.Add($"上下文 {context} 行");
             int globCount = QuickSearchContentGlobList.Count;
             if (globCount > 0) parts.Add($"Glob {globCount} 条");
+            int maxHits = QuickSearchContentMaxHitsEffective;
+            if (maxHits > DefaultQuickSearchContentMaxHitsPerFile) parts.Add($"每文件 {maxHits} 条");
             return parts.Count == 0 ? "" : string.Join(" · ", parts);
         }
     }
@@ -114,47 +135,7 @@ public sealed partial class AwafStore
     /// Parses comma/space/semicolon separated include/exclude glob patterns, sanitizing whitespace,
     /// quotes, leading "./" and backslashes, deduplicating and capping at <see cref="MaxQuickSearchContentGlobs"/>.
     /// </summary>
-    public static IReadOnlyList<string> ParseQuickSearchGlobs(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
-        var patterns = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int start = -1;
-        for (int i = 0; i <= raw.Length; i++)
-        {
-            char c = i < raw.Length ? raw[i] : ',';
-            bool separator = i == raw.Length || c == ',' || c == ';' || char.IsWhiteSpace(c);
-            if (!separator)
-            {
-                if (start < 0) start = i;
-                continue;
-            }
-            if (start < 0) continue;
-            string token = raw[start..i];
-            start = -1;
-            var clean = new StringBuilder(token.Length + 1);
-            foreach (char ch in token)
-                if (!char.IsControl(ch)) clean.Append(ch);
-            token = clean.ToString().Trim();
-            if (token.Length >= 2 &&
-                ((token[0] == '"' && token[^1] == '"') || (token[0] == '\'' && token[^1] == '\'')))
-                token = token[1..^1].Trim();
-            if (token.Length == 0) continue;
-            bool negate = token[0] == '!';
-            if (negate) token = token[1..].Trim();
-            if (token.Length == 0) continue;
-            token = token.Replace('\\', '/');
-            if (token.StartsWith("./", StringComparison.Ordinal)) token = token[2..];
-            if (token.Length == 0) continue;
-            if (token.Length > MaxQuickSearchContentGlobLength)
-                token = token[..MaxQuickSearchContentGlobLength];
-            string pattern = negate ? "!" + token : token;
-            if (!seen.Add(pattern)) continue;
-            patterns.Add(pattern);
-            if (patterns.Count >= MaxQuickSearchContentGlobs) break;
-        }
-        return patterns.Count == 0 ? Array.Empty<string>() : patterns.ToArray();
-    }
+    public static IReadOnlyList<string> ParseQuickSearchGlobs(string? raw) => ContentGlobRules.Parse(raw);
 
     public void SetQuickSearchContentRegex(bool enabled)
     {
@@ -202,6 +183,31 @@ public sealed partial class AwafStore
         return next;
     }
 
+    /// <summary>Sets the per-file hit cap (clamped to 1..20; default 1 = classic one hit per file).</summary>
+    public void SetQuickSearchContentMaxHitsPerFile(int maxHitsPerFile)
+    {
+        if (_disposed) return;
+        int clamped = maxHitsPerFile <= 0
+            ? DefaultQuickSearchContentMaxHitsPerFile
+            : Math.Clamp(maxHitsPerFile, 1, MaxQuickSearchContentMaxHitsPerFile);
+        if (QuickSearchContentMaxHitsPerFile.Peek() == clamped) return;
+        QuickSearchContentMaxHitsPerFile.Value = clamped;
+        NotifyQuickSearchContentOptionsChanged();
+    }
+
+    /// <summary>Cycles the per-file hit cap through 1 → 2 → 3 → 5 → 1 (values between cycle steps advance to the next step).</summary>
+    public int CycleQuickSearchContentMaxHitsPerFile()
+    {
+        int current = QuickSearchContentMaxHitsEffective;
+        int next = QuickSearchContentMaxHitsPerFileOptions[0];
+        foreach (int candidate in QuickSearchContentMaxHitsPerFileOptions)
+        {
+            if (candidate > current) { next = candidate; break; }
+        }
+        SetQuickSearchContentMaxHitsPerFile(next);
+        return QuickSearchContentMaxHitsEffective;
+    }
+
     public void SetQuickSearchContentGlobs(string? value)
     {
         if (_disposed) return;
@@ -219,13 +225,15 @@ public sealed partial class AwafStore
         if (_disposed) return;
         bool changed = QuickSearchContentRegex.Peek() || QuickSearchContentCaseSensitive.Peek() ||
                        QuickSearchContentFixed.Peek() || QuickSearchContentContextLines.Peek() != 0 ||
-                       QuickSearchContentGlobs.Peek().Length != 0;
+                       QuickSearchContentGlobs.Peek().Length != 0 ||
+                       QuickSearchContentMaxHitsPerFile.Peek() != DefaultQuickSearchContentMaxHitsPerFile;
         if (!changed) return;
         QuickSearchContentRegex.Value = false;
         QuickSearchContentCaseSensitive.Value = false;
         QuickSearchContentFixed.Value = false;
         QuickSearchContentContextLines.Value = 0;
         QuickSearchContentGlobs.Value = "";
+        QuickSearchContentMaxHitsPerFile.Value = DefaultQuickSearchContentMaxHitsPerFile;
         NotifyQuickSearchContentOptionsChanged();
     }
 
@@ -679,9 +687,10 @@ public sealed partial class AwafStore
     public IReadOnlyList<SavedSearch> SavedSearchSnapshot => _savedSearches.Select(s => s.Copy()).ToArray();
 
     /// <summary>
-    /// Saves the current quick search query+mode as a preset. A blank name falls back to the query text;
-    /// an existing preset with the same mode+query updates its name; the list is bounded to 20 (oldest evicted).
-    /// Returns the saved preset or null when the query is blank/disposed.
+    /// Saves the current quick search query+mode as a preset (content presets also capture the current advanced
+    /// options and per-file hit cap). A blank name falls back to the query text; an existing preset with the same
+    /// mode+query (options ignored for dedupe) updates its name and captured options; the list is bounded to 20
+    /// (oldest evicted). Returns the saved preset or null when the query is blank/disposed.
     /// </summary>
     public SavedSearch? SaveQuickSearchPreset(string? name = null)
     {
@@ -717,6 +726,24 @@ public sealed partial class AwafStore
             list.Add(saved);
             while (list.Count > AwafSettings.MaxSavedSearches) list.RemoveAt(0);
         }
+        if (mode == "content")
+        {
+            saved.ContentRegex = QuickSearchContentRegex.Peek();
+            saved.ContentCaseSensitive = QuickSearchContentCaseSensitive.Peek();
+            saved.ContentFixed = QuickSearchContentFixed.Peek();
+            saved.ContentContextLines = Math.Clamp(QuickSearchContentContextLines.Peek(), 0, MaxQuickSearchContentContextLines);
+            saved.ContentGlobs = ContentGlobRules.Normalize(QuickSearchContentGlobs.Peek());
+            saved.ContentMaxHitsPerFile = QuickSearchContentMaxHitsEffective;
+        }
+        else
+        {
+            saved.ContentRegex = false;
+            saved.ContentCaseSensitive = false;
+            saved.ContentFixed = false;
+            saved.ContentContextLines = 0;
+            saved.ContentGlobs = "";
+            saved.ContentMaxHitsPerFile = SavedSearch.DefaultContentMaxHitsPerFile;
+        }
         var normalized = AwafSettings.NormalizeSavedSearches(list);
         _savedSearches.Clear();
         _savedSearches.AddRange(normalized);
@@ -738,7 +765,10 @@ public sealed partial class AwafStore
         return true;
     }
 
-    /// <summary>Applies a saved preset: opens the overlay if needed, sets mode+query and runs the search.</summary>
+    /// <summary>
+    /// Applies a saved preset: opens the overlay if needed, sets mode+query, restores the captured content
+    /// advanced options (content presets only; legacy presets restore their defaults) and runs the search.
+    /// </summary>
     public bool ApplySavedSearch(string? id)
     {
         if (_disposed) return false;
@@ -752,6 +782,20 @@ public sealed partial class AwafStore
             ? QuickSearchModeValue.Content
             : QuickSearchModeValue.FileName;
         CloseQuickSearchSaveBarInternal();
+        if (mode == QuickSearchModeValue.Content)
+        {
+            QuickSearchContentRegex.Value = saved.ContentRegex;
+            QuickSearchContentCaseSensitive.Value = saved.ContentCaseSensitive;
+            QuickSearchContentFixed.Value = saved.ContentFixed;
+            QuickSearchContentContextLines.Value = Math.Clamp(saved.ContentContextLines, 0, MaxQuickSearchContentContextLines);
+            string globs = ContentGlobRules.Normalize(saved.ContentGlobs);
+            QuickSearchContentGlobs.Value = globs.Length > MaxQuickSearchContentGlobsInputLength
+                ? globs[..MaxQuickSearchContentGlobsInputLength]
+                : globs;
+            QuickSearchContentMaxHitsPerFile.Value = saved.ContentMaxHitsPerFile <= 0
+                ? DefaultQuickSearchContentMaxHitsPerFile
+                : Math.Clamp(saved.ContentMaxHitsPerFile, 1, MaxQuickSearchContentMaxHitsPerFile);
+        }
         QuickSearchMode.Value = mode;
         QuickSearchQuery.Value = saved.Query;
         QuickSearchLastQuery.Value = saved.Query;
@@ -1137,6 +1181,7 @@ public sealed partial class AwafStore
             CaseSensitive = QuickSearchContentCaseSensitive.Peek(),
             Globs = globPatterns.Count > 0 ? globPatterns : null,
             ContextLines = Math.Clamp(QuickSearchContentContextLines.Peek(), 0, MaxQuickSearchContentContextLines),
+            MaxHitsPerFile = QuickSearchContentMaxHitsEffective,
         };
         var progress = new QuickSearchContentProgress(this, generation);
         ContentSearchOutcome outcome;
