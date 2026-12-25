@@ -276,6 +276,7 @@ public sealed partial class AwafStore
         CancelSecondaryLoad();
         CancelDragInternal(suppressClick: false);
         CloseContextMenu();
+        ShellIconService.ResetEvictionSuppression();
         string path = location;
         var options = new FileListOptions(ShowHidden.Peek(), Awaf.Core.SortColumn.Name, false, FoldersFirst.Peek(), "");
         if (forceReload) _listingCache.Invalidate(path);

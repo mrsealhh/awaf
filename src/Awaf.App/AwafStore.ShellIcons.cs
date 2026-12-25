@@ -77,6 +77,7 @@ public sealed partial class AwafStore
         if (UseShellIcons.Peek() == enabled) return enabled;
         UseShellIcons.Value = enabled;
         if (!enabled) CancelPendingShellIcons();
+        else ShellIconService.ResetEvictionSuppression();
         TabsVersion.Value++;
         SidebarVersion.Value++;
         Persist();
