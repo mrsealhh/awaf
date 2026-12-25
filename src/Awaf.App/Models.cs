@@ -58,7 +58,7 @@ public sealed record ContextMenuState(
 public sealed record TabMenuState(int TabIndex, double X, double Y);
 
 /// <summary>Coarse category of a file operation shown as an icon/label in the operation history.</summary>
-public enum OperationKind { Other, NewFolder, NewFile, Rename, BatchRename, Copy, Move, RecycleDelete, Extract, Compress }
+public enum OperationKind { Other, NewFolder, NewFile, Rename, BatchRename, Copy, Move, RecycleDelete, Extract, Compress, Shortcut }
 
 /// <summary>Where an undoable operation currently sits: applied on the undo stack, or undone on the redo stack.</summary>
 public enum HistoryEntryState { Undoable, Redoable, Undone, Applied }

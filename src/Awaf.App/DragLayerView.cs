@@ -31,13 +31,14 @@ public sealed class DragLayerView : Component
         {
             var entries = store.DragEntries;
             bool copy = store.DragCopy;
+            bool shortcut = store.DragShortcut;
             bool valid = store.DragTargetPath is not null;
             bool invalid = !valid && store.DragHoverInvalid;
             FileEntry? single = entries.Count == 1 ? entries[0] : null;
             string title = single is not null
                 ? single.Name
                 : $"{entries.Count.ToString(CultureInfo.InvariantCulture)} 个项目";
-            string ghostClass = "drag-ghost" + (copy ? " is-copy" : "") + (valid ? " is-valid-target" : invalid ? " is-invalid" : "");
+            string ghostClass = "drag-ghost" + ((copy || shortcut) ? " is-copy" : "") + (valid ? " is-valid-target" : invalid ? " is-invalid" : "");
             var ghost = new Div
             {
                 Id = "drag-ghost",
@@ -58,8 +59,8 @@ public sealed class DragLayerView : Component
                             new Text(title) { Class = (ClassValue)"drag-ghost-title" },
                             new Div
                             {
-                                Class = (ClassValue)("drag-ghost-badge" + (copy ? " is-copy" : "")),
-                                Children = [new Text(copy ? "复制" : "移动")],
+                                Class = (ClassValue)("drag-ghost-badge" + ((copy || shortcut) ? " is-copy" : "")),
+                                Children = [new Text(shortcut ? "快捷方式" : copy ? "复制" : "移动")],
                             },
                         ],
                     },

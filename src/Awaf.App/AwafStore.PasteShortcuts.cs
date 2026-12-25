@@ -118,7 +118,12 @@ public sealed partial class AwafStore
         return true;
     }
 
-    static string ReserveShortcutPath(string destinationFolder, string targetPath, bool isDirectory)
+    /// <summary>
+    /// Reserves a unique, non-overwriting shortcut path inside <paramref name="destinationFolder"/> using
+    /// Explorer's "name - 快捷方式.lnk" pattern and a " (2)" suffix on conflicts. Shared by Paste shortcut and
+    /// Alt+drag shortcut drops.
+    /// </summary>
+    internal static string ReserveShortcutPath(string destinationFolder, string targetPath, bool isDirectory)
     {
         string name = isDirectory
             ? Path.GetFileName(Path.TrimEndingDirectorySeparator(targetPath))
