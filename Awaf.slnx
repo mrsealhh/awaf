@@ -8,5 +8,6 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Awaf.Preview/Awaf.Preview.csproj" />
+    <Project Path="tools/Awaf.Gate/Awaf.Gate.csproj" />
   </Folder>
 </Solution>
