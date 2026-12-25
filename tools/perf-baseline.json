@@ -1,0 +1,404 @@
+{
+  "schemaVersion": 1,
+  "profile": "win-x64-aot-v0.17.0",
+  "measuredAtUtc": "2026-12-25T01:43:15.6465644Z",
+  "machine": {
+    "os": "Microsoft Windows 10.0.19045",
+    "architecture": "X64",
+    "processorCount": 16,
+    "runtime": ".NET 10.0.16"
+  },
+  "notes": "Awaf v0.17.0 baseline (Awaf.exe file version 0.17.0.0, 19,280,896 bytes) measured with tools/Awaf.Gate on this Windows x64 16-core machine. Effective limit = min(max, value * maxRatio + slack). Synthetic microbenchmarks force GC outside the timed region and run at High process priority (restored before packaged-binary tests). Tolerances deliberately leave room for shared-runner noise while catching broad regressions. Update with --update-baseline or scripts/perf-gate.ps1 -UpdateBaseline.",
+  "metrics": {
+    "synthetic_100k_memory_estimated_bytes": {
+      "value": 17238336,
+      "unit": "bytes",
+      "category": "synthetic",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 35410944,
+      "rationale": "Managed index/heap estimate; allow 40% + 4 MiB for GC layout and runtime variance.",
+      "description": "FilenameIndex.EstimatedMemoryBytes after building 100k synthetic entries."
+    },
+    "synthetic_100k_memory_cache_bytes": {
+      "value": 4419170,
+      "unit": "bytes",
+      "category": "synthetic",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 12977152,
+      "rationale": "Managed index/heap estimate; allow 40% + 4 MiB for GC layout and runtime variance.",
+      "description": "Flat normalized-name search cache bytes for 100k entries."
+    },
+    "synthetic_100k_memory_heap_delta_bytes": {
+      "value": 10819296,
+      "unit": "bytes",
+      "category": "synthetic",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 24177664,
+      "rationale": "Managed index/heap estimate; allow 40% + 4 MiB for GC layout and runtime variance.",
+      "description": "GC.GetTotalMemory(true) delta across one FilenameIndex.FromEntries build of 100k entries (includes entry-array copy and normalized cache)."
+    },
+    "synthetic_100k_index_build_ms": {
+      "value": 8.669,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 2.5,
+      "slack": 25,
+      "max": 58.4,
+      "rationale": "Single-threaded synthetic index construction; allow 2.5x + 25ms for CPU/frequency and load variance.",
+      "description": "Median wall time of FilenameIndex.FromEntries over 100k pre-generated entries (5 builds; GC forced between samples)."
+    },
+    "synthetic_100k_search_match_p50_ms": {
+      "value": 1.083,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 11.0,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for 'annual report' over 100k entries."
+    },
+    "synthetic_100k_search_match_p95_ms": {
+      "value": 2.604,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 25.6,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for 'annual report' over 100k entries."
+    },
+    "synthetic_100k_search_unmatched_p50_ms": {
+      "value": 0.599,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 8.9,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for 'zzz-unmatched-token' over 100k entries."
+    },
+    "synthetic_100k_search_unmatched_p95_ms": {
+      "value": 1.066,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 17.9,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for 'zzz-unmatched-token' over 100k entries."
+    },
+    "synthetic_100k_search_cjk_p50_ms": {
+      "value": 0.915,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 10.3,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for '客户名单' over 100k entries."
+    },
+    "synthetic_100k_search_cjk_p95_ms": {
+      "value": 1.279,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 18.9,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for '客户名单' over 100k entries."
+    },
+    "synthetic_100k_search_filtered_p50_ms": {
+      "value": 0.77,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 9.7,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for 'photo type:image ext:png size:>1kb' over 100k entries."
+    },
+    "synthetic_100k_search_filtered_p95_ms": {
+      "value": 1.464,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 19.9,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for 'photo type:image ext:png size:>1kb' over 100k entries."
+    },
+    "synthetic_200k_memory_estimated_bytes": {
+      "value": 34476600,
+      "unit": "bytes",
+      "category": "synthetic",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 65576960,
+      "rationale": "Managed index/heap estimate; allow 40% + 4 MiB for GC layout and runtime variance.",
+      "description": "FilenameIndex.EstimatedMemoryBytes after building 200k synthetic entries."
+    },
+    "synthetic_200k_memory_cache_bytes": {
+      "value": 8838302,
+      "unit": "bytes",
+      "category": "synthetic",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 20710400,
+      "rationale": "Managed index/heap estimate; allow 40% + 4 MiB for GC layout and runtime variance.",
+      "description": "Flat normalized-name search cache bytes for 200k entries."
+    },
+    "synthetic_200k_memory_heap_delta_bytes": {
+      "value": 21638432,
+      "unit": "bytes",
+      "category": "synthetic",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 43110400,
+      "rationale": "Managed index/heap estimate; allow 40% + 4 MiB for GC layout and runtime variance.",
+      "description": "GC.GetTotalMemory(true) delta across one FilenameIndex.FromEntries build of 200k entries (includes entry-array copy and normalized cache)."
+    },
+    "synthetic_200k_index_build_ms": {
+      "value": 19.535,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 2.5,
+      "slack": 25,
+      "max": 92.3,
+      "rationale": "Single-threaded synthetic index construction; allow 2.5x + 25ms for CPU/frequency and load variance.",
+      "description": "Median wall time of FilenameIndex.FromEntries over 200k pre-generated entries (5 builds; GC forced between samples)."
+    },
+    "synthetic_200k_search_match_p50_ms": {
+      "value": 0.685,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 9.3,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for 'annual report' over 200k entries."
+    },
+    "synthetic_200k_search_match_p95_ms": {
+      "value": 1.012,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 17.6,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for 'annual report' over 200k entries."
+    },
+    "synthetic_200k_search_unmatched_p50_ms": {
+      "value": 1.462,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 12.7,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for 'zzz-unmatched-token' over 200k entries."
+    },
+    "synthetic_200k_search_unmatched_p95_ms": {
+      "value": 2.762,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 26.4,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for 'zzz-unmatched-token' over 200k entries."
+    },
+    "synthetic_200k_search_cjk_p50_ms": {
+      "value": 2.228,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 16.0,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for '客户名单' over 200k entries."
+    },
+    "synthetic_200k_search_cjk_p95_ms": {
+      "value": 3.174,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 28.4,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for '客户名单' over 200k entries."
+    },
+    "synthetic_200k_search_filtered_p50_ms": {
+      "value": 1.373,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 3.5,
+      "slack": 5,
+      "max": 12.3,
+      "rationale": "P50 latency over synthetic in-memory data; allow 3.5x + 5ms for shared-runner CPU/load variance.",
+      "description": "P50 of 101 in-memory SearchIndexEngine searches for 'photo type:image ext:png size:>1kb' over 200k entries."
+    },
+    "synthetic_200k_search_filtered_p95_ms": {
+      "value": 1.834,
+      "unit": "ms",
+      "category": "synthetic",
+      "maxRatio": 4.0,
+      "slack": 10,
+      "max": 21.7,
+      "rationale": "P95 latency is sensitive to scheduling jitter on shared runners; allow 4x + 10ms while still catching broad slowdowns.",
+      "description": "P95 of 101 in-memory SearchIndexEngine searches for 'photo type:image ext:png size:>1kb' over 200k entries."
+    },
+    "content_search_300_match_p50_ms": {
+      "value": 83.029,
+      "unit": "ms",
+      "category": "content",
+      "maxRatio": 2.5,
+      "slack": 100,
+      "max": 384.5,
+      "rationale": "Content search P50 over 300 generated files (rg or scan fallback); allow 2.5x + 100ms for rg process startup, antivirus/IO and shared-runner variance.",
+      "description": "Median wall time of LocalTools.SearchContent('needle') over 300 generated temp files; engine=rg."
+    },
+    "content_search_300_match_p95_ms": {
+      "value": 124.706,
+      "unit": "ms",
+      "category": "content",
+      "maxRatio": 3.0,
+      "slack": 300,
+      "max": 842.7,
+      "rationale": "Content search P95 over 300 generated files; a single cold rg/AV stall dominates the tail, so allow 3x + 300ms while still catching broad slowdowns.",
+      "description": "P95 wall time of LocalTools.SearchContent('needle') over 300 generated temp files; engine=rg."
+    },
+    "content_search_300_cjk_p50_ms": {
+      "value": 85.365,
+      "unit": "ms",
+      "category": "content",
+      "maxRatio": 2.5,
+      "slack": 100,
+      "max": 391.8,
+      "rationale": "Content search P50 over 300 generated files (rg or scan fallback); allow 2.5x + 100ms for rg process startup, antivirus/IO and shared-runner variance.",
+      "description": "Median wall time of LocalTools.SearchContent('财务报告') over 300 generated temp files; engine=rg."
+    },
+    "content_search_300_cjk_p95_ms": {
+      "value": 99.289,
+      "unit": "ms",
+      "category": "content",
+      "maxRatio": 3.0,
+      "slack": 300,
+      "max": 747.4,
+      "rationale": "Content search P95 over 300 generated files; a single cold rg/AV stall dominates the tail, so allow 3x + 300ms while still catching broad slowdowns.",
+      "description": "P95 wall time of LocalTools.SearchContent('财务报告') over 300 generated temp files; engine=rg."
+    },
+    "exe_size_bytes": {
+      "value": 19280896,
+      "unit": "bytes",
+      "category": "exe",
+      "maxRatio": 1.08,
+      "slack": 327680,
+      "max": 26439680,
+      "rationale": "NativeAOT binary size; allow 8% + 320 KiB for toolchain drift while catching accidental dependency growth.",
+      "description": "Packaged Awaf.exe file size in bytes."
+    },
+    "exe_cli_search_content_ms": {
+      "value": 151.504,
+      "unit": "ms",
+      "category": "exe",
+      "maxRatio": 2.5,
+      "slack": 150,
+      "max": 661.0,
+      "rationale": "Native Awaf.exe CLI content search round trip over 300 generated files; allow 2.5x + 150ms for process startup, rg/AV/IO variance.",
+      "description": "Median native Awaf.exe --cli --json search-content round trip over 300 generated files (includes process startup and rg sidecar resolution)."
+    },
+    "exe_mcp_no_broker_startup_ms": {
+      "value": 61.716,
+      "unit": "ms",
+      "category": "exe-mcp",
+      "maxRatio": 2.5,
+      "slack": 150,
+      "max": 380.4,
+      "rationale": "NativeAOT process startup plus MCP handshake; allow 2.5x + 150ms for cold disk, antivirus and CI jitter.",
+      "description": "Time from spawning Awaf.exe --mcp --no-broker until the initialize response is received."
+    },
+    "exe_mcp_no_broker_handshake_ms": {
+      "value": 66.484,
+      "unit": "ms",
+      "category": "exe-mcp",
+      "maxRatio": 2.5,
+      "slack": 150,
+      "max": 395.3,
+      "rationale": "NativeAOT process startup plus MCP handshake; allow 2.5x + 150ms for cold disk, antivirus and CI jitter.",
+      "description": "Time from spawning Awaf.exe --mcp --no-broker through initialize + tools/list responses."
+    },
+    "exe_mcp_no_broker_tool_call_ms": {
+      "value": 2.987,
+      "unit": "ms",
+      "category": "exe-mcp",
+      "maxRatio": 3.0,
+      "slack": 8,
+      "max": 21.3,
+      "rationale": "Single small MCP tool call is sub-10ms and sensitive to scheduling; allow 3x + 8ms.",
+      "description": "Incremental latency of one awaf_list_directory tools/call after handshake in --no-broker mode."
+    },
+    "exe_mcp_no_broker_idle_working_set_bytes": {
+      "value": 31629312,
+      "unit": "bytes",
+      "category": "exe-mcp",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 60594176,
+      "rationale": "Process memory footprint; allow 40% + 4 MiB for runtime/GC and OS accounting variance.",
+      "description": "Working set of the idle --mcp --no-broker process after handshake and one list_directory call."
+    },
+    "exe_mcp_no_broker_idle_private_bytes": {
+      "value": 14004224,
+      "unit": "bytes",
+      "category": "exe-mcp",
+      "maxRatio": 1.4,
+      "slack": 4194304,
+      "max": 29750272,
+      "rationale": "Process memory footprint; allow 40% + 4 MiB for runtime/GC and OS accounting variance.",
+      "description": "Private bytes of the idle --mcp --no-broker process after handshake and one list_directory call."
+    },
+    "exe_mcp_broker_startup_ms": {
+      "value": 575.647,
+      "unit": "ms",
+      "category": "exe-broker",
+      "maxRatio": 3.0,
+      "slack": 600,
+      "max": 2908.7,
+      "rationale": "Broker startup includes the fixed ~400ms initial pipe-connect wait plus broker NativeAOT spawn and handshake; allow 3x + 600ms for cold disk, antivirus, scheduling and observed shared-runner spikes.",
+      "description": "Time from spawning Awaf.exe --mcp through broker connection until the initialize response is received."
+    },
+    "exe_mcp_broker_handshake_ms": {
+      "value": 576.37,
+      "unit": "ms",
+      "category": "exe-broker",
+      "maxRatio": 3.0,
+      "slack": 600,
+      "max": 2911.4,
+      "rationale": "Broker startup includes the fixed ~400ms initial pipe-connect wait plus broker NativeAOT spawn and handshake; allow 3x + 600ms for cold disk, antivirus, scheduling and observed shared-runner spikes.",
+      "description": "Time from spawning Awaf.exe --mcp through initialize + tools/list responses via the isolated agent broker pipe."
+    },
+    "exe_mcp_broker_tool_call_ms": {
+      "value": 0.62,
+      "unit": "ms",
+      "category": "exe-broker",
+      "maxRatio": 3.0,
+      "slack": 8,
+      "max": 12.4,
+      "rationale": "Single small MCP tool call is sub-10ms and sensitive to scheduling; allow 3x + 8ms.",
+      "description": "Incremental latency of one awaf_list_directory tools/call through the resident broker."
+    },
+    "exe_broker_idle_exit_ms": {
+      "value": 2028.177,
+      "unit": "ms",
+      "category": "exe-broker",
+      "maxRatio": 1.5,
+      "slack": 500,
+      "max": 4427.9,
+      "rationale": "Broker idle timeout is configured to 2s; allow 50% + 500ms for scheduling and monitor polling.",
+      "description": "Time from closing the MCP proxy stdin until the spawned --agent-broker process exits with --idle-seconds 2."
+    }
+  }
+}
