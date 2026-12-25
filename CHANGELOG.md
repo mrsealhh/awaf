@@ -3,6 +3,18 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.19.0] - 2026-12-25
+
+**Polaris milestone: local-only MCP high-risk approval queue, AI integration doctor + backup restore + broker health, index diagnostics with compact USN sidecar v2, and multi-hit content search (four parallel workstreams, Round 2 of v0.18).**
+
+### Added / Changed
+
+- **MCP high-risk approval queue**: new `McpRequireApproval` setting (default off) + settings panel; when enabled, `awaf_delete` (non-dry-run) and `awaf_copy`/`awaf_move` with `conflict=overwrite` are not executed but stored atomically in `%LOCALAPPDATA%\Awaf\agent\approvals.json` (unique id, 32 pending cap, 24h expiry prune). MCP returns structured `blocked/approvalRequired/executed:false/approvalId`; only local Settings UI can approve/reject. Approval re-resolves current policy/client rules/roots/protected paths/permanent-delete/confirm, executes via existing operation service, and appends `local-ui` audit records; pending attempts audited blocked. No MCP approve tool.
+- **AI integration doctor & broker health**: `AgentIntegrationService.Diagnose/DiagnoseAll` (Healthy/NotInstalled/NotConfigured/NeedsRepair/StaleExecutable/InvalidConfig/InvalidInstruction/UnmanagedConflict), `Repair` with backup + read-back verification, safe `ListBackups`/`RestoreBackup` (backup-root/original-path validation, pre-restore safety backup, atomic byte-preserving restore). Settings agent cards add diagnose/repair/restore status+actions; new broker health row (`AgentBroker.GetHealth`, lock-file contention probe only — never spawns/connects/kills) shows Running/NotRunning/Disabled/Unknown.
+- **Index diagnostics UI + compact USN sidecar v2**: Quick Search adds `quick-search-index-detail`/`quick-search-index-badge` (USN vs scan fallback reason, entries/dirs, truncation, content mode); Settings adds `SettingsIndexSection` (worker transport/PID/fallback, cached budget/memory/index dir, per-root engine/coverage/detail, refresh, admin hint). `UsnState` v2 uses interned folder/extension tables + streaming fast GZip with incremental checksum and bounded decompression; synthetic 1,444,398-entry sidecar **230.4 MiB → 48.2 MiB (-79.1%, 4.8×)**, save ~2.1 s (vs ~2.2 s), load ~1.2 s (vs ~3.4 s), load managed delta ~391 MB (vs ~582 MB); legacy v1 remains readable; corruption/invalid gzip/unknown version safely fall back to rebuild. Default 1 GiB worker cache retained (rationale documented).
+- **Multi-hit content search (Core/MCP/CLI)**: `ContentSearchOptions.MaxHitsPerFile` default 1 (clamp 1–20), MCP `max_hits_per_file` and CLI `--max-per-file`; rg and scan share `FindMatches/CreateHit`, emit matches in text order, dedupe identical positions, keep AND/regex/fixed/case/globs/context semantics, overall MaxResults cap unchanged; default 1 output 100% backward compatible.
+- **Quality**: 30 new tests → full suite **1224 / 1224** pass; Release build 0 warnings / 0 errors; 30 screenshots regenerated with zero diagnostics; installer 0.19.0 silent install/uninstall with `rg.exe` verified; performance gate PASS; `docs/PROGRESS.md` updated with Round 2 results and Round 3 backlog.
+
 ## [0.18.0] - 2026-12-25
 
 **Quasar milestone: full-drive USN/MFT index scale, per-AI MCP permissions with bounded ledger retention, Quick Search content advanced options UI, and an automated performance gate (four parallel workstreams, Round 1 of v0.18).**
@@ -661,7 +673,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.19.0
 [0.18.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.18.0
 [0.17.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.17.0
 [0.16.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.16.3

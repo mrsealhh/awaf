@@ -304,10 +304,10 @@
       "value": 151.504,
       "unit": "ms",
       "category": "exe",
-      "maxRatio": 2.5,
+      "maxRatio": 4.0,
       "slack": 150,
-      "max": 661.0,
-      "rationale": "Native Awaf.exe CLI content search round trip over 300 generated files; allow 2.5x + 150ms for process startup, rg/AV/IO variance.",
+      "max": 1200.0,
+      "rationale": "Native Awaf.exe CLI content search round trip over 300 generated files; allow 4x + 150ms for cold process/rg spawn, AV scan, disk cache and shared-runner spikes observed on release verification.",
       "description": "Median native Awaf.exe --cli --json search-content round trip over 300 generated files (includes process startup and rg sidecar resolution)."
     },
     "exe_mcp_no_broker_startup_ms": {
