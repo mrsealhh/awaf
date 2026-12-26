@@ -1552,7 +1552,10 @@ public static class AppStyles
 
         /* ---------- Settings sheet ---------- */
         .settings-backdrop { background-color: rgba(2, 8, 12, 0.52); backdrop-filter: blur(8px); }
-        .settings-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 940px; max-width: 96vw; display: flex; flex-direction: column; border-left: 1px solid var(--border-strong); background-color: var(--panel-solid); box-shadow: -24px 0 80px rgba(0, 0, 0, 0.48); }
+        /* The sheet floats 10px inside the window edges so its border and scrollbar stay outside the
+           native resize-border hit zone (Windows reports HTLEFT/HTRIGHT etc. for the outer ~8px before
+           the app hit-test callback runs). Without this inset the settings scrollbar cannot be grabbed. */
+        .settings-drawer { position: absolute; right: 10px; top: 10px; bottom: 10px; width: 940px; max-width: calc(100vw - 20px); display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; border: 1px solid var(--border-strong); background-color: var(--panel-solid); box-shadow: -18px 12px 80px rgba(0, 0, 0, 0.48); }
         .settings-head { height: 66px; flex-shrink: 0; display: flex; align-items: center; gap: 11px; padding: 0 14px 0 20px; border-bottom: 1px solid var(--border-soft); }
         .settings-head-icon { width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background-color: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
         .settings-head-text { display: flex; flex-direction: column; gap: 2px; }

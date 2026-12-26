@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.21.0%20Halo-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.21.1%20Halo%20patch-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/project%20site-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
@@ -22,16 +22,13 @@
 
 ## Download
 
-Latest stable **v0.21.0 · Halo** (Windows 10 22H2+ / 11 x64):
+Latest stable **v0.21.1 · Halo patch** (Windows 10 22H2+ / 11 x64):
 
 | Edition | File | Notes |
 | --- | --- | --- |
-| Installer | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Per-user install, Start Menu shortcut, optional desktop icon, uninstall; bundles `rg.exe` for fast content search and supports in-app updates |
-| Portable | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT single file (~18 MiB), no install or admin rights required |
-| Search accelerator | [`rg.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/rg.exe) | Optional ripgrep 15 sidecar placed next to `Awaf.exe`; missing binary automatically falls back to the built-in scanner |
-| Checksums | [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | SHA-256 for every release asset |
+| Installer | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | Per-user install, Start Menu shortcut, optional desktop icon, uninstall; bundles `rg.exe` for fast content search and supports in-app updates; GitHub Releases ship only this installer |
 
-> Builds are unsigned, so Windows SmartScreen may prompt on first launch. Older versions are listed under [Releases](https://github.com/mrsealhh/awaf/releases).
+> Builds are unsigned, so Windows SmartScreen may prompt on first launch. Older versions are listed under [Releases](https://github.com/mrsealhh/awaf/releases). A portable single-file build can be produced locally with `publish-aot.ps1` below.
 
 ## Highlights
 
@@ -49,7 +46,7 @@ Latest stable **v0.21.0 · Halo** (Windows 10 22H2+ / 11 x64):
 dotnet build Awaf.slnx -c Release
 dotnet test tests\Awaf.Tests\Awaf.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -SizeOptimized
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.21.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.21.1 -SkipPublish
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish
 ```
 

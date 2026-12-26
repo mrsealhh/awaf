@@ -13,6 +13,8 @@ public sealed partial class AwafStore
     bool _ownsDirectUpdateHttp;
     bool _updatesDisposed;
     HttpClient? _directUpdateHttp;
+    CancellationTokenSource? _periodicUpdateCts;
+    int _periodicUpdateStarted;
 
     public State<bool> AutoCheckUpdates { get; } = new(true);
     public State<UpdateSnapshot> Update { get; } = new(new UpdateSnapshot(
@@ -54,6 +56,13 @@ public sealed partial class AwafStore
         if (_updatesDisposed) return;
         _updatesDisposed = true;
         _updateGeneration++;
+        var periodic = _periodicUpdateCts;
+        _periodicUpdateCts = null;
+        if (periodic is not null)
+        {
+            try { periodic.Cancel(); } catch { }
+            periodic.Dispose();
+        }
         CancelUpdateOperation();
         if (_ownsUpdateHttp) { try { _updateHttp?.Dispose(); } catch { } }
         if (_ownsDirectUpdateHttp) { try { _directUpdateHttp?.Dispose(); } catch { } }
@@ -80,7 +89,37 @@ public sealed partial class AwafStore
         cts.Dispose();
     }
 
-    public void ScheduleStartupUpdateCheck() => _ = DelayedStartupCheckAsync();
+    public void ScheduleStartupUpdateCheck()
+    {
+        _ = DelayedStartupCheckAsync();
+        StartPeriodicUpdateCheck();
+    }
+
+    void StartPeriodicUpdateCheck()
+    {
+        if (_updatesDisposed || Interlocked.Exchange(ref _periodicUpdateStarted, 1) != 0) return;
+        var cts = new CancellationTokenSource();
+        _periodicUpdateCts = cts;
+        _ = PeriodicUpdateCheckLoopAsync(cts.Token);
+    }
+
+    async Task PeriodicUpdateCheckLoopAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                // Long-lived background checks keep the title-bar update badge fresh without requiring a restart.
+                await Task.Delay(TimeSpan.FromHours(4), token).ConfigureAwait(false);
+                await SwitchToUiThread();
+                if (_disposed || _updatesDisposed || token.IsCancellationRequested) return;
+                if (!AutoCheckUpdates.Peek()) continue;
+                await CheckAndNotifyAsync();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
 
     async Task DelayedStartupCheckAsync()
     {
@@ -94,17 +133,29 @@ public sealed partial class AwafStore
         await CheckAndNotifyAsync();
     }
 
-    async Task CheckAndNotifyAsync()
+    internal async Task CheckAndNotifyAsync()
     {
         await CheckForUpdatesAsync(userInitiated: false);
         if (_disposed) return;
         var snap = Update.Peek();
-        if (snap.Phase == UpdatePhase.Available && snap.Latest is { } release &&
-            !string.Equals(SkippedUpdateVersion.Peek(), release.VersionText, StringComparison.OrdinalIgnoreCase) &&
-            Dialog.Peek()?.Kind != DialogKind.Update && !_updateInstallLaunched)
+        if (snap.Phase != UpdatePhase.Available || snap.Latest is not { } release ||
+            string.Equals(SkippedUpdateVersion.Peek(), release.VersionText, StringComparison.OrdinalIgnoreCase) ||
+            _updateInstallLaunched)
+            return;
+
+        var dialog = Dialog.Peek();
+        if (dialog?.Kind == DialogKind.Update) return;
+        // Automatic checks surface the result directly: when the app is idle, open the update dialog so
+        // the user can choose "download and install", "skip this version" or "later" without hunting for
+        // an update entry. Never interrupt another dialog or an open overlay; fall back to a toast then.
+        if (dialog is null && !SettingsOpen.Peek() && !CommandOpen.Peek() && !QuickLookOpen.Peek() &&
+            !TaskCenterOpen.Peek() && !HistoryOpen.Peek() && !AgentActivityOpen.Peek() &&
+            !QuickSearchOpen.Peek() && ContextMenu.Peek() is null && TabMenu.Peek() is null)
         {
-            Notify($"发现新版本 v{release.VersionText}", NoticeKind.Info, "查看更新", OpenUpdateDialog);
+            OpenUpdateDialog();
+            return;
         }
+        Notify($"发现新版本 v{release.VersionText}", NoticeKind.Info, "查看更新", OpenUpdateDialog);
     }
 
     public void ToggleSkipUpdateVersion(ReleaseInfo release)
@@ -133,7 +184,10 @@ public sealed partial class AwafStore
         AutoCheckUpdates.Value = !AutoCheckUpdates.Peek();
         Persist();
         if (AutoCheckUpdates.Peek() && Dialog.Peek()?.Kind != DialogKind.Update)
+        {
+            StartPeriodicUpdateCheck();
             _ = CheckAndNotifyAsync();
+        }
     }
 
     public void OpenUpdateDialog()

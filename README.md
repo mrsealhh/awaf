@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.21.0%20Halo-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.21.1%20Halo%20patch-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/%E9%A1%B9%E7%9B%AE%E4%B8%BB%E9%A1%B5-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
@@ -22,16 +22,13 @@
 
 ## 下载
 
-最新稳定版 **v0.21.0 · Halo**（Windows 10 22H2+ / 11 x64）：
+最新稳定版 **v0.21.1 · Halo patch**（Windows 10 22H2+ / 11 x64）：
 
 | 版本 | 文件 | 说明 |
 | --- | --- | --- |
-| 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | 当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载，内置 `rg.exe` 内容搜索加速与自动更新 |
-| 便携版 | [`Awaf.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe) | NativeAOT 单文件（约 18 MiB），无需安装、无需管理员权限 |
-| 搜索加速 | [`rg.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/rg.exe) | 可选 ripgrep 15 侧车，放在 `Awaf.exe` 同目录启用最快全文搜索；缺失时自动回退内置扫描 |
-| 校验 | [`SHA256SUMS.txt`](https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt) | 全部发布资产的 SHA-256 校验值 |
+| 安装版 | [`Awaf-Setup.exe`](https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe) | 当前用户安装、开始菜单快捷方式、可选桌面图标、标准卸载，内置 `rg.exe` 内容搜索加速与自动更新；GitHub Release 仅提供此安装包 |
 
-> 构建未签名，首次运行可能出现 Windows SmartScreen 提示；历史版本见 [Releases](https://github.com/mrsealhh/awaf/releases)。
+> 构建未签名，首次运行可能出现 Windows SmartScreen 提示；历史版本见 [Releases](https://github.com/mrsealhh/awaf/releases)。便携单文件可通过下方 `publish-aot.ps1` 在本地构建。
 
 ## 核心能力
 
@@ -49,7 +46,7 @@
 dotnet build Awaf.slnx -c Release
 dotnet test tests\Awaf.Tests\Awaf.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-aot.ps1 -SizeOptimized
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.21.0 -SkipPublish
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-installer.ps1 -Version 0.21.1 -SkipPublish
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -SkipPublish
 ```
 

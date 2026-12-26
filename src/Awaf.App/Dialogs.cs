@@ -1320,14 +1320,14 @@ public sealed partial class SettingsOverlay : Component
             UpdatePhase.Checking => "正在检查更新…",
             UpdatePhase.Downloading => "正在后台下载更新…",
             UpdatePhase.Failed => string.IsNullOrEmpty(updateSnap.Error) ? "上次检查未完成，可重试或打开发布页。" : updateSnap.Error!,
-            _ => $"当前版本 v{AwafStore.CurrentVersionText}；启动后自动查询 GitHub Releases，仅提示可用更新。",
+            _ => $"当前版本 v{AwafStore.CurrentVersionText}；启动后自动查询 GitHub Releases，发现新版本会主动弹窗提示。",
         };
         var updateActions = new Div { Class = (ClassValue)"settings-update-actions" };
         updateActions.Children.Add(Ui.IconTextButton("settings-check-update", UiIcons.Refresh, "检查更新", _ => store.OpenUpdateDialog(), "btn sm", iconSize: "13px"));
         updateActions.Children.Add(Ui.IconTextButton("settings-open-releases", UiIcons.Github, "GitHub Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"));
         updateActions.Children.Add(Ui.IconTextButton("settings-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"));
         shortcutNodes.Add(Section("软件更新与 GitHub", "Updates & GitHub",
-            ToggleRow("set-auto-update", "启动时自动检查更新", "启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本仅提示，不自动安装。", store.AutoCheckUpdates.Value, store.ToggleAutoCheckUpdates),
+            ToggleRow("set-auto-update", "启动时自动检查更新", "启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本会主动弹窗，由你选择立即更新、稍后或跳过此版本，不会自动安装。", store.AutoCheckUpdates.Value, store.ToggleAutoCheckUpdates),
             new Div
             {
                 Class = (ClassValue)"set-row vertical",
@@ -1432,6 +1432,7 @@ public sealed partial class SettingsOverlay : Component
 
         var drawer = new Div
         {
+            Id = "settings-drawer",
             Class = (ClassValue)"settings-drawer",
             OnPointerDown = e => e.StopPropagation(),
             OnClick = e => e.StopPropagation(),

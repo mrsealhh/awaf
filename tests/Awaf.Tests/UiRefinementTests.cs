@@ -1,5 +1,7 @@
+using System.Net.Http;
 using Awaf.App;
 using Awaf.Core;
+using AwAUI;
 using AwAUI.Platform;
 
 namespace Awaf.Tests;
@@ -191,6 +193,83 @@ public sealed class UiRefinementTests
         app.Pump(3);
         Assert.False(store.IsSidebarSectionCollapsed(AwafStore.SidebarRecentSection));
         Assert.NotNull(app.FindById("side-recent-empty"));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public void Headless_SettingsSheet_IsInsetFromNativeResizeBorders_AndWinsTitlebarHitTests()
+    {
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store, 1440, 900);
+        store.OpenSettings();
+        app.Pump(4);
+
+        var drawer = app.RequireById("settings-drawer");
+        var rect = drawer.BoundingRect;
+        Assert.True(rect.X >= 10 - 1, $"drawer left {rect.X}");
+        Assert.True(rect.Y >= 10 - 1, $"drawer top {rect.Y}");
+        Assert.True(rect.X + rect.Width <= 1440 - 10 + 1, $"drawer right {rect.X + rect.Width}");
+        Assert.True(rect.Y + rect.Height <= 900 - 10 + 1, $"drawer bottom {rect.Y + rect.Height}");
+        Assert.True(rect.Width > 700);
+
+        // The scroll container and its scrollbar live inside the inset drawer, clear of the ~8px native resize zone.
+        var scroll = app.Descendants().First(e => e.Classes.Contains("settings-scroll"));
+        Assert.True(scroll.BoundingRect.X + scroll.BoundingRect.Width <= 1440 - 10 + 1);
+        Assert.True(scroll.BoundingRect.Y + scroll.BoundingRect.Height <= 900 - 10 + 1);
+        var rightEdgePoint = new Point(rect.X + rect.Width - 2, 420);
+        var hit = app.Host.Root.Input?.HitTester?.HitTest(rightEdgePoint);
+        Assert.NotNull(hit);
+        bool insideDrawer = false;
+        for (var cur = hit; cur is not null; cur = cur.Parent)
+            if (ReferenceEquals(cur, drawer)) { insideDrawer = true; break; }
+        Assert.True(insideDrawer, $"drawer edge hit should stay inside sheet, hit={hit?.Id}/{hit?.ClassName}");
+        Assert.DoesNotContain("resize-edge", hit!.ClassName);
+
+        // The drawer header overlaps the hidden custom title bar; native hit testing must not target caption
+        // buttons or the drag caption behind the open overlay.
+        var close = app.RequireById("win-close");
+        Assert.Equal(WindowHitTestKind.Client, store.ResolveMainWindowHitTest(close.BoundingRect.Center));
+        var settingsClose = app.RequireById("settings-close");
+        Assert.Equal(WindowHitTestKind.Client, store.ResolveMainWindowHitTest(settingsClose.BoundingRect.Center));
+        Assert.Equal(0, app.ErrorCount);
+        Assert.Equal(0, app.WarningCount);
+    }
+
+    [Fact]
+    public async Task Headless_AutomaticUpdatePrompt_ShowsChoices_AndSkipPersists()
+    {
+        using var ws = new TempWorkspace("ui-update-prompt");
+        byte[] payload = System.Text.Encoding.UTF8.GetBytes("new build");
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+        string assetUrl = "https://github.com/mrsealhh/awaf/releases/download/v9.9.9/Awaf.exe";
+        string json = "{\"tag_name\":\"v9.9.9\",\"name\":\"Awaf v9.9.9\",\"body\":\"## Notes\\n- fake update\",\"html_url\":\"https://github.com/mrsealhh/awaf/releases/tag/v9.9.9\",\"published_at\":\"2026-12-21T08:00:00Z\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Awaf.exe\",\"size\":" + payload.Length + ",\"browser_download_url\":\"" + assetUrl + "\",\"digest\":\"sha256:" + sha + "\"}]}";
+        var handler = new FakeHttpHandler(new()
+        {
+            ["https://api.github.com/repos/mrsealhh/awaf/releases/latest"] = () => FakeHttpHandler.Text(json),
+        });
+        using var http = new HttpClient(handler);
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
+            updateHttp: http, updateDirectory: ws.PathOf("updates"));
+        using var app = HeadlessApp.Start(store);
+        app.Pump(3);
+
+        await store.CheckAndNotifyAsync();
+        app.Pump(4);
+        Assert.Equal(DialogKind.Update, store.Dialog.Peek()?.Kind);
+        Assert.NotNull(app.FindById("update-download"));
+        Assert.NotNull(app.FindById("update-skip"));
+        Assert.NotNull(app.FindById("update-close"));
+
+        app.Click(app.RequireById("update-skip"));
+        app.Pump(4);
+        Assert.Equal("9.9.9", store.SkippedUpdateVersion.Peek());
+        Assert.Null(store.Dialog.Peek());
+        Assert.Equal(UpdatePhase.Available, store.Update.Peek().Phase);
+
+        await store.CheckAndNotifyAsync();
+        app.Pump(3);
+        Assert.Null(store.Dialog.Peek());
         Assert.Equal(0, app.ErrorCount);
         Assert.Equal(0, app.WarningCount);
     }

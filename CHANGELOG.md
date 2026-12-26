@@ -3,6 +3,17 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.1] - 2026-12-26
+
+**Halo patch: clickable Settings sheet border/scrollbar, readable Quick Access overflow label, and automatic update prompts with user choice.**
+
+### Fixed / Changed
+
+- **Settings sheet clear of the native resize border**: the Settings drawer now floats 10px inside the window edges (rounded sheet, `settings-drawer` id) instead of sitting flush against them. Windows reports `HTLEFT/HTRIGHT/HTTOP/HTBOTTOM` for the outer ~8px before the AwAUI hit-test callback runs, so the right-edge scrollbar and border were unreachable. The inset keeps the border and scrollbar grab-able while the outer gap still resizes the window. Native window hit testing also now resolves overlay hits as client before consulting the hidden custom title bar, so clicking the Settings header/close button cannot trigger caption drag or maximize/close underneath.
+- **Sidebar Quick Access overflow text**: replaced the corrupted literal `?? N ??????? ? ?????` in `side-fav-more` with `还有 N 个快速访问位置 · 在主页查看`; the label renders cleanly when there are more than 8 quick places.
+- **Automatic update prompt with explicit choices**: startup check (about 3.2s after launch) now opens the existing update dialog automatically when a newer stable release is available and the version was not skipped, so users choose directly between downloading/installing, skipping this version, or reminding later instead of hunting for an update entry. If another dialog or overlay is open, a toast with a "查看更新" action is shown instead of interrupting it. Background checks repeat every 4 hours while the app is running (cancelled on exit and honoring the auto-check toggle and skipped version). Settings copy updated accordingly.
+- **Tests**: added `UiRefinementTests` coverage for the inset Settings sheet, drawer-edge hit target and overlay title-bar hit testing, plus the automatic update prompt UI flow (buttons shown, skip persists, no reopening). Added `UpdateServiceTests` coverage for automatic dialog opening, "later" close, skip behavior, active-dialog and open-overlay fallbacks. Full suite **1289 / 1289** pass; Release build 0 warnings / 0 errors; 30 headless screenshots zero diagnostics; installer 0.21.1 and performance gate (48 metrics) verified.
+
 ## [0.21.0] - 2026-12-26
 
 **Halo: UI refinement — topmost opaque notification toasts, categorized Settings navigation, and Quick Access + Recent sidebar shortcuts.**
@@ -737,7 +748,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.21.1
 [0.21.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.21.0
 [0.20.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.3
 [0.20.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.2

@@ -22,6 +22,10 @@ public sealed partial class AwafStore
         if (point.Y < 0 || point.Y > TitleBarHitTestBand) return WindowHitTestKind.Client;
         var root = _uiRoot?.RootElement;
         if (root is null) return WindowHitTestKind.Default;
+        // Overlay sheets/palettes/dialogs sit above the custom title bar. Without this check the hidden
+        // title-bar elements behind them (especially the caption buttons) still win the native hit test,
+        // so clicking an overlay header could drag or maximize the window instead of pressing the control.
+        if (OverlayHitAt(point)) return WindowHitTestKind.Client;
         var titlebar = FindElementById(root, "titlebar");
         if (titlebar is null) return WindowHitTestKind.Client;
         if (!titlebar.BoundingRect.Contains(point)) return WindowHitTestKind.Client;
@@ -33,6 +37,14 @@ public sealed partial class AwafStore
         foreach (string id in s_titleClientIds)
             if (ElementContains(root, id, point)) return WindowHitTestKind.Client;
         return WindowHitTestKind.Caption;
+    }
+
+    bool OverlayHitAt(Point point)
+    {
+        var hit = _uiRoot?.Input?.HitTester?.HitTest(point);
+        for (var node = hit; node is not null; node = node.Parent)
+            if (node.Classes.Contains("overlay-layer")) return true;
+        return false;
     }
 
     static bool ElementContains(Element root, string id, Point point)

@@ -200,6 +200,58 @@ public sealed class UpdateServiceTests
     }
 
     [Fact]
+    public async Task Store_AutomaticUpdatePrompt_OpensDialog_AndRespectsSkipOrOpenOverlay()
+    {
+        using var ws = new TempWorkspace("update-auto-prompt");
+        byte[] payload = Encoding.UTF8.GetBytes("new build");
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+        string assetUrl = "https://github.com/mrsealhh/awaf/releases/download/v9.9.9/Awaf.exe";
+        string json = ReleaseJson("v9.9.9", "Awaf v9.9.9", "notes", "https://github.com/mrsealhh/awaf/releases/tag/v9.9.9",
+            [("Awaf.exe", payload.Length, assetUrl, "sha256:" + sha)]);
+        var handler = new FakeHttpHandler(new()
+        {
+            ["https://api.github.com/repos/mrsealhh/awaf/releases/latest"] = () => FakeHttpHandler.Text(json),
+        });
+        using var http = new HttpClient(handler);
+
+        using (var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false, updateHttp: http, updateDirectory: ws.PathOf("u1")))
+        {
+            await store.CheckAndNotifyAsync();
+            Assert.Equal(UpdatePhase.Available, store.Update.Peek().Phase);
+            Assert.Equal(DialogKind.Update, store.Dialog.Peek()?.Kind);
+
+            // "稍后" only closes the dialog; the available update still stays reachable from the title bar.
+            store.CloseDialog();
+            Assert.Null(store.Dialog.Peek());
+            Assert.Equal(UpdatePhase.Available, store.Update.Peek().Phase);
+
+            // "跳过此版本" persists the skip and suppresses later automatic prompts for that version.
+            store.ToggleSkipUpdateVersion(store.Update.Peek().Latest!);
+            Assert.Equal("9.9.9", store.SkippedUpdateVersion.Peek());
+            Assert.Null(store.Dialog.Peek());
+            await store.CheckAndNotifyAsync();
+            Assert.Null(store.Dialog.Peek());
+        }
+
+        using (var busy = new AwafStore(persist: false, restoreSession: false, autoLoad: false, updateHttp: http, updateDirectory: ws.PathOf("u2")))
+        {
+            busy.Dialog.Value = new DialogState(DialogKind.Prompt, "新建文件夹", "名称");
+            await busy.CheckAndNotifyAsync();
+            Assert.Equal(DialogKind.Prompt, busy.Dialog.Peek()?.Kind);
+            Assert.Contains("发现新版本", busy.Notice.Peek()?.Text ?? "");
+        }
+
+        using (var overlay = new AwafStore(persist: false, restoreSession: false, autoLoad: false, updateHttp: http, updateDirectory: ws.PathOf("u3")))
+        {
+            overlay.OpenSettings();
+            await overlay.CheckAndNotifyAsync();
+            Assert.True(overlay.SettingsOpen.Peek());
+            Assert.Null(overlay.Dialog.Peek());
+            Assert.Contains("发现新版本", overlay.Notice.Peek()?.Text ?? "");
+        }
+    }
+
+    [Fact]
     public void TryRestoreBackup_RestoresThePreviousExecutable_AndMissingHelperLeavesTargetUntouched()
     {
         using var ws = new TempWorkspace("update-rollback");

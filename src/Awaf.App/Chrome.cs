@@ -354,7 +354,7 @@ public sealed class SidebarView : Component
                     Id = "side-fav-more",
                     Class = (ClassValue)"side-show-more",
                     OnClick = __ => _ = store.NavigateAsync(Locations.Home),
-                    Children = [new Text($"?? {quickPlaces.Count - 8} ??????? ? ?????")],
+                    Children = [new Text($"还有 {quickPlaces.Count - 8} 个快速访问位置 · 在主页查看")],
                 });
             }
         }
