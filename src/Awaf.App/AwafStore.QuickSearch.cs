@@ -559,6 +559,9 @@ public sealed partial class AwafStore
         QuickSearchActiveRoot.Value = "";
         QuickSearchVersion.Value++;
         if (wasOpen) FocusListSoon();
+        // Use-and-release: closing Quick Search releases the worker process immediately; the next open respawns it
+        // lazily from the persisted index.
+        try { SuspendIndexWorker(); } catch { }
         if (hadActivity) SchedulePostUseMemoryTrim();
     }
 

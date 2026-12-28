@@ -3,6 +3,20 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.2] - 2026-12-28
+
+**Halo patch: release-after-use memory policy, lazy index worker, settle-triggered coalesced trims, and issue #1–#8 regression confirmation.**
+
+### Fixed / Changed
+
+- **Index worker is strictly use-and-discard**: removed automatic post-first-frame `PrewarmIndexWorker()` so an idle session runs only the main process (no second `Awaf.exe --index-worker`). The worker now starts lazily on the first Quick Search, `CloseQuickSearch()` and every coalesced trim (window deactivation, navigation settle, explicit release, tray idle) call `SuspendIndexWorker()` immediately, `FileIndexWorkerClientOptions.WorkerIdleTimeout` default drops from 60s to 10s, and `PrewarmIndexWorker` (if invoked) suspends the worker after refreshing. Next query lazily respawns from the persisted index.
+- **Post-load settle trims**: preview/Quick Look completion, drained folder-size calculations and drained Shell icon queues now schedule a coalesced trim (`SchedulePostUseMemoryTrim`), so the final GC compaction/working-set trim runs after async restore and navigation work has finished instead of before it. Fixed the one-shot startup trim being dropped when `TrimCoalesceMs` matched an earlier trim: it now waits the remaining coalesce window and retries.
+- **No folder-size scan/trim feedback loop**: routine `TrimMemory` / `TrimNow` keeps the tiny folder-size result cache; only explicit `ReleaseMemoryNow` and `EnterTrayIdle` clear it. Previously every trim invalidated visible folder sizes, causing rows to rescan huge directories and schedule another trim indefinitely. Routine `TrimMemory` now also calls `SuspendIndexWorker()`.
+- **Measured resident memory**: restoring a full session (folder listing, preview, 16 Shell icons, folder-size queue) used to climb to ~77 MB working set / ~88 MB private + ~13 MB worker before settling. After this patch the same restore settles around **28 MB working set / 44 MB private** with no worker process and ~18.5 MB private working set (Task Manager memory column); heap committed stabilises around ~15.5 MB with only two startup trims and no continuous GC churn.
+- **#图1 double title bar confirmed fixed**: `MainWindowFrameFix` keeps the non-maximized client rect covering the full window (`WM_NCCALCSIZE` returns full client), so no native caption/native resize-frame strip is rendered above the custom title bar while DWM shadow, native resize, Aero Snap, title-bar drag/double-click and native caption-button hit codes remain. Restored and maximized window verified single custom title bar.
+- **Issue regression (#1–#8)**: #1 native chrome + owned popup context/tab menus; #2/#3 tray left/double click idempotent show/activate + repeatable tray right-click menu; #4 UNC/SMB share navigation + home address bar; #5 folder-size calculation toggle + settings search; #6 dual-pane icon flicker fix; #7 external drag-out/Alt shortcut drops; #8 continuous Shift range selection + mouse marquee.
+- **Tests**: added `FileIndexWorkerClientOptions_DefaultIdleTimeout_IsAggressive`, `TrimMemory` worker-suspension assertion in the respawn test, and `Store_FolderSizeCache_IsRetainedAcrossRoutineTrimMemory`; updated routine TrimNow folder-size expectation. Full suite **1291 / 1291** pass; Release build 0 warnings / 0 errors; 30 headless screenshots zero diagnostics; installer verification recorded in `docs/releases/v0.21.2.md`.
+
 ## [0.21.1] - 2026-12-26
 
 **Halo patch: clickable Settings sheet border/scrollbar, readable Quick Access overflow label, and automatic update prompts with user choice.**
@@ -748,7 +762,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - No real Windows Shell icons, Shell context-menu extensions, default file-manager replacement, tray, installer or
   auto-update; single window only; Chinese UI only.
 
-[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/mrsealhh/awaf/compare/v0.21.2...HEAD
+[0.21.2]: https://github.com/mrsealhh/awaf/releases/tag/v0.21.2
 [0.21.1]: https://github.com/mrsealhh/awaf/releases/tag/v0.21.1
 [0.21.0]: https://github.com/mrsealhh/awaf/releases/tag/v0.21.0
 [0.20.3]: https://github.com/mrsealhh/awaf/releases/tag/v0.20.3

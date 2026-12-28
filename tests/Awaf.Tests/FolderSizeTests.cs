@@ -84,7 +84,30 @@ public sealed class FolderSizeTests
     }
 
     [Fact]
-    public async Task Store_FolderProperties_ShowsFolderSize()
+    public void Store_FolderSizeCache_IsRetainedAcrossRoutineTrimMemory()
+    {
+        using var ws = new TempWorkspace("folder-size-trim");
+        string data = ws.Dir("data");
+        ws.Write("data/Folder/a.txt", new string('x', 1024));
+        using var store = NewStore();
+        using var app = HeadlessApp.Start(store);
+        Assert.True(app.Navigate(data));
+        app.Pump(4);
+        var folder = store.CurrentRows.First(e => e.IsDirectory && e.Name == "Folder");
+        _ = store.SizeDisplay(folder);
+        Assert.True(app.WaitUntil(() => store.SizeDisplay(folder) == Formatting.Size(1024)));
+        int cachedBefore = store.FolderSizeCacheCount;
+        Assert.True(cachedBefore > 0);
+
+        // Routine trims must not drop folder-size results: dropping them rebuilds rows, re-scans every visible
+        // folder and re-triggers a trim in a loop.
+        store.TrimMemory();
+        Assert.Equal(cachedBefore, store.FolderSizeCacheCount);
+        Assert.Equal(Formatting.Size(1024), store.SizeDisplay(folder));
+    }
+
+    [Fact]
+    public void Store_FolderProperties_ShowsFolderSize()
     {
         using var ws = new TempWorkspace("folder-size-props");
         string data = ws.Dir("data");

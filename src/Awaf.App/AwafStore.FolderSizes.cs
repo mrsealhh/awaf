@@ -102,6 +102,7 @@ public sealed partial class AwafStore
             var result = await FolderSizeService.CalculateAsync(path, ct).ConfigureAwait(false);
             await SwitchToUiThread();
             if (_disposed) return;
+            bool drained;
             lock (_folderSizeGate)
             {
                 _folderSizeInFlight.Remove(path);
@@ -110,16 +111,25 @@ public sealed partial class AwafStore
                     StoreFolderSizeLocked(path, new FolderSizeCacheEntry(result.Bytes, result.Truncated, result.Errors.Count > 0 && result.FileCount == 0 && result.DirectoryCount == 0 && !result.Truncated));
                     FolderSizeVersion.Value++;
                 }
+                drained = _folderSizeInFlight.Count == 0;
             }
+            if (drained) SchedulePostUseMemoryTrim();
         }
         catch (OperationCanceledException)
         {
-            lock (_folderSizeGate) _folderSizeInFlight.Remove(path);
+            bool drained;
+            lock (_folderSizeGate)
+            {
+                _folderSizeInFlight.Remove(path);
+                drained = _folderSizeInFlight.Count == 0;
+            }
+            if (drained) SchedulePostUseMemoryTrim();
         }
         catch (Exception)
         {
             try { await SwitchToUiThread(); } catch { }
             if (_disposed) return;
+            bool drained;
             lock (_folderSizeGate)
             {
                 _folderSizeInFlight.Remove(path);
@@ -128,7 +138,9 @@ public sealed partial class AwafStore
                     StoreFolderSizeLocked(path, new FolderSizeCacheEntry(0, false, true));
                     FolderSizeVersion.Value++;
                 }
+                drained = _folderSizeInFlight.Count == 0;
             }
+            if (drained) SchedulePostUseMemoryTrim();
         }
         finally
         {

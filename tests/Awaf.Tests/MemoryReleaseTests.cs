@@ -267,12 +267,30 @@ public sealed class MemoryReleaseTests
             await client.StatusAsync();
             Assert.True(store.IsIndexWorkerProcessActive);
             Assert.NotEqual(secondPid, store.IndexWorkerProcessId);
+
+            // Any coalesced post-use trim (window deactivation, overlay close, pull-to-idle) also releases the worker.
+            int pidBeforeTrim = store.IndexWorkerProcessId!.Value;
+            int suspendedBeforeTrim = client.SuspendedCount;
+            store.TrimMemory(trimSearchIndex: false);
+            Assert.False(store.IsIndexWorkerProcessActive);
+            Assert.Equal(suspendedBeforeTrim + 1, client.SuspendedCount);
+            await client.StatusAsync();
+            Assert.True(store.IsIndexWorkerProcessActive);
+            Assert.NotEqual(pidBeforeTrim, store.IndexWorkerProcessId);
         }
         finally
         {
             RuntimeMemory.DetachStore(store);
             RuntimeMemory.ResetCoalesceForTests();
         }
+    }
+
+    [Fact]
+    public void FileIndexWorkerClientOptions_DefaultIdleTimeout_IsAggressive()
+    {
+        var options = new FileIndexWorkerClientOptions();
+        Assert.True(options.WorkerIdleTimeout > TimeSpan.Zero);
+        Assert.True(options.WorkerIdleTimeout <= TimeSpan.FromSeconds(10));
     }
 
     // ---- Tray idle -------------------------------------------------------------------------------------
@@ -475,6 +493,8 @@ public sealed class MemoryReleaseTests
                 if (task.Id == 1) await hold.Task.WaitAsync(ct);
             };
 
+            // Let async preview/folder-size post-load trims settle before snapshotting the counters.
+            Assert.True(await WaitUntilAsync(() => !store.Listing.Peek().Loading && !store.Preview.Peek().Loading && store.FolderSizeInFlightCount == 0));
             int requests = store.PostUseTrimRequestCount;
             int deferred = store.PostUseTrimDeferredCount;
             Task paste = store.PasteAsync();

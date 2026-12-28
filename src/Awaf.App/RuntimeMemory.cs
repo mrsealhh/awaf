@@ -53,6 +53,7 @@ public static class RuntimeMemory
     static Timer? s_startupTimer;
     static Timer? s_coalesceTimer;
     static Timer? s_diagnosticTimer;
+    static Timer? s_diagnosticSampleTimer;
     static int s_trimInProgress;
     static int s_trimCount;
     static int s_fullReleaseCount;
@@ -116,6 +117,7 @@ public static class RuntimeMemory
             if (s_startupTimer is not null) { try { s_startupTimer.Dispose(); } catch { } s_startupTimer = null; }
             if (s_coalesceTimer is not null) { try { s_coalesceTimer.Dispose(); } catch { } s_coalesceTimer = null; }
             if (s_diagnosticTimer is not null) { try { s_diagnosticTimer.Dispose(); } catch { } s_diagnosticTimer = null; }
+            if (s_diagnosticSampleTimer is not null) { try { s_diagnosticSampleTimer.Dispose(); } catch { } s_diagnosticSampleTimer = null; }
         }
         Volatile.Write(ref s_startupTrimScheduled, 0);
     }
@@ -256,7 +258,16 @@ public static class RuntimeMemory
                 else Volatile.Write(ref s_startupTrimScheduled, 0);
                 return;
             }
-            RequestTrim(delayMs: 0, coalesce: true, trimSearchIndex: false);
+            long last = Interlocked.Read(ref s_lastTrimTick);
+            int waitMs = 0;
+            if (last != 0)
+            {
+                long remaining = MemoryBudget.TrimCoalesceMs - (Environment.TickCount64 - last);
+                if (remaining > 0) waitMs = (int)Math.Min(remaining, MemoryBudget.TrimCoalesceMs);
+            }
+            // If a post-navigation trim just ran, wait out the coalesce window and retry instead of dropping the
+            // one-shot startup trim completely.
+            RequestTrim(delayMs: waitMs, coalesce: true, trimSearchIndex: false);
         }, null, delayMs, Timeout.Infinite);
         lock (s_gate)
         {
@@ -645,6 +656,7 @@ public static class RuntimeMemory
         {
             if (s_diagnosticTimer is not null) return;
             s_diagnosticTimer = new Timer(_ => AppendDiagnostic("settled"), null, 4000, Timeout.Infinite);
+            s_diagnosticSampleTimer = new Timer(_ => AppendDiagnostic("sample"), null, 5000, 5000);
         }
         AppendDiagnostic("attached");
     }

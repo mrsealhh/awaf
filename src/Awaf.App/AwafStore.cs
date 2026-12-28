@@ -1498,6 +1498,7 @@ public sealed partial class AwafStore : IDisposable
         catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
         if (generation != _previewGeneration || _disposed) return;
         Preview.Value = new PreviewTargetState(data, false, path);
+        SchedulePostUseMemoryTrim();
     }
 
     public void TogglePreview()
@@ -1577,6 +1578,7 @@ public sealed partial class AwafStore : IDisposable
         catch (Exception ex) { data = new PreviewData(path, Path.GetFileName(path), PreviewKind.Error, FileKind.Other, 0, DateTime.MinValue, DateTime.MinValue, Message: ex.Message); }
         if (generation != _quickGeneration || _disposed) return;
         QuickLook.Value = new PreviewTargetState(data, false, path);
+        SchedulePostUseMemoryTrim();
     }
 
     public void QuickLookStep(int delta)

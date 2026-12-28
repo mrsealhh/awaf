@@ -448,7 +448,7 @@ public sealed class RuntimeMemoryTests
     }
 
     [Fact]
-    public void RuntimeMemory_TrimNow_ClearsFolderSizeCache()
+    public void RuntimeMemory_RoutineTrimNow_RetainsFolderSizeCache_ExplicitReleaseClearsIt()
     {
         using var ws = new TempWorkspace("runtime-trim-folders");
         string data = ws.Dir("data");
@@ -466,9 +466,16 @@ public sealed class RuntimeMemoryTests
             var folder = store.CurrentRows.First(e => e.IsDirectory && e.Name == "Folder");
             Assert.True(app.WaitUntil(() => { _ = store.SizeDisplay(folder); return store.FolderSizeCacheCount == 1; }));
             Assert.True(RuntimeMemory.TrimNow(aggressive: false, trimSearchIndex: false, coalesce: false));
-            Assert.Equal(0, store.FolderSizeCacheCount);
+            // Routine coalesced trims keep the tiny folder-size results: dropping them makes visible rows rescans
+            // every folder and schedule another trim, creating a scan/GC feedback loop.
+            Assert.Equal(1, store.FolderSizeCacheCount);
             Assert.Equal(0, store.FolderSizeInFlightCount);
             Assert.Equal(0, app.ErrorCount);
+
+            // Explicit release and tray idle still drop folder-size results with the rest of the caches.
+            store.ReleaseMemoryNow();
+            Assert.Equal(0, store.FolderSizeCacheCount);
+            Assert.Equal(0, store.FolderSizeInFlightCount);
         }
         finally { RuntimeMemory.ResetCoalesceForTests(); }
     }

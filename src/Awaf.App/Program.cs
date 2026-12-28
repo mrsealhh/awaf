@@ -470,7 +470,8 @@ public sealed class AwafDesktopApplication : Application
         // First frame is on screen: ensure the single-instance listener is up and start the tray shortly after paint.
         StartSingleInstanceServer();
         _trayController?.Schedule(120);
-        _store.PrewarmIndexWorker();
+        // Memory policy: do not auto-spawn the index worker at startup. Index snapshots stay persisted on disk and
+        // the worker starts lazily on the first Quick Search request, then is released when the query finishes.
     }
 
     void OnWindowReady()

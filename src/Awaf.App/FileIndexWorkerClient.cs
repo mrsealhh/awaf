@@ -34,7 +34,7 @@ public sealed class FileIndexWorkerClientOptions
     /// Idle time with no active request before the worker session is shut down and its process released.
     /// Zero disables idle shutdown. The next request lazily respawns a worker from the persisted index files.
     /// </summary>
-    public TimeSpan WorkerIdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+    public TimeSpan WorkerIdleTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     public void Validate()
     {

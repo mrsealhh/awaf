@@ -298,11 +298,12 @@ public sealed partial class AwafStore
         }
         CancelPendingShellIcons();
         ReleaseArchiveCaches();
-        InvalidateFolderSizes();
         ReleaseOperationJournalSnapshots();
         TrimTaskHistoryPayloads();
         _listingCache.Clear();
         if (trimSearchIndex) FileIndexService.TrimIndexCache(0);
+        // Any coalesced release also stops the isolated index worker: it respawns lazily from the persisted index.
+        try { SuspendIndexWorker(); } catch { }
     }
 
     /// <summary>Clears cached preview images and archive temp cache entries when navigating away from a folder.</summary>

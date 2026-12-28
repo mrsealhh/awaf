@@ -38,11 +38,14 @@ public sealed partial class AwafStore
         // PostToUi marshals to the UI thread (queues until the host is registered) so views never mutate off-thread.
         PostToUi(() =>
         {
+            ShellIconLoader? activeLoader;
             lock (_shellIconLoaderGate)
             {
                 if (_disposed || _shellIconLoader is null || _shellIconLoader.IsDisposed) return;
+                activeLoader = _shellIconLoader;
             }
             ShellIconVersion.Value++;
+            if (activeLoader.PendingCount == 0) SchedulePostUseMemoryTrim();
         });
     }
 

@@ -149,6 +149,7 @@ public sealed partial class AwafStore
 
         try { ClearThumbnails(); } catch { }
         try { SuspendIndexWorker(); } catch { }
+        try { InvalidateFolderSizes(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
         bool trimmed = false;
         try { trimmed = RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false, releaseAll: true); } catch { }
@@ -203,6 +204,7 @@ public sealed partial class AwafStore
         try { SuspendBackdropForTrayIdleCore(); } catch { }
         try { ClearThumbnails(); } catch { }
         try { SuspendIndexWorker(); } catch { }
+        try { InvalidateFolderSizes(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
         try { RuntimeMemory.TrimNow(aggressive: true, trimSearchIndex: true, coalesce: false, releaseAll: true); } catch { }
     }

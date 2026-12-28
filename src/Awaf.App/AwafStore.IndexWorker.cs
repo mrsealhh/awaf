@@ -294,6 +294,9 @@ public sealed partial class AwafStore
                     catch (Exception ex) when (ex is not OutOfMemoryException) { AppPaths.Log("index-worker-prewarm", ex); }
                 }
                 await client.TrimMemoryAsync().ConfigureAwait(false);
+                // Prewarm is only a transient refresher: release the worker process immediately so an idle/restored
+                // session never keeps a second process's memory resident.
+                try { client.SuspendForMemory(); } catch { }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
