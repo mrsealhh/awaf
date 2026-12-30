@@ -136,6 +136,22 @@ public sealed class FilenameIndex
             nameChars * sizeof(char);
     }
 
+    // O(1) freshness bump: shares the immutable entries and normalized-name buffers instead of copying/reindexing
+    // millions of entries when an incremental catch-up had no actual file-system changes.
+    FilenameIndex(FilenameIndex source, DateTime builtAtUtc)
+    {
+        Root = source.Root;
+        BuiltAtUtc = builtAtUtc;
+        Truncated = source.Truncated;
+        DirectoriesScanned = source.DirectoriesScanned;
+        _entries = source._entries;
+        _normalizedNames = source._normalizedNames;
+        _nameOffsets = source._nameOffsets;
+        _estimatedMemoryBytes = source._estimatedMemoryBytes;
+    }
+
+    public FilenameIndex Touch(DateTime builtAtUtc) => new(this, builtAtUtc);
+
     /// <summary>
     /// Creates an immutable in-memory index snapshot directly from entries (for tests, tools and synthetic benchmarks).
     /// The input list is copied; <paramref name="root"/> is stored as given.
@@ -196,6 +212,11 @@ public sealed class FilenameIndex
         ArgumentNullException.ThrowIfNull(delta);
         if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
         if (directoriesScanned is < 0) throw new ArgumentOutOfRangeException(nameof(directoriesScanned));
+        if (delta.Removals.Count == 0 && delta.Upserts.Count == 0 && truncated is null && directoriesScanned is null &&
+            maxEntries >= _entries.Length)
+        {
+            return Touch(builtAtUtc ?? DateTime.UtcNow);
+        }
 
         var removed = new HashSet<IndexEntryKey>(IndexEntryKeyComparer.Instance);
         foreach (var key in delta.Removals)

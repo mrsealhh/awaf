@@ -236,6 +236,9 @@ public sealed class MemoryReleaseTests
         };
         using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
             indexDirectory: indexDir, indexWorkerOptions: options);
+        // Exercise the legacy low-memory mode explicitly (resident fast-search is the default).
+        store.ToggleKeepIndexResident();
+        Assert.False(store.KeepIndexResident.Peek());
         try
         {
             var client = store.GetIndexWorkerClient();
@@ -277,6 +280,67 @@ public sealed class MemoryReleaseTests
             await client.StatusAsync();
             Assert.True(store.IsIndexWorkerProcessActive);
             Assert.NotEqual(pidBeforeTrim, store.IndexWorkerProcessId);
+        }
+        finally
+        {
+            RuntimeMemory.DetachStore(store);
+            RuntimeMemory.ResetCoalesceForTests();
+        }
+    }
+
+    [Fact]
+    public async Task ResidentIndexMode_DefaultKeepsWorkerAcrossRoutineTrim_AndDisablingReleasesIt()
+    {
+        string? exe = FindAwafExecutable();
+        if (exe is null) return;
+
+        using var ws = new TempWorkspace("mem-resident-worker");
+        ResetRuntime();
+        string indexDir = ws.Dir("index");
+        var options = new FileIndexWorkerClientOptions
+        {
+            Worker = new IndexWorkerOptions
+            {
+                IndexDirectory = indexDir,
+                Ttl = TimeSpan.FromMinutes(10),
+                EnableWatchers = false,
+                IdleTrim = TimeSpan.Zero,
+            },
+            WorkerPath = exe,
+            RequestTimeout = TimeSpan.FromSeconds(10),
+            SearchTimeout = TimeSpan.FromSeconds(30),
+            WorkerIdleTimeout = TimeSpan.FromSeconds(30),
+        };
+        using var store = new AwafStore(persist: false, restoreSession: false, autoLoad: false,
+            indexDirectory: indexDir, indexWorkerOptions: options);
+        try
+        {
+            Assert.True(store.KeepIndexResident.Peek());
+            Assert.Equal(TimeSpan.Zero, options.WorkerIdleTimeout);
+            var client = store.GetIndexWorkerClient();
+            Assert.NotNull(client);
+            await client!.StatusAsync();
+            Assert.True(store.IsIndexWorkerProcessActive);
+            int pid = store.IndexWorkerProcessId!.Value;
+
+            // Routine trims keep the resident worker (and its in-memory index) alive.
+            store.TrimMemory(trimSearchIndex: false);
+            Assert.True(store.IsIndexWorkerProcessActive);
+            Assert.Equal(pid, store.IndexWorkerProcessId);
+
+            // Explicit memory release still stops it.
+            store.ReleaseMemoryNow();
+            Assert.False(store.IsIndexWorkerProcessActive);
+
+            await client.StatusAsync();
+            Assert.True(store.IsIndexWorkerProcessActive);
+            // Disabling the setting releases the worker immediately and restores idle discard.
+            int pid2 = store.IndexWorkerProcessId!.Value;
+            store.ToggleKeepIndexResident();
+            Assert.False(store.KeepIndexResident.Peek());
+            Assert.False(store.IsIndexWorkerProcessActive);
+            Assert.Equal(TimeSpan.FromSeconds(10), options.WorkerIdleTimeout);
+            Assert.NotEqual(pid2, pid);
         }
         finally
         {

@@ -812,6 +812,16 @@ public static class NtfsUsnIndex
                 return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, reason, null, null);
             if (!EvaluateCheckpoint(state.NextUsn, state.JournalId, journal, out string? rebuildReason))
                 return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, rebuildReason, null, null);
+            if (journal.NextUsn <= state.NextUsn)
+            {
+                // No new USN records: O(1) freshness bump instead of copying/reindexing two million entries.
+                long nowTicks = DateTime.UtcNow.Ticks;
+                return new UsnSyncResult(
+                    UsnOpenStatus.Ok,
+                    null,
+                    snapshot.Touch(DateTime.UtcNow),
+                    state.WithCheckpoint(state.NextUsn, nowTicks));
+            }
 
             var nextState = new UsnState(state);
             var applier = new UsnDeltaApplier(nextState.Entries);
@@ -1075,6 +1085,22 @@ public sealed class UsnState
         SyncedAtUtcTicks = other.SyncedAtUtcTicks;
         Entries = new Dictionary<ulong, IndexEntry>(other.Entries);
     }
+
+    UsnState(string root, ulong journalId, long nextUsn, long syncedAtUtcTicks, Dictionary<ulong, IndexEntry> sharedEntries)
+    {
+        Root = root;
+        JournalId = journalId;
+        NextUsn = nextUsn;
+        SyncedAtUtcTicks = syncedAtUtcTicks;
+        Entries = sharedEntries;
+    }
+
+    /// <summary>
+    /// O(1) checkpoint advance sharing the immutable-in-practice FileId map. Callers never mutate a shared map:
+    /// incremental updates always copy it into a fresh <see cref="UsnState"/> before applying deltas.
+    /// </summary>
+    public UsnState WithCheckpoint(long nextUsn, long syncedAtUtcTicks) =>
+        new(Root, JournalId, nextUsn, syncedAtUtcTicks, Entries);
 
     public string Root { get; }
     public ulong JournalId { get; set; }

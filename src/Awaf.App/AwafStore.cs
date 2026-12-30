@@ -80,6 +80,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> ReduceMotion { get; } = new(false);
     public State<bool> SingleClickOpen { get; } = new(false);
     public State<bool> ComputeFolderSizes { get; } = new(true);
+    public State<bool> KeepIndexResident { get; } = new(true);
     public State<string> SettingsQuery { get; } = new("");
     public State<string> SettingsCategory { get; } = new("appearance");
     public static readonly string[] SettingsCategoryIds = ["appearance", "browsing", "window", "ai", "index", "shortcuts"];
@@ -251,6 +252,7 @@ public sealed partial class AwafStore : IDisposable
         StartupTrace.Mark("store-start");
         _ = LoadActiveTabAsync(_startupSelectPath);
         if (DualPaneEnabled.Peek()) _ = EnsureSecondaryLoadedAsync();
+        if (_indexWorkerOptions is not null && KeepIndexResident.Peek()) PrewarmIndexWorker();
         if (_checkUpdatesOnStart && AutoCheckUpdates.Peek()) ScheduleStartupUpdateCheck();
     }
 
@@ -276,6 +278,8 @@ public sealed partial class AwafStore : IDisposable
         ReduceMotion.Value = s.ReduceMotion;
         SingleClickOpen.Value = s.SingleClickOpen;
         ComputeFolderSizes.Value = s.ComputeFolderSizes;
+        KeepIndexResident.Value = s.KeepIndexResident;
+        ApplyIndexResidentPolicy();
         AutoCheckUpdates.Value = s.AutoCheckUpdates;
         SkippedUpdateVersion.Value = string.IsNullOrWhiteSpace(s.SkippedUpdateVersion) ? null : s.SkippedUpdateVersion.Trim();
         ViewMode.Value = ParseViewMode(s.DefaultView);
@@ -353,6 +357,7 @@ public sealed partial class AwafStore : IDisposable
             ReduceMotion = ReduceMotion.Peek(),
             SingleClickOpen = SingleClickOpen.Peek(),
             ComputeFolderSizes = ComputeFolderSizes.Peek(),
+            KeepIndexResident = KeepIndexResident.Peek(),
             AutoCheckUpdates = AutoCheckUpdates.Peek(),
             SkippedUpdateVersion = SkippedUpdateVersion.Peek(),
             RestoreSession = true,
@@ -1992,8 +1997,19 @@ public sealed partial class AwafStore : IDisposable
         {
             bool hidden = ShowHidden.Peek();
             var progress = new SearchIndexProgress(p => OnSearchIndexProgress(state, generation, p));
-            outcome = await FileIndexService.SearchUsingIndexAsync(
-                state.Root, state.Query, hidden, maxResults: 1000, progress: progress, ct: ct, indexDirectory: _searchIndexDirectory).ConfigureAwait(false);
+            if (_indexWorkerOptions is not null && GetIndexWorkerClient() is { } workerClient)
+            {
+                // Route current-folder search through the same resident worker as Quick Search so opening Ctrl+F
+                // repeatedly reuses the in-memory index (with watcher updates) instead of rebuilding it per query.
+                IndexWorkerSearchResult detailed = await workerClient.SearchDetailedAsync(
+                    state.Root, state.Query, hidden, maxResults: 1000, progress, ct).ConfigureAwait(false);
+                outcome = detailed.Outcome;
+            }
+            else
+            {
+                outcome = await FileIndexService.SearchUsingIndexAsync(
+                    state.Root, state.Query, hidden, maxResults: 1000, progress: progress, ct: ct, indexDirectory: _searchIndexDirectory).ConfigureAwait(false);
+            }
             await SwitchToUiThread();
         }
         catch (OperationCanceledException) { return; }

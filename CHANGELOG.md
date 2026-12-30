@@ -3,6 +3,19 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.4] - 2026-12-30
+
+**Halo patch: resident fast-search index worker, zero synchronous index saves on the query path, O(1) no-change USN catch-up and current-folder search reuse.**
+
+### Fixed / Changed
+
+- **Resident search index setting (default ON)**: 设置 → 索引与搜索诊断 → 「保持搜索索引常驻（极速搜索）」 keeps the isolated index worker alive after Quick Search closes, across routine trims and tray idle; explicit 「释放内存」 still stops it, and the toggle restores use-and-discard + 10 s idle shutdown immediately. Resident cache budget is 8 roots / 1.5 GB so global and folder searches do not evict each other.
+- **No index serialization on the query path**: stale/truncated catch-up still runs before answering, but incremental snapshots are now persisted asynchronously with a per-root ~10 s debounce instead of synchronously saving 100+ MB index + USN sidecar (~2.2 s) per search. First builds and truncated rebuilds still persist synchronously once.
+- **O(1) no-change catch-up**: `NtfsUsnIndex.TrySyncIncremental` returns a `Touch`ed snapshot sharing entries/normalized-name buffers when `NextUsn` did not advance; `FilenameIndex.ApplyDelta` fast-paths empty deltas. Watch-validated snapshots stay fresh past TTL while the watcher is healthy and get fast incremental dirty-folder merges before queries.
+- **Current-folder search reuses the worker**: `CommitSearch` / `RunSearchAsync` now routes Ctrl+F recursive searches through the same resident index worker when available, falling back to `FileIndexService` in test/headless setups.
+- **Measured**: on `F:\` (~1.96M entries, USN) repeated warm queries return in **31–38 ms** including 50 results (all 12 `feedback_management.sql` copies), versus 5–18 s per stale search before. First warm-up remains a one-time cost per session.
+- **Tests**: added `Engine_WarmRefreshFalseLoadsPersistedSnapshotWithoutRebuild` and `ResidentIndexMode_DefaultKeepsWorkerAcrossRoutineTrim_AndDisablingReleasesIt`; index/memory/search related 80/80 pass; full 1294 run had 1292 pass with two load-sensitive headless UI timing tests that pass individually. Release NativeAOT build 0 warnings / 0 errors; installer/portable `0.21.4.0` verified.
+
 ## [0.21.3] - 2026-12-30
 
 **Halo patch: never answer search from a stale or truncated filename index.**

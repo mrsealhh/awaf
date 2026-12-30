@@ -148,7 +148,7 @@ public sealed partial class AwafStore
         long heapBefore = SafeManagedHeapBytes();
 
         try { ClearThumbnails(); } catch { }
-        try { SuspendIndexWorker(); } catch { }
+        try { SuspendIndexWorker(force: true); } catch { }
         try { InvalidateFolderSizes(); } catch { }
         try { TrimMemory(trimSearchIndex: true); } catch { }
         bool trimmed = false;

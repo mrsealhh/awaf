@@ -1297,7 +1297,7 @@ public sealed partial class SettingsOverlay : Component
         aiNodes.Add(FilterCustomSection(BuildAgentIntegrationSection(store),
             "AI 集成", "MCP", "Claude", "Codex", "Cursor", "Gemini", "Skill", "Broker", "审批", "权限", "审计", "客户端"));
         indexNodes.Add(FilterCustomSection(BuildIndexDiagnosticsSection(store),
-            "索引", "搜索诊断", "USN", "MFT", "扫描", "工作进程", "缓存", "Index", "Diagnostics"));
+            "索引", "搜索诊断", "USN", "MFT", "扫描", "工作进程", "缓存", "极速", "常驻", "内存", "Index", "Diagnostics"));
 
         // Remappable keyboard shortcuts
         shortcutNodes.Add(FilterCustomSection(BuildShortcutsSection(store),

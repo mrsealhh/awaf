@@ -254,7 +254,12 @@ public sealed class IndexWorkerTests
         Assert.DoesNotContain(second.Outcome.Hits, h => h.Entry.Name == "remove.txt");
         Assert.DoesNotContain(second.Outcome.Hits, h => h.Entry.Name == "keep.txt");
 
-        // Persisted snapshot was replaced atomically with the refreshed entries.
+        // Persisted snapshot is replaced atomically in the background (query path never waits for the ~2 s save).
+        await WaitUntilAsync(() =>
+        {
+            var current = FilenameIndex.TryLoad(root, indexDir, out _);
+            return current is not null && current.Entries.Any(e => e.Name == "added.txt");
+        }, timeoutMs: 15000);
         var persisted = FilenameIndex.TryLoad(root, indexDir, out string loadError);
         Assert.NotNull(persisted);
         Assert.Equal("", loadError);
@@ -313,6 +318,35 @@ public sealed class IndexWorkerTests
         Assert.Contains(result.Outcome.Hits, h => h.Entry.Name == "needle.txt");
         Assert.False(result.Index.Truncated);
         Assert.False(result.Outcome.Truncated);
+    }
+
+    [Fact]
+    public async Task Engine_WarmRefreshFalseLoadsPersistedSnapshotWithoutRebuild()
+    {
+        using var ws = new TempWorkspace("idx-warm");
+        MakeTree(ws);
+        string root = ws.Dir("data");
+        string indexDir = ws.Dir("index");
+        var built = FilenameIndex.Build(root);
+        built.Save(indexDir);
+        DateTime originalBuiltAt = built.BuiltAtUtc;
+
+        using var engine = new IndexWorkerEngine(new IndexWorkerOptions
+        {
+            IndexDirectory = indexDir,
+            EnableWatchers = false,
+            EnableUsn = false,
+            IdleTrim = TimeSpan.Zero,
+        });
+        var warmed = await engine.RefreshAsync(root, full: false);
+        Assert.True(warmed.Index.Loaded);
+        Assert.False(warmed.Index.Refreshing);
+        Assert.Equal(built.EntryCount, warmed.Index.EntryCount);
+        Assert.Equal(originalBuiltAt, FilenameIndex.TryLoad(root, indexDir, out _)!.BuiltAtUtc);
+
+        var result = await engine.SearchAsync(root, "photo");
+        Assert.True(result.Outcome.FromIndex);
+        Assert.Contains(result.Outcome.Hits, h => h.Entry.Name == "photo.png");
     }
 
     [Fact]
@@ -502,6 +536,12 @@ public sealed class IndexWorkerTests
 
         var second = await engine.SearchAsync(root, "two");
         Assert.Contains(second.Outcome.Hits, h => h.Entry.Name == "two.txt");
+        // Watcher-driven refreshes persist in the background (debounced), so wait for the snapshot file to catch up.
+        await WaitUntilAsync(() =>
+        {
+            var current = FilenameIndex.TryLoad(root, indexDir, out _);
+            return current is not null && current.Entries.Any(e => e.Name == "two.txt");
+        }, timeoutMs: 15000);
         var persisted = FilenameIndex.TryLoad(root, indexDir, out string error);
         Assert.NotNull(persisted);
         Assert.Equal("", error);

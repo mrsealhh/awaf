@@ -20,6 +20,8 @@ public sealed class IndexWorkerEngine : IDisposable
     readonly Dictionary<string, int> _pendingRefreshCounts = new(StringComparer.OrdinalIgnoreCase);
     readonly Queue<RefreshJob> _refreshQueue = new();
     readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, byte> _persistQueued = new(StringComparer.OrdinalIgnoreCase);
+    readonly object _persistGate = new();
     readonly AutoResetEvent _refreshSignal = new(false);
     readonly CancellationTokenSource _disposeCts = new();
     readonly Timer? _idleTimer;
@@ -63,12 +65,16 @@ public sealed class IndexWorkerEngine : IDisposable
         public string? UsnUnavailableReason;
         public long LastUsnSyncTicks;
         public string? CacheWarning;
+        public long LastValidatedTicks;
+        public long WatcherStartedTicks;
+        public long LastPersistTicks;
     }
 
     sealed class RefreshJob
     {
         public required string Root;
         public bool Full;
+        public bool Persist = true;
         public required bool Background;
         public required TaskCompletionSource<IndexWorkerRefreshResult> Completion;
         public required CancellationTokenSource Cancellation;
@@ -147,6 +153,7 @@ public sealed class IndexWorkerEngine : IDisposable
 
         FilenameIndex? index = null;
         bool builtInThisCall = false;
+        bool requiresInitialValidation = false;
         lock (_gate)
         {
             if (_roots.TryGetValue(fullRoot, out var existing) && existing.Index is not null)
@@ -208,10 +215,15 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.UsnUnavailableReason = loadedUsn is not null ? null : usnReason;
                             runtime.LastUsnSyncTicks = loadedUsn?.SyncedAtUtcTicks ?? 0;
                             runtime.LastUsedTick = Environment.TickCount64;
+                            runtime.LastValidatedTicks = 0;
                             StartWatcherLocked(runtime);
                             EnforceCacheLimitsLocked();
                         }
                         index = loaded;
+                        // A persisted snapshot was produced before this process started its watcher; validate it once
+                        // against the live journal/watcher before trusting it. With a USN sidecar this is an O(1)
+                        // empty-journal check when nothing changed.
+                        requiresInitialValidation = true;
                     }
                     else
                     {
@@ -288,36 +300,40 @@ public sealed class IndexWorkerEngine : IDisposable
                         ct.ThrowIfCancellationRequested();
                         bool saved = false;
                         string? saveError = null;
-                        try
+                        lock (_persistGate)
                         {
-                            built.Save(_options.IndexDirectory);
-                            saved = true;
-                            if (builtUsn is not null)
+                            try
                             {
-                                try
+                                built.Save(_options.IndexDirectory);
+                                saved = true;
+                                if (builtUsn is not null)
                                 {
-                                    builtUsn.Save(_options.IndexDirectory);
+                                    try
+                                    {
+                                        builtUsn.Save(_options.IndexDirectory);
+                                    }
+                                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                                    {
+                                        UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
+                                        saveError = "USN 状态保存失败：" + ex.Message;
+                                    }
                                 }
-                                catch (Exception ex) when (ex is not OutOfMemoryException)
+                                else
                                 {
                                     UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
-                                    saveError = "USN 状态保存失败：" + ex.Message;
                                 }
                             }
-                            else
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
                             {
-                                UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
+                                saveError = "索引保存失败：" + ex.Message;
                             }
-                        }
-                        catch (Exception ex) when (ex is not OutOfMemoryException)
-                        {
-                            saveError = "索引保存失败：" + ex.Message;
                         }
                         lock (_gate)
                         {
                             var runtime = GetOrCreateRuntimeLocked(fullRoot);
                             runtime.Index = built;
                             runtime.Persisted = saved;
+                            if (saved) runtime.LastPersistTicks = Environment.TickCount64;
                             runtime.LastError = saveError;
                             runtime.CacheWarning = null;
                             runtime.Usn = builtUsn;
@@ -325,7 +341,9 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.UsnUnavailableReason = builtUsn is not null ? null : usnUnavailableReason;
                             runtime.LastUsnSyncTicks = builtUsn?.SyncedAtUtcTicks ?? 0;
                             runtime.LastUsedTick = Environment.TickCount64;
+                            runtime.LastValidatedTicks = 0;
                             StartWatcherLocked(runtime);
+                            runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
                             EnforceCacheLimitsLocked();
                         }
                         index = built;
@@ -340,16 +358,31 @@ public sealed class IndexWorkerEngine : IDisposable
         }
 
         ct.ThrowIfCancellationRequested();
-        bool stale = !builtInThisCall && (index.Truncated || !index.IsFresh(DateTime.UtcNow, _options.Ttl));
+        bool watcherFresh = false;
+        bool watcherUnvalidated = false;
+        bool dirtyOnly = false;
+        lock (_gate)
+        {
+            if (_roots.TryGetValue(fullRoot, out var runtime) && runtime.Index is not null)
+            {
+                dirtyOnly = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count > 0;
+                watcherUnvalidated = runtime.Watcher is not null && runtime.LastValidatedTicks == 0;
+                watcherFresh = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count == 0 &&
+                    runtime.LastValidatedTicks > 0 && runtime.LastValidatedTicks >= runtime.WatcherStartedTicks &&
+                    ReferenceEquals(runtime.Index, index);
+            }
+        }
+        bool stale = !builtInThisCall && (requiresInitialValidation || watcherUnvalidated || dirtyOnly || index.Truncated ||
+            !(index.IsFresh(DateTime.UtcNow, _options.Ttl) || watcherFresh));
         if (stale)
         {
             // Correctness over fast-but-wrong: a stale, truncated or partial snapshot must never be presented as
-            // the final answer ("no matches") while a background refresh is still running. That is especially
-            // harmful right after files were created outside the app or when a legacy scan snapshot was cut off.
-            // Catch up first (USN journal delta when available, otherwise full rebuild/scan) and then search it.
+            // the final answer ("no matches") while a refresh is still running. With a resident worker the USN
+            // sidecar makes this catch-up incremental and the engine skips synchronous disk persistence (the
+            // snapshot is saved on a background thread), so normal queries stay in the ~100 ms index-scan range.
             try
             {
-                RefreshAsync(fullRoot, full: true, progress, ct).GetAwaiter().GetResult();
+                RefreshForSearchAsync(fullRoot, full: !dirtyOnly, progress, ct).GetAwaiter().GetResult();
                 lock (_gate)
                 {
                     if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
@@ -385,11 +418,30 @@ public sealed class IndexWorkerEngine : IDisposable
     // ---- Refresh ---------------------------------------------------------------------------------------
 
     /// <summary>Requests a refresh for <paramref name="root"/> and waits for that refresh job to finish.</summary>
-    public async Task<IndexWorkerRefreshResult> RefreshAsync(
+    public Task<IndexWorkerRefreshResult> RefreshAsync(
         string root,
         bool full = true,
         IProgress<IndexBuildProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        EnqueueRefreshAsync(root, full, progress, persist: true, ct);
+
+    /// <summary>
+    /// Query-path catch-up: refresh the in-memory snapshot but defer the multi-second persistence of the index and
+    /// USN sidecar to a background task so opening search stays fast.
+    /// </summary>
+    Task<IndexWorkerRefreshResult> RefreshForSearchAsync(
+        string root,
+        bool full,
+        IProgress<IndexBuildProgress>? progress,
+        CancellationToken ct) =>
+        EnqueueRefreshAsync(root, full, progress, persist: false, ct);
+
+    async Task<IndexWorkerRefreshResult> EnqueueRefreshAsync(
+        string root,
+        bool full,
+        IProgress<IndexBuildProgress>? progress,
+        bool persist,
+        CancellationToken ct)
     {
         ThrowIfDisposed();
         string fullRoot = PathUtil.NormalizeOrThrow(root);
@@ -398,6 +450,7 @@ public sealed class IndexWorkerEngine : IDisposable
         {
             Root = fullRoot,
             Full = full,
+            Persist = persist,
             Background = false,
             Completion = new TaskCompletionSource<IndexWorkerRefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously),
             Cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token),
@@ -457,6 +510,7 @@ public sealed class IndexWorkerEngine : IDisposable
             {
                 Root = root,
                 Full = false,
+                Persist = false,
                 Background = true,
                 Completion = new TaskCompletionSource<IndexWorkerRefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously),
                 Cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token),
@@ -562,6 +616,7 @@ public sealed class IndexWorkerEngine : IDisposable
 
             if (noop)
             {
+                if (!job.Full) WarmLoadPersisted(job.Root);
                 FinishRefreshJob(job);
                 job.Completion.TrySetResult(new IndexWorkerRefreshResult(GetState(job.Root), false));
                 return;
@@ -575,7 +630,7 @@ public sealed class IndexWorkerEngine : IDisposable
 
             if (doFull)
             {
-                state = RefreshFull(job, snapshot, usnState);
+                state = RefreshFull(job, snapshot, usnState, persist: job.Persist);
             }
             else if (snapshot is not null && (dirtyFolders.Length > 0 || usnState is not null))
             {
@@ -621,6 +676,66 @@ public sealed class IndexWorkerEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Loads a persisted snapshot + USN sidecar into the worker cache without rebuilding or validating it (used by
+    /// warm-up). The first query still catches up/validates before answering.
+    /// </summary>
+    void WarmLoadPersisted(string root)
+    {
+        SemaphoreSlim gate = _rootGates.GetOrAdd(root, static _ => new SemaphoreSlim(1, 1));
+        if (!gate.Wait(0)) return;
+        try
+        {
+            lock (_gate)
+            {
+                if (_disposed != 0 || (_roots.TryGetValue(root, out var existing) && existing.Index is not null)) return;
+            }
+            FilenameIndex? loaded = null;
+            try { loaded = FilenameIndex.TryLoad(root, _options.IndexDirectory, out _); }
+            catch { loaded = null; }
+            if (loaded is null) return;
+            UsnState? loadedUsn = null;
+            string? usnReason = null;
+            if (!_options.EnableUsn)
+            {
+                usnReason = "已通过 --no-usn 禁用。";
+            }
+            else if (NtfsUsnIndex.IsCandidateRoot(root, out string candidateReason))
+            {
+                loadedUsn = UsnState.TryLoad(root, _options.IndexDirectory, out string usnLoadError);
+                usnReason = loadedUsn is null
+                    ? (string.IsNullOrEmpty(usnLoadError) ? "USN 状态文件不可用。" : usnLoadError)
+                    : null;
+            }
+            else
+            {
+                usnReason = candidateReason;
+            }
+            lock (_gate)
+            {
+                if (_disposed != 0) return;
+                var runtime = GetOrCreateRuntimeLocked(root);
+                if (runtime.Index is not null) return;
+                runtime.Index = loaded;
+                runtime.Persisted = true;
+                runtime.LastError = null;
+                runtime.CacheWarning = null;
+                runtime.Usn = loadedUsn;
+                runtime.UsnAvailable = loadedUsn is not null;
+                runtime.UsnUnavailableReason = loadedUsn is not null ? null : usnReason;
+                runtime.LastUsnSyncTicks = loadedUsn?.SyncedAtUtcTicks ?? 0;
+                runtime.LastUsedTick = Environment.TickCount64;
+                runtime.LastValidatedTicks = 0;
+                StartWatcherLocked(runtime);
+                EnforceCacheLimitsLocked();
+            }
+        }
+        finally
+        {
+            try { gate.Release(); } catch { }
+        }
+    }
+
     void RestoreDirtyFolders(string root, bool wasFull, string[] dirtyFolders)
     {
         // Only incremental jobs clear a dirty set they did not finish; restore it so a cancelled/failed update is
@@ -634,7 +749,7 @@ public sealed class IndexWorkerEngine : IDisposable
         }
     }
 
-    IndexRootState RefreshFull(RefreshJob job, FilenameIndex? previousIndex = null, UsnState? previousUsn = null, bool allowIncremental = true)
+    IndexRootState RefreshFull(RefreshJob job, FilenameIndex? previousIndex = null, UsnState? previousUsn = null, bool allowIncremental = true, bool persist = true)
     {
         var progress = WrapProgress(job.Root, job.Progress);
         CancellationToken ct = job.Cancellation.Token;
@@ -698,32 +813,39 @@ public sealed class IndexWorkerEngine : IDisposable
         ct.ThrowIfCancellationRequested();
         bool saved = false;
         string? saveError = null;
-        if (job.Generation == Volatile.Read(ref _trimGeneration))
+        // First-time or truncated rebuilds persist synchronously so a follow-up launch does not rebuild again.
+        // Query-time incremental catch-up persists off the query path in the background instead of stalling search
+        // for the ~2 s it takes to serialize a 150 MB index + USN sidecar.
+        bool saveNow = persist || previousIndex is null || previousIndex.Truncated;
+        if (saveNow && job.Generation == Volatile.Read(ref _trimGeneration))
         {
-            try
+            lock (_persistGate)
             {
-                built.Save(_options.IndexDirectory);
-                saved = true;
-                if (newUsn is not null)
+                try
                 {
-                    try
+                    built.Save(_options.IndexDirectory);
+                    saved = true;
+                    if (newUsn is not null)
                     {
-                        newUsn.Save(_options.IndexDirectory);
+                        try
+                        {
+                            newUsn.Save(_options.IndexDirectory);
+                        }
+                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        {
+                            UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                            saveError = "USN 状态保存失败：" + ex.Message;
+                        }
                     }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    else
                     {
                         UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
-                        saveError = "USN 状态保存失败：" + ex.Message;
                     }
                 }
-                else
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                    saveError = "索引保存失败：" + ex.Message;
                 }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                saveError = "索引保存失败：" + ex.Message;
             }
         }
         IndexRootState state;
@@ -741,7 +863,8 @@ public sealed class IndexWorkerEngine : IDisposable
             }
             var runtime = GetOrCreateRuntimeLocked(job.Root);
             runtime.Index = built;
-            runtime.Persisted = saved;
+            runtime.Persisted = saved || (!saveNow && runtime.Persisted);
+            if (saved) runtime.LastPersistTicks = Environment.TickCount64;
             runtime.LastError = saveError;
             runtime.CacheWarning = null;
             runtime.Usn = newUsn;
@@ -750,9 +873,11 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.LastUsnSyncTicks = newUsn?.SyncedAtUtcTicks ?? 0;
             runtime.LastUsedTick = Environment.TickCount64;
             StartWatcherLocked(runtime);
+            runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
             state = GetStateLocked(job.Root, DateTime.UtcNow);
             EnforceCacheLimitsLocked();
         }
+        if (!saveNow) ScheduleBackgroundPersist(job.Root);
         return state;
     }
 
@@ -777,7 +902,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 return CommitRefreshedIndex(job, usnResult.Index!, usnResult.State, usnAvailableReason: null);
             }
             // Journal changed/wrapped/unavailable: escalate to a full USN or BFS rebuild.
-            return RefreshFull(job, snapshot, usnState, allowIncremental: false);
+            return RefreshFull(job, snapshot, usnState, allowIncremental: false, persist: job.Persist);
         }
         FilenameIndex updated = snapshot.RescanDirectories(
             dirtyFolders,
@@ -794,32 +919,36 @@ public sealed class IndexWorkerEngine : IDisposable
         job.Cancellation.Token.ThrowIfCancellationRequested();
         bool saved = false;
         string? saveError = null;
-        if (job.Generation == Volatile.Read(ref _trimGeneration))
+        bool saveNow = job.Persist;
+        if (saveNow && job.Generation == Volatile.Read(ref _trimGeneration))
         {
-            try
+            lock (_persistGate)
             {
-                updated.Save(_options.IndexDirectory);
-                saved = true;
-                if (newUsn is not null)
+                try
                 {
-                    try
+                    updated.Save(_options.IndexDirectory);
+                    saved = true;
+                    if (newUsn is not null)
                     {
-                        newUsn.Save(_options.IndexDirectory);
+                        try
+                        {
+                            newUsn.Save(_options.IndexDirectory);
+                        }
+                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        {
+                            UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                            saveError = "USN 状态保存失败：" + ex.Message;
+                        }
                     }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    else
                     {
                         UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
-                        saveError = "USN 状态保存失败：" + ex.Message;
                     }
                 }
-                else
+                catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                    saveError = "索引保存失败：" + ex.Message;
                 }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                saveError = "索引保存失败：" + ex.Message;
             }
         }
         IndexRootState state;
@@ -837,7 +966,8 @@ public sealed class IndexWorkerEngine : IDisposable
             }
             var runtime = GetOrCreateRuntimeLocked(job.Root);
             runtime.Index = updated;
-            runtime.Persisted = saved;
+            runtime.Persisted = saved || (!saveNow && runtime.Persisted);
+            if (saved) runtime.LastPersistTicks = Environment.TickCount64;
             runtime.LastError = saveError;
             runtime.CacheWarning = null;
             runtime.Usn = newUsn;
@@ -846,10 +976,112 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.LastUsnSyncTicks = newUsn?.SyncedAtUtcTicks ?? 0;
             runtime.LastUsedTick = Environment.TickCount64;
             StartWatcherLocked(runtime);
+            runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
             state = GetStateLocked(job.Root, DateTime.UtcNow);
             EnforceCacheLimitsLocked();
         }
+        if (!saveNow) ScheduleBackgroundPersist(job.Root);
         return state;
+    }
+
+    /// <summary>
+    /// Persists the latest in-memory index and USN sidecar off the query path (debounced/coalesced per root).
+    /// </summary>
+    void ScheduleBackgroundPersist(string root)
+    {
+        if (_disposed != 0 || !_persistQueued.TryAdd(root, 0)) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(250).ConfigureAwait(false);
+                // Coalesce bursts of watcher updates: at most one serialization per root per ~10 seconds.
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    long waitMs;
+                    lock (_gate)
+                    {
+                        if (_disposed != 0 || !_roots.TryGetValue(root, out var runtime) || runtime.Index is null)
+                            return;
+                        long elapsed = Environment.TickCount64 - runtime.LastPersistTicks;
+                        waitMs = runtime.LastPersistTicks > 0 ? Math.Max(0, 10_000 - elapsed) : 0;
+                        if (waitMs == 0) break;
+                    }
+                    if (attempt == 2) break;
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(waitMs, 5000))).ConfigureAwait(false);
+                }
+                if (_disposed != 0) return;
+                lock (_persistGate)
+                {
+                    FilenameIndex? index;
+                    UsnState? usn;
+                    lock (_gate)
+                    {
+                        if (_disposed != 0 || !_roots.TryGetValue(root, out var runtime) || runtime.Index is null)
+                            return;
+                        index = runtime.Index;
+                        usn = runtime.Usn;
+                    }
+                    bool persistOk = true;
+                    try
+                    {
+                        index.Save(_options.IndexDirectory);
+                        if (usn is not null)
+                        {
+                            try { usn.Save(_options.IndexDirectory); }
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                            {
+                                persistOk = false;
+                                UsnState.DeleteSidecar(root, _options.IndexDirectory);
+                                lock (_gate)
+                                {
+                                    if (_roots.TryGetValue(root, out var runtime) && ReferenceEquals(runtime.Index, index))
+                                    {
+                                        runtime.LastError = "USN 状态保存失败：" + ex.Message;
+                                        runtime.Persisted = false;
+                                    }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            UsnState.DeleteSidecar(root, _options.IndexDirectory);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        persistOk = false;
+                        lock (_gate)
+                        {
+                            if (_roots.TryGetValue(root, out var runtime))
+                            {
+                                runtime.LastError = "索引保存失败：" + ex.Message;
+                                runtime.Persisted = false;
+                            }
+                        }
+                    }
+                    if (persistOk)
+                    {
+                        lock (_gate)
+                        {
+                            if (_roots.TryGetValue(root, out var runtime) && ReferenceEquals(runtime.Index, index))
+                            {
+                                runtime.Persisted = true;
+                                runtime.LastPersistTicks = Environment.TickCount64;
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Persistence is best-effort; in-memory search remains valid and the next save/catch-up retries.
+            }
+            finally
+            {
+                _persistQueued.TryRemove(root, out _);
+            }
+        });
     }
 
     void FinishRefreshJob(RefreshJob job)
@@ -1055,6 +1287,9 @@ public sealed class IndexWorkerEngine : IDisposable
             watcher.Error += (_, _) => OnWatcherError(runtime);
             watcher.EnableRaisingEvents = true;
             runtime.Watcher = watcher;
+            // The snapshot is not watch-validated until a refresh/catch-up commits while this watcher is running.
+            runtime.WatcherStartedTicks = DateTime.UtcNow.Ticks;
+            runtime.LastValidatedTicks = 0;
         }
         catch
         {
@@ -1097,6 +1332,7 @@ public sealed class IndexWorkerEngine : IDisposable
             if (_disposed != 0 || !_roots.TryGetValue(runtime.Root, out var current) || !ReferenceEquals(current, runtime)) return;
             runtime.DirtyFull = true;
             runtime.DirtyFolders.Clear();
+            runtime.LastValidatedTicks = 0;
             ArmWatchTimerLocked(runtime, _options.WatchDebounceMs);
         }
     }

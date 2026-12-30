@@ -20,6 +20,7 @@ public sealed partial class AwafStore
     Task? _indexDiagnosticsRefreshTask;
     int _indexDiagnosticsAutoRequested;
     int _indexDiagnosticsSeeded;
+    int _indexPrewarmStarted;
 
     public State<IndexDiagnosticsSnapshot> IndexDiagnostics { get; } = new(IndexDiagnosticsSnapshot.Empty);
     public State<int> IndexDiagnosticsVersion { get; } = new(0);
@@ -267,12 +268,42 @@ public sealed partial class AwafStore
     }
 
     /// <summary>
+    /// Applies the fast-search residency preference to the worker client and its cache budget. Resident mode keeps
+    /// the isolated worker alive after Quick Search closes and across routine memory trims (no repeated process
+    /// spawn, index reload or full re-index per query); disabling it restores use-and-discard behavior.
+    /// </summary>
+    void ApplyIndexResidentPolicy()
+    {
+        if (_indexWorkerOptions is null) return;
+        bool keep = KeepIndexResident.Peek();
+        _indexWorkerOptions.WorkerIdleTimeout = keep ? TimeSpan.Zero : TimeSpan.FromSeconds(10);
+        _indexWorkerOptions.Worker.MaxCachedRoots = keep ? 8 : IndexWorkerOptions.DefaultMaxCachedRoots;
+        _indexWorkerOptions.Worker.MaxCachedBytes = keep
+            ? 1536L * 1024 * 1024
+            : IndexWorkerOptions.DefaultMaxCachedBytes;
+    }
+
+    /// <summary>Settings toggle: keep the search index worker warm for Everything-like instant queries.</summary>
+    public void ToggleKeepIndexResident()
+    {
+        bool next = !KeepIndexResident.Peek();
+        KeepIndexResident.Value = next;
+        ApplyIndexResidentPolicy();
+        if (!next)
+        {
+            try { SuspendIndexWorker(force: true); } catch { }
+        }
+        Persist();
+    }
+
+    /// <summary>
     /// Defers background warm-up of fixed-drive indexes into the worker process after startup settles. Does not hold
     /// worker index memory in the UI process; silently skipped when the worker falls back in-process (dev hosts).
     /// </summary>
     public void PrewarmIndexWorker()
     {
         if (_indexWorkerOptions is null || _disposed) return;
+        if (Interlocked.Exchange(ref _indexPrewarmStarted, 1) != 0) return;
         _ = Task.Run(async () =>
         {
             try
@@ -289,14 +320,20 @@ public sealed partial class AwafStore
                 foreach (string root in roots)
                 {
                     if (_disposed) return;
-                    try { await client.RefreshAsync(root, full: false, progress: null, ct: default).ConfigureAwait(false); }
+                    try
+                    {
+                        // Warm-load the persisted snapshot into the worker cache without rebuilding it; the first
+                        // real query still validates/catches up via USN but skips disk deserialization (~2 s/root).
+                        await client.RefreshAsync(root, full: false, progress: null, ct: default).ConfigureAwait(false);
+                    }
                     catch (OperationCanceledException) { return; }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { AppPaths.Log("index-worker-prewarm", ex); }
                 }
-                await client.TrimMemoryAsync().ConfigureAwait(false);
-                // Prewarm is only a transient refresher: release the worker process immediately so an idle/restored
-                // session never keeps a second process's memory resident.
-                try { client.SuspendForMemory(); } catch { }
+                if (!KeepIndexResident.Peek())
+                {
+                    // Legacy low-memory mode: prewarm is only a transient refresher; release the worker immediately.
+                    try { client.SuspendForMemory(); } catch { }
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -320,10 +357,13 @@ public sealed partial class AwafStore
     /// <summary>
     /// Stops the index worker process immediately (or right after any in-flight request completes) so its resident
     /// memory is returned to the OS ("用完即丢"). The next quick-search query lazily respawns a worker from the
-    /// persisted index files. Returns true when a running worker was stopped synchronously.
+    /// persisted index files. Returns true when a running worker was stopped synchronously. When
+    /// <see cref="KeepIndexResident"/> is enabled routine trims/Quick Search close keep the worker alive; only an
+    /// explicit memory release (force) or disabling the setting stops it.
     /// </summary>
-    public bool SuspendIndexWorker()
+    public bool SuspendIndexWorker(bool force = false)
     {
+        if (!force && KeepIndexResident.Peek()) return false;
         var client = _indexWorkerClient;
         if (client is null || _disposed) return false;
         try { return client.SuspendForMemory(); }

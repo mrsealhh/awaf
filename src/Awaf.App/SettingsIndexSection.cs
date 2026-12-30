@@ -45,6 +45,12 @@ public sealed partial class SettingsOverlay
         {
             Class = (ClassValue)"set-desc index-diag-desc",
         });
+        section.Children.Add(ToggleRow(
+            "set-keep-index-resident",
+            "保持搜索索引常驻（极速搜索）",
+            "开启后索引工作进程在首次搜索预热后常驻内存，之后全局搜索与文件搜索直接命中内存索引，通常约 30–100 ms 返回，不再每次重建索引；代价是额外占用约 0.3–1.5 GB 内存（随磁盘文件数量与打开的搜索目录数量变化）。关闭后在关闭 Quick Search、常规内存回收或空闲 10 秒后释放工作进程，下次搜索需重新加载索引；显式“释放内存”始终会结束工作进程。",
+            store.KeepIndexResident.Value,
+            store.ToggleKeepIndexResident));
 
         string transportText = IndexDiagnosticsFormatter.FormatTransport(snapshot);
         var meta = new List<string>();
@@ -161,7 +167,7 @@ public sealed partial class SettingsOverlay
             section.Children.Add(list);
         }
 
-        section.Children.Add(new Text("提示：USN 需要管理员权限，未能使用时会自动回退到目录扫描；独立工作进程空闲或释放内存后会退出并释放工作集，下次搜索按需从持久化索引恢复。")
+        section.Children.Add(new Text("提示：USN 需要管理员权限，未能使用时会自动回退到目录扫描；开启“保持搜索索引常驻”时工作进程在关闭搜索、常规内存回收与托盘空闲后继续保留以保证极速搜索，关闭该开关或显式释放内存后退出，下次搜索按需从持久化索引恢复。")
         {
             Id = "settings-index-note",
             Class = (ClassValue)"set-desc index-diag-note",
