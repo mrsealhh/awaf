@@ -233,12 +233,13 @@ public sealed class IndexWorkerTests
         var first = await engine.SearchAsync(root, "type:text");
         sw.Stop();
 
+        // Search must not return the stale snapshot's outdated answers: catch up first, then search.
         Assert.True(first.Outcome.FromIndex);
         Assert.Null(first.Outcome.Error);
         Assert.True(first.Index.Loaded);
-        Assert.Contains(first.Outcome.Hits, h => h.Entry.Name == "remove.txt");
-        Assert.Contains(first.Outcome.Hits, h => h.Entry.Name == "keep.txt");
-        Assert.DoesNotContain(first.Outcome.Hits, h => h.Entry.Name == "added.txt");
+        Assert.DoesNotContain(first.Outcome.Hits, h => h.Entry.Name == "remove.txt");
+        Assert.DoesNotContain(first.Outcome.Hits, h => h.Entry.Name == "keep.txt");
+        Assert.Contains(first.Outcome.Hits, h => h.Entry.Name == "added.txt");
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5));
 
         IndexRootState completed = await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -277,6 +278,41 @@ public sealed class IndexWorkerTests
         var afterTrim = await engine.SearchAsync(root, "explicit");
         Assert.True(afterTrim.Outcome.FromIndex);
         Assert.Contains(afterTrim.Outcome.Hits, h => h.Entry.Name == "explicit.txt");
+    }
+
+    [Fact]
+    public async Task Engine_FreshTruncatedSnapshotIsRebuiltBeforeSearch()
+    {
+        using var ws = new TempWorkspace("idx-truncated");
+        ws.Write("data/keep.txt", "keep");
+        string root = ws.Dir("data");
+        string indexDir = ws.Dir("index");
+
+        // A fresh (just-built) snapshot that was cut off while scanning must still trigger a full rebuild;
+        // otherwise "no matches" would be returned for files that exist beyond the truncation point.
+        var partial = FilenameIndex.FromEntries(
+            root,
+            [new IndexEntry("keep.txt", "", ".txt", false, false, false, false, false, 4, 0, 0, FileKind.Text)],
+            builtAtUtc: DateTime.UtcNow,
+            truncated: true,
+            directoriesScanned: 1);
+        partial.Save(indexDir);
+        ws.Write("data/needle.txt", "needle");
+
+        using var engine = new IndexWorkerEngine(new IndexWorkerOptions
+        {
+            IndexDirectory = indexDir,
+            EnableWatchers = false,
+            EnableUsn = false,
+            IdleTrim = TimeSpan.Zero,
+        });
+        var result = await engine.SearchAsync(root, "needle");
+
+        Assert.False(partial.IsFresh(DateTime.UtcNow));
+        Assert.True(result.Outcome.FromIndex);
+        Assert.Contains(result.Outcome.Hits, h => h.Entry.Name == "needle.txt");
+        Assert.False(result.Index.Truncated);
+        Assert.False(result.Outcome.Truncated);
     }
 
     [Fact]
@@ -432,7 +468,9 @@ public sealed class IndexWorkerTests
         Directory.CreateDirectory(root);
         var still = await engine.SearchAsync(root, "txt");
         Assert.True(still.Outcome.FromIndex);
-        Assert.Contains(still.Outcome.Hits, h => h.Entry.Name == "one.txt");
+        // Ttl is zero, so the next search catches up synchronously against the recreated (empty) root instead
+        // of returning the deleted directory's stale snapshot.
+        Assert.Empty(still.Outcome.Hits);
     }
 
     [Fact]
@@ -735,8 +773,8 @@ public sealed class IndexWorkerTests
             };
             var detailed = await client.SearchDetailedAsync(root, "type:text");
             Assert.True(detailed.Outcome.FromIndex);
-            Assert.Contains(detailed.Outcome.Hits, h => h.Entry.Name == "remove.txt");
-            Assert.DoesNotContain(detailed.Outcome.Hits, h => h.Entry.Name == "worker-added.txt");
+            Assert.DoesNotContain(detailed.Outcome.Hits, h => h.Entry.Name == "remove.txt");
+            Assert.Contains(detailed.Outcome.Hits, h => h.Entry.Name == "worker-added.txt");
             IndexRootState refreshedState = await refreshCompleted.Task.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.False(refreshedState.Refreshing);
             Assert.True(refreshedState.Loaded);

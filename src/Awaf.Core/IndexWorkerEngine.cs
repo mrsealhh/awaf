@@ -340,8 +340,31 @@ public sealed class IndexWorkerEngine : IDisposable
         }
 
         ct.ThrowIfCancellationRequested();
-        bool stale = !builtInThisCall && !index.IsFresh(DateTime.UtcNow, _options.Ttl);
-        if (stale) ScheduleBackgroundFullRefresh(fullRoot);
+        bool stale = !builtInThisCall && (index.Truncated || !index.IsFresh(DateTime.UtcNow, _options.Ttl));
+        if (stale)
+        {
+            // Correctness over fast-but-wrong: a stale, truncated or partial snapshot must never be presented as
+            // the final answer ("no matches") while a background refresh is still running. That is especially
+            // harmful right after files were created outside the app or when a legacy scan snapshot was cut off.
+            // Catch up first (USN journal delta when available, otherwise full rebuild/scan) and then search it.
+            try
+            {
+                RefreshAsync(fullRoot, full: true, progress, ct).GetAwaiter().GetResult();
+                lock (_gate)
+                {
+                    if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
+                        index = refreshed.Index;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Keep the loaded snapshot as a last-resort fallback; the refresh failure is recorded on the root.
+            }
+        }
 
         SearchOutcome outcome;
         try

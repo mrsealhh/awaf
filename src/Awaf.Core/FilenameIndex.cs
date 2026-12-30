@@ -630,9 +630,14 @@ public sealed class FilenameIndex
         return Path.Combine(dir, FileNameForRoot(root));
     }
 
-    /// <summary>True when the snapshot was taken within <paramref name="ttl"/> (default 10 minutes) of <paramref name="utcNow"/>.</summary>
+    /// <summary>
+    /// True when the snapshot was taken within <paramref name="ttl"/> (default 10 minutes) of <paramref name="utcNow"/>
+    /// and covered the whole tree. Truncated snapshots are never treated as fresh so the caller rebuilds instead of
+    /// returning incomplete search results.
+    /// </summary>
     public bool IsFresh(DateTime utcNow, TimeSpan? ttl = null)
     {
+        if (Truncated) return false;
         TimeSpan window = ttl ?? DefaultTtl;
         if (window < TimeSpan.Zero) window = TimeSpan.Zero;
         TimeSpan age = utcNow - BuiltAtUtc;

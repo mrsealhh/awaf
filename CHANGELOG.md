@@ -3,6 +3,16 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.3] - 2026-12-30
+
+**Halo patch: never answer search from a stale or truncated filename index.**
+
+### Fixed
+
+- **Search no longer returns stale / truncated snapshots as final results**: `IndexWorkerEngine` previously served a persisted index immediately with stale-while-revalidate and refreshed in the background. Right after restarting (or when a legacy scan snapshot was cut off), the first query could report "没有找到匹配项" / "索引已截断" for files that already existed on disk (for example `feedback_management.sql` only present in newer worktrees) while Everything finds them via the live MFT. A stale or `Truncated` snapshot now catches up **before** answering: it replays the NTFS USN journal when a valid sidecar exists, otherwise rebuilds via MFT/scan, and only falls back to the old snapshot if the refresh itself fails.
+- **Truncated snapshots are never fresh**: `FilenameIndex.IsFresh` now returns `false` when `Truncated` is set, so an incomplete snapshot within the 10-minute TTL is no longer reused without rebuilding, and root status reports it as stale until a complete snapshot replaces it.
+- **Tests**: updated stale-while-revalidate expectations to require fresh answers on the first query, added `Engine_FreshTruncatedSnapshotIsRebuiltBeforeSearch`, and verified the spawned worker client path. Full suite **1292 / 1292** pass; Release NativeAOT build (0 warnings/0 errors) and installer `0.21.3.0` verified against a real `F:\` drive (`feedback_management` finds all 10 `feedback_management.sql` hits, index untruncated at ~1.96M entries).
+
 ## [0.21.2] - 2026-12-28
 
 **Halo patch: release-after-use memory policy, lazy index worker, settle-triggered coalesced trims, and issue #1–#8 regression confirmation.**
