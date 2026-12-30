@@ -82,6 +82,16 @@ public sealed record UsnSyncResult(
     FilenameIndex? Index,
     UsnState? State);
 
+/// <summary>
+/// Result of an in-place USN delta read: on <see cref="UsnOpenStatus.Ok"/> <paramref name="State"/> was advanced and
+/// <paramref name="Delta"/> holds the changes to layer as an overlay. On any failure the caller must discard/reload
+/// the state (it may have been partially mutated) and perform a full rebuild.
+/// </summary>
+public sealed record UsnDeltaReadResult(
+    UsnOpenStatus Status,
+    string? Reason,
+    FilenameIndexDelta? Delta);
+
 /// <summary>Result of the combined "try incremental, else full MFT, else unavailable" operation.</summary>
 public sealed record UsnIndexUpdate(
     UsnOpenStatus Status,
@@ -909,6 +919,107 @@ public static class NtfsUsnIndex
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, "USN 增量同步失败：" + ex.Message, null, null);
+        }
+        finally
+        {
+            if (handle != IntPtr.Zero && handle != new IntPtr(-1)) CloseHandle(handle);
+        }
+    }
+
+    /// <summary>
+    /// O(delta) incremental catch-up used by the resident real-time monitor: replays USN records after the state
+    /// checkpoint directly into the existing FileId map (no 2M-entry dictionary copy, no full snapshot rebuild) and
+    /// returns the accumulated <see cref="FilenameIndexDelta"/> to apply as an overlay. The caller serializes this
+    /// with any background persistence of the state.
+    /// </summary>
+    public static UsnDeltaReadResult TryReadIncrementalDeltaInPlace(
+        string root,
+        UsnState state,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ct.ThrowIfCancellationRequested();
+        if (!IsCandidateRoot(root, out string reason))
+            return new UsnDeltaReadResult(UsnOpenStatus.Unavailable, reason, null);
+        string fullRoot = PathUtil.NormalizeOrThrow(root);
+        IntPtr handle = IntPtr.Zero;
+        try
+        {
+            if (!TryOpenVolume(fullRoot, out handle, out reason))
+                return new UsnDeltaReadResult(UsnOpenStatus.Unavailable, reason, null);
+            if (!TryQueryJournal(handle, out UsnJournalInfo journal, out reason))
+                return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, reason, null);
+            if (!EvaluateCheckpoint(state.NextUsn, state.JournalId, journal, out string? rebuildReason))
+                return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, rebuildReason, null);
+            if (journal.NextUsn <= state.NextUsn)
+            {
+                state.SyncedAtUtcTicks = DateTime.UtcNow.Ticks;
+                return new UsnDeltaReadResult(UsnOpenStatus.Ok, null, new FilenameIndexDelta());
+            }
+
+            var applier = new UsnDeltaApplier(state.Entries);
+            byte[] input = new byte[40];
+            BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(8, 4), 0xFFFFFFFF);
+            BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(32, 8), state.JournalId);
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(EnumBufferBytes);
+            long cursor = state.NextUsn;
+            int parsedRecords = 0;
+            try
+            {
+                for (int iteration = 0; iteration < MaxSyncIterations; iteration++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    BinaryPrimitives.WriteInt64LittleEndian(input.AsSpan(0, 8), cursor);
+                    BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(32, 8), state.JournalId);
+                    bool ok = DeviceIoControl(handle, FsctlReadUsnJournal, input, input.Length, buffer, buffer.Length, out int bytes, IntPtr.Zero);
+                    if (!ok)
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error is ErrorHandleEof or ErrorNoMoreFiles) break;
+                        return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, $"读取 USN 日志失败（Win32 错误 {error}），需要重建索引。", null);
+                    }
+                    if (bytes <= 8) break;
+                    var batch = new List<UsnRecord>();
+                    if (!TryParseReadJournalResponse(buffer.AsSpan(0, bytes), bytes, out long nextUsn, batch, out string parseError))
+                        return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, parseError, null);
+                    foreach (var record in batch)
+                    {
+                        parsedRecords++;
+                        if (parsedRecords > MaxSyncRecords)
+                            return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, "USN 变更记录过多，需要重建索引。", null);
+                        if (!applier.Apply(record))
+                        {
+                            return new UsnDeltaReadResult(
+                                UsnOpenStatus.NeedsFullRebuild,
+                                applier.NeedsFullRebuild ? applier.RebuildReason : "应用 USN 记录失败，需要重建索引。",
+                                null);
+                        }
+                    }
+                    if (nextUsn <= cursor)
+                    {
+                        cursor = nextUsn;
+                        break;
+                    }
+                    cursor = nextUsn;
+                    if (batch.Count == 0) break;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+
+            state.NextUsn = cursor;
+            state.SyncedAtUtcTicks = DateTime.UtcNow.Ticks;
+            return new UsnDeltaReadResult(UsnOpenStatus.Ok, null, applier.Delta);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, "USN 增量读取失败：" + ex.Message, null);
         }
         finally
         {

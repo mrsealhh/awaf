@@ -172,6 +172,23 @@ public static class FileSearchService
         return SearchIndexEngine.Search(index, query, includeHidden, maxResults, elapsed, ct);
     }
 
+    /// <summary>Searches the base snapshot plus a small USN overlay without materializing a new snapshot.</summary>
+    public static SearchOutcome SearchIndex(
+        FilenameIndex index,
+        SearchQuery query,
+        bool includeHidden,
+        int maxResults,
+        TimeSpan elapsed,
+        FilenameIndexOverlay? overlay,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(index);
+        ArgumentNullException.ThrowIfNull(query);
+        return overlay is null || overlay.IsEmpty
+            ? SearchIndexEngine.Search(index, query, includeHidden, maxResults, elapsed, ct)
+            : SearchIndexEngine.Search(index, query, includeHidden, maxResults, elapsed, ct, overlay);
+    }
+
     public static SearchOutcome SearchIndex(
         FilenameIndex index,
         string query,

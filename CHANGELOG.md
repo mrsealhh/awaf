@@ -3,6 +3,19 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.6] - 2026-12-30
+
+**Halo patch: real-time USN delta overlay (O(delta) updates, no per-event snapshot rebuilds) and overlay-based instant initial catch-up.**
+
+### Fixed / Changed
+
+- **Real-time index updates without snapshot copies**: watcher events on USN roots now trigger a debounced (~250 ms, earliest-deadline so continuous churn cannot starve it) background USN delta job. `NtfsUsnIndex.TryReadIncrementalDeltaInPlace` replays only the journal delta into the existing FileId map and publishes an immutable `FilenameIndexOverlay`; search scans the base snapshot skipping overridden/removed keys and merges overlay entries using the same global Top-K ranking/filters. No 2M-entry snapshot copy or USN dictionary copy per change.
+- **Overlay compaction/persistence**: overlays are compacted into a fresh base snapshot when they reach ~12k changes or 120 s, then persisted in the background together with the advanced USN checkpoint (snapshot+sidecar stay consistent; background persistence defers while an overlay is pending). Search stays correct across compaction.
+- **Instant initial validation**: first query after loading a persisted snapshot+sidecar uses the same O(delta) overlay catch-up instead of `ApplyDelta` copying millions of entries; zero-hit queries also force an on-demand delta replay. Full rebuilds remain only for truncated/missing indexes or journal wrap/corruption.
+- **Watcher resilience**: earliest-deadline timer ensures updates land during continuous git/build churn; watcher errors dispose the faulted watcher so the next commit recreates it.
+- **Measured on F:\ (~1.97M entries)**: cold first query 1.8 s (load index+sidecar, overlay catch-up), warm query 17–19 ms; file created under F:\ visible after 900 ms (19 ms query), deleted file gone after 900 ms (19 ms), no snapshot rebuild or persistence in between.
+- **Tests**: added `FilenameIndexOverlayTests` (removals/upserts/filters/materialization); IndexWorker/SearchEngine/overlay tests pass; full suite run recorded in release verification.
+
 ## [0.21.5] - 2026-12-30
 
 **Halo patch: stop watcher-driven rebuild storms / 3 GB worker heap growth, disable engine IdleTrim in resident mode, and rank search results by global Top-K.**

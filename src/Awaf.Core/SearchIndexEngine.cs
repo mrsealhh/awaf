@@ -62,7 +62,8 @@ internal static class SearchIndexEngine
         bool includeHidden,
         int maxResults,
         TimeSpan elapsed,
-        CancellationToken ct)
+        CancellationToken ct,
+        FilenameIndexOverlay? overlay = null)
     {
         ct.ThrowIfCancellationRequested();
         if (query.IsEmpty)
@@ -92,6 +93,7 @@ internal static class SearchIndexEngine
 
         int limit = maxResults > 0 ? maxResults : 1;
         bool legacyZeroLimit = maxResults <= 0;
+        bool hasOverlay = overlay is { IsEmpty: false };
         var best = new PriorityQueue<SearchHit, SearchHit>(WorstFirstComparer.Instance);
         long matched = 0;
         int count = entries.Length;
@@ -107,6 +109,7 @@ internal static class SearchIndexEngine
                 IndexEntry item = entries[i];
                 if (!includeHidden && item.IsEffectivelyHidden) continue;
                 if (hasFilters && !filter.Matches(item)) continue;
+                if (hasOverlay && overlay!.OverridesBase(item.RelativeFolder, item.Name)) continue;
                 ConsiderCandidate(item, item.RelativeFolder, 0, i);
                 if (legacyZeroLimit && best.Count >= 1) break;
             }
@@ -126,6 +129,7 @@ internal static class SearchIndexEngine
                 IndexEntry item = entries[i];
                 if (!includeHidden && item.IsEffectivelyHidden) continue;
                 if (hasFilters && !filter.Matches(item)) continue;
+                if (hasOverlay && overlay!.OverridesBase(item.RelativeFolder, item.Name)) continue;
                 ConsiderCandidate(item, item.RelativeFolder, score, i);
                 if (legacyZeroLimit && best.Count >= 1) break;
             }
@@ -153,7 +157,30 @@ internal static class SearchIndexEngine
                 IndexEntry item = entries[i];
                 if (!includeHidden && item.IsEffectivelyHidden) continue;
                 if (hasFilters && !filter.Matches(item)) continue;
+                if (hasOverlay && overlay!.OverridesBase(item.RelativeFolder, item.Name)) continue;
                 ConsiderCandidate(item, item.RelativeFolder, score, i);
+                if (legacyZeroLimit && best.Count >= 1) break;
+            }
+        }
+
+        if (hasOverlay && !(legacyZeroLimit && best.Count >= 1))
+        {
+            foreach (IndexEntry entry in overlay!.Upserts.Values)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!includeHidden && entry.IsEffectivelyHidden) continue;
+                int score;
+                if (termCount == 0)
+                {
+                    score = 0;
+                }
+                else
+                {
+                    score = query.ScoreName(entry.Name);
+                    if (score < 0) continue;
+                }
+                if (hasFilters && !filter.Matches(entry)) continue;
+                ConsiderCandidate(entry, entry.RelativeFolder, score, -1);
                 if (legacyZeroLimit && best.Count >= 1) break;
             }
         }
