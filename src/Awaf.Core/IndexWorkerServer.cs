@@ -15,7 +15,14 @@ public static class IndexWorkerServer
         return Run(input, output, error, engine, ct);
     }
 
-    public static int Run(TextReader input, TextWriter output, TextWriter? error, IndexWorkerEngine engine, CancellationToken ct = default)
+    public static int Run(TextReader input, TextWriter output, TextWriter? error, IndexWorkerEngine engine, CancellationToken ct = default) =>
+        RunCore(input, output, error, engine, allowShutdown: true, ct);
+
+    /// <summary>Named-pipe service connection: serves requests against a persistent engine without shutdown op.</summary>
+    public static int RunServiceConnection(TextReader input, TextWriter output, TextWriter? error, IndexWorkerEngine engine, CancellationToken ct) =>
+        RunCore(input, output, error, engine, allowShutdown: false, ct);
+
+    static int RunCore(TextReader input, TextWriter output, TextWriter? error, IndexWorkerEngine engine, bool allowShutdown, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
@@ -116,11 +123,16 @@ public static class IndexWorkerServer
                             WriteLine(IndexWorkerProtocol.SerializeTrimResponse(id, result));
                             break;
                         }
-                        case "shutdown":
+                        case "shutdown" when allowShutdown:
                         {
                             Volatile.Write(ref stopped, 1);
                             WriteLine(IndexWorkerProtocol.SerializeShutdownResponse(id));
                             return 0;
+                        }
+                        case "shutdown":
+                        {
+                            WriteLine(IndexWorkerProtocol.SerializeError(id, "shutdown_disabled", "服务模式不支持关闭引擎。", request.Op));
+                            break;
                         }
                         default:
                             WriteLine(IndexWorkerProtocol.SerializeError(id, "unknown_op", $"未知操作：{request.Op}", request.Op));

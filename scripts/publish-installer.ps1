@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.21.8",
+    [string]$Version = "0.21.9",
     [string]$PublishDir = "artifacts\publish-aot",
     [string]$RipgrepExe = "artifacts\rg.exe",
     [switch]$SkipPublish
@@ -30,7 +30,11 @@ if (-not $iscc) {
 if (-not $SkipPublish) {
     & (Join-Path $PSScriptRoot "publish-aot.ps1") -SizeOptimized -Output $PublishDir | Out-Host
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & (Join-Path $PSScriptRoot "publish-index-service.ps1") | Out-Host
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
+$serviceExe = Join-Path $root "artifacts\publish-service\Awaf.IndexService.exe"
+$serviceArg = if (Test-Path $serviceExe) { "/DServiceExe=$serviceExe" } else { "/DServiceExe=nonexistent" }
 
 $exe = Join-Path $root (Join-Path $PublishDir "Awaf.exe")
 if (-not (Test-Path $exe)) {
@@ -47,7 +51,7 @@ if (Test-Path $rgPath) {
     Write-Host "Ripgrep sidecar not provided; installer builds without rg.exe (scan fallback remains)."
 }
 
-& $iscc "installer\Awaf.iss" "/DAwafExe=$exe" "/DAwafVersion=$Version" @rgArgs | Out-Host
+& $iscc "installer\Awaf.iss" "/DAwafExe=$exe" "/DAwafVersion=$Version" "/DServiceExe=$serviceExe" @rgArgs | Out-Host
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $setup = Join-Path $root "artifacts\Awaf-Setup.exe"

@@ -1,14 +1,17 @@
 ; Inno Setup script for Awaf (Awa File Explorer).
-; Build: ISCC.exe installer\Awaf.iss /DAwafExe=artifacts\publish-aot\Awaf.exe /DAwafVersion=0.21.8 /DRgExe=artifacts\rg.exe
+; Build: ISCC.exe installer\Awaf.iss /DAwafExe=artifacts\publish-aot\Awaf.exe /DAwafVersion=0.21.9 /DRgExe=artifacts\rg.exe
 
 #ifndef AwafVersion
-#define AwafVersion "0.21.8"
+#define AwafVersion "0.21.9"
 #endif
 #ifndef AwafExe
 #define AwafExe "..\artifacts\publish-aot\Awaf.exe"
 #endif
 #ifndef RgExe
 #define RgExe "..\artifacts\rg.exe"
+#endif
+#ifndef ServiceExe
+#define ServiceExe "..\artifacts\publish-service\Awaf.IndexService.exe"
 #endif
 
 [Setup]
@@ -51,6 +54,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#AwafExe}"; DestDir: "{app}"; DestName: "Awaf.exe"; Flags: ignoreversion
 Source: "{#RgExe}"; DestDir: "{app}"; DestName: "rg.exe"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#ServiceExe}"; DestDir: "{app}"; DestName: "Awaf.IndexService.exe"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; DestName: "THIRD-PARTY-NOTICES.md"; Flags: ignoreversion
 

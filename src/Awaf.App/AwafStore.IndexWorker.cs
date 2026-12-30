@@ -276,6 +276,7 @@ public sealed partial class AwafStore
     {
         if (_indexWorkerOptions is null) return;
         bool keep = KeepIndexResident.Peek();
+        _indexWorkerOptions.UseIndexService = UseIndexService.Peek();
         _indexWorkerOptions.WorkerIdleTimeout = keep ? TimeSpan.Zero : TimeSpan.FromSeconds(10);
         // The engine's own idle trim releases all cached roots/watchers; resident fast search must disable it too.
         _indexWorkerOptions.Worker.IdleTrim = keep
@@ -288,6 +289,13 @@ public sealed partial class AwafStore
     }
 
     /// <summary>Settings toggle: keep the search index worker warm for Everything-like instant queries.</summary>
+    public void ToggleUseIndexService()
+    {
+        UseIndexService.Value = !UseIndexService.Peek();
+        ApplyIndexResidentPolicy();
+        Persist();
+    }
+
     public void ToggleUseEverythingEngine()
     {
         UseEverythingEngine.Value = !UseEverythingEngine.Peek();

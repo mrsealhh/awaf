@@ -3,6 +3,20 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.9] - 2026-12-30
+
+**Halo patch: `Awaf.IndexService` high-privilege named-pipe index service + automatic client fallback.**
+
+### Changed
+
+- 新增独立 `src/Awaf.IndexService`（NativeAOT exe，可注册为 Windows 服务 `AwafIndexService`）：
+  - 以高权限/服务身份运行 `IndexWorkerEngine`（USN/MFT、常驻紧凑索引、watcher + overlay），默认索引目录 `%ProgramData%\Awaf\index`；
+  - 通过命名管道 `\\.\pipe\awaf-index-v1` 提供同一套 newline-JSON 协议，服务跨 UI 重启保留内存索引，普通用户无需管理员权限也能读 MFT/USN；
+  - 支持 `--console`（前台调试）与 `--index-dir`；`scripts/install-index-service.ps1` 可注册并启动服务。
+- **客户端自动双传输**：设置 → 索引与搜索诊断新增「优先使用后台索引服务（AwafIndexService）」（默认开启）。开启时 `FileIndexWorkerClient` 先尝试连接命名管道；连上后所有搜索/状态/刷新走服务；服务未安装、未启动或断开时自动回退现有 `Awaf.exe --index-worker` 子进程，再失败才 in-process fallback。
+- 安装包包含 `Awaf.IndexService.exe`（不自动注册服务，需管理员运行安装脚本或 `sc create`）；服务可长期常驻、跨重启保留索引。
+- 验证：命名管道控制台模式 + 客户端搜索 smoke test 通过（`fromIndex=True`、命中临时文件）；IndexWorker/MemoryRelease/Everything 相关 **31 / 31 通过**。
+
 ## [0.21.8] - 2026-12-30
 
 **Halo patch: optional Everything engine provider (SDK) with automatic built-in compact-index fallback.**

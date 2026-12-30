@@ -45,6 +45,12 @@ public sealed partial class SettingsOverlay
         {
             Class = (ClassValue)"set-desc index-diag-desc",
         });
+        section.Children.Add(ToggleRow(
+            "set-use-index-service",
+            "优先使用后台索引服务（AwafIndexService）",
+            "安装并启动 AwafIndexService 后，索引与 USN 监控由高权限后台服务常驻持有，主程序通过命名管道 \\\\.\\pipe\\awaf-index-v1 查询，跨重启保留内存索引并解决普通用户 USN 权限问题；服务未安装/未启动时自动回退内置 worker。",
+            store.UseIndexService.Value,
+            store.ToggleUseIndexService));
         bool everythingResolved = store.UseEverythingEngine.Value &&
             EverythingSearchProvider.TryResolveDll(store.EverythingDllPath.Value, out _);
         section.Children.Add(ToggleRow(

@@ -83,6 +83,7 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> KeepIndexResident { get; } = new(true);
     public State<bool> UseEverythingEngine { get; } = new(false);
     public State<string> EverythingDllPath { get; } = new("");
+    public State<bool> UseIndexService { get; } = new(true);
     public State<string> SettingsQuery { get; } = new("");
     public State<string> SettingsCategory { get; } = new("appearance");
     public static readonly string[] SettingsCategoryIds = ["appearance", "browsing", "window", "ai", "index", "shortcuts"];
@@ -283,6 +284,7 @@ public sealed partial class AwafStore : IDisposable
         KeepIndexResident.Value = s.KeepIndexResident;
         UseEverythingEngine.Value = s.UseEverythingEngine;
         EverythingDllPath.Value = s.EverythingDllPath ?? "";
+        UseIndexService.Value = s.UseIndexService;
         ApplyIndexResidentPolicy();
         AutoCheckUpdates.Value = s.AutoCheckUpdates;
         SkippedUpdateVersion.Value = string.IsNullOrWhiteSpace(s.SkippedUpdateVersion) ? null : s.SkippedUpdateVersion.Trim();
@@ -364,6 +366,7 @@ public sealed partial class AwafStore : IDisposable
             KeepIndexResident = KeepIndexResident.Peek(),
             UseEverythingEngine = UseEverythingEngine.Peek(),
             EverythingDllPath = EverythingDllPath.Peek(),
+            UseIndexService = UseIndexService.Peek(),
             AutoCheckUpdates = AutoCheckUpdates.Peek(),
             SkippedUpdateVersion = SkippedUpdateVersion.Peek(),
             RestoreSession = true,

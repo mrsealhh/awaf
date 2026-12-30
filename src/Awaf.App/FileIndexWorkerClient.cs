@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Text;
 using Awaf.Core;
 
@@ -35,6 +36,10 @@ public sealed class FileIndexWorkerClientOptions
     /// Zero disables idle shutdown. The next request lazily respawns a worker from the persisted index files.
     /// </summary>
     public TimeSpan WorkerIdleTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Prefer the optional persistent named-pipe index service (Awaf.IndexService) when reachable.</summary>
+    public bool UseIndexService { get; set; }
+    public string ServicePipeName { get; set; } = "awaf-index-v1";
 
     public void Validate()
     {
@@ -114,8 +119,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
             lock (_sessionGate)
             {
                 if (_session is null) return false;
-                try { return !_session.Process.HasExited; }
-                catch { return false; }
+                return !_session.IsExited;
             }
         }
     }
@@ -126,7 +130,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         {
             lock (_sessionGate)
             {
-                if (_session is null) return null;
+                if (_session?.Process is null) return null;
                 try { return _session.Process.HasExited ? null : _session.Process.Id; }
                 catch { return null; }
             }
@@ -485,13 +489,27 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
 
     sealed class WorkerSession
     {
-        public required Process Process;
+        public Process? Process;
+        public NamedPipeClientStream? Pipe;
         public required StreamWriter Input;
         public required StreamReader Output;
         public required CancellationTokenSource LifeCts;
         public int Ended;
         public readonly Queue<string> ErrorTail = new();
         public readonly object ErrorGate = new();
+
+        public bool IsExited
+        {
+            get
+            {
+                if (Ended != 0) return true;
+                if (Pipe is not null)
+                {
+                    try { return !Pipe.IsConnected; } catch { return true; }
+                }
+                try { return Process is null || Process.HasExited; } catch { return true; }
+            }
+        }
     }
 
     bool ShouldFallback(Exception ex, CancellationToken ct) =>
@@ -564,7 +582,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
             if (current is not null)
             {
                 bool exited;
-                try { exited = current.Process.HasExited; }
+                try { exited = current.IsExited; }
                 catch { exited = true; }
                 if (!exited) return current;
                 EndSession(current, kill: false, "索引工作进程已退出。");
@@ -598,6 +616,32 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
 
     WorkerSession StartSession()
     {
+        if (_options.UseIndexService && !string.IsNullOrWhiteSpace(_options.ServicePipeName))
+        {
+            try
+            {
+                var pipe = new NamedPipeClientStream(".", _options.ServicePipeName.Trim(), PipeDirection.InOut, PipeOptions.Asynchronous);
+                try { pipe.Connect(200); }
+                catch { try { pipe.Dispose(); } catch { } throw; }
+                var lifeCts = new CancellationTokenSource();
+                StreamWriter pipeInput = new(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+                StreamReader pipeOutput = new(pipe, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false, 8192, leaveOpen: true);
+                var pipeSession = new WorkerSession
+                {
+                    Process = null,
+                    Pipe = pipe,
+                    Input = pipeInput,
+                    Output = pipeOutput,
+                    LifeCts = lifeCts,
+                };
+                _ = Task.Run(() => ReadLoopAsync(pipeSession));
+                return pipeSession;
+            }
+            catch
+            {
+                // Service not installed/running: fall through to the isolated stdio worker.
+            }
+        }
         ProcessStartInfo startInfo = BuildStartInfo();
         Process? process = Process.Start(startInfo);
         if (process is null) throw new FileIndexWorkerUnavailableException("无法启动索引工作进程。");
@@ -640,12 +684,12 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         timeoutCts.CancelAfter(timeout);
         try
         {
-            if (session.Process.HasExited) throw new FileIndexWorkerUnavailableException("索引工作进程已退出。");
+            if (session.IsExited) throw new FileIndexWorkerUnavailableException("索引工作进程已退出。");
             string json = buildRequest(id);
             await _writeGate.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
             try
             {
-                if (session.Process.HasExited) throw new FileIndexWorkerUnavailableException("索引工作进程已退出。");
+                if (session.IsExited) throw new FileIndexWorkerUnavailableException("索引工作进程已退出。");
                 await session.Input.WriteLineAsync(json.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
                 await session.Input.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
             }
@@ -710,6 +754,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
 
     async Task DrainErrorAsync(WorkerSession session)
     {
+        if (session.Process is null) return;
         try
         {
             while (true)
@@ -844,7 +889,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 DisposeIdleTimerLocked();
             }
         }
-        if (kill)
+        if (kill && session.Process is not null)
         {
             try
             {
@@ -852,6 +897,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
             }
             catch { }
         }
+        try { session.Pipe?.Dispose(); } catch { }
         try { session.LifeCts.Cancel(); } catch { }
         foreach (var pair in _pending)
         {
@@ -865,18 +911,23 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         // Never block a UI request path waiting for process teardown; disposal of the process handle happens once
         // the killed process has actually exited (bounded wait in the background).
         bool disposed = false;
-        try
+        Process? processToDispose = session.Process;
+        if (processToDispose is null) { disposed = true; }
+        else
         {
-            if (session.Process.HasExited)
+            try
             {
-                session.Process.Dispose();
-                disposed = true;
+                if (processToDispose.HasExited)
+                {
+                    processToDispose.Dispose();
+                    disposed = true;
+                }
             }
+            catch { disposed = true; }
         }
-        catch { disposed = true; }
         if (!disposed)
         {
-            Process process = session.Process;
+            Process process = processToDispose!;
             _ = Task.Run(async () =>
             {
                 try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
