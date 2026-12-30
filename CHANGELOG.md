@@ -3,6 +3,17 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.8] - 2026-12-30
+
+**Halo patch: optional Everything engine provider (SDK) with automatic built-in compact-index fallback.**
+
+### Changed
+
+- 设置 → 索引与搜索诊断新增「优先使用 Everything 引擎（需要本机安装 Everything + Everything64.dll）」开关：开启且检测到 Everything SDK 时，全局文件名搜索通过 `Everything_SetSearchW / Everything_QueryW / Everything_GetResultFullPathNameW` 委托给 Everything 服务，Awaf 进程不加载索引；未安装/未运行/查询失败或带 Awaf 专有筛选（type:/ext:/size:/modified:）时自动回退内置紧凑索引。
+- DLL 解析顺序：显式 `EverythingDllPath` 设置 → 环境变量 `AWAF_EVERYTHING_DLL` → 应用目录 / tools / Program Files (x86)\Everything。
+- 结果会转换为 Awaf 的 `FileEntry` / `QuickSearchHit`（路径、大小、修改/创建时间、隐藏/系统属性、类型分类），并沿用 Awaf 的排序/截断显示；结果按固定盘范围过滤。
+- 新增 `EverythingSearchProviderTests`；Everything + QuickSearch 测试通过。
+
 ## [0.21.7] - 2026-12-30
 
 **Halo patch: compact columnar FilenameIndex v2 + lazy/idle-unloaded USN maps (数百 MB 级常驻内存).**

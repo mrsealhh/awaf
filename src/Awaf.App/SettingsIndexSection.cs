@@ -45,6 +45,16 @@ public sealed partial class SettingsOverlay
         {
             Class = (ClassValue)"set-desc index-diag-desc",
         });
+        bool everythingResolved = store.UseEverythingEngine.Value &&
+            EverythingSearchProvider.TryResolveDll(store.EverythingDllPath.Value, out _);
+        section.Children.Add(ToggleRow(
+            "set-use-everything",
+            "优先使用 Everything 引擎（需要本机安装 Everything + Everything64.dll）",
+            everythingResolved
+                ? "已检测到 Everything64.dll：全局文件名搜索将交给 Everything 服务，Awaf 进程不加载索引；高级筛选自动回退内置索引。"
+                : "开启后全局文件名搜索优先调用 Everything SDK；需安装 Everything 并放置 Everything64.dll（应用目录、Program Files\\Everything 或环境变量 AWAF_EVERYTHING_DLL）。未检测到时自动使用内置紧凑索引。",
+            store.UseEverythingEngine.Value,
+            store.ToggleUseEverythingEngine));
         section.Children.Add(ToggleRow(
             "set-keep-index-resident",
             "保持搜索索引常驻（极速搜索）",

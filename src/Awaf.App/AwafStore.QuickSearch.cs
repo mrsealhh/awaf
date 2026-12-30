@@ -1021,6 +1021,56 @@ public sealed partial class AwafStore
         int searched = 0;
         int indexedRoots = 0;
 
+        if (UseEverythingEngine.Peek() && SearchQuery.TryParse(queryText, out SearchQuery everythingQuery, out _) &&
+            everythingQuery.Terms.Count > 0 && !everythingQuery.HasFilters)
+        {
+            try
+            {
+                EverythingSearchProvider.SearchResult everything = await Task.Run(
+                    () => EverythingSearchProvider.SearchGlobal(roots, everythingQuery, includeHidden, limit, EverythingDllPath.Peek(), ct), ct)
+                    .ConfigureAwait(false);
+                if (everything.Succeeded && everything.Outcome is { } eo)
+                {
+                    var ehits = new List<QuickSearchHit>(eo.Hits.Count);
+                    foreach (SearchHit hit in eo.Hits)
+                    {
+                        string matchedRoot = roots[0];
+                        foreach (string r in roots)
+                        {
+                            if (hit.Entry.Path.StartsWith(r, StringComparison.OrdinalIgnoreCase)) { matchedRoot = r; break; }
+                        }
+                        ehits.Add(new QuickSearchHit(hit.Entry, matchedRoot, hit.RelativeFolder, hit.Score, true));
+                    }
+                    var estatuses = new List<QuickSearchRootStatus>(roots.Count);
+                    foreach (string r in roots)
+                    {
+                        int hitCount = 0;
+                        foreach (QuickSearchHit h in ehits)
+                            if (string.Equals(h.Root, r, StringComparison.OrdinalIgnoreCase)) hitCount++;
+                        estatuses.Add(new QuickSearchRootStatus(r, true, true, hitCount, 0, eo.Truncated, null));
+                    }
+                    sw.Stop();
+                    QuickSearchResults.Value = ehits.ToArray();
+                    QuickSearchSelectedIndex.Value = ehits.Count == 0 ? 0 : Math.Clamp(QuickSearchSelectedIndex.Peek(), 0, ehits.Count - 1);
+                    QuickSearchLoading.Value = false;
+                    QuickSearchIndexing.Value = false;
+                    QuickSearchActiveRoot.Value = "";
+                    QuickSearchElapsedMs.Value = Math.Round(sw.Elapsed.TotalMilliseconds, 1);
+                    QuickSearchTruncated.Value = eo.Truncated;
+                    QuickSearchWarnings.Value = eo.Warnings?.ToArray() ?? [];
+                    QuickSearchRootStatuses.Value = estatuses.ToArray();
+                    QuickSearchTotalRoots.Value = roots.Count;
+                    QuickSearchSearchedRoots.Value = roots.Count;
+                    QuickSearchIndexedRoots.Value = roots.Count;
+                    QuickSearchError.Value = null;
+                    QuickSearchVersion.Value++;
+                    return;
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch { /* fall back to built-in index */ }
+        }
+
         try
         {
             for (int i = 0; i < roots.Count; i++)

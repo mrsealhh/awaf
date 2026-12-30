@@ -81,6 +81,8 @@ public sealed partial class AwafStore : IDisposable
     public State<bool> SingleClickOpen { get; } = new(false);
     public State<bool> ComputeFolderSizes { get; } = new(true);
     public State<bool> KeepIndexResident { get; } = new(true);
+    public State<bool> UseEverythingEngine { get; } = new(false);
+    public State<string> EverythingDllPath { get; } = new("");
     public State<string> SettingsQuery { get; } = new("");
     public State<string> SettingsCategory { get; } = new("appearance");
     public static readonly string[] SettingsCategoryIds = ["appearance", "browsing", "window", "ai", "index", "shortcuts"];
@@ -279,6 +281,8 @@ public sealed partial class AwafStore : IDisposable
         SingleClickOpen.Value = s.SingleClickOpen;
         ComputeFolderSizes.Value = s.ComputeFolderSizes;
         KeepIndexResident.Value = s.KeepIndexResident;
+        UseEverythingEngine.Value = s.UseEverythingEngine;
+        EverythingDllPath.Value = s.EverythingDllPath ?? "";
         ApplyIndexResidentPolicy();
         AutoCheckUpdates.Value = s.AutoCheckUpdates;
         SkippedUpdateVersion.Value = string.IsNullOrWhiteSpace(s.SkippedUpdateVersion) ? null : s.SkippedUpdateVersion.Trim();
@@ -358,6 +362,8 @@ public sealed partial class AwafStore : IDisposable
             SingleClickOpen = SingleClickOpen.Peek(),
             ComputeFolderSizes = ComputeFolderSizes.Peek(),
             KeepIndexResident = KeepIndexResident.Peek(),
+            UseEverythingEngine = UseEverythingEngine.Peek(),
+            EverythingDllPath = EverythingDllPath.Peek(),
             AutoCheckUpdates = AutoCheckUpdates.Peek(),
             SkippedUpdateVersion = SkippedUpdateVersion.Peek(),
             RestoreSession = true,

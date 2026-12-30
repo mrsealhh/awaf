@@ -338,6 +338,8 @@ public sealed partial class AwafSettings
     public bool CloseToTray { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
     public bool KeepIndexResident { get; set; } = true;
+    public bool UseEverythingEngine { get; set; }
+    public string EverythingDllPath { get; set; } = "";
     public string? SkippedUpdateVersion { get; set; }
     public string DefaultView { get; set; } = "details";
     public string SortColumn { get; set; } = "Name";

@@ -288,6 +288,12 @@ public sealed partial class AwafStore
     }
 
     /// <summary>Settings toggle: keep the search index worker warm for Everything-like instant queries.</summary>
+    public void ToggleUseEverythingEngine()
+    {
+        UseEverythingEngine.Value = !UseEverythingEngine.Peek();
+        Persist();
+    }
+
     public void ToggleKeepIndexResident()
     {
         bool next = !KeepIndexResident.Peek();
