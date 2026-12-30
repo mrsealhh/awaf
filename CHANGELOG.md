@@ -3,6 +3,17 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.10] - 2026-12-30
+
+**Halo patch: 修复活跃目录下 overlay 合并导致的内存膨胀（worker 2.5 GB+ → 数百 MB 有界）。**
+
+### Fixed
+
+- **`FilenameIndex.ApplyDelta` 改为直接列式合并**：不再 `MaterializeEntries()` 生成数百万个字符串/`IndexEntry` 对象再重建；按名字字符区间哈希桶匹配 removals/upserts，直接输出新的列数组，仅分配目标快照本身。
+- **overlay 合并阈值提高**：从 12,000 条/120 秒提高到 25,000 条/600 秒，避免活跃 git worktree/日志目录下频繁合并整盘快照造成瞬时分配和 GC 堆长期驻留。
+- 背景持久化/合并后的堆压缩 + working-set trim 保留，稳定内存目标数百 MB；USN 映射仍按需加载并空闲卸载。
+- 相关 IndexWorker/Search/Overlay/Search 测试 **169 / 170 通过**，1 项 watcher 时序测试并行负载下超时、单独重跑通过。
+
 ## [0.21.9] - 2026-12-30
 
 **Halo patch: `Awaf.IndexService` high-privilege named-pipe index service + automatic client fallback.**

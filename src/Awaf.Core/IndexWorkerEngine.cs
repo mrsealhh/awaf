@@ -980,7 +980,7 @@ public sealed class IndexWorkerEngine : IDisposable
                     if (read.Delta is { } delta && (delta.Removals.Count > 0 || delta.Upserts.Count > 0))
                         overlay = overlay.Apply(delta);
                     compact = !overlay.IsEmpty &&
-                        (overlay.Count >= 12000 || Environment.TickCount64 - runtime.LastOverlayCompactTick >= 120_000);
+                        (overlay.Count >= 25_000 || Environment.TickCount64 - runtime.LastOverlayCompactTick >= 600_000);
                     if (!compact)
                     {
                         runtime.Overlay = overlay;

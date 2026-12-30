@@ -119,6 +119,7 @@ public sealed class FilenameIndex
     readonly int[] _nameOffsets;
     readonly string[] _folders;
     readonly int[] _folderIds;
+    readonly int _entryCount;
     readonly byte[] _flags;
     readonly byte[] _kinds;
     readonly long[] _sizes;
@@ -141,7 +142,7 @@ public sealed class FilenameIndex
     FilenameIndex(
         string root, DateTime builtAtUtc, bool truncated, int directoriesScanned,
         char[] nameChars, char[] normalizedNames, int[] nameOffsets, string[] folders,
-        int[] folderIds, byte[] flags, byte[] kinds, long[] sizes, long[] modifiedTicks, long[] createdTicks)
+        int[] folderIds, byte[] flags, byte[] kinds, long[] sizes, long[] modifiedTicks, long[] createdTicks, int? entryCount = null)
     {
         Root = root;
         BuiltAtUtc = builtAtUtc;
@@ -152,6 +153,7 @@ public sealed class FilenameIndex
         _nameOffsets = nameOffsets;
         _folders = folders;
         _folderIds = folderIds;
+        _entryCount = entryCount ?? folderIds.Length;
         _flags = flags;
         _kinds = kinds;
         _sizes = sizes;
@@ -271,6 +273,7 @@ public sealed class FilenameIndex
         _nameOffsets = source._nameOffsets;
         _folders = source._folders;
         _folderIds = source._folderIds;
+        _entryCount = source._entryCount;
         _flags = source._flags;
         _kinds = source._kinds;
         _sizes = source._sizes;
@@ -343,6 +346,30 @@ public sealed class FilenameIndex
 
     static IndexEntryKey KeyOf(in IndexEntry entry) => new(entry.RelativeFolder, entry.Name);
 
+    sealed class UpsertSlot
+    {
+        public required IndexEntry Entry;
+        public bool Applied;
+    }
+
+    static int KeyHash(string folder, ReadOnlySpan<char> name)
+    {
+        uint h = 2166136261;
+        for (int i = 0; i < folder.Length; i++)
+        {
+            h ^= char.ToUpperInvariant(folder[i]);
+            h *= 16777619;
+        }
+        h ^= 0xFFFF;
+        h *= 16777619;
+        for (int i = 0; i < name.Length; i++)
+        {
+            h ^= char.ToUpperInvariant(name[i]);
+            h *= 16777619;
+        }
+        return (int)h;
+    }
+
     static void ValidateEntry(in IndexEntry entry)
     {
         if (entry.Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entry));
@@ -370,11 +397,14 @@ public sealed class FilenameIndex
             return Touch(builtAtUtc ?? DateTime.UtcNow);
         }
 
-        var removed = new HashSet<IndexEntryKey>(IndexEntryKeyComparer.Instance);
+        var removedBuckets = new Dictionary<int, List<IndexEntryKey>>();
         foreach (var key in delta.Removals)
         {
             if (key.Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(delta));
-            removed.Add(new IndexEntryKey(key.RelativeFolder ?? "", key.Name));
+            string folder = key.RelativeFolder ?? "";
+            int h = KeyHash(folder, key.Name.AsSpan());
+            if (!removedBuckets.TryGetValue(h, out var bucket)) { bucket = []; removedBuckets[h] = bucket; }
+            bucket.Add(new IndexEntryKey(folder, key.Name));
         }
         var upserts = new Dictionary<IndexEntryKey, IndexEntry>(IndexEntryKeyComparer.Instance);
         foreach (var entry in delta.Upserts)
@@ -382,54 +412,136 @@ public sealed class FilenameIndex
             ValidateEntry(entry);
             upserts[KeyOf(entry)] = entry;
         }
-
-        var sourceEntries = MaterializeEntries();
-        var list = new List<IndexEntry>(sourceEntries.Length + upserts.Count);
-        var applied = new HashSet<IndexEntryKey>(IndexEntryKeyComparer.Instance);
-        bool wasTruncated = truncated ?? Truncated;
-        foreach (var entry in sourceEntries)
-        {
-            var key = KeyOf(entry);
-            if (removed.Contains(key)) continue;
-            if (upserts.TryGetValue(key, out var replacement))
-            {
-                if (list.Count >= maxEntries)
-                {
-                    wasTruncated = true;
-                    break;
-                }
-                list.Add(replacement);
-                applied.Add(key);
-            }
-            else
-            {
-                if (list.Count >= maxEntries)
-                {
-                    wasTruncated = true;
-                    break;
-                }
-                list.Add(entry);
-            }
-        }
+        var upsertBuckets = new Dictionary<int, List<UpsertSlot>>();
+        var upsertOrder = new List<UpsertSlot>(upserts.Count);
         foreach (var pair in upserts)
         {
-            if (applied.Contains(pair.Key)) continue;
-            if (list.Count >= maxEntries)
-            {
-                wasTruncated = true;
-                break;
-            }
-            list.Add(pair.Value);
+            string folder = pair.Key.RelativeFolder ?? "";
+            int h = KeyHash(folder, pair.Key.Name.AsSpan());
+            if (!upsertBuckets.TryGetValue(h, out var bucket)) { bucket = []; upsertBuckets[h] = bucket; }
+            var slot = new UpsertSlot { Entry = pair.Value };
+            bucket.Add(slot);
+            upsertOrder.Add(slot);
         }
 
+        int capacity = Math.Min(maxEntries, EntryCount + upsertOrder.Count);
+        int baseChars = _nameOffsets[_entryCount];
+        long extraChars = 0;
+        foreach (var slot in upsertOrder) extraChars += slot.Entry.Name.Length;
+        if (baseChars + extraChars > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大。");
+        int nameCapacity = (int)(baseChars + extraChars);
+        var outChars = GC.AllocateUninitializedArray<char>(nameCapacity);
+        var outOffsets = new int[capacity + 1];
+        var outFolderIds = new int[capacity];
+        var outFlags = new byte[capacity];
+        var outKinds = new byte[capacity];
+        var outSizes = new long[capacity];
+        var outModified = new long[capacity];
+        var outCreated = new long[capacity];
+        var folders = new List<string>(_folders);
+        var folderMap = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < folders.Count; i++) folderMap[folders[i]] = i;
+        int outCount = 0;
+        int namePos = 0;
+        bool wasTruncated = truncated ?? Truncated;
+
+        int Append(in IndexEntry e)
+        {
+            int fid;
+            string folder = e.RelativeFolder ?? "";
+            if (!folderMap.TryGetValue(folder, out fid))
+            {
+                fid = folders.Count;
+                folders.Add(folder);
+                folderMap[folder] = fid;
+            }
+            outOffsets[outCount] = namePos;
+            string name = e.Name;
+            name.AsSpan().CopyTo(outChars.AsSpan(namePos));
+            namePos += name.Length;
+            outFolderIds[outCount] = fid;
+            byte fl = 0;
+            if (e.IsDirectory) fl |= 1;
+            if (e.IsHidden) fl |= 2;
+            if (e.IsSystem) fl |= 4;
+            if (e.IsReparsePoint) fl |= 8;
+            if (e.InHiddenFolder) fl |= 16;
+            outFlags[outCount] = fl;
+            outKinds[outCount] = (byte)e.Kind;
+            outSizes[outCount] = e.Size;
+            outModified[outCount] = e.ModifiedTicks;
+            outCreated[outCount] = e.CreatedTicks;
+            outCount++;
+            return outCount - 1;
+        }
+
+        for (int i = 0; i < _entryCount; i++)
+        {
+            string folder = _folders[_folderIds[i]];
+            ReadOnlySpan<char> name = new(_nameChars, _nameOffsets[i], _nameOffsets[i + 1] - _nameOffsets[i]);
+            int h = KeyHash(folder, name);
+            bool isRemoved = false;
+            if (removedBuckets.TryGetValue(h, out var rlist))
+            {
+                foreach (var key in rlist)
+                {
+                    if (string.Equals(folder, key.RelativeFolder, StringComparison.OrdinalIgnoreCase) &&
+                        name.Equals(key.Name.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        isRemoved = true;
+                        break;
+                    }
+                }
+            }
+            if (isRemoved) continue;
+            UpsertSlot? match = null;
+            if (upsertBuckets.TryGetValue(h, out var ulist))
+            {
+                foreach (var slot in ulist)
+                {
+                    if (slot.Applied) continue;
+                    string f = slot.Entry.RelativeFolder ?? "";
+                    if (string.Equals(folder, f, StringComparison.OrdinalIgnoreCase) &&
+                        name.Equals(slot.Entry.Name.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = slot;
+                        break;
+                    }
+                }
+            }
+            if (outCount >= maxEntries) { wasTruncated = true; break; }
+            if (match is not null)
+            {
+                match.Applied = true;
+                Append(match.Entry);
+                continue;
+            }
+            outOffsets[outCount] = namePos;
+            name.CopyTo(outChars.AsSpan(namePos));
+            namePos += name.Length;
+            outFolderIds[outCount] = _folderIds[i];
+            outFlags[outCount] = _flags[i];
+            outKinds[outCount] = _kinds[i];
+            outSizes[outCount] = _sizes[i];
+            outModified[outCount] = _modifiedTicks[i];
+            outCreated[outCount] = _createdTicks[i];
+            outCount++;
+        }
+        foreach (var slot in upsertOrder)
+        {
+            if (slot.Applied) continue;
+            if (outCount >= maxEntries) { wasTruncated = true; break; }
+            Append(slot.Entry);
+        }
+        outOffsets[outCount] = namePos;
         return new FilenameIndex(
             Root,
             builtAtUtc ?? DateTime.UtcNow,
             wasTruncated,
             directoriesScanned ?? DirectoriesScanned,
-            [.. list]);
+            outChars, Array.Empty<char>(), outOffsets, [.. folders],
+            outFolderIds, outFlags, outKinds, outSizes, outModified, outCreated, outCount);
     }
-
     /// <summary>Convenience wrapper over <see cref="ApplyDelta"/> for explicit add/update/remove lists.</summary>
     public FilenameIndex ApplyChanges(
         IEnumerable<IndexEntry>? addOrUpdate = null,
@@ -775,7 +887,7 @@ public sealed class FilenameIndex
     public bool Truncated { get; }
     public int DirectoriesScanned { get; }
     public IReadOnlyList<IndexEntry> Entries => _entriesView;
-    public int EntryCount => _folderIds.Length;
+    public int EntryCount => _entryCount;
 
     /// <summary>Default index directory: <c>%LOCALAPPDATA%\Awaf\index</c>.</summary>
     public static string DefaultDirectory =>
@@ -1060,8 +1172,9 @@ public sealed class FilenameIndex
             writer.Write(_folders.Length);
             foreach (string folder in _folders) writer.Write(folder);
             writer.Write(count);
-            writer.Write(_nameChars.Length);
-            writer.Write(_nameChars);
+            int usedChars = _nameOffsets[count];
+            writer.Write(usedChars);
+            writer.Write(_nameChars, 0, usedChars);
             for (int i = 0; i <= count; i++) writer.Write(_nameOffsets[i]);
             for (int i = 0; i < count; i++) writer.Write(_folderIds[i]);
             writer.Write(_flags, 0, count);
