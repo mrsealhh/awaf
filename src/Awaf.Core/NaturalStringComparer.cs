@@ -10,6 +10,18 @@ public sealed class NaturalStringComparer : IComparer<string>
         if (ReferenceEquals(x, y)) return 0;
         if (x is null) return -1;
         if (y is null) return 1;
+        return Compare(x.AsSpan(), y.AsSpan());
+    }
+
+    /// <summary>Allocation-free span vs string comparison used by compact index ranking.</summary>
+    public int Compare(ReadOnlySpan<char> x, string y)
+    {
+        if (y is null) return 1;
+        return Compare(x, y.AsSpan());
+    }
+
+    public int Compare(ReadOnlySpan<char> x, ReadOnlySpan<char> y)
+    {
         int i = 0, j = 0;
         while (i < x.Length && j < y.Length)
         {

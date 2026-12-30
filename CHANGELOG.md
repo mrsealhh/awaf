@@ -3,6 +3,18 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.7] - 2026-12-30
+
+**Halo patch: compact columnar FilenameIndex v2 + lazy/idle-unloaded USN maps (数百 MB 级常驻内存).**
+
+### Fixed / Changed
+
+- **FilenameIndex 改为紧凑列式存储**：不再为每条 `IndexEntry` 保存独立对象/字符串；改为名字字符池 + 偏移 + `folderId` + flags/kinds/sizes/modified/created 列数组，去掉重复的规范化大写字符缓冲，搜索直接用大小写不敏感区间匹配。公开 `Entries` 仍按需物化 `IndexEntry`，API/测试行为保持不变。
+- **索引持久化 v2**：新格式直接序列化列数组；兼容读取旧版 v1 文件并自动在内存升级，下一次保存写为 v2。
+- **USN FileId 映射懒加载 + 空闲卸载**：启动/预热不再反序列化 4 盘 USN 映射；30 秒无变动且 overlay 已合并持久化后释放该根 USN 映射，下次有变化再按需从边车加载，快照与边车保持成对一致。
+- **实测**：本机 C/D/E/F 四个固定盘约 460 万条索引快照常驻 GC 堆从约 1.0 GB+ 降到 **约 498 MB**（估算 491 MB）；idle 后 USN 映射卸载，总常驻保持几百 MB 级；F:\ query `feedback_management` 55 ms / 15 hits，零命中 95 ms。
+- **测试**：SearchEngine/Search/IndexWorker/QuickSearch/NtfsUsnIndex/Overlay/MemoryFootprint 相关 **205 / 205 通过**；`FilenameIndex.FormatVersion` 更新为 2（兼容读取 v1）。
+
 ## [0.21.6] - 2026-12-30
 
 **Halo patch: real-time USN delta overlay (O(delta) updates, no per-event snapshot rebuilds) and overlay-based instant initial catch-up.**
