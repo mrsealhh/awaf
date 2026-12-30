@@ -26,6 +26,7 @@ public sealed class IndexWorkerEngine : IDisposable
     readonly AutoResetEvent _refreshSignal = new(false);
     readonly CancellationTokenSource _disposeCts = new();
     readonly Timer? _idleTimer;
+    Timer? _usnIdleTimer;
     Thread? _refreshThread;
     RefreshJob? _currentJob;
     long _lastActivityTick;
@@ -42,6 +43,48 @@ public sealed class IndexWorkerEngine : IDisposable
         _lastActivityTick = Environment.TickCount64;
         if (_options.IdleTrim > TimeSpan.Zero)
             _idleTimer = new Timer(OnIdleTimer, null, Timeout.Infinite, Timeout.Infinite);
+        // Resident mode: drop large per-root USN FileId maps after a short idle period; reload them from the
+        // persisted sidecar on demand when the watcher reports another change.
+        if (_options.EnableUsn && _options.IdleTrim == TimeSpan.Zero)
+            _usnIdleTimer = new Timer(OnUsnIdleTimer, null, 10_000, 10_000);
+    }
+
+    void OnUsnIdleTimer(object? state)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        var jobs = new List<RefreshJob>();
+        lock (_gate)
+        {
+            if (_disposed != 0) return;
+            long now = Environment.TickCount64;
+            foreach (var runtime in _roots.Values)
+            {
+                if (runtime.Usn is null || !runtime.UsnCapable || runtime.UnloadUsnAfterPersist) continue;
+                if (runtime.PendingUsnRefresh || runtime.DirtyFull || runtime.DirtyFolders.Count > 0) continue;
+                if (_pendingRefreshCounts.GetValueOrDefault(runtime.Root) > 0) continue;
+                if (now - runtime.LastUsnRefreshTick < 30_000) continue;
+                runtime.UnloadUsnAfterPersist = true;
+                var job = new RefreshJob
+                {
+                    Root = runtime.Root,
+                    Full = false,
+                    Persist = false,
+                    UnloadUsn = true,
+                    Background = true,
+                    Completion = new TaskCompletionSource<IndexWorkerRefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously),
+                    Cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token),
+                    Generation = _trimGeneration,
+                };
+                _pendingRefreshCounts[runtime.Root] = _pendingRefreshCounts.GetValueOrDefault(runtime.Root) + 1;
+                _refreshQueue.Enqueue(job);
+                jobs.Add(job);
+            }
+            if (jobs.Count > 0)
+            {
+                EnsureRefreshThreadLocked();
+                _refreshSignal.Set();
+            }
+        }
     }
 
     public IndexWorkerOptions Options => _options;
@@ -76,6 +119,9 @@ public sealed class IndexWorkerEngine : IDisposable
         public FilenameIndexOverlay Overlay = FilenameIndexOverlay.Empty;
         public long LastOverlayCompactTick;
         public long WatchDeadlineTick;
+        public bool UsnCapable;
+        public bool UsnStateDirty;
+        public bool UnloadUsnAfterPersist;
     }
 
     sealed class RefreshJob
@@ -84,6 +130,7 @@ public sealed class IndexWorkerEngine : IDisposable
         public bool Full;
         public bool Persist = true;
         public bool DeltaOnly;
+        public bool UnloadUsn;
         public required bool Background;
         public required TaskCompletionSource<IndexWorkerRefreshResult> Completion;
         public required CancellationTokenSource Cancellation;
@@ -195,18 +242,16 @@ public sealed class IndexWorkerEngine : IDisposable
 
                     if (loaded is not null)
                     {
-                        UsnState? loadedUsn = null;
                         string? usnReason;
+                        bool usnCapable = false;
                         if (!_options.EnableUsn)
                         {
                             usnReason = "已通过 --no-usn 禁用。";
                         }
                         else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
                         {
-                            loadedUsn = UsnState.TryLoad(fullRoot, _options.IndexDirectory, out string usnLoadError);
-                            usnReason = loadedUsn is null
-                                ? (string.IsNullOrEmpty(usnLoadError) ? "USN 状态文件不可用。" : usnLoadError)
-                                : null;
+                            usnCapable = File.Exists(UsnState.SidecarPathForRoot(fullRoot, _options.IndexDirectory));
+                            usnReason = usnCapable ? null : "USN 状态文件不存在。";
                         }
                         else
                         {
@@ -219,10 +264,14 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.Persisted = true;
                             runtime.LastError = null;
                             runtime.CacheWarning = null;
-                            runtime.Usn = loadedUsn;
-                            runtime.UsnAvailable = loadedUsn is not null;
-                            runtime.UsnUnavailableReason = loadedUsn is not null ? null : usnReason;
-                            runtime.LastUsnSyncTicks = loadedUsn?.SyncedAtUtcTicks ?? 0;
+                            // Lazy: do not deserialize the large USN map at startup; load it on first change/validation.
+                            runtime.Usn = null;
+                            runtime.UsnCapable = usnCapable;
+                            runtime.UsnAvailable = usnCapable;
+                            runtime.UsnUnavailableReason = usnReason;
+                            runtime.UsnStateDirty = false;
+                            runtime.UnloadUsnAfterPersist = false;
+                            runtime.LastUsnSyncTicks = 0;
                             runtime.LastUsedTick = Environment.TickCount64;
                             runtime.LastValidatedTicks = 0;
                             runtime.PendingUsnRefresh = false;
@@ -233,9 +282,6 @@ public sealed class IndexWorkerEngine : IDisposable
                             EnforceCacheLimitsLocked();
                         }
                         index = loaded;
-                        // A persisted snapshot was produced before this process started its watcher; validate it once
-                        // against the live journal/watcher before trusting it. With a USN sidecar this is an O(1)
-                        // empty-journal check when nothing changed.
                         requiresInitialValidation = true;
                     }
                     else
@@ -388,7 +434,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 watcherFresh = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count == 0 &&
                     runtime.LastValidatedTicks > 0 && runtime.LastValidatedTicks >= runtime.WatcherStartedTicks &&
                     ReferenceEquals(runtime.Index, index);
-                usnOverlayEligible = runtime.Usn is not null && !index.Truncated && !dirtyOnly;
+                usnOverlayEligible = (runtime.Usn is not null || runtime.UsnCapable) && !index.Truncated && !dirtyOnly;
             }
         }
         bool stale = !builtInThisCall && (requiresInitialValidation || watcherUnvalidated || dirtyOnly || index.Truncated ||
@@ -438,7 +484,7 @@ public sealed class IndexWorkerEngine : IDisposable
         bool pendingUsn = false;
         lock (_gate)
         {
-            if (_roots.TryGetValue(fullRoot, out var runtime) && runtime.Usn is not null && runtime.PendingUsnRefresh)
+            if (_roots.TryGetValue(fullRoot, out var runtime) && (runtime.Usn is not null || runtime.UsnCapable) && runtime.PendingUsnRefresh)
                 pendingUsn = true;
         }
         if (!builtInThisCall && pendingUsn && outcome.Hits.Count == 0)
@@ -569,7 +615,7 @@ public sealed class IndexWorkerEngine : IDisposable
         {
             if (_disposed != 0) return;
             if (_pendingRefreshCounts.TryGetValue(root, out int pending) && pending > 0) return;
-            if (!_roots.TryGetValue(root, out var runtime) || runtime.Usn is null || runtime.Index is null) return;
+            if (!_roots.TryGetValue(root, out var runtime) || (runtime.Usn is null && !runtime.UsnCapable) || runtime.Index is null) return;
             var job = new RefreshJob
             {
                 Root = root,
@@ -718,7 +764,15 @@ public sealed class IndexWorkerEngine : IDisposable
                 return;
             }
 
-            if (job.DeltaOnly && !doFull && snapshot is not null && usnState is not null)
+            if (job.UnloadUsn)
+            {
+                state = UnloadUsnIdle(job);
+                FinishRefreshJob(job);
+                job.Completion.TrySetResult(new IndexWorkerRefreshResult(GetState(job.Root), false));
+                return;
+            }
+
+            if (job.DeltaOnly && !doFull && snapshot is not null && (usnState is not null || IsUsnCapable(job.Root)))
             {
                 state = ApplyUsnDeltaInMemory(job, snapshot, usnState);
                 trimSkipped = job.Generation != Volatile.Read(ref _trimGeneration) && job.Background;
@@ -781,18 +835,110 @@ public sealed class IndexWorkerEngine : IDisposable
         }
     }
 
+    bool IsUsnCapable(string root)
+    {
+        lock (_gate)
+            return _roots.TryGetValue(root, out var runtime) && runtime.UsnCapable;
+    }
+
+    IndexRootState UnloadUsnIdle(RefreshJob job)
+    {
+        CancellationToken ct = job.Cancellation.Token;
+        lock (_usnGate)
+        {
+            FilenameIndex? snapshot;
+            UsnState? usn;
+            FilenameIndexOverlay overlay;
+            bool dirty;
+            bool persisted;
+            lock (_gate)
+            {
+                if (!_roots.TryGetValue(job.Root, out var runtime) || runtime.Index is null)
+                    return GetStateLocked(job.Root, DateTime.UtcNow);
+                if (runtime.Usn is null || !runtime.UsnCapable)
+                {
+                    runtime.UnloadUsnAfterPersist = false;
+                    return GetStateLocked(job.Root, DateTime.UtcNow);
+                }
+                snapshot = runtime.Index;
+                usn = runtime.Usn;
+                overlay = runtime.Overlay;
+                dirty = runtime.UsnStateDirty || !overlay.IsEmpty;
+                persisted = runtime.Persisted;
+            }
+            if (!overlay.IsEmpty)
+            {
+                FilenameIndex compacted = snapshot.ApplyDelta(overlay.ToDelta(), DateTime.UtcNow, _options.MaxEntries);
+                return CommitRefreshedIndex(job, compacted, usn, null);
+            }
+            if (dirty || !persisted)
+            {
+                // Background persist will clear Usn only after the snapshot+sidecar pair is safely on disk.
+                ScheduleBackgroundPersist(job.Root);
+                return GetState(job.Root);
+            }
+            lock (_gate)
+            {
+                if (_roots.TryGetValue(job.Root, out var runtime) && ReferenceEquals(runtime.Usn, usn))
+                {
+                    runtime.Usn = null;
+                    runtime.UsnAvailable = false;
+                    runtime.UsnUnavailableReason = "USN 状态已按需卸载，下次文件变动时自动从边车加载。";
+                    runtime.UsnStateDirty = false;
+                    runtime.UnloadUsnAfterPersist = false;
+                }
+                return GetStateLocked(job.Root, DateTime.UtcNow);
+            }
+        }
+    }
+
     /// <summary>
     /// Applies a USN journal delta in place to the FileId map and publishes a small immutable overlay. No snapshot
     /// copy, no 2M-entry dictionary copy, no persistence on each change; the overlay is periodically compacted into
     /// a fresh base snapshot and persisted off the query path.
     /// </summary>
-    IndexRootState ApplyUsnDeltaInMemory(RefreshJob job, FilenameIndex snapshot, UsnState usn)
+    IndexRootState ApplyUsnDeltaInMemory(RefreshJob job, FilenameIndex snapshot, UsnState? passedUsn)
     {
         CancellationToken ct = job.Cancellation.Token;
         bool needsFullRebuild = false;
         lock (_usnGate)
         {
-            UsnDeltaReadResult read = NtfsUsnIndex.TryReadIncrementalDeltaInPlace(job.Root, usn, ct);
+            UsnState? usn = passedUsn;
+            if (usn is null)
+            {
+                // Lazy reload after idle unload; the persisted snapshot and sidecar were written as a matching pair.
+                lock (_gate)
+                {
+                    if (_disposed != 0 || !_roots.TryGetValue(job.Root, out var runtime) || runtime.Index is null ||
+                        !runtime.UsnCapable)
+                        return GetStateLocked(job.Root, DateTime.UtcNow);
+                    if (runtime.Usn is not null) usn = runtime.Usn;
+                }
+                if (usn is null)
+                {
+                    UsnState? loaded = UsnState.TryLoad(job.Root, _options.IndexDirectory, out string loadError);
+                    if (loaded is null)
+                    {
+                        needsFullRebuild = true;
+                    }
+                    else
+                    {
+                        usn = loaded;
+                        lock (_gate)
+                        {
+                            if (_roots.TryGetValue(job.Root, out var runtime))
+                            {
+                                runtime.Usn = loaded;
+                                runtime.UsnAvailable = true;
+                                runtime.UsnUnavailableReason = null;
+                            }
+                        }
+                    }
+                }
+            }
+            if (needsFullRebuild)
+                return RefreshFull(job, snapshot, previousUsn: null, allowIncremental: false, persist: true);
+            UsnDeltaReadResult read = NtfsUsnIndex.TryReadIncrementalDeltaInPlace(job.Root, usn!, ct);
             if (read.Status == UsnOpenStatus.Unavailable)
             {
                 lock (_gate)
@@ -842,6 +988,9 @@ public sealed class IndexWorkerEngine : IDisposable
                         runtime.LastUsnRefreshTick = Environment.TickCount64;
                         runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
                         runtime.LastError = null;
+                        runtime.UsnCapable = true;
+                        if (read.Delta is { } applied && (applied.Removals.Count > 0 || applied.Upserts.Count > 0))
+                            runtime.UsnStateDirty = true;
                         return GetStateLocked(job.Root, DateTime.UtcNow);
                     }
                 }
@@ -879,18 +1028,16 @@ public sealed class IndexWorkerEngine : IDisposable
             try { loaded = FilenameIndex.TryLoad(root, _options.IndexDirectory, out _); }
             catch { loaded = null; }
             if (loaded is null) return;
-            UsnState? loadedUsn = null;
             string? usnReason = null;
+            bool usnCapable = false;
             if (!_options.EnableUsn)
             {
                 usnReason = "已通过 --no-usn 禁用。";
             }
             else if (NtfsUsnIndex.IsCandidateRoot(root, out string candidateReason))
             {
-                loadedUsn = UsnState.TryLoad(root, _options.IndexDirectory, out string usnLoadError);
-                usnReason = loadedUsn is null
-                    ? (string.IsNullOrEmpty(usnLoadError) ? "USN 状态文件不可用。" : usnLoadError)
-                    : null;
+                usnCapable = File.Exists(UsnState.SidecarPathForRoot(root, _options.IndexDirectory));
+                usnReason = usnCapable ? null : "USN 状态文件不存在。";
             }
             else
             {
@@ -905,10 +1052,13 @@ public sealed class IndexWorkerEngine : IDisposable
                 runtime.Persisted = true;
                 runtime.LastError = null;
                 runtime.CacheWarning = null;
-                runtime.Usn = loadedUsn;
-                runtime.UsnAvailable = loadedUsn is not null;
-                runtime.UsnUnavailableReason = loadedUsn is not null ? null : usnReason;
-                runtime.LastUsnSyncTicks = loadedUsn?.SyncedAtUtcTicks ?? 0;
+                runtime.Usn = null;
+                runtime.UsnCapable = usnCapable;
+                runtime.UsnAvailable = usnCapable;
+                runtime.UsnUnavailableReason = usnReason;
+                runtime.UsnStateDirty = false;
+                runtime.UnloadUsnAfterPersist = false;
+                runtime.LastUsnSyncTicks = 0;
                 runtime.LastUsedTick = Environment.TickCount64;
                 runtime.LastValidatedTicks = 0;
                 runtime.PendingUsnRefresh = false;
@@ -1053,6 +1203,9 @@ public sealed class IndexWorkerEngine : IDisposable
             var runtime = GetOrCreateRuntimeLocked(job.Root);
             runtime.Index = built;
             runtime.Persisted = saved || (!saveNow && runtime.Persisted);
+            runtime.UsnCapable = newUsn is not null;
+            runtime.UsnStateDirty = newUsn is not null && !saved;
+            runtime.UnloadUsnAfterPersist = false;
             if (saved) runtime.LastPersistTicks = Environment.TickCount64;
             runtime.LastError = saveError;
             runtime.CacheWarning = null;
@@ -1161,6 +1314,8 @@ public sealed class IndexWorkerEngine : IDisposable
             var runtime = GetOrCreateRuntimeLocked(job.Root);
             runtime.Index = updated;
             runtime.Persisted = saved || (!saveNow && runtime.Persisted);
+            runtime.UsnCapable = newUsn is not null || runtime.UsnCapable;
+            runtime.UsnStateDirty = newUsn is not null && !saved;
             if (saved) runtime.LastPersistTicks = Environment.TickCount64;
             runtime.LastError = saveError;
             runtime.CacheWarning = null;
@@ -1273,6 +1428,14 @@ public sealed class IndexWorkerEngine : IDisposable
                                 {
                                     runtime.Persisted = true;
                                     runtime.LastPersistTicks = Environment.TickCount64;
+                                    runtime.UsnStateDirty = false;
+                                    if (runtime.UnloadUsnAfterPersist && runtime.Overlay.IsEmpty && runtime.Usn is not null)
+                                    {
+                                        runtime.Usn = null;
+                                        runtime.UsnAvailable = false;
+                                        runtime.UsnUnavailableReason = "USN 状态已按需卸载，下次文件变动时自动从边车加载。";
+                                        runtime.UnloadUsnAfterPersist = false;
+                                    }
                                 }
                             }
                         }
@@ -1338,7 +1501,7 @@ public sealed class IndexWorkerEngine : IDisposable
             if (pending <= 1) _pendingRefreshCounts.Remove(job.Root);
             else _pendingRefreshCounts[job.Root] = pending - 1;
             if (_disposed == 0 && _roots.TryGetValue(job.Root, out var runtime) &&
-                (runtime.DirtyFull || runtime.DirtyFolders.Count > 0 || (runtime.PendingUsnRefresh && runtime.Usn is not null)))
+                (runtime.DirtyFull || runtime.DirtyFolders.Count > 0 || (runtime.PendingUsnRefresh && (runtime.Usn is not null || runtime.UsnCapable))))
             {
                 ArmWatchTimerLocked(runtime, _options.WatchDebounceMs);
             }
@@ -1415,7 +1578,7 @@ public sealed class IndexWorkerEngine : IDisposable
         string state = runtime.Index is not null
             ? (fresh ? "fresh" : "stale")
             : (refreshing ? "building" : "missing");
-        string engineMode = runtime.Usn is not null
+        string engineMode = runtime.Usn is not null || runtime.UsnCapable
             ? "usn"
             : runtime.Watcher is not null ? "watcher" : "scan";
         string? lastError = runtime.LastError;
@@ -1561,7 +1724,7 @@ public sealed class IndexWorkerEngine : IDisposable
             lock (_gate)
             {
                 if (_disposed != 0 || !_roots.TryGetValue(runtime.Root, out var current) || !ReferenceEquals(current, runtime)) return;
-                if (runtime.Usn is not null)
+                if (runtime.Usn is not null || runtime.UsnCapable)
                 {
                     // NTFS USN is the authoritative incremental log for drive roots. Watcher bursts only flag the
                     // root; a debounced background job replays the tiny journal delta into an overlay in near real
@@ -1630,7 +1793,7 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.WatchDeadlineTick = 0;
             if (_pendingRefreshCounts.GetValueOrDefault(root) > 0) return; // FinishRefreshJob rearms if work remains.
             hasDirty = runtime.DirtyFull || runtime.DirtyFolders.Count > 0;
-            pendingUsn = runtime.PendingUsnRefresh && runtime.Usn is not null;
+            pendingUsn = runtime.PendingUsnRefresh && (runtime.Usn is not null || runtime.UsnCapable);
         }
         if (pendingUsn) ScheduleBackgroundUsnDelta(root);
         else if (hasDirty) ScheduleBackgroundIncrementalRefresh(root);
@@ -1819,6 +1982,7 @@ public sealed class IndexWorkerEngine : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         try { _idleTimer?.Dispose(); } catch { }
+        try { _usnIdleTimer?.Dispose(); } catch { }
         try { _disposeCts.Cancel(); } catch { }
         List<RefreshJob> queued = [];
         lock (_gate)
