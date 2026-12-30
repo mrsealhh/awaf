@@ -198,7 +198,18 @@ public static class FileSearchService
             if (depth != 0) return depth;
             c = NaturalStringComparer.Instance.Compare(a.Entry.Name, b.Entry.Name);
             if (c != 0) return c;
-            return string.Compare(a.RelativeFolder, b.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+            c = string.Compare(a.RelativeFolder, b.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            // Deterministic total-order tie-breakers (same score/depth/name/folder duplicates in synthetic indexes).
+            c = string.Compare(a.Entry.Name, b.Entry.Name, StringComparison.Ordinal);
+            if (c != 0) return c;
+            c = a.Entry.Size.CompareTo(b.Entry.Size);
+            if (c != 0) return c;
+            c = a.Entry.Modified.Ticks.CompareTo(b.Entry.Modified.Ticks);
+            if (c != 0) return c;
+            c = a.Entry.Created.Ticks.CompareTo(b.Entry.Created.Ticks);
+            if (c != 0) return c;
+            return ((int)a.Entry.Kind).CompareTo((int)b.Entry.Kind);
         });
     }
 

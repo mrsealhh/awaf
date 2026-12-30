@@ -277,6 +277,10 @@ public sealed partial class AwafStore
         if (_indexWorkerOptions is null) return;
         bool keep = KeepIndexResident.Peek();
         _indexWorkerOptions.WorkerIdleTimeout = keep ? TimeSpan.Zero : TimeSpan.FromSeconds(10);
+        // The engine's own idle trim releases all cached roots/watchers; resident fast search must disable it too.
+        _indexWorkerOptions.Worker.IdleTrim = keep
+            ? TimeSpan.Zero
+            : TimeSpan.FromSeconds(IndexWorkerOptions.DefaultIdleTrimSeconds);
         _indexWorkerOptions.Worker.MaxCachedRoots = keep ? 8 : IndexWorkerOptions.DefaultMaxCachedRoots;
         _indexWorkerOptions.Worker.MaxCachedBytes = keep
             ? 1536L * 1024 * 1024

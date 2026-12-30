@@ -3,12 +3,58 @@ namespace Awaf.Core;
 /// <summary>
 /// In-memory matching over <see cref="FilenameIndex"/> snapshots. The index precomputes ordinal-uppercase names in one
 /// flat buffer so each query scans contiguous memory with ordinal span comparisons instead of allocating or doing
-/// culture-aware case folding per entry. Matching, scoring, filtering, truncation and ordering are identical to a
-/// direct scan.
+/// culture-aware case folding per entry. Matching and scoring are identical to a direct scan, while results are the
+/// globally best <c>maxResults</c> matches (exact name, then prefix, then contains; shallow/canonical tie-breaks)
+/// rather than whatever happened to appear first in index order.
 /// </summary>
 internal static class SearchIndexEngine
 {
     const int CancellationCheckMask = 0x3FF;
+
+    sealed class BestFirstComparer : IComparer<SearchHit>
+    {
+        public static readonly BestFirstComparer Instance = new();
+
+        public int Compare(SearchHit? x, SearchHit? y)
+        {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return 1;
+            if (y is null) return -1;
+            int c = x.Score.CompareTo(y.Score);
+            if (c != 0) return c;
+            c = Depth(x.RelativeFolder).CompareTo(Depth(y.RelativeFolder));
+            if (c != 0) return c;
+            c = NaturalStringComparer.Instance.Compare(x.Entry.Name, y.Entry.Name);
+            if (c != 0) return c;
+            c = string.Compare(x.RelativeFolder, y.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+            if (c != 0) return c;
+            c = string.Compare(x.Entry.Name, y.Entry.Name, StringComparison.Ordinal);
+            if (c != 0) return c;
+            c = x.Entry.Size.CompareTo(y.Entry.Size);
+            if (c != 0) return c;
+            c = x.Entry.Modified.Ticks.CompareTo(y.Entry.Modified.Ticks);
+            if (c != 0) return c;
+            c = x.Entry.Created.Ticks.CompareTo(y.Entry.Created.Ticks);
+            if (c != 0) return c;
+            return ((int)x.Entry.Kind).CompareTo((int)y.Entry.Kind);
+        }
+
+        static int Depth(string relativeFolder)
+        {
+            if (relativeFolder.Length == 0) return 0;
+            int depth = 1;
+            for (int i = 0; i < relativeFolder.Length; i++)
+                if (relativeFolder[i] == Path.DirectorySeparatorChar) depth++;
+            return depth;
+        }
+    }
+
+    /// <summary>Inverted best-first comparer: PriorityQueue dequeues the worst retained candidate first.</summary>
+    sealed class WorstFirstComparer : IComparer<SearchHit>
+    {
+        public static readonly WorstFirstComparer Instance = new();
+        public int Compare(SearchHit? x, SearchHit? y) => -BestFirstComparer.Instance.Compare(x, y);
+    }
 
     public static SearchOutcome Search(
         FilenameIndex index,
@@ -44,10 +90,14 @@ internal static class SearchIndexEngine
         };
         CompiledSearchFilter filter = hasFilters ? CompiledSearchFilter.Compile(query) : default;
 
-        var hits = new List<SearchHit>();
+        int limit = maxResults > 0 ? maxResults : 1;
+        bool legacyZeroLimit = maxResults <= 0;
+        var best = new PriorityQueue<SearchHit, SearchHit>(WorstFirstComparer.Instance);
+        long matched = 0;
         int count = entries.Length;
         string? cachedRelative = null;
         string? cachedFolder = null;
+
         if (termCount == 0)
         {
             // Filter-only query: no name matching is required, score is always 0.
@@ -57,12 +107,8 @@ internal static class SearchIndexEngine
                 IndexEntry item = entries[i];
                 if (!includeHidden && item.IsEffectivelyHidden) continue;
                 if (hasFilters && !filter.Matches(item)) continue;
-                hits.Add(new SearchHit(ToFileEntry(item, root, ref cachedRelative, ref cachedFolder), item.RelativeFolder, 0));
-                if (hits.Count >= maxResults)
-                {
-                    truncated = true;
-                    break;
-                }
+                ConsiderCandidate(item, item.RelativeFolder, 0, i);
+                if (legacyZeroLimit && best.Count >= 1) break;
             }
         }
         else if (termCount == 1)
@@ -77,16 +123,11 @@ internal static class SearchIndexEngine
                 int found = name.IndexOf(term);
                 if (found < 0) continue;
                 int score = found == 0 ? (name.Length == termLength ? 0 : 1) : 2;
-
                 IndexEntry item = entries[i];
                 if (!includeHidden && item.IsEffectivelyHidden) continue;
                 if (hasFilters && !filter.Matches(item)) continue;
-                hits.Add(new SearchHit(ToFileEntry(item, root, ref cachedRelative, ref cachedFolder), item.RelativeFolder, score));
-                if (hits.Count >= maxResults)
-                {
-                    truncated = true;
-                    break;
-                }
+                ConsiderCandidate(item, item.RelativeFolder, score, i);
+                if (legacyZeroLimit && best.Count >= 1) break;
             }
         }
         else
@@ -109,20 +150,18 @@ internal static class SearchIndexEngine
                 }
                 if (!allFound) continue;
                 int score = name.SequenceEqual(joinedSpan) ? 0 : name.StartsWith(first) ? 1 : 2;
-
                 IndexEntry item = entries[i];
                 if (!includeHidden && item.IsEffectivelyHidden) continue;
                 if (hasFilters && !filter.Matches(item)) continue;
-                hits.Add(new SearchHit(ToFileEntry(item, root, ref cachedRelative, ref cachedFolder), item.RelativeFolder, score));
-                if (hits.Count >= maxResults)
-                {
-                    truncated = true;
-                    break;
-                }
+                ConsiderCandidate(item, item.RelativeFolder, score, i);
+                if (legacyZeroLimit && best.Count >= 1) break;
             }
         }
 
+        var hits = new List<SearchHit>(best.Count);
+        while (best.Count > 0) hits.Add(best.Dequeue());
         FileSearchService.SortHits(hits);
+        truncated = truncated || (legacyZeroLimit ? hits.Count > 0 : matched >= limit);
         return new SearchOutcome(
             root,
             query.Raw,
@@ -135,6 +174,55 @@ internal static class SearchIndexEngine
             FilterSummary: hasFilters ? query.FilterSummary : null,
             FilterLabels: hasFilters ? query.FilterLabels : null,
             Warnings: query.Warnings.Count > 0 ? query.Warnings : null);
+
+        void ConsiderCandidate(in IndexEntry item, string relativeFolder, int score, int indexPosition)
+        {
+            matched++;
+            if (best.Count < limit)
+            {
+                SearchHit hit = new(ToFileEntry(item, root, ref cachedRelative, ref cachedFolder), relativeFolder, score);
+                best.Enqueue(hit, hit);
+                return;
+            }
+            best.TryPeek(out SearchHit? worst, out _);
+            if (worst is null) return;
+            if (CompareCandidate(in item, relativeFolder, score, worst) < 0)
+            {
+                _ = best.Dequeue();
+                SearchHit hit = new(ToFileEntry(item, root, ref cachedRelative, ref cachedFolder), relativeFolder, score);
+                best.Enqueue(hit, hit);
+            }
+        }
+    }
+
+    static int CompareCandidate(in IndexEntry item, string relativeFolder, int score, SearchHit worst)
+    {
+        int c = score.CompareTo(worst.Score);
+        if (c != 0) return c;
+        c = Depth(relativeFolder).CompareTo(Depth(worst.RelativeFolder));
+        if (c != 0) return c;
+        c = NaturalStringComparer.Instance.Compare(item.Name, worst.Entry.Name);
+        if (c != 0) return c;
+        c = string.Compare(relativeFolder, worst.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+        if (c != 0) return c;
+        c = string.Compare(item.Name, worst.Entry.Name, StringComparison.Ordinal);
+        if (c != 0) return c;
+        c = item.Size.CompareTo(worst.Entry.Size);
+        if (c != 0) return c;
+        c = item.ModifiedTicks.CompareTo(worst.Entry.Modified.Ticks);
+        if (c != 0) return c;
+        c = item.CreatedTicks.CompareTo(worst.Entry.Created.Ticks);
+        if (c != 0) return c;
+        return ((int)item.Kind).CompareTo((int)worst.Entry.Kind);
+    }
+
+    static int Depth(string relativeFolder)
+    {
+        if (relativeFolder.Length == 0) return 0;
+        int depth = 1;
+        for (int i = 0; i < relativeFolder.Length; i++)
+            if (relativeFolder[i] == Path.DirectorySeparatorChar) depth++;
+        return depth;
     }
 
     /// <summary>Builds the public entry while reusing the folder path for consecutive hits and the stored extension when its original casing matches.</summary>

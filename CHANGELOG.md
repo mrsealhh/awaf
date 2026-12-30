@@ -3,6 +3,19 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.5] - 2026-12-30
+
+**Halo patch: stop watcher-driven rebuild storms / 3 GB worker heap growth, disable engine IdleTrim in resident mode, and rank search results by global Top-K.**
+
+### Fixed / Changed
+
+- **USN roots no longer rebuild per watcher event**: v0.21.4's resident worker rebuilt 2M-entry snapshots + copied USN dictionaries on nearly every file change (active git worktrees/logs), driving the worker to ~2.9 GB working set / ~3.2 GB private and sustained CPU. Watcher events on USN roots now only set `PendingUsnRefresh` and coalesce a background USN catch-up to at most once per ~30 s per root; queries return immediately from the complete snapshot.
+- **Zero-hit catch-up fallback**: if a query returns zero hits while `PendingUsnRefresh` is set, the engine synchronously runs one incremental USN catch-up and re-searches, avoiding false negatives for brand-new/renamed files without stalling normal hits.
+- **Resident mode disables engine IdleTrim**: `ApplyIndexResidentPolicy` sets `Worker.IdleTrim = 0` when resident is on (previously the 60 s engine trim cleared all roots/watchers, forcing a reload on the next search), restoring 60 s when off.
+- **Bounded worker heap**: after large background persistence/refreshes, compact GC + working-set trim runs at most once per ~45 s when heap > 384 MB; measured transient heap after incremental sync (~2.4 GB) drops back to ~1.8 GB steady for all four drives instead of climbing past 3 GB.
+- **Global Top-K ranking**: `SearchIndexEngine` now scans the whole snapshot and keeps the globally best `maxResults` by score (exact > prefix > contains), depth, natural name and deterministic tie-breaks; exact matches later in index order are no longer displaced by the first 200 contains hits. `FileSearchService.SortHits` gained matching tie-breakers; tests updated.
+- **Tests**: IndexWorker/SearchEngine/Search/QuickSearch/MemoryRelease **179 / 179** pass; `F:\` ~1.96M entries `feedback_management` 29 ms / 15 hits, `feedback` 34 ms / 200 hits, `f` 143 ms. NativeAOT build 0 warnings / 0 errors; installer/portable `0.21.5.0` built.
+
 ## [0.21.4] - 2026-12-30
 
 **Halo patch: resident fast-search index worker, zero synchronous index saves on the query path, O(1) no-change USN catch-up and current-folder search reuse.**

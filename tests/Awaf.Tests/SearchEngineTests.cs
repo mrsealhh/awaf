@@ -45,28 +45,26 @@ public sealed class SearchEngineTests
             kind ?? (directory ? FileKind.Folder : FileKind.Text));
     }
 
-    /// <summary>Direct brute-force reference implementation of the original in-memory search loop.</summary>
+    /// <summary>Brute-force reference: same matching/scoring, then keep the globally best maxResults matches.</summary>
     static SearchOutcome Reference(FilenameIndex index, SearchQuery query, bool includeHidden, int maxResults)
     {
         if (query.IsEmpty)
             return new SearchOutcome(index.Root, query.Raw, [], index.DirectoriesScanned, false, TimeSpan.Zero, null, FromIndex: true);
 
-        var hits = new List<SearchHit>();
-        bool truncated = index.Truncated;
+        var all = new List<SearchHit>();
         foreach (IndexEntry item in index.Entries)
         {
             if (!includeHidden && item.IsEffectivelyHidden) continue;
             int score = query.ScoreName(item.Name);
             if (score < 0) continue;
             if (!query.MatchesValues(item.Kind, item.Extension, item.IsDirectory, item.Size, item.Modified)) continue;
-            hits.Add(new SearchHit(item.ToFileEntry(index.Root), item.RelativeFolder, score));
-            if (hits.Count >= maxResults)
-            {
-                truncated = true;
-                break;
-            }
+            all.Add(new SearchHit(item.ToFileEntry(index.Root), item.RelativeFolder, score));
+            if (maxResults <= 0) break; // legacy zero-limit quirk: first match only
         }
-        FileSearchService.SortHits(hits);
+        FileSearchService.SortHits(all);
+        bool truncated = index.Truncated || (maxResults <= 0 ? all.Count > 0 : all.Count >= maxResults);
+        int keep = maxResults <= 0 ? Math.Min(1, all.Count) : Math.Min(all.Count, maxResults);
+        var hits = keep == all.Count ? all : all.GetRange(0, keep);
         return new SearchOutcome(
             index.Root,
             query.Raw,

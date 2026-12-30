@@ -48,7 +48,7 @@ public sealed partial class SettingsOverlay
         section.Children.Add(ToggleRow(
             "set-keep-index-resident",
             "保持搜索索引常驻（极速搜索）",
-            "开启后索引工作进程在首次搜索预热后常驻内存，之后全局搜索与文件搜索直接命中内存索引，通常约 30–100 ms 返回，不再每次重建索引；代价是额外占用约 0.3–1.5 GB 内存（随磁盘文件数量与打开的搜索目录数量变化）。关闭后在关闭 Quick Search、常规内存回收或空闲 10 秒后释放工作进程，下次搜索需重新加载索引；显式“释放内存”始终会结束工作进程。",
+            "开启后索引工作进程在首次搜索预热后常驻内存，之后全局搜索与文件搜索直接命中内存索引，通常约 30–100 ms 返回，不再每次重建索引；代价是额外占用约 1.5–2 GB 内存（4 个固定磁盘全部常驻时，磁盘文件越多越高）。关闭后在关闭 Quick Search、常规内存回收或空闲 10 秒后释放工作进程，下次搜索需重新加载索引；显式“释放内存”始终会结束工作进程。",
             store.KeepIndexResident.Value,
             store.ToggleKeepIndexResident));
 

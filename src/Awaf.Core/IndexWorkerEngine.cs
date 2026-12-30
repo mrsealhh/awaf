@@ -31,6 +31,8 @@ public sealed class IndexWorkerEngine : IDisposable
     long _trimGeneration;
     int _activeOperations;
     int _disposed;
+    int _compactScheduled;
+    long _lastCompactTick;
 
     public IndexWorkerEngine(IndexWorkerOptions? options = null)
     {
@@ -68,6 +70,8 @@ public sealed class IndexWorkerEngine : IDisposable
         public long LastValidatedTicks;
         public long WatcherStartedTicks;
         public long LastPersistTicks;
+        public bool PendingUsnRefresh;
+        public long LastUsnRefreshTick;
     }
 
     sealed class RefreshJob
@@ -216,6 +220,8 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.LastUsnSyncTicks = loadedUsn?.SyncedAtUtcTicks ?? 0;
                             runtime.LastUsedTick = Environment.TickCount64;
                             runtime.LastValidatedTicks = 0;
+                            runtime.PendingUsnRefresh = false;
+                            runtime.LastUsnRefreshTick = Environment.TickCount64;
                             StartWatcherLocked(runtime);
                             EnforceCacheLimitsLocked();
                         }
@@ -342,6 +348,8 @@ public sealed class IndexWorkerEngine : IDisposable
                             runtime.LastUsnSyncTicks = builtUsn?.SyncedAtUtcTicks ?? 0;
                             runtime.LastUsedTick = Environment.TickCount64;
                             runtime.LastValidatedTicks = 0;
+                            runtime.PendingUsnRefresh = false;
+                            runtime.LastUsnRefreshTick = 0;
                             StartWatcherLocked(runtime);
                             runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
                             EnforceCacheLimitsLocked();
@@ -376,10 +384,10 @@ public sealed class IndexWorkerEngine : IDisposable
             !(index.IsFresh(DateTime.UtcNow, _options.Ttl) || watcherFresh));
         if (stale)
         {
-            // Correctness over fast-but-wrong: a stale, truncated or partial snapshot must never be presented as
-            // the final answer ("no matches") while a refresh is still running. With a resident worker the USN
-            // sidecar makes this catch-up incremental and the engine skips synchronous disk persistence (the
-            // snapshot is saved on a background thread), so normal queries stay in the ~100 ms index-scan range.
+            // Correctness over fast-but-wrong for the initial/truncated/stale case: catch up before answering.
+            // Once a complete snapshot has been watch-validated, watcher dirtiness is handled below without
+            // blocking the query: serve the complete snapshot immediately and let the throttled USN catch-up (or
+            // the zero-hit fallback) update it. This keeps queries at index-scan speed even under active git/build I/O.
             try
             {
                 RefreshForSearchAsync(fullRoot, full: !dirtyOnly, progress, ct).GetAwaiter().GetResult();
@@ -411,6 +419,36 @@ public sealed class IndexWorkerEngine : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             outcome = FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
+        }
+
+        bool pendingUsn = false;
+        lock (_gate)
+        {
+            if (_roots.TryGetValue(fullRoot, out var runtime) && runtime.Usn is not null && runtime.PendingUsnRefresh)
+                pendingUsn = true;
+        }
+        if (!builtInThisCall && pendingUsn && outcome.Hits.Count == 0)
+        {
+            // A new/renamed file may not be in the complete snapshot yet. Zero hits are the only case where a
+            // stale answer is likely to be a visible false negative, so catch up synchronously just then.
+            try
+            {
+                RefreshForSearchAsync(fullRoot, full: false, progress, ct).GetAwaiter().GetResult();
+                lock (_gate)
+                {
+                    if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
+                        index = refreshed.Index;
+                }
+                outcome = FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Keep the previous complete snapshot result.
+            }
         }
         return new IndexWorkerSearchResult(outcome, GetState(fullRoot));
     }
@@ -726,6 +764,8 @@ public sealed class IndexWorkerEngine : IDisposable
                 runtime.LastUsnSyncTicks = loadedUsn?.SyncedAtUtcTicks ?? 0;
                 runtime.LastUsedTick = Environment.TickCount64;
                 runtime.LastValidatedTicks = 0;
+                runtime.PendingUsnRefresh = false;
+                runtime.LastUsnRefreshTick = Environment.TickCount64;
                 StartWatcherLocked(runtime);
                 EnforceCacheLimitsLocked();
             }
@@ -874,10 +914,13 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.LastUsedTick = Environment.TickCount64;
             StartWatcherLocked(runtime);
             runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
+            runtime.PendingUsnRefresh = false;
+            runtime.LastUsnRefreshTick = Environment.TickCount64;
             state = GetStateLocked(job.Root, DateTime.UtcNow);
             EnforceCacheLimitsLocked();
         }
         if (!saveNow) ScheduleBackgroundPersist(job.Root);
+        ScheduleMemoryCompactIfLarge();
         return state;
     }
 
@@ -977,10 +1020,13 @@ public sealed class IndexWorkerEngine : IDisposable
             runtime.LastUsedTick = Environment.TickCount64;
             StartWatcherLocked(runtime);
             runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
+            runtime.PendingUsnRefresh = false;
+            runtime.LastUsnRefreshTick = Environment.TickCount64;
             state = GetStateLocked(job.Root, DateTime.UtcNow);
             EnforceCacheLimitsLocked();
         }
         if (!saveNow) ScheduleBackgroundPersist(job.Root);
+        ScheduleMemoryCompactIfLarge();
         return state;
     }
 
@@ -1080,6 +1126,44 @@ public sealed class IndexWorkerEngine : IDisposable
             finally
             {
                 _persistQueued.TryRemove(root, out _);
+                ScheduleMemoryCompactIfLarge();
+            }
+        });
+    }
+
+    /// <summary>
+    /// Large drive snapshots are rebuilt immutably (entry array + normalized-name buffers). After an incremental
+    /// commit the previous snapshot/sidecar copies become LOH garbage; without an explicit compact the worker heap
+    /// can climb toward 3 GB even though only ~2 GB is live. Compact only when the heap is actually large and at most
+    /// once per ~45 s, off the query/refresh threads.
+    /// </summary>
+    void ScheduleMemoryCompactIfLarge()
+    {
+        if (_disposed != 0) return;
+        if (GC.GetTotalMemory(false) < 384L * 1024 * 1024) return;
+        if (Interlocked.Exchange(ref _compactScheduled, 1) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(2000).ConfigureAwait(false);
+                if (_disposed != 0) return;
+                if (Environment.TickCount64 - Interlocked.Read(ref _lastCompactTick) < 45_000) return;
+                if (GC.GetTotalMemory(false) < 384L * 1024 * 1024) return;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                try { CompactNativeHeap(); } catch { }
+                try { TrimWorkingSetNative(); } catch { }
+                Interlocked.Exchange(ref _lastCompactTick, Environment.TickCount64);
+            }
+            catch
+            {
+                // Best-effort memory pressure relief.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _compactScheduled, 0);
             }
         });
     }
@@ -1310,6 +1394,20 @@ public sealed class IndexWorkerEngine : IDisposable
             lock (_gate)
             {
                 if (_disposed != 0 || !_roots.TryGetValue(runtime.Root, out var current) || !ReferenceEquals(current, runtime)) return;
+                if (runtime.Usn is not null)
+                {
+                    // NTFS USN is the authoritative incremental log for drive roots. Never copy/rebuild a 2M-entry
+                    // snapshot for every FileSystemWatcher burst (active git worktrees/logs would burn CPU and make
+                    // the GC heap balloon); just flag it and coalesce a throttled background USN catch-up. Queries
+                    // still return immediately from the complete snapshot and a zero-hit query catches up on demand.
+                    runtime.PendingUsnRefresh = true;
+                    long elapsed = Environment.TickCount64 - runtime.LastUsnRefreshTick;
+                    int delay = runtime.LastUsnRefreshTick == 0 || elapsed >= 30_000
+                        ? Math.Max(250, _options.WatchDebounceMs)
+                        : (int)Math.Min(int.MaxValue, Math.Max(250, 30_000 - elapsed));
+                    ArmWatchTimerLocked(runtime, delay);
+                    return;
+                }
                 if (!runtime.DirtyFull)
                 {
                     if (runtime.DirtyFolders.Count >= MaxDirtyFolders) runtime.DirtyFull = true;
@@ -1355,13 +1453,31 @@ public sealed class IndexWorkerEngine : IDisposable
     void OnWatchTimer(string root)
     {
         bool hasDirty;
+        bool schedule = false;
         lock (_gate)
         {
             if (_disposed != 0 || !_roots.TryGetValue(root, out var runtime)) return;
             if (_pendingRefreshCounts.GetValueOrDefault(root) > 0) return; // FinishRefreshJob rearms if work remains.
             hasDirty = runtime.DirtyFull || runtime.DirtyFolders.Count > 0;
+            if (!hasDirty && runtime.PendingUsnRefresh && runtime.Usn is not null)
+            {
+                long elapsed = Environment.TickCount64 - runtime.LastUsnRefreshTick;
+                if (runtime.LastUsnRefreshTick == 0 || elapsed >= 30_000)
+                {
+                    schedule = true;
+                }
+                else
+                {
+                    ArmWatchTimerLocked(runtime, (int)Math.Min(int.MaxValue, Math.Max(250, 30_000 - elapsed)));
+                    return;
+                }
+            }
+            else if (hasDirty)
+            {
+                schedule = true;
+            }
         }
-        if (hasDirty) ScheduleBackgroundIncrementalRefresh(root);
+        if (schedule) ScheduleBackgroundIncrementalRefresh(root);
     }
 
     void DisposeWatcherLocked(RootRuntime runtime, ref int watcherCount)
