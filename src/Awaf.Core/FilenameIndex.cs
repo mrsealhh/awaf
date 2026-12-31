@@ -2,8 +2,10 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace Awaf.Core;
 
@@ -989,11 +991,11 @@ public sealed class FilenameIndex : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    // Windows refuses MoveFileEx replacement while another snapshot has the target memory-mapped.
-                    // The file was opened with FileShare.Delete, so removing its directory entry succeeds and old
-                    // mappings keep reading the deleted backing file until they are released.
+                    // Windows refuses MoveFileEx replacement and DeleteFile while another snapshot maps the target.
+                    // Unlink it with POSIX delete semantics (open handles/mappings keep reading the unlinked file
+                    // until released), then move the new index into the freed directory entry.
                     if (!File.Exists(path)) throw;
-                    File.Delete(path);
+                    if (!TryPosixUnlink(path)) File.Delete(path);
                     File.Move(tmp, path);
                 }
             }
@@ -1045,6 +1047,57 @@ public sealed class FilenameIndex : IDisposable
     }
 
     static object LockFor(string path) => s_fileLocks.GetOrAdd(Path.GetFullPath(path), static _ => new object());
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileDispositionInfoEx
+    {
+        public uint Flags;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SetFileInformationByHandle(
+        SafeFileHandle hFile,
+        int fileInformationClass,
+        ref FileDispositionInfoEx lpFileInformation,
+        uint dwBufferSize);
+
+    /// <summary>
+    /// Removes a directory entry even while it is memory-mapped by opening it with DELETE access and using
+    /// FILE_DISPOSITION_POSIX_SEMANTICS (Windows 10 1709+). Falls back to false on older systems.
+    /// </summary>
+    static bool TryPosixUnlink(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using SafeFileHandle handle = CreateFileW(
+                path,
+                dwDesiredAccess: 0x00010000u, // DELETE
+                dwShareMode: 0x7u, // READ | WRITE | DELETE
+                IntPtr.Zero,
+                dwCreationDisposition: 3u, // OPEN_EXISTING
+                dwFlagsAndAttributes: 0x80u, // FILE_ATTRIBUTE_NORMAL
+                IntPtr.Zero);
+            if (handle.IsInvalid) return false;
+            var info = new FileDispositionInfoEx { Flags = 0x3u }; // DELETE | POSIX_SEMANTICS
+            return SetFileInformationByHandle(handle, 21 /* FileDispositionInfoEx */, ref info, (uint)Marshal.SizeOf<FileDispositionInfoEx>());
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     static void TryDeleteFile(string path)
     {
