@@ -695,7 +695,7 @@ public sealed class SearchTests
         Assert.True(File.Exists(path));
 
         // Garbage bytes.
-        File.WriteAllBytes(path, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        IndexFileTestHelper.ReplaceFile(path, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
         Assert.Null(FilenameIndex.TryLoad(root, indexDir, out string garbageError));
         Assert.NotEmpty(garbageError);
         var afterGarbage = await FileIndexService.SearchUsingIndexAsync(root, "type:image", indexDirectory: indexDir);
@@ -704,13 +704,13 @@ public sealed class SearchTests
         Assert.NotNull(FilenameIndex.TryLoad(root, indexDir, out _)); // rebuilt and persisted
 
         // Empty file.
-        File.WriteAllBytes(path, []);
+        IndexFileTestHelper.ReplaceFile(path, []);
         Assert.Null(FilenameIndex.TryLoad(root, indexDir, out string emptyError));
         Assert.NotEmpty(emptyError);
 
         // Truncated valid index.
         byte[] valid = File.ReadAllBytes(path);
-        File.WriteAllBytes(path, valid[..(valid.Length / 2)]);
+        IndexFileTestHelper.ReplaceFile(path, valid[..(valid.Length / 2)]);
         Assert.Null(FilenameIndex.TryLoad(root, indexDir, out string truncatedError));
         Assert.NotEmpty(truncatedError);
         var afterTruncate = await FileIndexService.SearchUsingIndexAsync(root, "notes type:text", indexDirectory: indexDir);
@@ -720,7 +720,7 @@ public sealed class SearchTests
         // Single flipped payload byte fails the checksum.
         byte[] validAgain = File.ReadAllBytes(path);
         validAgain[20] ^= 0xFF;
-        File.WriteAllBytes(path, validAgain);
+        IndexFileTestHelper.ReplaceFile(path, validAgain);
         Assert.Null(FilenameIndex.TryLoad(root, indexDir, out string checksumError));
         Assert.NotEmpty(checksumError);
         await FileIndexService.SearchUsingIndexAsync(root, "notes", indexDirectory: indexDir);
@@ -728,7 +728,7 @@ public sealed class SearchTests
         // Older/newer format version is rejected without throwing.
         byte[] versioned = File.ReadAllBytes(path);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(versioned.AsSpan(8, 4), FilenameIndex.FormatVersion + 1);
-        File.WriteAllBytes(path, versioned);
+        IndexFileTestHelper.ReplaceFile(path, versioned);
         Assert.Null(FilenameIndex.TryLoad(root, indexDir, out string versionError));
         Assert.Contains("版本", versionError);
 
@@ -881,7 +881,7 @@ public sealed class SearchTests
         Assert.Equal(rootB, loadedB!.Root);
 
         // Pointing root A's file at root B is rejected as a root mismatch.
-        File.Copy(pathA, pathB, overwrite: true);
+        IndexFileTestHelper.ReplaceFile(pathB, File.ReadAllBytes(pathA));
         Assert.Null(FilenameIndex.TryLoad(rootB, indexDir, out string mismatchError));
         Assert.NotEmpty(mismatchError);
     }

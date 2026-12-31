@@ -1,8 +1,12 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.MemoryMappedFiles;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace Awaf.Core;
 
@@ -85,9 +89,13 @@ internal static unsafe class IndexV3Format
 
     public static ReadOnlySpan<byte> Magic => "AWAFIDX\0"u8;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint U32(byte* p) => BinaryPrimitives.ReadUInt32LittleEndian(new ReadOnlySpan<byte>(p, 4));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong U64(byte* p) => BinaryPrimitives.ReadUInt64LittleEndian(new ReadOnlySpan<byte>(p, 8));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long I64(byte* p) => BinaryPrimitives.ReadInt64LittleEndian(new ReadOnlySpan<byte>(p, 8));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint U24(byte* p) => (uint)p[0] | ((uint)p[1] << 8) | ((uint)p[2] << 16);
 
     public static void WriteU32(byte* p, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(new Span<byte>(p, 4), v);
@@ -100,15 +108,112 @@ internal static unsafe class IndexV3Format
         p[2] = (byte)(v >> 16);
     }
 
-    public static ulong Fnv1a64(ReadOnlySpan<byte> data)
+    static readonly uint[] s_crc32cTable = CreateCrc32cTable();
+
+    static uint[] CreateCrc32cTable()
     {
-        ulong hash = 14695981039346656037UL;
-        foreach (byte b in data)
+        var table = new uint[256];
+        for (uint i = 0; i < table.Length; i++)
         {
-            hash ^= b;
-            hash *= 1099511628211UL;
+            uint c = i;
+            for (int bit = 0; bit < 8; bit++)
+                c = (c & 1) != 0 ? (c >> 1) ^ 0x82F63B78u : c >> 1;
+            table[i] = c;
         }
-        return hash;
+        return table;
+    }
+
+    /// <summary>
+    /// Deterministic 64-bit payload integrity checksum: two independent CRC32C lanes over the split halves
+    /// (hardware accelerated on SSE4.2/Arm with an identical scalar fallback). Detects any single-byte flip.
+    /// </summary>
+    public static ulong ComputeChecksum(ReadOnlySpan<byte> data)
+    {
+        int split = data.Length >> 1;
+        uint crcA = uint.MaxValue;
+        uint crcB = uint.MaxValue;
+        fixed (byte* p0 = data)
+        {
+            byte* a = p0;
+            byte* endA = p0 + split;
+            byte* b = endA;
+            byte* endB = p0 + data.Length;
+            if (Sse42.X64.IsSupported)
+            {
+                // Interleave both halves so the two CRC dependency chains hide each other's latency.
+                ulong ca = crcA;
+                ulong cb = crcB;
+                int pairs = split >> 3;
+                for (int i = 0; i < pairs; i++)
+                {
+                    ca = Sse42.X64.Crc32(ca, Unsafe.ReadUnaligned<ulong>(a));
+                    a += 8;
+                    cb = Sse42.X64.Crc32(cb, Unsafe.ReadUnaligned<ulong>(b));
+                    b += 8;
+                }
+                crcA = (uint)ca;
+                crcB = (uint)cb;
+                while (a < endA) crcA = Sse42.Crc32(crcA, *a++);
+                while (b < endB) crcB = Sse42.Crc32(crcB, *b++);
+            }
+            else if (Crc32.IsSupported)
+            {
+                int pairs = split >> 2;
+                for (int i = 0; i < pairs; i++)
+                {
+                    crcA = Crc32.ComputeCrc32C(crcA, Unsafe.ReadUnaligned<uint>(a));
+                    a += 4;
+                    crcB = Crc32.ComputeCrc32C(crcB, Unsafe.ReadUnaligned<uint>(b));
+                    b += 4;
+                }
+                while (a < endA) crcA = Crc32.ComputeCrc32C(crcA, *a++);
+                while (b < endB) crcB = Crc32.ComputeCrc32C(crcB, *b++);
+            }
+            else
+            {
+                uint[] table = s_crc32cTable;
+                while (a < endA) crcA = (crcA >> 8) ^ table[(crcA ^ *a++) & 0xFF];
+                while (b < endB) crcB = (crcB >> 8) ^ table[(crcB ^ *b++) & 0xFF];
+            }
+        }
+        return ((ulong)~crcA << 32) | ~crcB;
+    }
+
+    /// <summary>Single-lane CRC32C (hardware accelerated with an identical scalar fallback).</summary>
+    internal static uint ComputeCrc32C(ReadOnlySpan<byte> data)
+    {
+        uint crc = uint.MaxValue;
+        fixed (byte* p0 = data)
+        {
+            byte* p = p0;
+            byte* end = p0 + data.Length;
+            if (Sse42.X64.IsSupported)
+            {
+                ulong c = crc;
+                while (p + 8 <= end)
+                {
+                    c = Sse42.X64.Crc32(c, Unsafe.ReadUnaligned<ulong>(p));
+                    p += 8;
+                }
+                crc = (uint)c;
+                while (p < end) crc = Sse42.Crc32(crc, *p++);
+            }
+            else if (Crc32.IsSupported)
+            {
+                while (p + 4 <= end)
+                {
+                    crc = Crc32.ComputeCrc32C(crc, Unsafe.ReadUnaligned<uint>(p));
+                    p += 4;
+                }
+                while (p < end) crc = Crc32.ComputeCrc32C(crc, *p++);
+            }
+            else
+            {
+                uint[] table = s_crc32cTable;
+                while (p < end) crc = (crc >> 8) ^ table[(crc ^ *p++) & 0xFF];
+            }
+        }
+        return ~crc;
     }
 
     public static bool TryParseNameRecord(ReadOnlySpan<byte> record, out int prefixLength, out ulong mask, out int utf8Length)
@@ -1027,7 +1132,7 @@ internal sealed unsafe class FilenameIndexBuilder : IDisposable
             WriteOverflow(ptr + modOvOff, _modOverflow);
             WriteOverflow(ptr + creOvOff, _creOverflow);
 
-            ulong checksum = IndexV3Format.Fnv1a64(new ReadOnlySpan<byte>(ptr + IndexV3Format.HeaderSize, totalLen - IndexV3Format.HeaderSize));
+            ulong checksum = IndexV3Format.ComputeChecksum(new ReadOnlySpan<byte>(ptr + IndexV3Format.HeaderSize, totalLen - IndexV3Format.HeaderSize));
             IndexV3Format.WriteU64(ptr + IndexV3Format.HChecksum, checksum);
             _frozen = true;
             var image = IndexImage.CreateNative(ptr, totalLen);
@@ -1076,18 +1181,17 @@ internal static unsafe class IndexV3Loader
     public static IndexImage? TryOpenMapped(string path, string expectedRoot, out string error)
     {
         error = "";
+        FileStream? fs = null;
         MemoryMappedFile? mmf = null;
         MemoryMappedViewAccessor? view = null;
         bool pointerAcquired = false;
         bool transferred = false;
         try
         {
-            if (!File.Exists(path))
-            {
-                error = "索引文件不存在。";
-                return null;
-            }
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.None);
+            // Map the index file directly read-only (zero-copy). Delete/write sharing lets Save's temp+rename
+            // replace the directory entry while this mapping stays alive; the old mapped section keeps reading
+            // the unlinked backing file until IndexImage releases its handles.
+            fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
             long length = fs.Length;
             if (length < IndexV3Format.HeaderSize || length > IndexV3Format.MaxFileBytes)
             {
@@ -1095,32 +1199,18 @@ internal static unsafe class IndexV3Loader
                 return null;
             }
             int fileLength = (int)length;
-            // Snapshot into an unnamed pagefile-backed mapping. A file-backed mapping on Windows prevents the
-            // on-disk index from being atomically replaced while an old snapshot is still alive; copying into a
-            // mapped block keeps the mapped read-only pointer layout while releasing the source file immediately.
-            mmf = MemoryMappedFile.CreateNew(null, fileLength, MemoryMappedFileAccess.ReadWrite);
-            view = mmf.CreateViewAccessor(0, fileLength, MemoryMappedFileAccess.ReadWrite);
+            mmf = MemoryMappedFile.CreateFromFile(fs, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true);
+            view = mmf.CreateViewAccessor(0, fileLength, MemoryMappedFileAccess.Read);
             byte* ptr = null;
             view.SafeMemoryMappedViewHandle.AcquirePointer(ref ptr);
             pointerAcquired = true;
             byte* basePtr = ptr + view.PointerOffset;
-            int offset = 0;
-            while (offset < fileLength)
-            {
-                int read = fs.Read(new Span<byte>(basePtr + offset, fileLength - offset));
-                if (read <= 0) break;
-                offset += read;
-            }
-            if (offset != fileLength)
-            {
-                error = "索引文件已损坏或截断。";
-                return null;
-            }
             if (!Validate(basePtr, fileLength, expectedRoot, out error)) return null;
-            var image = IndexImage.CreateMapped(basePtr, fileLength, view, mmf, null);
+            var image = IndexImage.CreateMapped(basePtr, fileLength, view, mmf, fs);
             transferred = true;
             view = null;
             mmf = null;
+            fs = null;
             pointerAcquired = false;
             return image;
         }
@@ -1144,6 +1234,7 @@ internal static unsafe class IndexV3Loader
                     view.Dispose();
                 }
                 mmf?.Dispose();
+                fs?.Dispose();
             }
         }
     }
@@ -1251,8 +1342,38 @@ internal static unsafe class IndexV3Loader
             !CheckSection(creOvOff, creOvCount * IndexV3Format.OverflowStride, length))
             return Fail(out error, "索引文件已损坏或截断。");
 
+        // Run the independent payload checksum halves and the structural loops concurrently: this overlaps
+        // mapped-file soft page faults and cuts cold/warm validation wall time. Error precedence is fixed after
+        // all tasks complete (checksum, then root, then pools/overflow, then entries) so results stay deterministic.
         ulong storedChecksum = IndexV3Format.U64(ptr + IndexV3Format.HChecksum);
-        ulong actualChecksum = IndexV3Format.Fnv1a64(new ReadOnlySpan<byte>(ptr + IndexV3Format.HeaderSize, length - IndexV3Format.HeaderSize));
+        int payloadLen = length - IndexV3Format.HeaderSize;
+        byte* payloadStart = ptr + IndexV3Format.HeaderSize;
+        int split = payloadLen >> 1;
+        uint crcFirst = 0;
+        uint crcSecond = 0;
+        bool namePoolOk = true;
+        bool folderPoolOk = true;
+        bool overflowOk = true;
+        bool entriesOk = true;
+        Task tCrcFirst = Task.Run(() =>
+            crcFirst = IndexV3Format.ComputeCrc32C(new ReadOnlySpan<byte>(payloadStart, split)));
+        Task tCrcSecond = Task.Run(() =>
+            crcSecond = IndexV3Format.ComputeCrc32C(new ReadOnlySpan<byte>(payloadStart + split, payloadLen - split)));
+        Task tPools = Task.Run(() =>
+        {
+            namePoolOk = ValidateNamePool(ptr, nameDataOff, nameDataLen, nameOffsetsOff, nameCount);
+            folderPoolOk = ValidateFolderPool(ptr, folderDataOff, folderDataLen, folderOffsetsOff, folderCount);
+            overflowOk = ValidateOverflow(ptr, sizeOvOff, sizeOvCount, entryCount, timestamps: false) &&
+                ValidateOverflow(ptr, modOvOff, modOvCount, entryCount, timestamps: true) &&
+                ValidateOverflow(ptr, creOvOff, creOvCount, entryCount, timestamps: true);
+        });
+        Task tEntries = Task.Run(() => entriesOk = ValidateEntries(
+            ptr, entryCount, nameCount, folderCount,
+            nameRefsOff, metaOff, sizesOff, modSecOff, modFracOff, creSecOff, creFracOff,
+            sizeOvOff, sizeOvCount, modOvOff, modOvCount, creOvOff, creOvCount));
+        Task.WaitAll(tCrcFirst, tCrcSecond, tPools, tEntries);
+
+        ulong actualChecksum = ((ulong)crcFirst << 32) | crcSecond;
         if (storedChecksum != actualChecksum)
             return Fail(out error, "索引校验失败，文件可能已损坏。");
 
@@ -1262,16 +1383,30 @@ internal static unsafe class IndexV3Loader
         if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
             return Fail(out error, "索引与当前文件夹不匹配。");
 
-        if (!ValidateNamePool(ptr, nameDataOff, nameDataLen, nameOffsetsOff, nameCount))
+        if (!namePoolOk || !folderPoolOk || !overflowOk || !entriesOk)
             return Fail(out error, "索引文件已损坏或截断。");
-        if (!ValidateFolderPool(ptr, folderDataOff, folderDataLen, folderOffsetsOff, folderCount))
-            return Fail(out error, "索引文件已损坏或截断。");
-        if (!ValidateOverflow(ptr, sizeOvOff, sizeOvCount, entryCount, timestamps: false))
-            return Fail(out error, "索引文件已损坏或截断。");
-        if (!ValidateOverflow(ptr, modOvOff, modOvCount, entryCount, timestamps: true) ||
-            !ValidateOverflow(ptr, creOvOff, creOvCount, entryCount, timestamps: true))
-            return Fail(out error, "索引文件已损坏或截断。");
+        return true;
+    }
 
+    static bool ValidateEntries(
+        byte* ptr,
+        int entryCount,
+        int nameCount,
+        int folderCount,
+        int nameRefsOff,
+        int metaOff,
+        int sizesOff,
+        int modSecOff,
+        int modFracOff,
+        int creSecOff,
+        int creFracOff,
+        int sizeOvOff,
+        int sizeOvCount,
+        int modOvOff,
+        int modOvCount,
+        int creOvOff,
+        int creOvCount)
+    {
         byte* nameRefs = ptr + nameRefsOff;
         byte* metas = ptr + metaOff;
         byte* sizes = ptr + sizesOff;
@@ -1279,23 +1414,51 @@ internal static unsafe class IndexV3Loader
         byte* modFracs = ptr + modFracOff;
         byte* creSecs = ptr + creSecOff;
         byte* creFracs = ptr + creFracOff;
+        uint maxNameCount = (uint)nameCount;
+        uint maxFolderCount = (uint)folderCount;
+        uint maxKind = (uint)FileKind.Ebook;
+        uint ticksPerSecond = (uint)IndexV3Format.TicksPerSecond;
         for (int i = 0; i < entryCount; i++)
         {
-            uint nameRef = IndexV3Format.U32(nameRefs + (long)i * 4);
-            if (nameRef >= (uint)nameCount) return Fail(out error, "索引文件已损坏或截断。");
-            uint meta = IndexV3Format.U32(metas + (long)i * 4);
-            if ((meta & IndexV3Format.MetaReservedMask) != 0) return Fail(out error, "索引文件已损坏或截断。");
-            uint folderId = meta & IndexV3Format.MetaFolderMask;
-            if (folderId >= (uint)folderCount) return Fail(out error, "索引文件已损坏或截断。");
-            uint kindValue = (meta >> IndexV3Format.MetaKindShift) & IndexV3Format.MetaKindMask;
-            if (kindValue > (uint)FileKind.Ebook) return Fail(out error, "索引文件已损坏或截断。");
+            uint nameRef = IndexV3Format.U32(nameRefs);
+            if (nameRef >= maxNameCount) return false;
+            uint meta = IndexV3Format.U32(metas);
+            if ((meta & IndexV3Format.MetaReservedMask) != 0) return false;
+            if ((meta & IndexV3Format.MetaFolderMask) >= maxFolderCount) return false;
+            if (((meta >> IndexV3Format.MetaKindShift) & IndexV3Format.MetaKindMask) > maxKind) return false;
 
-            uint sizeRaw = IndexV3Format.U32(sizes + (long)i * 4);
-            if (sizeRaw == uint.MaxValue && !OverflowContains(ptr, sizeOvOff, sizeOvCount, i))
-                return Fail(out error, "索引文件已损坏或截断。");
-            if (!ValidateInlineTimestamp(modSecs, modFracs, ptr, modOvOff, modOvCount, i) ||
-                !ValidateInlineTimestamp(creSecs, creFracs, ptr, creOvOff, creOvCount, i))
-                return Fail(out error, "索引文件已损坏或截断。");
+            uint sizeRaw = IndexV3Format.U32(sizes);
+            if (sizeRaw == uint.MaxValue && !OverflowContains(ptr, sizeOvOff, sizeOvCount, i)) return false;
+
+            uint modSec = IndexV3Format.U32(modSecs);
+            uint modFrac = (uint)modFracs[0] | ((uint)modFracs[1] << 8) | ((uint)modFracs[2] << 16);
+            if (modSec == uint.MaxValue)
+            {
+                if (modFrac != 0 || !OverflowContains(ptr, modOvOff, modOvCount, i)) return false;
+            }
+            else if (modFrac >= ticksPerSecond)
+            {
+                return false;
+            }
+
+            uint creSec = IndexV3Format.U32(creSecs);
+            uint creFrac = (uint)creFracs[0] | ((uint)creFracs[1] << 8) | ((uint)creFracs[2] << 16);
+            if (creSec == uint.MaxValue)
+            {
+                if (creFrac != 0 || !OverflowContains(ptr, creOvOff, creOvCount, i)) return false;
+            }
+            else if (creFrac >= ticksPerSecond)
+            {
+                return false;
+            }
+
+            nameRefs += 4;
+            metas += 4;
+            sizes += 4;
+            modSecs += 4;
+            modFracs += 3;
+            creSecs += 4;
+            creFracs += 3;
         }
         return true;
     }
@@ -1308,20 +1471,39 @@ internal static unsafe class IndexV3Loader
 
     static bool ValidateNamePool(byte* ptr, int dataOff, int dataLen, int offsetsOff, int count)
     {
+        // Structural validation only: offsets strictly increasing/bounded, each record has a valid varint
+        // length prefix + 8-byte char mask + exactly that many bytes. Full per-record UTF-8 decoding was
+        // removed from the load path (millions of decoder calls); accessors validate records on demand and
+        // decode malformed UTF-8 with replacement instead of crashing search.
         byte* offs = ptr + offsetsOff;
         if (IndexV3Format.U32(offs) != 0) return false;
+        byte* data = ptr + dataOff;
+        uint limit = (uint)dataLen;
         uint prev = 0;
+        offs += 4;
         for (int i = 1; i <= count; i++)
         {
-            uint cur = IndexV3Format.U32(offs + (long)i * 4);
-            if (cur <= prev || cur > (uint)dataLen) return false;
+            uint cur = IndexV3Format.U32(offs);
+            offs += 4;
+            if (cur <= prev || cur > limit) return false;
             int recLen = (int)(cur - prev);
-            byte* rec = ptr + dataOff + prev;
-            if (!IndexV3Format.TryParseNameRecord(rec, recLen, out int prefix, out _)) return false;
-            if (!IsValidUtf8(new ReadOnlySpan<byte>(rec + prefix, recLen - prefix))) return false;
+            byte* rec = data + prev;
+            int value = 0;
+            int shift = 0;
+            int prefix = 0;
+            while (true)
+            {
+                if (prefix >= recLen || shift > 28) return false;
+                byte b = rec[prefix++];
+                value |= (int)(b & 0x7F) << shift;
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+            }
+            if (value < 0 || recLen - prefix < 8) return false;
+            if (value != recLen - prefix - 8) return false;
             prev = cur;
         }
-        return prev == (uint)dataLen;
+        return prev == limit;
     }
 
     static bool ValidateFolderPool(byte* ptr, int dataOff, int dataLen, int offsetsOff, int count)
@@ -1329,14 +1511,18 @@ internal static unsafe class IndexV3Loader
         byte* offs = ptr + offsetsOff;
         if (IndexV3Format.U32(offs) != 0) return false;
         uint prev = 0;
+        uint limit = (uint)dataLen;
+        byte* data = ptr + dataOff;
+        offs += 4;
         for (int i = 1; i <= count; i++)
         {
-            uint cur = IndexV3Format.U32(offs + (long)i * 4);
-            if (cur < prev || cur > (uint)dataLen) return false;
-            if (cur > prev && !IsValidUtf8(new ReadOnlySpan<byte>(ptr + dataOff + prev, (int)(cur - prev)))) return false;
+            uint cur = IndexV3Format.U32(offs);
+            offs += 4;
+            if (cur < prev || cur > limit) return false;
+            if (cur > prev && !IsValidUtf8(new ReadOnlySpan<byte>(data + prev, (int)(cur - prev)))) return false;
             prev = cur;
         }
-        return prev == (uint)dataLen;
+        return prev == limit;
     }
 
     static bool IsValidUtf8(ReadOnlySpan<byte> span)
@@ -1355,11 +1541,12 @@ internal static unsafe class IndexV3Loader
     static bool ValidateOverflow(byte* ptr, int off, int count, int entryCount, bool timestamps)
     {
         long prev = -1;
-        for (int i = 0; i < count; i++)
+        byte* p = ptr + off;
+        uint entryLimit = (uint)entryCount;
+        for (int i = 0; i < count; i++, p += IndexV3Format.OverflowStride)
         {
-            byte* p = ptr + off + (long)i * IndexV3Format.OverflowStride;
             uint idx = IndexV3Format.U32(p);
-            if (idx >= (uint)entryCount || (long)idx <= prev) return false;
+            if (idx >= entryLimit || (long)idx <= prev) return false;
             long value = IndexV3Format.I64(p + 4);
             if (timestamps && (value < 0 || value > DateTime.MaxValue.Ticks)) return false;
             prev = idx;
@@ -1382,15 +1569,4 @@ internal static unsafe class IndexV3Loader
         return false;
     }
 
-    static bool ValidateInlineTimestamp(byte* secs, byte* fracs, byte* ptr, int ovOff, int ovCount, int entryIndex)
-    {
-        uint sec = IndexV3Format.U32(secs + (long)entryIndex * 4);
-        uint frac = IndexV3Format.U24(fracs + (long)entryIndex * 3);
-        if (sec == uint.MaxValue)
-        {
-            if (frac != 0) return false;
-            return OverflowContains(ptr, ovOff, ovCount, entryIndex);
-        }
-        return frac < IndexV3Format.TicksPerSecond;
-    }
 }
