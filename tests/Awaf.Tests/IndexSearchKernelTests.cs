@@ -23,20 +23,21 @@ public sealed class IndexSearchKernelTests
         Assert.Equal(NameMask.LetterBit('a'), NameMask.Compute("a"));
         Assert.Equal(NameMask.Compute("a"), NameMask.Compute("A"));
         Assert.Equal(NameMask.LetterBit('z'), NameMask.Compute("Z"));
-        Assert.Equal((NameMask.LetterBit('a') | NameMask.LetterBit('c') | NameMask.LetterBit('z')), NameMask.Compute("aCz"));
+        Assert.Equal((NameMask.LetterBit('a') | NameMask.LetterBit('c') | NameMask.LetterBit('z')), NameMask.Compute("aCz") & ~NameMask.SignatureMask);
         Assert.Equal(
             NameMask.LetterMask,
-            NameMask.Compute("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"));
+            NameMask.Compute("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") & ~NameMask.SignatureMask);
+        Assert.Equal(NameMask.LetterMask, NameMask.Compute("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") & NameMask.LetterMask);
 
         // Digits.
         Assert.Equal(NameMask.DigitBit('0'), NameMask.Compute("0"));
         Assert.Equal(NameMask.DigitBit('9'), NameMask.Compute("9"));
-        Assert.Equal(NameMask.DigitMask, NameMask.Compute("0123456789"));
+        Assert.Equal(NameMask.DigitMask, NameMask.Compute("0123456789") & ~NameMask.SignatureMask);
 
         // Non-ASCII.
-        Assert.Equal(NameMask.NonAsciiMask, NameMask.Compute("é"));
-        Assert.Equal(NameMask.NonAsciiMask, NameMask.Compute("中"));
-        Assert.Equal(NameMask.NonAsciiMask, NameMask.Compute("😀"));
+        Assert.Equal(NameMask.NonAsciiMask, NameMask.Compute("é") & ~NameMask.SignatureMask);
+        Assert.Equal(NameMask.NonAsciiMask, NameMask.Compute("中") & ~NameMask.SignatureMask);
+        Assert.Equal(NameMask.NonAsciiMask, NameMask.Compute("😀") & ~NameMask.SignatureMask);
 
         // Separators / classes.
         Assert.Equal(NameMask.SpaceMask, NameMask.Compute(" "));
@@ -52,23 +53,23 @@ public sealed class IndexSearchKernelTests
             Assert.Equal(NameMask.Compute(value.AsSpan()), NameMask.Compute(Encoding.UTF8.GetBytes(value)));
 
         // Prefilter decisions.
-        Assert.True(NameMask.CouldMatch(NameMask.Compute("abc"), NameMask.Compute("xxABCxx")));
-        Assert.False(NameMask.CouldMatch(NameMask.Compute("abc"), NameMask.Compute("abx")));
-        Assert.False(NameMask.CouldMatch(NameMask.Compute("é"), NameMask.Compute("e")));
-        Assert.False(NameMask.CouldMatch(NameMask.Compute("外"), NameMask.Compute("abc")));
+        Assert.True(NameMask.CouldMatch(NameMask.ComputeQuery("abc"), NameMask.Compute("xxABCxx")));
+        Assert.False(NameMask.CouldMatch(NameMask.ComputeQuery("abc"), NameMask.Compute("abx")));
+        Assert.False(NameMask.CouldMatch(NameMask.ComputeQuery("é"), NameMask.Compute("e")));
+        Assert.False(NameMask.CouldMatch(NameMask.ComputeQuery("外"), NameMask.Compute("abc")));
         // Both CJK characters share the single non-ASCII bit: the mask is a prefilter, not a matcher.
-        Assert.True(NameMask.CouldMatch(NameMask.Compute("外"), NameMask.Compute("中")));
+        Assert.True(NameMask.CouldMatch(NameMask.ComputeQuery("外"), NameMask.Compute("中")));
         Assert.True(NameMask.CouldMatch(0, 0));
         Assert.True(NameMask.CouldMatch(0, NameMask.AllDefinedBitsMask));
 
         // Classification conservatively folds through both invariant case mappings: U+017F maps
         // to 'S' and U+212A maps to 'k'. These extra letter bits can only yield false positives.
-        Assert.Equal(NameMask.LetterBit('s'), NameMask.Compute("ſ"));
-        Assert.Equal(NameMask.LetterBit('k'), NameMask.Compute("K"));
+        Assert.Equal(NameMask.LetterBit('s'), NameMask.Compute("ſ") & ~NameMask.SignatureMask);
+        Assert.Equal(NameMask.LetterBit('k'), NameMask.Compute("K") & ~NameMask.SignatureMask);
         Assert.Equal(NameMask.ComputeQuery("s"), NameMask.ComputeQuery("ſ"));
-        Assert.True(NameMask.CouldMatch(NameMask.Compute("ſ"), NameMask.Compute("s")));
+        Assert.True(NameMask.CouldMatch(NameMask.ComputeQuery("ſ"), NameMask.Compute("s")));
         Assert.True(NameMask.CouldMatch(NameMask.Compute("s"), NameMask.Compute("ſ")));
-        Assert.True(NameMask.CouldMatch(NameMask.Compute("K"), NameMask.Compute("k")));
+        Assert.True(NameMask.CouldMatch(NameMask.ComputeQuery("K"), NameMask.Compute("k")));
         foreach ((string name, string query) in new[] { ("K", "K"), ("K", "k"), ("S", "ſ"), ("ſ", "s"), ("ß", "SS") })
         {
             if (name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
