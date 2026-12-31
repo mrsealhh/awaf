@@ -476,6 +476,7 @@ public static class NtfsUsnIndex
         }
 
         var index = FilenameIndex.FromEntries(root, entries, truncated: truncated, directoriesScanned: Math.Min(maxEntries, directories + 1));
+        entries.Clear();
         return new PathBuildResult(index, map, truncated, index.DirectoriesScanned);
     }
 
@@ -889,6 +890,10 @@ public static class NtfsUsnIndex
 
             if (records.Count >= MaxEnumRecords) records.Clear();
             PathBuildResult built = BuildFromRecords(fullRoot, records, maxEntries, maxDepth);
+            // Drop the potentially multi-million-element MFT record list before copying/saving so its LOH array
+            // and strings can be reclaimed during this build instead of staying live through Save.
+            records.Clear();
+            records = null!;
             var state = new UsnState(fullRoot)
             {
                 JournalId = journal.JournalId,
