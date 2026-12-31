@@ -45,12 +45,18 @@ public static class IndexBench
             }
         }
 
-        IndexEntry[] entries = BuildSyntheticEntries(entriesCount);
-
         long heapBefore = GC.GetTotalMemory(forceFullCollection: true);
+        // Tiny JIT warmup so the first timed build does not include one-time codegen costs.
+        using (FilenameIndex warmup = FilenameIndex.FromEntries(SyntheticRoot, BuildSyntheticEntries(64), DateTime.UtcNow))
+        {
+            _ = warmup.EntryCount;
+        }
+
+        IndexEntry[]? entries = BuildSyntheticEntries(entriesCount);
         var swBuild = Stopwatch.StartNew();
         FilenameIndex index = FilenameIndex.FromEntries(SyntheticRoot, entries, DateTime.UtcNow);
         swBuild.Stop();
+        entries = null;
         long heapAfterBuild = GC.GetTotalMemory(forceFullCollection: true);
 
         string tempDir = Path.Combine(Path.GetTempPath(), "awaf-index-bench-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
