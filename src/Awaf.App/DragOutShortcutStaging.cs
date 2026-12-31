@@ -32,7 +32,7 @@ internal static class DragOutShortcutStaging
         error = null;
         if (sourcePaths is null || sourcePaths.Count == 0)
         {
-            error = "没有可创建快捷方式的真实项目";
+            error = Awaf.Core.Loc.T("没有可创建快捷方式的真实项目");
             return false;
         }
         string baseDir = string.IsNullOrWhiteSpace(baseDirectory) ? ResolveBaseDirectory() : baseDirectory!;
@@ -51,7 +51,7 @@ internal static class DragOutShortcutStaging
                 bool isDirectory = Directory.Exists(source);
                 if (!isDirectory && !File.Exists(source))
                 {
-                    firstError ??= $"找不到“{Path.GetFileName(source)}”";
+                    firstError ??= Awaf.Core.Loc.T($"找不到“{Path.GetFileName(source)}”");
                     continue;
                 }
                 string shortcutPath = AwafStore.ReserveShortcutPath(stageDir, source, isDirectory);
@@ -62,13 +62,13 @@ internal static class DragOutShortcutStaging
                 }
                 else
                 {
-                    firstError ??= createError ?? $"无法创建“{Path.GetFileName(source)}”的快捷方式";
+                    firstError ??= createError ?? Awaf.Core.Loc.T($"无法创建“{Path.GetFileName(source)}”的快捷方式");
                 }
             }
             if (createdPaths.Count == 0)
             {
                 TryDeleteDirectory(stageDir);
-                error = firstError ?? "没有可创建快捷方式的真实项目";
+                error = firstError ?? Awaf.Core.Loc.T("没有可创建快捷方式的真实项目");
                 return false;
             }
             staged = new StagedShortcutSet(stageDir, createdPaths.ToArray(), createdSources.ToArray());

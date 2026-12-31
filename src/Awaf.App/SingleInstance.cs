@@ -327,7 +327,7 @@ public sealed class SingleInstance : IDisposable
         try
         {
             MessageBoxW(IntPtr.Zero,
-                "Awaf 已在运行，但未能接收新的打开请求。\n请通过任务栏或系统托盘切换到现有窗口。",
+                Awaf.Core.Loc.T("Awaf 已在运行，但未能接收新的打开请求。\n请通过任务栏或系统托盘切换到现有窗口。"),
                 "Awaf", 0x00000000 | 0x00000040 | 0x00010000);
         }
         catch (Exception ex) { AppPaths.Log("single-instance-notice", ex); }

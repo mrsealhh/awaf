@@ -99,11 +99,11 @@ public static class MediaFormatting
     public static string FormatChannels(int channels) => channels switch
     {
         <= 0 => "—",
-        1 => "单声道",
-        2 => "立体声",
-        6 => "5.1 声道",
-        8 => "7.1 声道",
-        _ => channels.ToString(System.Globalization.CultureInfo.InvariantCulture) + " 声道",
+        1 => Awaf.Core.Loc.T("单声道"),
+        2 => Awaf.Core.Loc.T("立体声"),
+        6 => Awaf.Core.Loc.T("5.1 声道"),
+        8 => Awaf.Core.Loc.T("7.1 声道"),
+        _ => channels.ToString(System.Globalization.CultureInfo.InvariantCulture) + Awaf.Core.Loc.T(" 声道"),
     };
 }
 

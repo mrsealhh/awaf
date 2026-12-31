@@ -287,8 +287,8 @@ public sealed record ShellIntegrationStatus(
 /// </summary>
 public sealed class ShellIntegrationService
 {
-    public const string FolderOpenTitle = "在 Awaf 中打开";
-    public const string FileOpenTitle = "用 Awaf 打开";
+    public static string FolderOpenTitle => Awaf.Core.Loc.T("在 Awaf 中打开");
+    public static string FileOpenTitle => Awaf.Core.Loc.T("用 Awaf 打开");
     public const string FolderPlaceholder = "%1";
     public const string BackgroundPlaceholder = "%V";
 

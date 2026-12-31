@@ -22,8 +22,8 @@ public sealed record RecycleEntry(
 
     public string StatusLabel => Status switch
     {
-        RecycleEntryStatus.Ready => "可还原",
-        _ => "文件缺失",
+        RecycleEntryStatus.Ready => Awaf.Core.Loc.T("可还原"),
+        _ => Awaf.Core.Loc.T("文件缺失"),
     };
 }
 
@@ -37,7 +37,7 @@ public sealed record RecycleListing(
     public bool Success => Error is null && !Loading;
 
     public static RecycleListing LoadingState() => new([], [], true, null, DateTime.MinValue);
-    public static RecycleListing ErrorState(string error) => new([], [], false, string.IsNullOrWhiteSpace(error) ? "无法读取回收站。" : error, DateTime.Now);
+    public static RecycleListing ErrorState(string error) => new([], [], false, string.IsNullOrWhiteSpace(error) ? Awaf.Core.Loc.T("无法读取回收站。") : error, DateTime.Now);
 }
 
 public sealed record RecycleListResult(IReadOnlyList<RecycleEntry> Entries, IReadOnlyList<string> Warnings)
@@ -74,7 +74,7 @@ public static class RecycleBinService
         }
         else if (!OperatingSystem.IsWindows())
         {
-            AddWarning(warnings, "回收站仅受 Windows 支持。");
+            AddWarning(warnings, Awaf.Core.Loc.T("回收站仅受 Windows 支持。"));
         }
         else
         {
@@ -116,7 +116,7 @@ public static class RecycleBinService
     {
         if (!Directory.Exists(binRoot))
         {
-            if (isOverride) AddWarning(warnings, "回收站目录不存在：" + binRoot);
+            if (isOverride) AddWarning(warnings, Awaf.Core.Loc.T("回收站目录不存在：") + binRoot);
             return;
         }
 
@@ -133,7 +133,7 @@ public static class RecycleBinService
         }
         catch (Exception)
         {
-            AddWarning(warnings, "无法访问回收站目录：" + binRoot);
+            AddWarning(warnings, Awaf.Core.Loc.T("无法访问回收站目录：") + binRoot);
             return;
         }
 
@@ -161,7 +161,7 @@ public static class RecycleBinService
         }
         catch (Exception)
         {
-            AddWarning(warnings, "无法访问回收站目录：" + sidDir);
+            AddWarning(warnings, Awaf.Core.Loc.T("无法访问回收站目录：") + sidDir);
             return;
         }
         Array.Sort(infoFiles, StringComparer.OrdinalIgnoreCase);
@@ -183,7 +183,7 @@ public static class RecycleBinService
 
             if (!RecycleBinRestore.TryReadInfoRecord(infoPath, out var record) || record.OriginalPath.Length == 0)
             {
-                AddWarning(warnings, "跳过损坏的回收站记录：" + infoName);
+                AddWarning(warnings, Awaf.Core.Loc.T("跳过损坏的回收站记录：") + infoName);
                 continue;
             }
 
@@ -228,7 +228,7 @@ public static class RecycleBinService
                 if (!payloadName.StartsWith("$R", StringComparison.Ordinal)) continue;
                 string infoPath = Path.Combine(sidDir, "$I" + payloadName[2..]);
                 if (File.Exists(infoPath)) continue;
-                AddWarning(warnings, "回收站中发现缺少元数据的项目：" + payloadName);
+                AddWarning(warnings, Awaf.Core.Loc.T("回收站中发现缺少元数据的项目：") + payloadName);
             }
         }
         catch { }
@@ -300,7 +300,7 @@ public static class RecycleBinService
             var errors = new List<string>();
             if (entries is null || entries.Count == 0) return new FileOperationResult(items, errors);
             if (!OperatingSystem.IsWindows())
-                return FileOperationResult.Failure("回收站仅受 Windows 支持。");
+                return FileOperationResult.Failure(Awaf.Core.Loc.T("回收站仅受 Windows 支持。"));
 
             foreach (var entry in entries)
             {
@@ -309,7 +309,7 @@ public static class RecycleBinService
                 if (string.IsNullOrEmpty(name)) name = entry.PayloadPath;
                 if (!IsRecyclePair(entry))
                 {
-                    errors.Add($"无法删除“{name}”：回收站记录路径无效。");
+                    errors.Add(Awaf.Core.Loc.T($"无法删除“{name}”：回收站记录路径无效。"));
                     continue;
                 }
                 try
@@ -330,7 +330,7 @@ public static class RecycleBinService
                 }
                 catch (Exception ex)
                 {
-                    errors.Add($"无法删除“{name}”：{DirectoryLister.FriendlyError(ex)}");
+                    errors.Add(Awaf.Core.Loc.T($"无法删除“{name}”：{DirectoryLister.FriendlyError(ex)}"));
                 }
             }
             return new FileOperationResult(items, errors);

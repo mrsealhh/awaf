@@ -41,16 +41,16 @@ public static class TrayMenu
     public const uint IdReleaseMemory = 7;
     public const uint IdSettings = 8;
 
-    public static readonly IReadOnlyList<TrayMenuItem> Items =
+    public static IReadOnlyList<TrayMenuItem> Items =>
     [
-        new(IdShow, "显示/隐藏窗口", TrayCommand.ToggleWindow, Icon: "window"),
-        new(IdQuickSearch, "快速搜索 (Ctrl+Shift+S)", TrayCommand.QuickSearch, Icon: "search"),
-        new(IdTaskCenter, "任务中心 (Ctrl+Shift+J)", TrayCommand.TaskCenter, Icon: "tasks"),
-        new(IdHistory, "操作历史 (Ctrl+Shift+O)", TrayCommand.History, Icon: "history"),
-        new(IdReleaseMemory, "释放内存", TrayCommand.ReleaseMemory, Icon: "memory"),
-        new(IdCheckUpdates, "检查更新", TrayCommand.CheckUpdates, Icon: "update"),
-        new(IdSettings, "设置", TrayCommand.Settings, Icon: "settings"),
-        new(IdExit, "退出 Awaf", TrayCommand.Exit, SeparatorBefore: true, Icon: "power", Danger: true),
+        new(IdShow, Awaf.Core.Loc.T("显示/隐藏窗口"), TrayCommand.ToggleWindow, Icon: "window"),
+        new(IdQuickSearch, Awaf.Core.Loc.T("快速搜索 (Ctrl+Shift+S)"), TrayCommand.QuickSearch, Icon: "search"),
+        new(IdTaskCenter, Awaf.Core.Loc.T("任务中心 (Ctrl+Shift+J)"), TrayCommand.TaskCenter, Icon: "tasks"),
+        new(IdHistory, Awaf.Core.Loc.T("操作历史 (Ctrl+Shift+O)"), TrayCommand.History, Icon: "history"),
+        new(IdReleaseMemory, Awaf.Core.Loc.T("释放内存"), TrayCommand.ReleaseMemory, Icon: "memory"),
+        new(IdCheckUpdates, Awaf.Core.Loc.T("检查更新"), TrayCommand.CheckUpdates, Icon: "update"),
+        new(IdSettings, Awaf.Core.Loc.T("设置"), TrayCommand.Settings, Icon: "settings"),
+        new(IdExit, Awaf.Core.Loc.T("退出 Awaf"), TrayCommand.Exit, SeparatorBefore: true, Icon: "power", Danger: true),
     ];
 
     public static TrayCommand? CommandForId(uint id)
@@ -68,7 +68,7 @@ public static class TrayMenu
         {
             var item = Items[i];
             resolved[i] = item.Command == TrayCommand.ToggleWindow
-                ? item with { Label = windowHidden ? "显示 Awaf" : "隐藏到托盘", Hint = windowHidden ? "恢复并激活主窗口" : "隐藏主窗口到系统托盘" }
+                ? item with { Label = windowHidden ? Awaf.Core.Loc.T("显示 Awaf") : Awaf.Core.Loc.T("隐藏到托盘"), Hint = windowHidden ? Awaf.Core.Loc.T("恢复并激活主窗口") : Awaf.Core.Loc.T("隐藏主窗口到系统托盘") }
                 : item;
         }
         return resolved;

@@ -34,25 +34,25 @@ public static partial class ArchiveService
         CancellationToken ct = default)
     {
         string rawDest = destinationFile ?? "";
-        if (maxBytes < 1) return EntryFailure(archivePath ?? "", entryPath ?? "", rawDest, "条目大小上限必须大于 0。");
-        if (string.IsNullOrWhiteSpace(archivePath)) return EntryFailure("", entryPath ?? "", rawDest, "未指定要读取的压缩包。");
-        if (string.IsNullOrWhiteSpace(entryPath)) return EntryFailure(archivePath, "", rawDest, "未指定要提取的条目。");
+        if (maxBytes < 1) return EntryFailure(archivePath ?? "", entryPath ?? "", rawDest, Awaf.Core.Loc.T("条目大小上限必须大于 0。"));
+        if (string.IsNullOrWhiteSpace(archivePath)) return EntryFailure("", entryPath ?? "", rawDest, Awaf.Core.Loc.T("未指定要读取的压缩包。"));
+        if (string.IsNullOrWhiteSpace(entryPath)) return EntryFailure(archivePath, "", rawDest, Awaf.Core.Loc.T("未指定要提取的条目。"));
 
         string archiveFull;
         try { archiveFull = PathUtil.NormalizeOrThrow(archivePath); }
-        catch (Exception ex) { return EntryFailure(archivePath, entryPath, rawDest, "压缩包路径无效：" + ex.Message); }
+        catch (Exception ex) { return EntryFailure(archivePath, entryPath, rawDest, Awaf.Core.Loc.T("压缩包路径无效：") + ex.Message); }
         if (Directory.Exists(archiveFull))
-            return EntryFailure(archiveFull, entryPath, rawDest, $"路径“{Path.GetFileName(archiveFull)}”是文件夹，不是压缩包。");
+            return EntryFailure(archiveFull, entryPath, rawDest, Awaf.Core.Loc.T($"路径“{Path.GetFileName(archiveFull)}”是文件夹，不是压缩包。"));
         if (!File.Exists(archiveFull))
-            return EntryFailure(archiveFull, entryPath, rawDest, $"找不到压缩包“{Path.GetFileName(archiveFull)}”。", notFound: true);
+            return EntryFailure(archiveFull, entryPath, rawDest, Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(archiveFull)}”。"), notFound: true);
         if (!TryNormalizeArchiveEntryPath(entryPath, out string normalizedEntry))
-            return EntryFailure(archiveFull, entryPath, rawDest, $"条目路径“{entryPath}”无效。");
+            return EntryFailure(archiveFull, entryPath, rawDest, Awaf.Core.Loc.T($"条目路径“{entryPath}”无效。"));
 
         string destFull;
         try { destFull = PathUtil.NormalizeOrThrow(rawDest); }
-        catch (Exception ex) { return EntryFailure(archiveFull, normalizedEntry, rawDest, "提取目标路径无效：" + ex.Message); }
+        catch (Exception ex) { return EntryFailure(archiveFull, normalizedEntry, rawDest, Awaf.Core.Loc.T("提取目标路径无效：") + ex.Message); }
         if (Directory.Exists(destFull))
-            return EntryFailure(archiveFull, normalizedEntry, destFull, $"目标位置“{Path.GetFileName(destFull)}”是文件夹，无法写入文件。");
+            return EntryFailure(archiveFull, normalizedEntry, destFull, Awaf.Core.Loc.T($"目标位置“{Path.GetFileName(destFull)}”是文件夹，无法写入文件。"));
         if (IsSystemArchiveName(archiveFull))
         {
             ct.ThrowIfCancellationRequested();
@@ -63,10 +63,10 @@ public static partial class ArchiveService
         try { format ??= SniffFormat(archiveFull); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return EntryFailure(archiveFull, normalizedEntry, destFull, "无法读取压缩包：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, normalizedEntry, destFull, Awaf.Core.Loc.T("无法读取压缩包：") + FriendlyError(ex));
         }
         if (format is null)
-            return EntryFailure(archiveFull, normalizedEntry, destFull, "不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。");
+            return EntryFailure(archiveFull, normalizedEntry, destFull, Awaf.Core.Loc.T("不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。"));
 
         ct.ThrowIfCancellationRequested();
         try
@@ -77,13 +77,13 @@ public static partial class ArchiveService
                 ArchiveFormat.Tar => ExtractTarEntry(archiveFull, ArchiveFormat.Tar, normalizedEntry, destFull, maxBytes, ct),
                 ArchiveFormat.TarGz => ExtractTarEntry(archiveFull, ArchiveFormat.TarGz, normalizedEntry, destFull, maxBytes, ct),
                 ArchiveFormat.GZip => ExtractGZipEntry(archiveFull, normalizedEntry, destFull, maxBytes, ct),
-                _ => EntryFailure(archiveFull, normalizedEntry, destFull, "不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。"),
+                _ => EntryFailure(archiveFull, normalizedEntry, destFull, Awaf.Core.Loc.T("不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。")),
             };
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return EntryFailure(archiveFull, normalizedEntry, destFull, "提取条目失败：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, normalizedEntry, destFull, Awaf.Core.Loc.T("提取条目失败：") + FriendlyError(ex));
         }
     }
 
@@ -127,28 +127,28 @@ public static partial class ArchiveService
                 if (string.Equals(candidate, entryPath, StringComparison.Ordinal)) { match = entry; break; }
             }
             if (match is null)
-                return EntryFailure(archiveFull, entryPath, destination, $"归档中找不到条目“{entryPath}”。", notFound: true);
+                return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"归档中找不到条目“{entryPath}”。"), notFound: true);
             long declared = match.Length;
             if (declared < 0) declared = 0;
             if (declared > maxBytes)
-                return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”大小为 {Formatting.Size(declared)}，超过上限 {Formatting.Size(maxBytes)}。");
+                return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”大小为 {Formatting.Size(declared)}，超过上限 {Formatting.Size(maxBytes)}。"));
             return CopyEntryToFile(archiveFull, entryPath, destination, declared, maxBytes, match.Open(), match.LastWriteTime.LocalDateTime, ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidDataException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "无法读取 ZIP 压缩包：文件已损坏或不是有效的 ZIP 压缩包。");
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("无法读取 ZIP 压缩包：文件已损坏或不是有效的 ZIP 压缩包。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "提取条目失败：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取条目失败：") + FriendlyError(ex));
         }
     }
 
     static ArchiveEntryExtractResult ExtractTarEntry(string archiveFull, ArchiveFormat format, string entryPath, string destination, long maxBytes, CancellationToken ct)
     {
         string label = format == ArchiveFormat.TarGz ? "TAR.GZ" : "TAR";
-        string corruptMessage = $"无法读取 {label} 压缩包：文件已损坏或不是有效的 {label} 归档。";
+        string corruptMessage = Awaf.Core.Loc.T($"无法读取 {label} 压缩包：文件已损坏或不是有效的 {label} 归档。");
         try
         {
             using var file = new FileStream(archiveFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -179,21 +179,21 @@ public static partial class ArchiveService
                 bool isDir = type is TarEntryType.Directory;
                 bool isRegular = type is TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile;
                 if (isDir)
-                    return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”是文件夹，无法作为文件提取。");
+                    return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”是文件夹，无法作为文件提取。"));
                 if (!isRegular)
-                    return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”是符号链接或特殊条目，出于安全考虑不会提取。");
+                    return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”是符号链接或特殊条目，出于安全考虑不会提取。"));
                 long length = entry.Length;
                 if (length < 0) length = 0;
                 if (length > maxBytes)
                 {
                     DrainEntry(entry, ct);
-                    return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”大小为 {Formatting.Size(length)}，超过上限 {Formatting.Size(maxBytes)}。");
+                    return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”大小为 {Formatting.Size(length)}，超过上限 {Formatting.Size(maxBytes)}。"));
                 }
                 Stream? data = entry.DataStream;
                 using (data)
                     return CopyEntryToFile(archiveFull, entryPath, destination, length, maxBytes, data ?? Stream.Null, entry.ModificationTime.LocalDateTime, ct);
             }
-            return EntryFailure(archiveFull, entryPath, destination, $"归档中找不到条目“{entryPath}”。", notFound: true);
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"归档中找不到条目“{entryPath}”。"), notFound: true);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or FormatException)
@@ -202,7 +202,7 @@ public static partial class ArchiveService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "提取条目失败：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取条目失败：") + FriendlyError(ex));
         }
     }
 
@@ -211,21 +211,21 @@ public static partial class ArchiveService
         string entryName = GetArchiveBaseName(archiveFull);
         if (entryName.Length == 0) entryName = Path.GetFileName(archiveFull);
         if (!TryNormalizeArchiveEntryPath(entryName, out string candidate) || !string.Equals(candidate, entryPath, StringComparison.Ordinal))
-            return EntryFailure(archiveFull, entryPath, destination, $"归档中找不到条目“{entryPath}”。", notFound: true);
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"归档中找不到条目“{entryPath}”。"), notFound: true);
         try
         {
             using (var probe = new FileStream(archiveFull, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
                 Span<byte> magic = stackalloc byte[2];
                 if (probe.ReadAtLeast(magic, 2, throwOnEndOfStream: false) < 2 || magic[0] != 0x1F || magic[1] != 0x8B)
-                    return EntryFailure(archiveFull, entryPath, destination, "无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。");
+                    return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。"));
             }
             if (!TryReadGZipTrailer(archiveFull, out _, out uint expectedSize))
-                return EntryFailure(archiveFull, entryPath, destination, "无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。");
+                return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。"));
             if (expectedSize > maxBytes)
-                return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”大小为 {Formatting.Size(expectedSize)}，超过上限 {Formatting.Size(maxBytes)}。");
+                return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”大小为 {Formatting.Size(expectedSize)}，超过上限 {Formatting.Size(maxBytes)}。"));
             string? parent = Path.GetDirectoryName(destination);
-            if (string.IsNullOrEmpty(parent)) return EntryFailure(archiveFull, entryPath, destination, "提取目标路径无效。");
+            if (string.IsNullOrEmpty(parent)) return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取目标路径无效。"));
             if (!Directory.Exists(parent)) Directory.CreateDirectory(parent);
             string tempPath = Path.Combine(parent, ".awaf-entry-" + Guid.NewGuid().ToString("N") + ".part");
             long written = 0;
@@ -243,12 +243,12 @@ public static partial class ArchiveService
                         ct.ThrowIfCancellationRequested();
                         written += read;
                         if (written > maxBytes)
-                            return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”超过大小上限（{Formatting.Size(maxBytes)}）。");
+                            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”超过大小上限（{Formatting.Size(maxBytes)}）。"));
                         crc = UpdateCrc32(crc, buffer, 0, read);
                         output.Write(buffer, 0, read);
                     }
                     if (!TryVerifyGZipIntegrity(archiveFull, crc ^ 0xFFFFFFFF, written))
-                        return EntryFailure(archiveFull, entryPath, destination, "无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。");
+                        return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。"));
                 }
                 ct.ThrowIfCancellationRequested();
                 if (File.Exists(destination))
@@ -257,7 +257,7 @@ public static partial class ArchiveService
                 }
                 File.Move(tempPath, destination, overwrite: true);
                 tempPath = "";
-                return new ArchiveEntryExtractResult(true, archiveFull, entryPath, destination, written, $"已提取“{entryPath}”。");
+                return new ArchiveEntryExtractResult(true, archiveFull, entryPath, destination, written, Awaf.Core.Loc.T($"已提取“{entryPath}”。"));
             }
             finally
             {
@@ -267,11 +267,11 @@ public static partial class ArchiveService
         catch (OperationCanceledException) { throw; }
         catch (InvalidDataException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。");
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "提取条目失败：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取条目失败：") + FriendlyError(ex));
         }
     }
 
@@ -290,7 +290,7 @@ public static partial class ArchiveService
         {
             ct.ThrowIfCancellationRequested();
             string? parent = Path.GetDirectoryName(destination);
-            if (string.IsNullOrEmpty(parent)) return EntryFailure(archiveFull, entryPath, destination, "提取目标路径无效。");
+            if (string.IsNullOrEmpty(parent)) return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取目标路径无效。"));
             if (!Directory.Exists(parent)) Directory.CreateDirectory(parent);
             tempPath = Path.Combine(parent, ".awaf-entry-" + Guid.NewGuid().ToString("N") + ".part");
             long written = 0;
@@ -304,12 +304,12 @@ public static partial class ArchiveService
                     ct.ThrowIfCancellationRequested();
                     written += read;
                     if (written > maxBytes)
-                        return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”超过大小上限（{Formatting.Size(maxBytes)}）。");
+                        return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”超过大小上限（{Formatting.Size(maxBytes)}）。"));
                     output.Write(buffer, 0, read);
                 }
             }
             if (expectedLength >= 0 && written != expectedLength)
-                return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”数据不完整或已损坏。");
+                return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”数据不完整或已损坏。"));
             ct.ThrowIfCancellationRequested();
             if (lastWrite != DateTime.MinValue && lastWrite.Year >= 1980)
             {
@@ -321,12 +321,12 @@ public static partial class ArchiveService
             }
             File.Move(tempPath, destination, overwrite: true);
             tempPath = null;
-            return new ArchiveEntryExtractResult(true, archiveFull, entryPath, destination, written, $"已提取“{entryPath}”。");
+            return new ArchiveEntryExtractResult(true, archiveFull, entryPath, destination, written, Awaf.Core.Loc.T($"已提取“{entryPath}”。"));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "提取条目失败：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取条目失败：") + FriendlyError(ex));
         }
         finally
         {

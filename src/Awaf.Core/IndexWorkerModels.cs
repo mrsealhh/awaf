@@ -78,7 +78,7 @@ public sealed class IndexWorkerOptions
 
     /// <summary>Help text for <c>Awaf.exe --index-worker --help</c>.</summary>
     public static string UsageText =>
-        """
+        Awaf.Core.Loc.T("""
         用法：
           Awaf.exe --index-worker [options]
 
@@ -98,7 +98,7 @@ public sealed class IndexWorkerOptions
           --no-watch                    禁用 FileSystemWatcher 增量刷新
           --no-usn                      禁用 NTFS USN/MFT 快速索引，改用常规目录扫描
           -h, --help                    显示此帮助
-        """;
+        """);
 
     /// <summary>
     /// Parses worker arguments (without the leading <c>--index-worker</c>). Returns false with an error message for
@@ -144,60 +144,60 @@ public sealed class IndexWorkerOptions
                 case "--index-dir":
                 {
                     string? value = NextValue();
-                    if (string.IsNullOrWhiteSpace(value)) { error = "--index-dir 需要一个目录路径。"; return false; }
+                    if (string.IsNullOrWhiteSpace(value)) { error = Awaf.Core.Loc.T("--index-dir 需要一个目录路径。"); return false; }
                     options.IndexDirectory = value!;
                     break;
                 }
                 case "--ttl-seconds":
                 {
-                    if (!TryParseDouble(NextValue(), out double seconds) || seconds < 0) { error = "--ttl-seconds 需要非负数值。"; return false; }
+                    if (!TryParseDouble(NextValue(), out double seconds) || seconds < 0) { error = Awaf.Core.Loc.T("--ttl-seconds 需要非负数值。"); return false; }
                     options.Ttl = TimeSpan.FromSeconds(seconds);
                     break;
                 }
                 case "--max-entries":
                 {
-                    if (!TryParseInt(NextValue(), out int value) || value < 1) { error = "--max-entries 需要正整数。"; return false; }
+                    if (!TryParseInt(NextValue(), out int value) || value < 1) { error = Awaf.Core.Loc.T("--max-entries 需要正整数。"); return false; }
                     options.MaxEntries = value;
                     break;
                 }
                 case "--max-directories":
                 {
-                    if (!TryParseInt(NextValue(), out int value) || value < 1) { error = "--max-directories 需要正整数。"; return false; }
+                    if (!TryParseInt(NextValue(), out int value) || value < 1) { error = Awaf.Core.Loc.T("--max-directories 需要正整数。"); return false; }
                     options.MaxDirectories = value;
                     break;
                 }
                 case "--max-depth":
                 {
-                    if (!TryParseInt(NextValue(), out int value) || value < 0) { error = "--max-depth 需要非负整数。"; return false; }
+                    if (!TryParseInt(NextValue(), out int value) || value < 0) { error = Awaf.Core.Loc.T("--max-depth 需要非负整数。"); return false; }
                     options.MaxDepth = value;
                     break;
                 }
                 case "--max-cached-roots":
                 {
-                    if (!TryParseInt(NextValue(), out int value) || value < 1) { error = "--max-cached-roots 需要正整数。"; return false; }
+                    if (!TryParseInt(NextValue(), out int value) || value < 1) { error = Awaf.Core.Loc.T("--max-cached-roots 需要正整数。"); return false; }
                     options.MaxCachedRoots = value;
                     break;
                 }
                 case "--max-cached-bytes":
                 {
-                    if (!long.TryParse(NextValue(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) || value < 1) { error = "--max-cached-bytes 需要正整数。"; return false; }
+                    if (!long.TryParse(NextValue(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) || value < 1) { error = Awaf.Core.Loc.T("--max-cached-bytes 需要正整数。"); return false; }
                     options.MaxCachedBytes = value;
                     break;
                 }
                 case "--idle-trim-seconds":
                 {
-                    if (!TryParseDouble(NextValue(), out double seconds) || seconds < 0) { error = "--idle-trim-seconds 需要非负数值。"; return false; }
+                    if (!TryParseDouble(NextValue(), out double seconds) || seconds < 0) { error = Awaf.Core.Loc.T("--idle-trim-seconds 需要非负数值。"); return false; }
                     options.IdleTrim = TimeSpan.FromSeconds(seconds);
                     break;
                 }
                 case "--watch-debounce-ms":
                 {
-                    if (!TryParseInt(NextValue(), out int value) || value < 10) { error = "--watch-debounce-ms 需要不小于 10 的整数。"; return false; }
+                    if (!TryParseInt(NextValue(), out int value) || value < 10) { error = Awaf.Core.Loc.T("--watch-debounce-ms 需要不小于 10 的整数。"); return false; }
                     options.WatchDebounceMs = value;
                     break;
                 }
                 default:
-                    error = $"未知参数：{raw}";
+                    error = Awaf.Core.Loc.T($"未知参数：{raw}");
                     return false;
             }
         }

@@ -211,10 +211,10 @@ public sealed partial class AwafStore
         FileKind kind = FileClassifier.Classify(entry.Name, entry.IsDirectory);
         if (entry.Status != RecycleEntryStatus.Ready)
             return new PreviewData(virtualPath, entry.Name, PreviewKind.Error, kind, entry.Size, entry.DeletedAt, DateTime.MinValue,
-                Message: "回收站中的文件已不存在，仅保留元数据。");
+                Message: Awaf.Core.Loc.T("回收站中的文件已不存在，仅保留元数据。"));
         if (entry.IsDirectory)
             return new PreviewData(virtualPath, entry.Name, PreviewKind.Folder, FileKind.Folder, 0, entry.DeletedAt, DateTime.MinValue,
-                Message: "回收站中的文件夹 · 还原到原位置后可浏览");
+                Message: Awaf.Core.Loc.T("回收站中的文件夹 · 还原到原位置后可浏览"));
         PreviewData data;
         try
         {
@@ -224,7 +224,7 @@ public sealed partial class AwafStore
         catch (Exception ex)
         {
             return new PreviewData(virtualPath, entry.Name, PreviewKind.Error, kind, entry.Size, entry.DeletedAt, DateTime.MinValue,
-                Message: "无法预览回收站条目：" + ex.Message);
+                Message: Awaf.Core.Loc.T("无法预览回收站条目：") + ex.Message);
         }
         return data with
         {
@@ -243,7 +243,7 @@ public sealed partial class AwafStore
         var selected = SelectedRecycleEntries();
         if (selected.Count == 0)
         {
-            Notify("请先选择要还原的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择要还原的项目。"), NoticeKind.Info);
             return false;
         }
         return await RestoreRecycleEntriesAsync(selected).ConfigureAwait(true);
@@ -260,25 +260,25 @@ public sealed partial class AwafStore
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
-            Notify("还原失败：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("还原失败：") + ex.Message, NoticeKind.Error);
             return false;
         }
         if (IsRecycleView) await LoadRecycleAsync().ConfigureAwait(true);
         if (result.Items.Count > 0) SchedulePostUseMemoryTrim();
         if (result.Errors.Count > 0)
         {
-            string prefix = result.Items.Count > 0 ? $"已还原 {result.Items.Count} 项，" : "";
-            Notify($"{prefix}{result.Errors.Count} 项还原失败：{result.Errors[0]}", NoticeKind.Warning);
+            string prefix = result.Items.Count > 0 ? Awaf.Core.Loc.T($"已还原 {result.Items.Count} 项，") : "";
+            Notify(Awaf.Core.Loc.T($"{prefix}{result.Errors.Count} 项还原失败：{result.Errors[0]}"), NoticeKind.Warning);
             return result.Items.Count > 0;
         }
         if (result.Items.Count == 0)
         {
-            Notify("没有可还原的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("没有可还原的项目。"), NoticeKind.Info);
             return false;
         }
         string message = result.Items.Count == 1
-            ? $"已还原“{Path.GetFileName(result.Items[0].Destination)}”到原位置。"
-            : $"已还原 {result.Items.Count} 个项目到原位置。";
+            ? Awaf.Core.Loc.T($"已还原“{Path.GetFileName(result.Items[0].Destination)}”到原位置。")
+            : Awaf.Core.Loc.T($"已还原 {result.Items.Count} 个项目到原位置。");
         Notify(message, NoticeKind.Success);
         return true;
     }
@@ -289,10 +289,10 @@ public sealed partial class AwafStore
         var targets = SelectedRecycleEntries();
         if (targets.Count == 0)
         {
-            Notify("请先选择要永久删除的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择要永久删除的项目。"), NoticeKind.Info);
             return;
         }
-        OpenConfirm("永久删除", $"将永久删除回收站中的 {targets.Count} 个项目，此操作无法撤销，也不会再经过回收站。", "永久删除", true,
+        OpenConfirm(Awaf.Core.Loc.T("永久删除"), Awaf.Core.Loc.T($"将永久删除回收站中的 {targets.Count} 个项目，此操作无法撤销，也不会再经过回收站。"), Awaf.Core.Loc.T("永久删除"), true,
             async () =>
             {
                 CloseDialog();
@@ -311,23 +311,23 @@ public sealed partial class AwafStore
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
-            Notify("永久删除失败：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("永久删除失败：") + ex.Message, NoticeKind.Error);
             return false;
         }
         if (IsRecycleView) await LoadRecycleAsync().ConfigureAwait(true);
         if (result.Items.Count > 0) SchedulePostUseMemoryTrim();
         if (result.Errors.Count > 0)
         {
-            string prefix = result.Items.Count > 0 ? $"已永久删除 {result.Items.Count} 项，" : "";
-            Notify($"{prefix}{result.Errors.Count} 项删除失败：{result.Errors[0]}", NoticeKind.Warning);
+            string prefix = result.Items.Count > 0 ? Awaf.Core.Loc.T($"已永久删除 {result.Items.Count} 项，") : "";
+            Notify(Awaf.Core.Loc.T($"{prefix}{result.Errors.Count} 项删除失败：{result.Errors[0]}"), NoticeKind.Warning);
             return false;
         }
         if (result.Items.Count == 0)
         {
-            Notify("没有删除任何项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("没有删除任何项目。"), NoticeKind.Info);
             return false;
         }
-        Notify($"已永久删除 {result.Items.Count} 个项目。", NoticeKind.Success);
+        Notify(Awaf.Core.Loc.T($"已永久删除 {result.Items.Count} 个项目。"), NoticeKind.Success);
         return true;
     }
 
@@ -337,10 +337,10 @@ public sealed partial class AwafStore
         var targets = RecycleListing.Peek()?.Entries ?? [];
         if (targets.Count == 0)
         {
-            Notify("回收站已是空的。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("回收站已是空的。"), NoticeKind.Info);
             return;
         }
-        OpenConfirm("清空回收站", $"将永久删除回收站中的 {targets.Count} 个项目，此操作无法撤销，也不会再经过回收站。", "清空回收站", true,
+        OpenConfirm(Awaf.Core.Loc.T("清空回收站"), Awaf.Core.Loc.T($"将永久删除回收站中的 {targets.Count} 个项目，此操作无法撤销，也不会再经过回收站。"), Awaf.Core.Loc.T("清空回收站"), true,
             async () =>
             {
                 CloseDialog();
@@ -354,7 +354,7 @@ public sealed partial class AwafStore
         targets ??= RecycleListing.Peek()?.Entries ?? [];
         if (targets.Count == 0)
         {
-            Notify("回收站已是空的。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("回收站已是空的。"), NoticeKind.Info);
             return false;
         }
         FileOperationResult result;
@@ -365,17 +365,17 @@ public sealed partial class AwafStore
         catch (OperationCanceledException) { return false; }
         catch (Exception ex)
         {
-            Notify("清空回收站失败：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("清空回收站失败：") + ex.Message, NoticeKind.Error);
             return false;
         }
         if (IsRecycleView) await LoadRecycleAsync().ConfigureAwait(true);
         if (result.Items.Count > 0) SchedulePostUseMemoryTrim();
         if (result.Errors.Count > 0)
         {
-            Notify($"已清空 {result.Items.Count} 项，{result.Errors.Count} 项删除失败：{result.Errors[0]}", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T($"已清空 {result.Items.Count} 项，{result.Errors.Count} 项删除失败：{result.Errors[0]}"), NoticeKind.Warning);
             return false;
         }
-        Notify($"已清空回收站（永久删除 {result.Items.Count} 项）。", NoticeKind.Success);
+        Notify(Awaf.Core.Loc.T($"已清空回收站（永久删除 {result.Items.Count} 项）。"), NoticeKind.Success);
         return true;
     }
 }

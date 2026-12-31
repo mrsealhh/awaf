@@ -109,7 +109,7 @@ public static class SyntaxHighlighter
         CodeLanguage.Cpp => "C / C++",
         CodeLanguage.Shell => "Shell",
         CodeLanguage.Yaml => "YAML",
-        _ => "文本",
+        _ => Awaf.Core.Loc.T("文本"),
     };
 
     public static IReadOnlyList<HighlightedLine> Highlight(string text, string path, string? languageHint = null)

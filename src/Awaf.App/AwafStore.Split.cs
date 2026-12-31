@@ -55,7 +55,7 @@ public sealed partial class AwafStore
         {
             string location = SecondaryLocation;
             string name = PathUtil.GetDisplayName(location);
-            return string.IsNullOrWhiteSpace(name) ? "右侧窗格" : name;
+            return string.IsNullOrWhiteSpace(name) ? Awaf.Core.Loc.T("右侧窗格") : name;
         }
     }
     public bool SecondaryCanGoBack => SecondaryTabModel.History.CanGoBack;
@@ -141,13 +141,13 @@ public sealed partial class AwafStore
         if (enabled)
         {
             _ = EnableSecondaryPaneAsync();
-            Notify("已开启双窗格：右侧窗格可独立浏览文件夹，拖放文件可跨窗格移动。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("已开启双窗格：右侧窗格可独立浏览文件夹，拖放文件可跨窗格移动。"), NoticeKind.Info);
         }
         else
         {
             CancelSecondaryPreview();
             SecondaryPreview.Value = new PreviewTargetState(null, false);
-            Notify("已退出双窗格，返回单窗格视图。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("已退出双窗格，返回单窗格视图。"), NoticeKind.Info);
         }
         SplitVersion.Value++;
         Persist();
@@ -181,7 +181,7 @@ public sealed partial class AwafStore
     {
         if (!DualPaneEnabled.Peek())
         {
-            Notify("请先开启双窗格（Ctrl + \\ 或命令面板）。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先开启双窗格（Ctrl + \\ 或命令面板）。"), NoticeKind.Info);
             return;
         }
         ActivatePane(ActivePane.Peek() == PaneSide.Primary ? PaneSide.Secondary : PaneSide.Primary);
@@ -229,7 +229,7 @@ public sealed partial class AwafStore
         if (_disposed) return false;
         if (string.IsNullOrWhiteSpace(location) || IsVirtualLocation(location))
         {
-            if (notifyOnError) Notify("右侧窗格仅支持浏览真实文件夹。", NoticeKind.Info);
+            if (notifyOnError) Notify(Awaf.Core.Loc.T("右侧窗格仅支持浏览真实文件夹。"), NoticeKind.Info);
             return false;
         }
         string loc;
@@ -245,7 +245,7 @@ public sealed partial class AwafStore
         }
         if (!Directory.Exists(loc) && !UncPath.IsServerRoot(loc))
         {
-            if (notifyOnError) Notify($"找不到文件夹“{Path.GetFileName(loc)}”。", NoticeKind.Error);
+            if (notifyOnError) Notify(Awaf.Core.Loc.T($"找不到文件夹“{Path.GetFileName(loc)}”。"), NoticeKind.Error);
             return false;
         }
         var listing = SecondaryListing.Peek();
@@ -748,13 +748,13 @@ public sealed partial class AwafStore
         var selected = SecondarySelectedEntries();
         if (selected.Count == 0)
         {
-            Notify("请先选择要" + (cut ? "剪切" : "复制") + "的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择要") + (cut ? Awaf.Core.Loc.T("剪切") : Awaf.Core.Loc.T("复制")) + Awaf.Core.Loc.T("的项目。"), NoticeKind.Info);
             return;
         }
         string[] paths = DragOutData.SelectPaths(selected);
         if (paths.Length == 0)
         {
-            Notify("所选项目不是可复制或剪切的本地文件。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("所选项目不是可复制或剪切的本地文件。"), NoticeKind.Info);
             return;
         }
         CopyPathsToClipboard(paths, cut);
@@ -765,12 +765,12 @@ public sealed partial class AwafStore
         var targets = SecondarySelectedEntries();
         if (targets.Count == 0)
         {
-            Notify("请先选择要删除的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择要删除的项目。"), NoticeKind.Info);
             return;
         }
         if (permanent)
         {
-            OpenConfirm("永久删除", $"将永久删除 {targets.Count} 个项目，此操作无法撤销，也不会经过回收站。", "永久删除", true,
+            OpenConfirm(Awaf.Core.Loc.T("永久删除"), Awaf.Core.Loc.T($"将永久删除 {targets.Count} 个项目，此操作无法撤销，也不会经过回收站。"), Awaf.Core.Loc.T("永久删除"), true,
                 async () => { CloseDialog(); await PerformDeleteAsync(targets, true).ConfigureAwait(true); });
         }
         else
@@ -784,24 +784,24 @@ public sealed partial class AwafStore
         var selected = SecondarySelectedEntries();
         if (selected.Count == 0)
         {
-            Notify("请选择要重命名的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请选择要重命名的项目。"), NoticeKind.Info);
             return;
         }
         if (selected.Count > 1)
         {
-            Notify("右侧窗格暂支持单个项目重命名；请只选择一个项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("右侧窗格暂支持单个项目重命名；请只选择一个项目。"), NoticeKind.Info);
             return;
         }
         var entry = selected[0];
         if (PathUtil.IsDriveRoot(entry.Path))
         {
-            Notify("无法重命名驱动器。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("无法重命名驱动器。"), NoticeKind.Warning);
             return;
         }
         string oldName = entry.Name;
         string oldPath = entry.Path;
         string parent = Path.GetDirectoryName(oldPath) ?? "";
-        OpenPrompt("重命名（右侧窗格）", "输入新的名称", oldName, "重命名", async value =>
+        OpenPrompt(Awaf.Core.Loc.T("重命名（右侧窗格）"), Awaf.Core.Loc.T("输入新的名称"), oldName, Awaf.Core.Loc.T("重命名"), async value =>
         {
             string newName = (value ?? "").Trim();
             if (string.Equals(newName, oldName, StringComparison.Ordinal)) { CloseDialog(); return; }
@@ -812,21 +812,21 @@ public sealed partial class AwafStore
             CloseDialog();
             await RefreshPrimarySelectingAsync(newPath).ConfigureAwait(true);
             await RefreshSecondarySelectingAsync(newPath).ConfigureAwait(true);
-            PushUndo(new UndoEntry("重命名 " + oldName, () => UndoRenameAsync(newPath, oldName, oldPath))
+            PushUndo(new UndoEntry(Awaf.Core.Loc.T("重命名 ") + oldName, () => UndoRenameAsync(newPath, oldName, oldPath))
             {
                 Kind = OperationKind.Rename,
                 Detail = oldName + " → " + newName,
                 Redo = () => RedoRenameAsync(oldPath, newName, newPath),
             });
-            Notify("已重命名", NoticeKind.Success, "撤销", () => _ = UndoAsync());
-        }, "输入新名称");
+            Notify(Awaf.Core.Loc.T("已重命名"), NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
+        }, Awaf.Core.Loc.T("输入新名称"));
     }
 
     public void PromptNewFolderSecondary()
     {
         if (!TryGetSecondaryMutationFolder(out string parent)) return;
-        string initial = UniqueName(parent, "新建文件夹", "");
-        OpenPrompt("新建文件夹（右侧窗格）", "输入文件夹名称", initial, "创建", async value =>
+        string initial = UniqueName(parent, Awaf.Core.Loc.T("新建文件夹"), "");
+        OpenPrompt(Awaf.Core.Loc.T("新建文件夹（右侧窗格）"), Awaf.Core.Loc.T("输入文件夹名称"), initial, Awaf.Core.Loc.T("创建"), async value =>
         {
             string name = (value ?? "").Trim();
             if (!FileNameValidator.TryValidateFolderName(name, out string error)) { Notify(error, NoticeKind.Error); return; }
@@ -836,21 +836,21 @@ public sealed partial class AwafStore
             CloseDialog();
             await RefreshPrimarySelectingAsync(null).ConfigureAwait(true);
             await RefreshSecondarySelectingAsync(created).ConfigureAwait(true);
-            PushUndo(new UndoEntry("新建文件夹", () => UndoDeleteCreatedAsync([created]))
+            PushUndo(new UndoEntry(Awaf.Core.Loc.T("新建文件夹"), () => UndoDeleteCreatedAsync([created]))
             {
                 Kind = OperationKind.NewFolder,
                 Detail = created,
                 Redo = () => RedoCreateAsync(parent, name, isDirectory: true, created),
             });
-            Notify("已创建文件夹", NoticeKind.Success, "撤销", () => _ = UndoAsync());
-        }, "例如：项目资料");
+            Notify(Awaf.Core.Loc.T("已创建文件夹"), NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
+        }, Awaf.Core.Loc.T("例如：项目资料"));
     }
 
     public void PromptNewFileSecondary()
     {
         if (!TryGetSecondaryMutationFolder(out string parent)) return;
-        string initial = UniqueName(parent, "新建文本文档", ".txt");
-        OpenPrompt("新建文件（右侧窗格）", "输入文件名（含扩展名）", initial, "创建", async value =>
+        string initial = UniqueName(parent, Awaf.Core.Loc.T("新建文本文档"), ".txt");
+        OpenPrompt(Awaf.Core.Loc.T("新建文件（右侧窗格）"), Awaf.Core.Loc.T("输入文件名（含扩展名）"), initial, Awaf.Core.Loc.T("创建"), async value =>
         {
             string name = (value ?? "").Trim();
             if (!FileNameValidator.TryValidate(name, out string error)) { Notify(error, NoticeKind.Error); return; }
@@ -860,14 +860,14 @@ public sealed partial class AwafStore
             CloseDialog();
             await RefreshPrimarySelectingAsync(null).ConfigureAwait(true);
             await RefreshSecondarySelectingAsync(created).ConfigureAwait(true);
-            PushUndo(new UndoEntry("新建文件", () => UndoDeleteCreatedAsync([created]))
+            PushUndo(new UndoEntry(Awaf.Core.Loc.T("新建文件"), () => UndoDeleteCreatedAsync([created]))
             {
                 Kind = OperationKind.NewFile,
                 Detail = created,
                 Redo = () => RedoCreateAsync(parent, name, isDirectory: false, created),
             });
-            Notify("已创建文件", NoticeKind.Success, "撤销", () => _ = UndoAsync());
-        }, "例如：笔记.md");
+            Notify(Awaf.Core.Loc.T("已创建文件"), NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
+        }, Awaf.Core.Loc.T("例如：笔记.md"));
     }
 
     bool TryGetSecondaryMutationFolder(out string folder)
@@ -875,7 +875,7 @@ public sealed partial class AwafStore
         folder = SecondaryTab.Location;
         if (!DualPaneEnabled.Peek() || string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
-            Notify("右侧窗格当前没有可用的真实文件夹。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("右侧窗格当前没有可用的真实文件夹。"), NoticeKind.Info);
             return false;
         }
         return true;
@@ -885,14 +885,14 @@ public sealed partial class AwafStore
     {
         if (!DualPaneEnabled.Peek())
         {
-            Notify("请先开启双窗格（Ctrl + \\ 或命令面板）。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先开启双窗格（Ctrl + \\ 或命令面板）。"), NoticeKind.Info);
             return;
         }
         if (ActivePane.Peek() == PaneSide.Primary)
         {
             if (string.IsNullOrEmpty(CurrentFolder) || IsVirtualLocation(CurrentFolder))
             {
-                Notify("当前窗格不是真实文件夹，无法在右侧窗格打开。", NoticeKind.Info);
+                Notify(Awaf.Core.Loc.T("当前窗格不是真实文件夹，无法在右侧窗格打开。"), NoticeKind.Info);
                 return;
             }
             _ = NavigateSecondaryAsync(CurrentFolder).ConfigureAwait(true);

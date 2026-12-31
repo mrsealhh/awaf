@@ -246,12 +246,12 @@ public sealed class IndexWorkerEngine : IDisposable
                         bool usnCapable = false;
                         if (!_options.EnableUsn)
                         {
-                            usnReason = "已通过 --no-usn 禁用。";
+                            usnReason = Awaf.Core.Loc.T("已通过 --no-usn 禁用。");
                         }
                         else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
                         {
                             usnCapable = File.Exists(UsnState.SidecarPathForRoot(fullRoot, _options.IndexDirectory));
-                            usnReason = usnCapable ? null : "USN 状态文件不存在。";
+                            usnReason = usnCapable ? null : Awaf.Core.Loc.T("USN 状态文件不存在。");
                         }
                         else
                         {
@@ -293,7 +293,7 @@ public sealed class IndexWorkerEngine : IDisposable
                         if (!_options.EnableUsn)
                         {
                             usnCandidate = false;
-                            usnUnavailableReason = "已通过 --no-usn 禁用。";
+                            usnUnavailableReason = Awaf.Core.Loc.T("已通过 --no-usn 禁用。");
                         }
                         else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
                         {
@@ -326,7 +326,7 @@ public sealed class IndexWorkerEngine : IDisposable
                                 }
                                 else
                                 {
-                                    usnUnavailableReason = usnResult.Reason ?? "USN 索引不可用。";
+                                    usnUnavailableReason = usnResult.Reason ?? Awaf.Core.Loc.T("USN 索引不可用。");
                                 }
                             }
                             if (built is null)
@@ -374,7 +374,7 @@ public sealed class IndexWorkerEngine : IDisposable
                                     catch (Exception ex) when (ex is not OutOfMemoryException)
                                     {
                                         UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
-                                        saveError = "USN 状态保存失败：" + ex.Message;
+                                        saveError = Awaf.Core.Loc.T("USN 状态保存失败：") + ex.Message;
                                     }
                                 }
                                 else
@@ -384,7 +384,7 @@ public sealed class IndexWorkerEngine : IDisposable
                             }
                             catch (Exception ex) when (ex is not OutOfMemoryException)
                             {
-                                saveError = "索引保存失败：" + ex.Message;
+                                saveError = Awaf.Core.Loc.T("索引保存失败：") + ex.Message;
                             }
                         }
                         lock (_gate)
@@ -883,7 +883,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 {
                     runtime.Usn = null;
                     runtime.UsnAvailable = false;
-                    runtime.UsnUnavailableReason = "USN 状态已按需卸载，下次文件变动时自动从边车加载。";
+                    runtime.UsnUnavailableReason = Awaf.Core.Loc.T("USN 状态已按需卸载，下次文件变动时自动从边车加载。");
                     runtime.UsnStateDirty = false;
                     runtime.UnloadUsnAfterPersist = false;
                 }
@@ -960,7 +960,7 @@ public sealed class IndexWorkerEngine : IDisposable
                     {
                         runtime.Usn = null;
                         runtime.UsnAvailable = false;
-                        runtime.UsnUnavailableReason = read.Reason ?? "USN 增量失败，需要重建。";
+                        runtime.UsnUnavailableReason = read.Reason ?? Awaf.Core.Loc.T("USN 增量失败，需要重建。");
                     }
                 }
                 needsFullRebuild = true;
@@ -1032,12 +1032,12 @@ public sealed class IndexWorkerEngine : IDisposable
             bool usnCapable = false;
             if (!_options.EnableUsn)
             {
-                usnReason = "已通过 --no-usn 禁用。";
+                usnReason = Awaf.Core.Loc.T("已通过 --no-usn 禁用。");
             }
             else if (NtfsUsnIndex.IsCandidateRoot(root, out string candidateReason))
             {
                 usnCapable = File.Exists(UsnState.SidecarPathForRoot(root, _options.IndexDirectory));
-                usnReason = usnCapable ? null : "USN 状态文件不存在。";
+                usnReason = usnCapable ? null : Awaf.Core.Loc.T("USN 状态文件不存在。");
             }
             else
             {
@@ -1098,7 +1098,7 @@ public sealed class IndexWorkerEngine : IDisposable
         bool usnAttempted = false;
         if (!_options.EnableUsn)
         {
-            usnUnavailableReason = "已通过 --no-usn 禁用。";
+            usnUnavailableReason = Awaf.Core.Loc.T("已通过 --no-usn 禁用。");
         }
         else if (NtfsUsnIndex.IsCandidateRoot(job.Root, out string candidateReason))
         {
@@ -1128,7 +1128,7 @@ public sealed class IndexWorkerEngine : IDisposable
             }
             else
             {
-                usnUnavailableReason = usnResult.Reason ?? "USN 索引不可用。";
+                usnUnavailableReason = usnResult.Reason ?? Awaf.Core.Loc.T("USN 索引不可用。");
                 built = FilenameIndex.Build(
                     job.Root,
                     _options.MaxEntries,
@@ -1173,7 +1173,7 @@ public sealed class IndexWorkerEngine : IDisposable
                         catch (Exception ex) when (ex is not OutOfMemoryException)
                         {
                             UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
-                            saveError = "USN 状态保存失败：" + ex.Message;
+                            saveError = Awaf.Core.Loc.T("USN 状态保存失败：") + ex.Message;
                         }
                     }
                     else
@@ -1183,7 +1183,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    saveError = "索引保存失败：" + ex.Message;
+                    saveError = Awaf.Core.Loc.T("索引保存失败：") + ex.Message;
                 }
             }
         }
@@ -1258,7 +1258,7 @@ public sealed class IndexWorkerEngine : IDisposable
             _options.MaxDepth,
             progress,
             ct);
-        return CommitRefreshedIndex(job, updated, newUsn: null, usnAvailableReason: usnState is null ? null : "USN 状态不可用。");
+        return CommitRefreshedIndex(job, updated, newUsn: null, usnAvailableReason: usnState is null ? null : Awaf.Core.Loc.T("USN 状态不可用。"));
     }
 
     IndexRootState CommitRefreshedIndex(RefreshJob job, FilenameIndex updated, UsnState? newUsn, string? usnAvailableReason)
@@ -1284,7 +1284,7 @@ public sealed class IndexWorkerEngine : IDisposable
                         catch (Exception ex) when (ex is not OutOfMemoryException)
                         {
                             UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
-                            saveError = "USN 状态保存失败：" + ex.Message;
+                            saveError = Awaf.Core.Loc.T("USN 状态保存失败：") + ex.Message;
                         }
                     }
                     else
@@ -1294,7 +1294,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    saveError = "索引保存失败：" + ex.Message;
+                    saveError = Awaf.Core.Loc.T("索引保存失败：") + ex.Message;
                 }
             }
         }
@@ -1397,7 +1397,7 @@ public sealed class IndexWorkerEngine : IDisposable
                                     {
                                         if (_roots.TryGetValue(root, out var runtime) && ReferenceEquals(runtime.Index, index))
                                         {
-                                            runtime.LastError = "USN 状态保存失败：" + ex.Message;
+                                            runtime.LastError = Awaf.Core.Loc.T("USN 状态保存失败：") + ex.Message;
                                             runtime.Persisted = false;
                                         }
                                     }
@@ -1415,7 +1415,7 @@ public sealed class IndexWorkerEngine : IDisposable
                             {
                                 if (_roots.TryGetValue(root, out var runtime))
                                 {
-                                    runtime.LastError = "索引保存失败：" + ex.Message;
+                                    runtime.LastError = Awaf.Core.Loc.T("索引保存失败：") + ex.Message;
                                     runtime.Persisted = false;
                                 }
                             }
@@ -1433,7 +1433,7 @@ public sealed class IndexWorkerEngine : IDisposable
                                     {
                                         runtime.Usn = null;
                                         runtime.UsnAvailable = false;
-                                        runtime.UsnUnavailableReason = "USN 状态已按需卸载，下次文件变动时自动从边车加载。";
+                                        runtime.UsnUnavailableReason = Awaf.Core.Loc.T("USN 状态已按需卸载，下次文件变动时自动从边车加载。");
                                         runtime.UnloadUsnAfterPersist = false;
                                     }
                                 }
@@ -1861,7 +1861,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 if (onlyLoaded is not null && overBytes)
                 {
                     onlyLoaded.CacheWarning =
-                        $"索引估算内存 {totalBytes} 字节超过缓存上限 {_options.MaxCachedBytes} 字节，已保留当前根索引；请提高 --max-cached-bytes 或降低 --max-entries。";
+                        Awaf.Core.Loc.T($"索引估算内存 {totalBytes} 字节超过缓存上限 {_options.MaxCachedBytes} 字节，已保留当前根索引；请提高 --max-cached-bytes 或降低 --max-entries。");
                 }
                 break;
             }

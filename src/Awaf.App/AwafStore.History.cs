@@ -120,7 +120,7 @@ public sealed partial class AwafStore
         if (_disposed || _historyBusy) return;
         if (_undoStack.Count == 0)
         {
-            Notify("没有可撤销的操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("没有可撤销的操作。"), NoticeKind.Info);
             return;
         }
 
@@ -143,14 +143,14 @@ public sealed partial class AwafStore
                     evicted.State = HistoryEntryState.Undone;
                 }
                 BumpHistory();
-                Notify("已撤销：" + entry.Label, NoticeKind.Success, "重做", () => _ = RedoAsync());
+                Notify(Awaf.Core.Loc.T("已撤销：") + entry.Label, NoticeKind.Success, Awaf.Core.Loc.T("重做"), () => _ = RedoAsync());
             }
             else
             {
                 // Without a redo delegate the operation can only be undone once and is dropped.
                 entry.State = HistoryEntryState.Undone;
                 BumpHistory();
-                Notify("已撤销：" + entry.Label, NoticeKind.Success);
+                Notify(Awaf.Core.Loc.T("已撤销：") + entry.Label, NoticeKind.Success);
             }
         }
         catch (Exception ex)
@@ -158,7 +158,7 @@ public sealed partial class AwafStore
             entry.State = HistoryEntryState.Undoable;
             _undoStack.Add(entry);
             BumpHistory();
-            Notify("无法撤销：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法撤销：") + ex.Message, NoticeKind.Error);
         }
         finally
         {
@@ -171,7 +171,7 @@ public sealed partial class AwafStore
         if (_disposed || _historyBusy) return false;
         if (_redoStack.Count == 0)
         {
-            Notify("没有可重做的操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("没有可重做的操作。"), NoticeKind.Info);
             return false;
         }
 
@@ -181,7 +181,7 @@ public sealed partial class AwafStore
         BumpHistory();
         try
         {
-            if (entry.Redo is null) throw new InvalidOperationException("该操作不支持重做。");
+            if (entry.Redo is null) throw new InvalidOperationException(Awaf.Core.Loc.T("该操作不支持重做。"));
             await AwaitOnUiAsync(entry.Redo());
             entry.State = HistoryEntryState.Undoable;
             _undoStack.Add(entry);
@@ -192,7 +192,7 @@ public sealed partial class AwafStore
                 evicted.State = HistoryEntryState.Applied;
             }
             BumpHistory();
-            Notify("已重做：" + entry.Label, NoticeKind.Success, "撤销", () => _ = UndoAsync());
+            Notify(Awaf.Core.Loc.T("已重做：") + entry.Label, NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
             return true;
         }
         catch (Exception ex)
@@ -200,7 +200,7 @@ public sealed partial class AwafStore
             entry.State = HistoryEntryState.Redoable;
             _redoStack.Add(entry);
             BumpHistory();
-            Notify("无法重做：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法重做：") + ex.Message, NoticeKind.Error);
             return false;
         }
         finally
@@ -214,7 +214,7 @@ public sealed partial class AwafStore
     async Task UndoDeleteCreatedAsync(IReadOnlyList<string> paths)
     {
         string[] existing = paths.Where(PathUtil.Exists).ToArray();
-        if (existing.Length == 0) throw new InvalidOperationException("要撤销的项目已经不存在。");
+        if (existing.Length == 0) throw new InvalidOperationException(Awaf.Core.Loc.T("要撤销的项目已经不存在。"));
         var result = await AwaitOnUiAsync(_ops.DeletePermanentAsync(existing));
         InvalidateListingCacheForItems(existing);
         if (!IsHome) await RefreshSelectingAsync(null);
@@ -226,10 +226,10 @@ public sealed partial class AwafStore
         if (!PathUtil.Exists(currentPath)) throw new InvalidOperationException(missingMessage);
         bool samePath = string.Equals(currentPath, expectedPath, StringComparison.OrdinalIgnoreCase);
         if (!samePath && PathUtil.Exists(expectedPath))
-            throw new InvalidOperationException($"已存在名为“{newName}”的项目。");
+            throw new InvalidOperationException(Awaf.Core.Loc.T($"已存在名为“{newName}”的项目。"));
         var result = await AwaitOnUiAsync(_ops.RenameAsync(currentPath, newName));
         if (!result.Succeeded)
-            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "重命名失败。");
+            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T("重命名失败。"));
         string restored = result.Items.Count > 0 ? result.Items[0].Destination : expectedPath;
         InvalidateListingCacheForItem(currentPath);
         InvalidateListingCacheForItem(restored);
@@ -237,10 +237,10 @@ public sealed partial class AwafStore
     }
 
     Task UndoRenameAsync(string currentPath, string oldName, string oldPath) =>
-        RenameItemAsync(currentPath, oldName, oldPath, "要撤销的项目已经不存在。");
+        RenameItemAsync(currentPath, oldName, oldPath, Awaf.Core.Loc.T("要撤销的项目已经不存在。"));
 
     Task RedoRenameAsync(string currentPath, string newName, string renamedPath) =>
-        RenameItemAsync(currentPath, newName, renamedPath, "要重做的项目已经不存在。");
+        RenameItemAsync(currentPath, newName, renamedPath, Awaf.Core.Loc.T("要重做的项目已经不存在。"));
 
     async Task RenameBatchItemsAsync(IReadOnlyList<FileOperationItem> items, bool restoring)
     {
@@ -251,10 +251,10 @@ public sealed partial class AwafStore
             string current = restoring ? item.Destination : item.Source;
             string targetPath = restoring ? item.Source : item.Destination;
             string targetName = Path.GetFileName(targetPath);
-            if (!PathUtil.Exists(current)) { errors.Add($"找不到“{Path.GetFileName(current)}”。"); continue; }
+            if (!PathUtil.Exists(current)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(current)}”。")); continue; }
             if (!string.Equals(current, targetPath, StringComparison.OrdinalIgnoreCase) && PathUtil.Exists(targetPath))
             {
-                errors.Add($"已存在名为“{targetName}”的项目。");
+                errors.Add(Awaf.Core.Loc.T($"已存在名为“{targetName}”的项目。"));
                 continue;
             }
             var result = await AwaitOnUiAsync(_ops.RenameAsync(current, targetName));
@@ -265,7 +265,7 @@ public sealed partial class AwafStore
             }
             else
             {
-                errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "重命名失败。");
+                errors.Add(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T("重命名失败。"));
             }
         }
         foreach (var item in items)
@@ -287,13 +287,13 @@ public sealed partial class AwafStore
         string? lastRestored = null;
         foreach (var item in items)
         {
-            if (!PathUtil.Exists(item.Destination)) { errors.Add($"找不到“{Path.GetFileName(item.Destination)}”。"); continue; }
+            if (!PathUtil.Exists(item.Destination)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(item.Destination)}”。")); continue; }
             string? originalDir = Path.GetDirectoryName(item.Source);
-            if (string.IsNullOrEmpty(originalDir)) { errors.Add("找不到原始位置。"); continue; }
+            if (string.IsNullOrEmpty(originalDir)) { errors.Add(Awaf.Core.Loc.T("找不到原始位置。")); continue; }
             try { Directory.CreateDirectory(originalDir); } catch { }
             var result = await AwaitOnUiAsync(_ops.MoveAsync([item.Destination], originalDir));
             if (result.Succeeded && result.Items.Count > 0) lastRestored = result.Items[0].Destination;
-            else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : "还原位置失败。");
+            else errors.Add(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T("还原位置失败。"));
             InvalidateListingCacheForFolder(originalDir);
             InvalidateListingCacheForItem(item.Destination);
         }
@@ -306,7 +306,7 @@ public sealed partial class AwafStore
         // Allow a small clock margin between capturing the start time and the recycle metadata timestamp.
         var result = await AwaitOnUiAsync(RecycleBinRestore.RestoreAsync(paths, deletedAfterUtc: startedUtc.AddSeconds(-2)));
         if (!result.Succeeded || result.Items.Count == 0)
-            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "无法从回收站还原项目。");
+            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T("无法从回收站还原项目。"));
         InvalidateListingCacheForItems(paths);
         if (!IsHome) await RefreshSelectingAsync(paths[^1]);
     }
@@ -315,11 +315,11 @@ public sealed partial class AwafStore
 
     async Task RedoCreateAsync(string parent, string name, bool isDirectory, string createdPath)
     {
-        if (PathUtil.Exists(createdPath)) throw new InvalidOperationException($"已存在同名文件或文件夹“{name}”。");
-        if (!Directory.Exists(parent)) throw new InvalidOperationException("目标文件夹不存在。");
+        if (PathUtil.Exists(createdPath)) throw new InvalidOperationException(Awaf.Core.Loc.T($"已存在同名文件或文件夹“{name}”。"));
+        if (!Directory.Exists(parent)) throw new InvalidOperationException(Awaf.Core.Loc.T("目标文件夹不存在。"));
         var result = await AwaitOnUiAsync(isDirectory ? _ops.CreateFolderAsync(parent, name) : _ops.CreateFileAsync(parent, name));
         if (!result.Succeeded)
-            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "创建失败。");
+            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T("创建失败。"));
         string created = result.Items.Count > 0 ? result.Items[0].Destination : createdPath;
         InvalidateListingCacheForFolder(parent);
         if (!IsHome) await RefreshSelectingAsync(created);
@@ -332,12 +332,12 @@ public sealed partial class AwafStore
         foreach (var item in items)
         {
             if (!PathUtil.Exists(item.Source))
-                throw new InvalidOperationException($"找不到原始项目“{Path.GetFileName(item.Source)}”。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T($"找不到原始项目“{Path.GetFileName(item.Source)}”。"));
             if (PathUtil.Exists(item.Destination))
-                throw new InvalidOperationException($"目标已存在“{Path.GetFileName(item.Destination)}”。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T($"目标已存在“{Path.GetFileName(item.Destination)}”。"));
             string? destinationDir = Path.GetDirectoryName(item.Destination);
             if (string.IsNullOrEmpty(destinationDir) || !Directory.Exists(destinationDir))
-                throw new InvalidOperationException("目标文件夹不存在。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T("目标文件夹不存在。"));
         }
 
         var created = new List<string>();
@@ -349,7 +349,7 @@ public sealed partial class AwafStore
                 string destinationDir = Path.GetDirectoryName(item.Destination)!;
                 var result = await AwaitOnUiAsync(_ops.CopyAsync([item.Source], destinationDir));
                 if (!result.Succeeded || result.Items.Count == 0)
-                    throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : $"无法复制“{Path.GetFileName(item.Source)}”。");
+                    throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T($"无法复制“{Path.GetFileName(item.Source)}”。"));
                 string actual = result.Items[0].Destination;
                 created.Add(actual);
                 string finalPath = actual;
@@ -358,7 +358,7 @@ public sealed partial class AwafStore
                     string targetName = Path.GetFileName(item.Destination);
                     var renamed = await AwaitOnUiAsync(_ops.RenameAsync(actual, targetName));
                     if (!renamed.Succeeded)
-                        throw new InvalidOperationException(renamed.Errors.Count > 0 ? renamed.Errors[0] : "无法写入目标名称。");
+                        throw new InvalidOperationException(renamed.Errors.Count > 0 ? renamed.Errors[0] : Awaf.Core.Loc.T("无法写入目标名称。"));
                     finalPath = renamed.Items.Count > 0 ? renamed.Items[0].Destination : item.Destination;
                     created[^1] = finalPath;
                 }
@@ -384,12 +384,12 @@ public sealed partial class AwafStore
         foreach (var item in items)
         {
             if (!PathUtil.Exists(item.Source))
-                throw new InvalidOperationException($"找不到原始项目“{Path.GetFileName(item.Source)}”。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T($"找不到原始项目“{Path.GetFileName(item.Source)}”。"));
             if (PathUtil.Exists(item.Destination))
-                throw new InvalidOperationException($"目标已存在“{Path.GetFileName(item.Destination)}”。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T($"目标已存在“{Path.GetFileName(item.Destination)}”。"));
             string? destinationDir = Path.GetDirectoryName(item.Destination);
             if (string.IsNullOrEmpty(destinationDir) || !Directory.Exists(destinationDir))
-                throw new InvalidOperationException("目标文件夹不存在。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T("目标文件夹不存在。"));
         }
 
         var moved = new List<FileOperationItem>();
@@ -401,7 +401,7 @@ public sealed partial class AwafStore
                 string destinationDir = Path.GetDirectoryName(item.Destination)!;
                 var result = await AwaitOnUiAsync(_ops.MoveAsync([item.Source], destinationDir));
                 if (!result.Succeeded || result.Items.Count == 0)
-                    throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : $"无法移动“{Path.GetFileName(item.Source)}”。");
+                    throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T($"无法移动“{Path.GetFileName(item.Source)}”。"));
                 string actual = result.Items[0].Destination;
                 string finalPath = actual;
                 if (!string.Equals(actual, item.Destination, StringComparison.OrdinalIgnoreCase))
@@ -409,7 +409,7 @@ public sealed partial class AwafStore
                     string targetName = Path.GetFileName(item.Destination);
                     var renamed = await AwaitOnUiAsync(_ops.RenameAsync(actual, targetName));
                     if (!renamed.Succeeded)
-                        throw new InvalidOperationException(renamed.Errors.Count > 0 ? renamed.Errors[0] : "无法写入目标名称。");
+                        throw new InvalidOperationException(renamed.Errors.Count > 0 ? renamed.Errors[0] : Awaf.Core.Loc.T("无法写入目标名称。"));
                     finalPath = renamed.Items.Count > 0 ? renamed.Items[0].Destination : item.Destination;
                 }
                 moved.Add(item with { Destination = finalPath });
@@ -449,21 +449,21 @@ public sealed partial class AwafStore
         foreach (var path in paths)
         {
             if (!PathUtil.Exists(path))
-                throw new InvalidOperationException($"找不到要删除的“{Path.GetFileName(path)}”。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T($"找不到要删除的“{Path.GetFileName(path)}”。"));
         }
         var result = await AwaitOnUiAsync(_ops.DeleteToRecycleBinAsync(paths));
         InvalidateListingCacheForItems(paths);
         if (!IsHome) await RefreshSelectingAsync(null);
         if (!result.Succeeded || result.Items.Count != paths.Count)
-            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : "移到回收站失败。");
+            throw new InvalidOperationException(result.Errors.Count > 0 ? result.Errors[0] : Awaf.Core.Loc.T("移到回收站失败。"));
     }
 
     async Task RedoExtractAsync(string archivePath, string destination)
     {
-        if (!File.Exists(archivePath)) throw new InvalidOperationException($"找不到压缩包“{Path.GetFileName(archivePath)}”。");
-        if (PathUtil.Exists(destination)) throw new InvalidOperationException($"目标文件夹“{Path.GetFileName(destination)}”已存在。");
+        if (!File.Exists(archivePath)) throw new InvalidOperationException(Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(archivePath)}”。"));
+        if (PathUtil.Exists(destination)) throw new InvalidOperationException(Awaf.Core.Loc.T($"目标文件夹“{Path.GetFileName(destination)}”已存在。"));
         string? parent = Path.GetDirectoryName(destination);
-        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) throw new InvalidOperationException("目标文件夹不存在。");
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) throw new InvalidOperationException(Awaf.Core.Loc.T("目标文件夹不存在。"));
         var result = await AwaitOnUiAsync(ArchiveService.ExtractAsync(archivePath, destination, new ArchiveExtractOptions(Conflicts: ArchiveConflictPolicy.Rename)));
         if (!result.Succeeded) throw new InvalidOperationException(FirstError(result));
         InvalidateListingCacheForFolder(destination);
@@ -473,17 +473,17 @@ public sealed partial class AwafStore
 
     async Task RedoCompressAsync(IReadOnlyList<string> sources, string zipPath, ArchiveFormat format)
     {
-        if (PathUtil.Exists(zipPath)) throw new InvalidOperationException($"目标“{Path.GetFileName(zipPath)}”已存在。");
+        if (PathUtil.Exists(zipPath)) throw new InvalidOperationException(Awaf.Core.Loc.T($"目标“{Path.GetFileName(zipPath)}”已存在。"));
         var normalized = new List<string>(sources.Count);
         foreach (string raw in sources)
         {
             if (!PathUtil.TryNormalize(raw, null, out string path, out string error))
-                throw new InvalidOperationException($"源项目路径无效：{error}");
-            if (!PathUtil.Exists(path)) throw new InvalidOperationException($"找不到源项目“{Path.GetFileName(path)}”。");
+                throw new InvalidOperationException(Awaf.Core.Loc.T($"源项目路径无效：{error}"));
+            if (!PathUtil.Exists(path)) throw new InvalidOperationException(Awaf.Core.Loc.T($"找不到源项目“{Path.GetFileName(path)}”。"));
             normalized.Add(path);
         }
         string? parent = Path.GetDirectoryName(zipPath);
-        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) throw new InvalidOperationException("压缩包保存文件夹不存在。");
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) throw new InvalidOperationException(Awaf.Core.Loc.T("压缩包保存文件夹不存在。"));
         var result = await AwaitOnUiAsync(ArchiveService.CreateArchiveAsync(normalized, zipPath, format));
         if (!result.Succeeded) throw new InvalidOperationException(FirstError(result));
         InvalidateListingCacheForItem(zipPath);

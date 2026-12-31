@@ -40,21 +40,21 @@ public static class TrayMenuText
     public static string FolderLabel(string? folder)
     {
         string value = (folder ?? "").Trim();
-        if (value.Length == 0 || Locations.IsHome(value)) return "主页";
-        if (Locations.IsRecycle(value)) return "回收站";
-        if (Locations.TryGetLibraryId(value, out _)) return "聚合库";
-        if (Locations.TryParseArchiveChain(value, out _)) return "归档视图";
+        if (value.Length == 0 || Locations.IsHome(value)) return Awaf.Core.Loc.T("主页");
+        if (Locations.IsRecycle(value)) return Awaf.Core.Loc.T("回收站");
+        if (Locations.TryGetLibraryId(value, out _)) return Awaf.Core.Loc.T("聚合库");
+        if (Locations.TryParseArchiveChain(value, out _)) return Awaf.Core.Loc.T("归档视图");
         return value;
     }
 
     public static string HeaderSub(TrayMenuStatus status) =>
-        string.Create(CultureInfo.InvariantCulture, $"系统托盘 · v{status.Version} · {Math.Max(0, status.TabCount)} 个标签页");
+        Awaf.Core.Loc.T($"系统托盘 · v{status.Version} · {Math.Max(0, status.TabCount)} 个标签页");
 
-    public static string StatusLabel(bool windowHidden) => windowHidden ? "已隐藏到托盘" : "运行中";
+    public static string StatusLabel(bool windowHidden) => windowHidden ? Awaf.Core.Loc.T("已隐藏到托盘") : Awaf.Core.Loc.T("运行中");
 
     public static string MemoryValue(TrayMenuStatus status) => status.MemoryAvailable
-        ? string.Create(CultureInfo.InvariantCulture, $"工作集 {Formatting.Size(status.WorkingSetBytes)} · 专用 {Formatting.Size(status.PrivateBytes)}")
-        : "不可用";
+        ? Awaf.Core.Loc.T($"工作集 {Formatting.Size(status.WorkingSetBytes)} · 专用 {Formatting.Size(status.PrivateBytes)}")
+        : Awaf.Core.Loc.T("不可用");
 
     public static string Truncate(string? text, int maxLength)
     {
@@ -68,11 +68,11 @@ public static class TrayMenuText
     /// <summary>Single dynamic tooltip line set (fits NOTIFYICONDATA szTip's 127 character budget).</summary>
     public static string BuildTooltip(TrayMenuStatus status, int maxLength = TrayIconService.MaxTooltipLength)
     {
-        string head = string.Create(CultureInfo.InvariantCulture, $"Awaf v{status.Version} · {Math.Max(0, status.TabCount)} 个标签页")
-            + (status.WindowHidden ? " · 已隐藏到托盘" : "");
-        string folder = "当前: " + FolderLabel(status.Folder);
+        string head = Awaf.Core.Loc.T($"Awaf v{status.Version} · {Math.Max(0, status.TabCount)} 个标签页")
+            + (status.WindowHidden ? Awaf.Core.Loc.T(" · 已隐藏到托盘") : "");
+        string folder = Awaf.Core.Loc.T("当前: ") + FolderLabel(status.Folder);
         string memory = status.MemoryAvailable
-            ? string.Create(CultureInfo.InvariantCulture, $"内存 {Formatting.Size(status.WorkingSetBytes)}")
+            ? Awaf.Core.Loc.T($"内存 {Formatting.Size(status.WorkingSetBytes)}")
             : "";
         string text = memory.Length > 0 ? $"{head}\n{folder}\n{memory}" : $"{head}\n{folder}";
         return Truncate(text, maxLength);
@@ -391,8 +391,8 @@ public sealed partial class TrayMenuView : Component
             Class = (ClassValue)"tray-menu-info-list",
             Children =
             [
-                InfoRow("tray-menu-info-folder", UiIcons.Folder, "文件夹", folderLabel),
-                InfoRow("tray-menu-info-memory", UiIcons.Cpu, "内存", memoryLabel),
+                InfoRow("tray-menu-info-folder", UiIcons.Folder, Awaf.Core.Loc.T("文件夹"), folderLabel),
+                InfoRow("tray-menu-info-memory", UiIcons.Cpu, Awaf.Core.Loc.T("内存"), memoryLabel),
             ],
         };
 
@@ -427,8 +427,8 @@ public sealed partial class TrayMenuView : Component
             Class = (ClassValue)"tray-menu-foot",
             Children =
             [
-                new Text("↑↓ 选择 · Enter 确认") { Class = (ClassValue)"tray-menu-foot-hint" },
-                new Text("Esc 关闭") { Class = (ClassValue)"tray-menu-foot-hint" },
+                new Text(Awaf.Core.Loc.T("↑↓ 选择 · Enter 确认")) { Class = (ClassValue)"tray-menu-foot-hint" },
+                new Text(Awaf.Core.Loc.T("Esc 关闭")) { Class = (ClassValue)"tray-menu-foot-hint" },
             ],
         };
 
@@ -438,8 +438,8 @@ public sealed partial class TrayMenuView : Component
             Children =
             [
                 head,
-                Section("当前状态", info),
-                Section("快捷操作", actions),
+                Section(Awaf.Core.Loc.T("当前状态"), info),
+                Section(Awaf.Core.Loc.T("快捷操作"), actions),
                 foot,
             ],
         };
@@ -518,7 +518,7 @@ public sealed partial class TrayMenuWindowRoot : Component
             Children = [new TrayMenuView()],
         };
         root.Attributes["role"] = "menu";
-        root.Attributes["aria-label"] = "Awaf 托盘菜单";
+        root.Attributes["aria-label"] = Awaf.Core.Loc.T("Awaf 托盘菜单");
         return Provide(store, root);
     }
 

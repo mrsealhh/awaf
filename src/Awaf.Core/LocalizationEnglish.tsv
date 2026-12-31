@@ -1,0 +1,2981 @@
+\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制	\nRight-click: Open / Paste / Properties · Drag in files to move or copy
+\n左键拖动调整顺序 · 拖入文件到该文件夹 · 右键：重命名 / 复制 / 固定 / 关闭	\nDrag with the left button to reorder · Drag files into this folder · Right-click: Rename / Copy / Pin / Close
+\n最近打开的文件	\nRecently opened files
+\n最近访问的文件夹	\nRecently visited folders
+  [不安全路径]	  [Unsafe path]
+  [特殊条目]	  [Special entries]
+  [索引]	  [Index]
+  {0} 字节	  {0} bytes
+  修改时间：{0}	  Modified: {0}
+  创建时间：{0}	  Created: {0}
+  大小：{0} 字节（{1}）	  Size: {0} bytes ({1})
+  属性：{0}	  Attributes: {0}
+  类型：{0}{1}	  Type: {0}{1}
+ - 快捷方式	 - Shortcut
+ · USN 已启用	 · USN enabled
+ · USN 已禁用	 · USN disabled
+ · 写入 {0} / 删除 {1}	 · Written {0} / deleted {1}
+ · 列 	 · Column 
+ · 只读	 · Read-only
+ · 失败 {0}	 · Failed {0}
+ · 已截断较早记录	 · Earlier records truncated
+ · 已截断（最多 	 · Truncated (max 
+ · 已扫描 	 · Scanned 
+ · 已暂停	 · Paused
+ · 已重试 {0} 次	 · Retried {0} times
+ · 已隐藏到托盘	 · Hidden in tray
+ · 引擎 	 · Engine 
+ · 当前选项：{0}	 · Current option: {0}
+ · 拦截 {0}	 · Blocked {0}
+ · 排队中	 · Queued
+ · 文件较大，仅复制已加载的开头部分	 · File is large; only the loaded beginning was copied
+ · 更新中	 · Updating
+ · 正在刷新…	 · Refreshing…
+ · 正在取消	 · Cancelling
+ · 用时 	 · Time 
+ · 直接扫描 	 · Direct scan 
+ · 索引命中 	 · Index hits 
+ · 索引已截断	 · Index truncated
+ · 索引根 	 · Index root 
+ · 结果已截断，请输入更精确的关键字	 · Results truncated; enter a more specific term
+ · 行 	 · Line 
+ · 选项：	 · Option: 
+ · 错误：	 · Error: 
+ 个文件	 files
+ 个条目	 entries
+ 个根目录	 root folders
+ 个根目录不可用	 root folders unavailable
+ 个根目录）· 	 root folders) · 
+ 修改前已备份到：{0}	 Backed up before modification to: {0}
+ 分 	 min 
+ 及其子文件夹中查找	 and its subfolders
+ 命令	 commands
+ 固定	 Pinned
+ 声道	 channels
+ 备份目录：{0}	 Backup folder: {0}
+ 天前 	 days ago 
+ 张	 images
+ 快速预览	 Quick Look
+ 恢复前已备份当前文件到：{0}	 Current file backed up before restore to: {0}
+ 打开 / 关闭	 Open / Close
+ 文件	 file
+ 文档	 document
+ 根	 roots
+ 次调用	 calls
+ 毫秒	 ms
+ 目录）	 folders)
+ 秒	 s
+ 等 {0} 项	 and {0} more items
+ 聚合视图	 Aggregated view
+ 项	 items
+ 项）	 items)
+# Awaf MCP 文件检索与读取	# Awaf MCP file search and reading
+## Awaf MCP 文件检索与读取	## Awaf MCP file search and reading
+(无路径)	(No path)
++ / - 缩放	+ / - Zoom
+- `awaf_file_info`：查看文件或文件夹元数据，可选计算 SHA-256。	- `awaf_file_info`: View file or folder metadata, optionally compute SHA-256.
+- `awaf_global_search`：跨多个根目录按文件名全局搜索（支持 `type:/ext:/size:/modified:` 智能筛选）。	- `awaf_global_search`: Search globally by file name across multiple root folders (supports `type:/ext:/size:/modified:` smart filters).
+- `awaf_list_archive`：只读列出 ZIP / TAR / GZ 压缩包条目。	- `awaf_list_archive`: List ZIP / TAR / GZ archive entries (read-only).
+- `awaf_list_directory`：列出文件夹内容（有数量上限）。	- `awaf_list_directory`: List folder contents (with a result limit).
+- `awaf_read_text`：读取文本文件开头（UTF-8，最大约 64 KB / 16000 字符）。	- `awaf_read_text`: Read the beginning of a text file (UTF-8, up to about 64 KB / 16000 characters).
+- `awaf_search_content`：按关键字全文搜索文本、代码、Markdown 与配置文件。	- `awaf_search_content`: Full-text search text, code, Markdown, and config files by keyword.
+- `awaf_search_files`：在指定文件夹内递归搜索文件或文件夹。	- `awaf_search_files`: Recursively search for files or folders within a specified folder.
+- 不要绕过 Awaf 的只读策略或权限限制；工具不可用时再回退到常规命令。	- Do not bypass Awaf's read-only policy or permission limits; fall back to regular commands only when tools are unavailable.
+- 仅调用当前会话中已启用且可用的 Awaf 工具；写入类工具仅在工具可用且用户明确要求时使用。	- Call only Awaf tools that are enabled and available in the current session; use write tools only when they are available and the user explicitly asks.
+- 引用结果时给出完整路径；引用文本内容时附带行号，并先搜索确认相关文件再读取。	- Include full paths when citing results; include line numbers when citing text content, and search to confirm the relevant file before reading it.
+--cli 查询列表 / 搜索 / 信息 / 文本 / 归档；--mcp stdio JSON-RPC 只读工具默认关闭、不监听端口、不修改文件；GitHub 发布与 Issue 一键打开。	--cli queries list / search / info / text / archive; --mcp stdio JSON-RPC read-only tools are off by default, do not listen on a port, and do not modify files; one-click open of GitHub releases and Issues.
+--idle-trim-seconds 需要非负数值。	--idle-trim-seconds requires a non-negative number.
+--index-dir 需要一个目录路径。	--index-dir requires a folder path.
+--max-cached-bytes 需要正整数。	--max-cached-bytes requires a positive integer.
+--max-cached-roots 需要正整数。	--max-cached-roots requires a positive integer.
+--max-depth 需要非负整数。	--max-depth requires a non-negative integer.
+--max-directories 需要正整数。	--max-directories requires a positive integer.
+--max-entries 需要正整数。	--max-entries requires a positive integer.
+--ttl-seconds 需要非负数值。	--ttl-seconds requires a non-negative number.
+--watch-debounce-ms 需要不小于 10 的整数。	--watch-debounce-ms requires an integer of at least 10.
+0 重置	0 Reset
+0 项	0 items
+24 小时	24 hours
+30 天	30 days
+5.1 声道	5.1 channels
+7 天	7 days
+7.1 声道	7.1 channels
+7Z 压缩文件	7Z archive
+7Z/RAR 归档仅支持只读浏览，暂不支持整包解压	7Z/RAR archives support read-only browsing only; full extraction is not supported yet
+7Z/RAR 归档仅支持只读浏览，暂不支持整包解压；可打开压缩包后提取单个条目。	7Z/RAR archives are read-only for now and cannot be extracted as a whole; open the archive to extract individual entries.
+<1 毫秒	<1 ms
+AI 与 MCP	AI & MCP
+AI 客户端名称或通配符模式	AI client name or wildcard pattern
+AI 客户端名称或通配符，例如 Codex、claude-code 或 *	AI client name or wildcard, e.g. Codex, claude-code, or *
+AI 工具接入、MCP 权限、审批队列与 Broker 状态	AI tool access, MCP permissions, approval queue, and Broker status
+AI 活动	AI activity
+AI 活动报告（JSON）已复制到剪贴板	AI activity report (JSON) copied to clipboard
+AI 活动统计	AI activity stats
+AI 活动统计尚未加载完成。	AI activity stats have not finished loading.
+AI 活动记录已经为空。	AI activity log is already empty.
+AI 活动趋势	AI activity trend
+AI 集成	AI integrations
+AI 集成与 MCP	AI integrations & MCP
+AVI 视频	AVI video
+Alt + ↑ 或 Backspace	Alt + ↑ or Backspace
+AwAUI 组件	AwAUI component
+Awaf v{0} · {1} 个标签页	Awaf v{0} · {1} tabs
+Awaf 图标	Awaf icon
+Awaf 已在运行，但未能接收新的打开请求。\n请通过任务栏或系统托盘切换到现有窗口。	Awaf is already running but could not accept the new open request.\nSwitch to the existing window from the taskbar or system tray.
+Awaf 托盘菜单	Awaf tray menu
+Awaf 指令	Awaf commands
+Awaf 是独立项目：参考 Arke 的公开产品形态与 Awam 的 AwAUI 工程实践实现，不包含二者的源码、图标或媒体资源。图标来自项目自定义的“未来玻璃感轨道文件夹”素材。	Awaf is an independent project: it is implemented with reference to Arke's public product form and Awam's AwAUI engineering practices, and contains no source code, icons, or media assets from either. The icon comes from the project's custom "futuristic glassy orbital folder" artwork.
+Awaf 本地 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。	Awaf local MCP server (stdio, JSON-RPC 2.0, line-delimited).
+Awaf 规则	Awaf rules
+Awaf 轨道文件夹图标	Awaf orbital folder icon
+BMP 图像	BMP image
+Blender 文件	Blender file
+Broker 状态：	Broker status: 
+C 源文件	C source file
+C# 源文件	C# source file
+C# 项目文件	C# project file
+C++ 源文件	C++ source file
+C/C++ 头文件	C/C++ header file
+COM 初始化失败 (0x{0})。	COM initialization failed (0x{0}).
+CSS 样式表	CSS stylesheet
+CSV 文件	CSV file
+Ctrl / Shift + 单击	Ctrl / Shift + click
+Ctrl+C 复制	Ctrl+C Copy
+Ctrl+F 查找	Ctrl+F Find
+Ctrl+Shift+S 文件名 / 内容双模式，有界全文搜索带行号与片段、智能筛选与保存预设；扁平缓存索引 3–8× 提速；只读 MCP / CLI 7 工具。	Ctrl+Shift+S dual filename / content mode, bounded full-text search with line numbers and snippets, smart filters, and saved presets; flat cache index for 3–8× speedup; 7 read-only MCP / CLI tools.
+Ctrl+Z 撤销 · Ctrl+Y / Ctrl+Shift+Z 重做	Ctrl+Z Undo · Ctrl+Y / Ctrl+Shift+Z Redo
+DoDragDrop 失败 (0x{0})	DoDragDrop failed (0x{0})
+EPUB 电子书	EPUB ebook
+Enter / 双击	Enter / Double-click
+Enter 保存 · Esc 取消	Enter Save · Esc Cancel
+Enter 打开	Enter Open
+Enter（搜索框）	Enter (search box)
+Esc 关闭	Esc Close
+Esc（Quick Look 查找栏）	Esc (Quick Look find bar)
+Everything 未运行或 IPC 不可用。	Everything is not running or IPC is unavailable.
+Everything 查询不可用：	Everything query unavailable: 
+Everything 查询失败（{0}）。	Everything query failed ({0}).
+Everything 级索引、全文内容搜索与 MCP	Everything-grade indexing, full-text content search, and MCP
+Excel 工作簿	Excel workbook
+Excel 工作表	Excel worksheet
+F# 源文件	F# source file
+FLAC 音频	FLAC audio
+Figma 文件	Figma file
+GIF 图像	GIF image
+GZIP 压缩文件	GZIP archive
+GitHub API 请求频率受限，请稍后重试，或打开发布页面手动下载。	GitHub API rate limit reached; try again later or open the releases page to download manually.
+GitHub 主页	GitHub home page
+GitHub 仓库	GitHub repository
+GitHub 返回 HTTP {0}，请稍后重试。	GitHub returned HTTP {0}; try again later.
+GitHub 返回了无法识别的版本信息。	GitHub returned unrecognized version information.
+Glob {0} 条	Glob {0} entries
+Go 源文件	Go source file
+HTML 文档	HTML document
+Internet 快捷方式	Internet shortcut
+JPEG 图像	JPEG image
+JSON 文件	JSON file
+JSON 根节点不是对象	JSON root is not an object
+JSON 语法无效	Invalid JSON syntax
+JSONC 文件	JSONC file
+Java 源文件	Java source file
+JavaScript 文件	JavaScript file
+M4A 音频	M4A audio
+MCP 启动命令	MCP launch command
+MCP 权限与审计	MCP permissions & audit
+MCP 配置	MCP configuration
+MCP 配置参数与当前版本不一致	MCP configuration arguments do not match the current version
+MCP 配置指向旧程序路径：{0}	MCP configuration points to an old program path: {0}
+MFT 枚举返回了无效的 USN 记录。	MFT enumeration returned an invalid USN record.
+MKV 视频	MKV video
+MP3 音频	MP3 audio
+MP4 视频	MP4 video
+Markdown · 语法高亮	Markdown · Syntax highlighting
+Markdown 文档	Markdown document
+Markdown 预览	Markdown preview
+Markdown、PDF / Office、嵌套归档与 Quick Look	Markdown, PDF / Office, nested archives, and Quick Look
+M月d日 HH:mm	MMM d, HH:mm
+OLE 初始化失败 (0x{0})	OLE initialization failed (0x{0})
+P50 {0} · P95 {1} · 读 {2} / 写 {3} · 共 {4} · 最近 {5}	P50 {0} · P95 {1} · Read {2} / Write {3} · Total {4} · Last {5}
+PDF 元数据卡片与 DOCX/XLSX/PPTX 摘要 / 文本预览；归档内只读浏览、嵌套归档链与系统 bsdtar 7z/RAR 浏览；Quick Look 查找定位。	PDF metadata card and DOCX/XLSX/PPTX summary / text preview; read-only browsing inside archives, nested archive chains, and system bsdtar 7z/RAR browsing; Quick Look find and locate.
+PDF 文档	PDF document
+PDF 文档 · {0}	PDF document · {0}
+PDF 版本	PDF version
+PHP 源文件	PHP source file
+PNG 图像	PNG image
+PgUp / PgDn 滚动	PgUp / PgDn Scroll
+Photoshop 文档	Photoshop document
+PowerPoint 演示文稿	PowerPoint presentation
+PowerShell 脚本	PowerShell script
+Python 源文件	Python source file
+Quick Look 快速预览	Quick Look quick preview
+Quick Look 快速预览图片、文本与元数据	Quick Look for quick preview of images, text, and metadata
+Quick Look 快速预览；← → 切换；图片 + / - 缩放，0 重置；文本 Ctrl+C 复制	Quick Look quick preview; ← → to switch; + / - to zoom images, 0 to reset; Ctrl+C to copy text
+QuickTime 视频	QuickTime video
+RAM 磁盘	RAM disk
+RAR 压缩文件	RAR archive
+React JSX 文件	React JSX file
+React TSX 文件	React TSX file
+Ruby 源文件	Ruby source file
+Rust 源文件	Rust source file
+SHA-256 校验	SHA-256 verification
+SHA-256 校验失败，已删除下载的更新包。	SHA-256 verification failed; the downloaded update package was deleted.
+SQL 脚本	SQL script
+SVG 矢量图	SVG vector image
+Shell 脚本	Shell script
+Sketch 文件	Sketch file
+Space / Esc 关闭	Space / Esc Close
+Swift 源文件	Swift source file
+TAR 归档	TAR archive
+TOML 文件	TOML file
+TypeScript 文件	TypeScript file
+USN 不可用：	USN unavailable: 
+USN 变更记录过多，需要重建索引。	Too many USN change records; the index needs to be rebuilt.
+USN 可用	USN available
+USN 增量同步失败：	USN incremental sync failed: 
+USN 增量失败，需要重建。	USN incremental update failed; a rebuild is required.
+USN 增量读取失败：	USN incremental read failed: 
+USN 扩展名标志无效。	Invalid USN extension flag.
+USN 扩展名表无效。	Invalid USN extension table.
+USN 文件夹表无效。	Invalid USN folder table.
+USN 日志 ID 已变化，需要重建索引。	USN journal ID has changed; the index needs to be rebuilt.
+USN 日志信息不完整。	USN journal information is incomplete.
+USN 日志已回绕或记录已溢出，需要重建索引。	The USN journal has wrapped or records have overflowed; the index needs to be rebuilt.
+USN 条目扩展名无效。	Invalid USN entry extension.
+USN 条目数值无效。	Invalid USN entry value.
+USN 条目文件夹无效。	Invalid USN entry folder.
+USN 条目标志无效。	Invalid USN entry flags.
+USN 条目类型无效。	Invalid USN entry type.
+USN 条目计数无效。	Invalid USN entry count.
+USN 检查点无效。	Invalid USN checkpoint.
+USN 检查点超前于当前日志，需要重建索引。	The USN checkpoint is ahead of the current journal; the index needs to be rebuilt.
+USN 状态不可用。	USN state is unavailable.
+USN 状态与当前文件夹不匹配。	USN state does not match the current folder.
+USN 状态保存失败：	Failed to save USN state: 
+USN 状态包含多余数据。	USN state contains extra data.
+USN 状态已按需卸载，下次文件变动时自动从边车加载。	USN state was unloaded as needed and will be reloaded automatically from the sidecar on the next file change.
+USN 状态数据过大，无法保存。	USN state data is too large to save.
+USN 状态文件不存在。	USN state file does not exist.
+USN 状态文件已损坏或截断。	USN state file is corrupted or truncated.
+USN 状态文件格式无效。	Invalid USN state file format.
+USN 状态无法读取：	Unable to read USN state: 
+USN 状态校验失败。	USN state verification failed.
+USN 状态版本不兼容。	Incompatible USN state version.
+USN 状态解压后数据过大。	USN state data is too large after decompression.
+USN 索引不可用。	USN index unavailable.
+USN 索引失败：	USN indexing failed: 
+USN 记录包含未知原因标志。	USN record contains an unknown reason flag.
+USN 记录引用了无法解析的父目录。	USN record references an unresolvable parent folder.
+USN 记录版本或字段无效。	Invalid USN record version or field.
+USN 记录被截断。	USN record is truncated.
+USN 记录长度无效。	Invalid USN record length.
+USN 读取缓冲区缺少 nextUsn。	USN read buffer is missing nextUsn.
+USN 读取缓冲区长度无效。	Invalid USN read buffer length.
+USN+扫描	USN+Scan
+USN/MFT 引擎、索引统计、搜索回退与性能诊断	USN/MFT engine, index stats, search fallback, and performance diagnostics
+USN：已启用	USN: Enabled
+USN：已禁用	USN: Disabled
+VB 源文件	VB source file
+Visual Studio 解决方案	Visual Studio solution
+Vue 组件	Vue component
+WAV 音频	WAV audio
+Web 字体	Web font
+WebM 视频	WebM video
+WebP 图像	WebP image
+Windows Shell、回收站与托盘	Windows Shell, Recycle Bin, and Tray
+Windows 安装包	Windows installer
+Windows 集成	Windows integration
+Word 文档	Word document
+XML 文档	XML document
+YAML 文件	YAML file
+ZIP 压缩包	ZIP archive
+ZIP 压缩文件	ZIP archive
+[图片：	[Image: 
+[文件]	[File]
+[目录]	[Folder]
+about version 关于 版本 信息	about version info
+address path go 地址 路径 跳转	address path go jump
+ai activity stats mcp 活动 统计 审计 调用 agent 记录	ai activity stats mcp statistics audit calls agent records
+ai mcp skill claude codex cursor gemini 集成 配置 设置	ai mcp skill claude codex cursor gemini integration configuration settings
+archive 需要且仅需要一个压缩包路径参数。	archive requires exactly one archive path argument.
+awaf 条目 args 应仅为 ["--mcp"]	awaf entry args must be exactly ["--mcp"]
+awaf 条目不是对象	awaf entry is not an object
+awaf 条目缺少 command	awaf entry is missing command
+awaf 配置表 args 应仅为 ["--mcp"]	awaf config entry args must be exactly ["--mcp"]
+awaf 配置表缺少 command	awaf config entry is missing command
+back 后退	back
+columns miller finder panes 分栏 列 多列 逐级 视图	columns miller finder panes column multi-column cascading view
+compress archive tar create 压缩 打包 归档 tar	compress archive tar create pack
+compress archive tar.gz tgz gzip create 压缩 打包 归档 tar.gz tgz	compress archive tar.gz tgz gzip create pack
+compress archive zip create 压缩 打包 归档 zip	compress archive zip create pack
+conflict=overwrite 时必须为 true 以确认覆盖。	conflict=overwrite must be true to confirm overwriting.
+conflict=overwrite 需要显式 confirm=true 确认。	conflict=overwrite requires explicit confirmation with confirm=true.
+copy path 路径	copy path
+copy 复制	copy
+cut 剪切 移动	cut move
+delete recycle 删除 回收站	delete recycle bin
+description: Awaf MCP 文件检索与读取指南	description: Awaf MCP file search and reading guide
+description: 使用 Awaf MCP 在本机搜索、浏览和读取文件（文件名搜索、全文搜索、目录列表、文件信息与文本读取）。	description: Use Awaf MCP to search, browse, and read files on this machine (filename search, full-text search, directory listing, file info, and text reading).
+details table 详细 列表 视图	details table detail list view
+drive disk 磁盘 驱动器 	drive disk drives 
+dual pane mirror sync other 双窗格 同步 另一侧 打开	dual pane mirror sync other other pane open
+dual pane split view 双窗格 分栏 左右 并排 拆分	dual pane split view split left right side-by-side
+empty recycle bin 清空 回收站 永久删除	empty recycle bin permanently delete
+extension 扩展名 后缀	extension suffix
+extract unzip tar gzip archive 解压 压缩包 子文件夹	extract unzip tar gzip archive subfolder
+extract unzip tar gzip archive 解压 压缩包 当前文件夹	extract unzip tar gzip archive current folder
+folders first 文件夹 优先	folders first folder priority
+forward 前进	forward
+full 必须是布尔值。	full must be a boolean.
+github pages homepage 主页 引导 下载 安装	github pages homepage home guide download install
+github release download update 发布 下载 校验	github release download update releases verify
+github source code issues 仓库 源码 反馈	github source code issues repository feedback
+hidden system files 隐藏 文件	hidden system files hidden files
+history 操作历史 撤销 重做 记录 时间线	history operation history undo redo log timeline
+hit 必须是对象。	hit must be an object.
+hits 必须是数组。	hits must be an array.
+home user profile 用户 主目录	home user profile user home folder
+home 主页 开始	home start
+icons grid 图标 网格 缩略图 视图	icons grid icon grid thumbnails view
+id 必须是整数或 null。	id must be an integer or null.
+includeHidden 必须是布尔值。	includeHidden must be a boolean.
+info 需要且仅需要一个路径参数。	info requires exactly one path argument.
+invert selection 反向选择 反选	invert selection invert all
+keyboard shortcuts 快捷键 帮助	keyboard shortcuts shortcuts help
+list compact columns 列表 紧凑 多列 视图	list compact columns list compact multi-column view
+list 需要且仅需要一个文件夹路径参数。	list requires exactly one folder path argument.
+markdown文档	markdown docs
+maxResults 必须是 1 到 100000 的整数。	maxResults must be an integer from 1 to 100000.
+mcpServers 不是对象	mcpServers is not an object
+new file touch 新建 文件	new file touch create file
+new folder mkdir 新建 文件夹	new folder mkdir create folder
+new tab 新建 标签	new tab open tab
+outcome 必须是对象。	outcome must be an object.
+paste shortcut lnk 粘贴 快捷方式 链接	paste shortcut lnk paste shortcut link
+paste 粘贴	paste
+photos gallery thumbnails 照片 图片 画廊 缩略图 视图	photos gallery thumbnails photo image gallery view
+pin favorite 收藏 固定	pin favorite favorite pin
+pinned favorite 收藏 固定	pinned favorite favorite pin
+preview pane 预览 窗格	preview pane preview panel
+properties info 属性 信息	properties info properties information
+quick look preview 预览 快速查看	quick look preview quick view
+quick search global everything 快速搜索 全局搜索 全盘搜索 查找 搜索	quick search global everything quick search global search full-disk search find
+read 需要且仅需要一个文件路径参数。	read requires exactly one file path argument.
+recent 最近	recent
+recycle bin trash 回收站 已删除 还原	recycle bin trash recycle bin deleted restore
+recycle delete permanent 回收站 永久删除	recycle delete permanent recycle bin permanent delete
+recycle restore 回收站 还原 恢复	recycle restore recycle bin restore recover
+redo 重做 已撤销	redo redo undone
+refresh reload 刷新	refresh reload
+refresh 的 root 必须是字符串或 null。	root of refresh must be a string or null.
+rename batch 重命名 批量	rename batch batch rename
+rg 路径无效：{0}（{1}）	rg invalid path: {0} ({1})
+ripgrep 警告：	ripgrep warning: 
+ripgrep 退出码 {0}	ripgrep exit code {0}
+search find 搜索 查找	search find
+search 需要 query 字符串。	search requires a query string.
+search 需要 root 字符串。	search requires a root string.
+search 需要根目录和搜索关键字参数。	search requires root folder and search keyword arguments.
+search-all 需要搜索关键字或筛选条件参数。	search-all requires a search keyword or filter argument.
+search-content 需要搜索内容关键字参数。	search-content requires a content search keyword argument.
+select none clear 取消选择 清除选择	select none clear deselect clear selection
+settings preferences 设置 偏好	settings preferences
+sort modified date time 排序 修改 时间	sort modified date time sort by modified time
+sort name 排序 名称	sort name sort by name
+sort size 排序 大小	sort size sort by size
+sort type kind 排序 类型	sort type kind sort by type
+status 必须是对象。	status must be an object.
+switch active pane dual split 双窗格 活动 窗格 切换 左右	switch active pane dual split switch active pane
+tab close others 关闭 其他 标签页	tab close others close other tabs
+tab duplicate clone copy 复制 标签页	tab duplicate clone copy duplicate tab
+tab pin unpin 固定 取消固定 标签页	tab pin unpin pin unpin tab
+tab rename 标签 重命名 自定义标题	tab rename rename tab custom title
+terminal powershell 终端 命令行	terminal powershell terminal command line
+theme dark light 主题 深色 浅色	theme dark light
+trim 必须是对象。	trim must be an object.
+undo 撤销 上一步	undo previous step
+up parent 上一级 父目录	up parent parent folder
+update upgrade github release 更新 升级 自动更新	update upgrade github release update upgrade auto-update
+v{0} 已下载并通过 SHA-256 校验	v{0} downloaded and passed SHA-256 verification
+v{0} 已下载并通过校验，等待重启安装。	v{0} has been downloaded and verified; restart to install.
+yyyy年M月d日	MMM d, yyyy
+{0} · {1} · 共 {2} 处匹配	{0} · {1} · {2} matches in total
+{0} · {1} · 只读	{0} · {1} · Read-only
+{0} · {1} · 只读虚拟列表	{0} · {1} · Read-only virtual list
+{0} · {1} 个根目录	{0} · {1} root folders
+{0} · {1} 次调用	{0} · {1} calls
+{0} · {1} 次调用 · {2} 个 AI	{0} · {1} calls · {2} AI clients
+{0} · {1}/{2} 个来源	{0} · {1}/{2} sources
+{0} · {1}{2} · 当前目录 {3} 项 · 归档共 {4} 个条目	{0} · {1}{2} · {3} items in current folder · {4} entries in archive
+{0} · 删除于 {1}	{0} · Deleted {1}
+{0} · 已扫描 {1} 个文件	{0} · Scanned {1} files
+{0} · 第 {1} 行第 {2} 列	{0} · line {1}, column {2}
+{0} · 聚合视图（{1} 个来源）\n	{0} · Aggregated view ({1} sources)\n
+{0} · 语法高亮	{0} · Syntax highlighting
+{0} × {1} 像素	{0} × {1} pixels
+{0} 个	{0} items
+{0} 个 AI · {1} 个工具	{0} AI clients · {1} tools
+{0} 个任务 · {1} 排队 · {2} 已暂停 · {3} 条历史	{0} tasks · {1} queued · {2} paused · {3} history entries
+{0} 个工作表	{0} worksheets
+{0} 个条目 · 解压后 {1}	{0} entries · {1} after extraction
+{0} 个来源	{0} sources
+{0} 个来源 · {1} 个文件 · 只读虚拟列表	{0} sources · {1} files · Read-only virtual list
+{0} 个根目录	{0} root folders
+{0} 个直接子项	{0} direct children
+{0} 个结果	{0} results
+{0} 个项目	{0} items
+{0} 个项目 · 可还原到原位置	{0} items · Can be restored to original location
+{0} 个项目可还原	{0} items can be restored
+{0} 但{1}	{0} but {1}
+{0} 分钟	{0} min
+{0} 可用，共 {1}	{0} available, {1} total
+{0} 处	{0} occurrences
+{0} 天	{0} days
+{0} 字	{0} chars
+{0} 小时	{0} hours
+{0} 已下载	{0} downloaded
+{0} 已暂停	{0} paused
+{0} 张幻灯片	{0} slides
+{0} 排队	{0} queued
+{0} 文件为空。	{0} file is empty.
+{0} 条	{0} items
+{0} 条 / {1} 目录	{0} items / {1} folders
+{0} 段预览	{0} preview sections
+{0} 目录	{0} folders
+{0} 秒	{0} seconds
+{0} 第 {1} 行第 {2} 列	{0} line {1}, column {2}
+{0} 行	{0} lines
+{0} 诊断：{1} {2}	{0} diagnostics: {1} {2}
+{0} 页	{0} pages
+{0} 项	{0} items
+{0} 项 · {1}	{0} items · {1}
+{0} 项 · {1} 等	{0} items · {1} etc.
+{0} 项 → {1}	{0} items → {1}
+{0} 项可撤销 · {1} 项可重做 · 时间线	{0} undoable · {1} redoable · timeline
+{0} 项（共 {1} 项，筛选 “{2}”）	{0} items ({1} total, filter “{2}”)
+{0}/{1} · 发布于 {2}	{0}/{1} · published {2}
+{0}/{1} 项	{0}/{1} items
+{0}{1} 项删除失败：{2}	Failed to delete {0}{1} items: {2}
+{0}{1} 项还原失败：{2}	Failed to restore {0}{1} items: {2}
+{0}“{1}”失败：{2}	{0} “{1}” failed: {2}
+{0}内容缺失或已过期	{0} content is missing or expired
+{0}托管块内容缺失或与当前版本不一致	{0} managed block content is missing or doesn't match the current version
+{0}（{1} 处匹配）	{0} ({1} matches)
+{0}（{1} 字节）	{0} ({1} bytes)
+{0}：{1} 次调用，搜索 {2}，读取 {3}，写入 {4}，删除 {5}，失败 {6}，拦截 {7}	{0}: {1} calls, search {2}, read {3}, write {4}, delete {5}, failed {6}, blocked {7}
+· 从收藏或驱动器开始浏览	· Start browsing from Favorites or a drive
+· 搜索 “{0}”	· Search “{0}”
+· 隐藏 {0} 项	· Hide {0} items
+—（已关闭文件夹大小计算）	— (folder size calculation is off)
+—（文件夹）	— (folder)
+—（无法计算）	— (unavailable)
+“{0}”不是支持的归档格式（支持 ZIP、TAR、TAR.GZ/TGZ、GZ、7Z、RAR）。	“{0}” is not a supported archive format (supports ZIP, TAR, TAR.GZ/TGZ, GZ, 7Z, RAR).
+“{0}”会变成无效名称：{1}	“{0}” would become an invalid name: {1}
+” 中查找名称包含 “	” for items whose name contains “
+” 的项目。	” items.
+← → 切换	← → switch
+↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Ctrl+Tab 切换模式 · Esc 关闭	↑↓ select · Enter open · Ctrl+Enter reveal · Ctrl+Tab switch mode · Esc close
+↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Esc 关闭	↑↓ select · Enter open · Ctrl+Enter reveal · Esc close
+↑↓ 选择 · Enter 确认	↑↓ select · Enter confirm
+「{0}」没有检测到 Awaf 托管配置，无需移除。	No Awaf managed configuration detected for “{0}”; nothing to remove.
+「{0}」的 Awaf MCP 配置与{1}已是最新，无需修改。	Awaf MCP configuration and {1} for “{0}” are up to date; no changes needed.
+「{0}」诊断健康，无需修复。	“{0}” passed diagnostics; no repair needed.
+一个用 C# 与 AwAUI 打造的原生文件工作台。快速浏览、即时预览、专注整理，不打扰你的思路。	A native file workbench built with C# and AwAUI. Browse fast, preview instantly, and organize without distraction.
+一次只能打开一个项目。请先缩小选择范围。	Only one item can be opened at a time. Narrow your selection first.
+一键为 Claude Code、Codex CLI、Cursor、Gemini CLI 配置 Awaf 本地 MCP 与 Skill	One-click setup of Awaf local MCP and Skill for Claude Code, Codex CLI, Cursor, and Gemini CLI
+一键为本机 AI 编程工具写入 Awaf 本地只读 MCP（Awaf.exe --mcp）与 Awaf Skill/指令。仅修改 Awaf 托管的条目，保留其他设置；写入前会先备份到 AppData\\Roaming\\Awaf\\agent-backups，可随时移除。	Write Awaf local read-only MCP (Awaf.exe --mcp) and Awaf Skill/instructions into local AI coding tools with one click. Only Awaf-managed entries are modified; other settings are preserved. A backup is saved to AppData\\Roaming\\Awaf\\agent-backups before writing, and can be removed at any time.
+一键应用	Apply all
+一键应用到已检测 AI	Apply to detected AI tools
+上一个 (←)	Previous (←)
+上一个匹配 (Shift+Enter / Shift+F3)	Previous match (Shift+Enter / Shift+F3)
+上一级	Parent folder
+上一级 ({0})	Parent folder ({0})
+上下文 {0} 行	{0} context lines
+上下文:{0}	Context: {0}
+上下文:关	Context: Off
+上下文行数：{0} 行（点击切换 0/1/2/3 行）	Context lines: {0} (click to cycle 0/1/2/3 lines)
+上下文行数：关闭（点击切换 0/1/2/3 行）	Context lines: Off (click to cycle 0/1/2/3 lines)
+上次刷新：	Last refreshed:
+上次检查未完成，可重试或打开发布页。	The last check didn't finish. Try again or open the releases page.
+下一个 (→)	Next (→)
+下一个匹配 (Enter / F3)	Next match (Enter / F3)
+下载	Download
+下载位置：{0} · 完成后自动校验 SHA-256；关闭窗口不会中断下载。	Download location: {0} · SHA-256 is verified automatically when done; closing the window won't interrupt the download.
+下载到的更新包为空。	The downloaded update package is empty.
+下载后会校验 SHA-256，校验通过即可一键重启并安装；不会覆盖用户设置。	SHA-256 is verified after download; once verified, restart and install in one click. Your settings are preserved.
+下载并安装 v{0}	Download and install v{0}
+下载更新包失败	Failed to download update package
+下载更新包失败：	Failed to download update package:
+下载更新包失败：GitHub 返回 HTTP {0}。	Failed to download update package: GitHub returned HTTP {0}.
+下载的更新包已不存在，请重新下载。	The downloaded update package no longer exists. Please download it again.
+下载目录的全部文件	All files in the Downloads folder
+不可搜索	Not searchable
+不可用	Unavailable
+不启用时命中此规则的客户端保持只读。	When disabled, clients matching this rule stay read-only.
+不存在	Does not exist
+不完整	Incomplete
+不支持 USN 记录版本。	USN record versions are not supported.
+不支持 Win / AltGr 组合键，请使用 Ctrl / Alt / Shift。	Win / AltGr key combinations are not supported. Use Ctrl / Alt / Shift instead.
+不支持对符号链接或重解析点计算哈希。	Hashing symbolic links or reparse points is not supported.
+不支持的 Office 文档格式。	Unsupported Office document format.
+不支持的创建格式：仅支持 ZIP、TAR 和 TAR.GZ 压缩包。	Unsupported archive format: only ZIP, TAR, and TAR.GZ archives are supported.
+不支持的压缩格式：仅支持 ZIP、TAR、TAR.GZ/TGZ 和 GZ 压缩包。	Unsupported compression format: only ZIP, TAR, TAR.GZ/TGZ, and GZ archives are supported.
+不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。	Unsupported archive format. Only ZIP, TAR and TAR.GZ archives can be created.
+不支持的文档格式。	Unsupported document format.
+不支持的背景图格式，请选择 PNG、JPG、JPEG、WebP 或 BMP 图片。	Unsupported background image format. Choose a PNG, JPG, JPEG, WebP, or BMP image.
+不支持的虚拟路径、压缩包内部路径或资源库路径：	Unsupported virtual path, archive-internal path, or library path:
+不支持直接读取压缩包内容，请使用 awaf_list_archive 查看条目。	Reading archive contents directly is not supported. Use awaf_list_archive to list entries.
+不支持符号链接或重解析点文件，请选择本机普通图片文件。	Symbolic links and reparse point files are not supported. Choose a regular local image file.
+不支持虚拟路径、压缩包内部路径或资源库路径。	Virtual paths, archive-internal paths, and library paths are not supported.
+不支持虚拟路径、压缩包内部路径或资源库路径，请输入本地文件夹完整路径。	Virtual paths, archive-internal paths, and library paths are not supported. Enter the full path of a local folder.
+不支持读取符号链接或重解析点，请指定实际文件路径。	Reading symbolic links or reparse points is not supported. Specify the actual file path.
+不能删除驱动器根目录。	The drive root cannot be deleted.
+不能在“{0}”自身或子文件夹中创建快捷方式。	A shortcut cannot be created in “{0}” itself or in a subfolder.
+不能将“{0}”{1}到它自身或子文件夹中。	Cannot {1} “{0}” into itself or a subfolder.
+不能将“{0}”复制到它自身或子文件夹中。	Cannot copy “{0}” into itself or a subfolder.
+不能将“{0}”移动到它自身或子文件夹中。	Cannot move “{0}” into itself or a subfolder.
+不能将压缩包自身加入压缩包。	An archive cannot be added to itself.
+不能把驱动器根目录作为写入目标。	The drive root cannot be used as a write target.
+不能把驱动器根目录作为创建目标。	The drive root cannot be used as a creation target.
+不能移动驱动器根目录。	The drive root cannot be moved.
+不能覆盖源项目自身：	Cannot overwrite the source item itself:
+专辑	Album
+个人文件夹	Personal folder
+为「{0}」应用 Awaf 集成失败：{1}	Failed to apply Awaf integration to “{0}”: {1}
+为不同 AI 客户端设置独立权限。按 MCP 会话的 clientInfo.name 优先匹配，其次匹配父进程名；同一身份下精确匹配优先于通配符（*），更具体的通配符优先。未命中规则的客户端沿用上方全局设置。	Set separate permissions for different AI clients. Matches the MCP session's clientInfo.name first, then the parent process name. For the same identity, exact matches take precedence over wildcards (*), and more specific wildcards win. Clients with no matching rule use the global settings above.
+为剪贴板中的项目在当前文件夹创建 Windows .lnk 快捷方式	Create Windows .lnk shortcuts in the current folder for items on the clipboard
+为当前标签页设置自定义名称；留空恢复自动标题	Set a custom name for the current tab; leave blank to restore the automatic title
+为所有已检测到的 AI 工具写入 Awaf MCP 配置与 Skill/指令（先备份现有文件）	Write Awaf MCP configuration and Skill/instructions for all detected AI tools (backs up existing files first)
+为本次操作的后续冲突应用相同选择	Apply the same choice to remaining conflicts in this operation
+主页	Home
+主页不支持压缩操作。	Compression is not available on Home.
+主页不需要固定。	Home doesn't need to be pinned.
+主题	Theme
+主题工作室	Theme Studio
+主题模式	Theme mode
+主题预览	Theme preview
+主题预设	Theme presets
+主题预设、强调色、透明度、密度与背景图	Theme presets, accent color, transparency, density, and background image
+主题预设：	Theme presets:
+二进制文件无法以文本方式预览。	Binary files cannot be previewed as text.
+仅 NTFS 盘符根目录支持 USN 索引。	Only NTFS drive roots support USN indexing.
+仅 Windows 支持浏览网络共享。	Browsing network shares is only supported on Windows.
+仅列出前 {0} 个工作表。	Only the first {0} worksheets are listed.
+仅列出前 {0} 张幻灯片标题，共 {1} 张	Only the first {0} slide titles are listed, out of {1} slides
+仅列出前 {0} 项，共 {1} 项 · 双击用默认应用打开完整归档	Only the first {0} of {1} items are listed · double-click to open the full archive in the default app
+仅列出前 {0} 项，共 {1} 项 · 按空格用 Quick Look 查看完整列表	Only the first {0} of {1} items are listed · press Space to view the full list in Quick Look
+仅删除本机 AI 调用审计记录，不影响任何文件。	Only deletes local AI call audit records; no files are affected.
+仅回收站视图可用；删除 $I/$R 记录且不可撤销	Available only in the Recycle Bin view; deletes $I/$R records permanently
+仅显示前 {0} 张幻灯片标题，共 {1} 张。	Showing only the first {0} slide titles of {1}.
+仅显示前 {0} 段，共 {1} 段 · 按空格用 Quick Look 查看前 {2} 段	Showing only the first {0} of {1} sections · press Space to view the first {2} sections in Quick Look
+仅显示前 {0} 行，共 {1} 行预览	Showing only the first {0} of {1} lines in preview
+仅显示前 {0} 项，共 {1} 项	Showing only the first {0} of {1} items
+仅显示开头 {0} 内容	Showing only the first {0} of the content
+仅本机用户可在此批准或拒绝；MCP 工具无法自行批准。批准时会按当前 MCP 权限重新校验后执行；超过 24 小时自动过期清理。	Only local users can approve or reject here; MCP tools cannot approve themselves. On approval, the action is re-validated against current MCP permissions before running. Requests expire automatically after 24 hours.
+仅校验并返回计划，不实际写入。	Validates and returns a plan only; nothing is written.
+仅校验并返回计划，不实际创建。	Validates and returns a plan only; nothing is created.
+仅校验并返回计划，不实际删除。	Validates and returns a plan only; nothing is deleted.
+仅校验并返回计划，不实际复制。	Validates and returns a plan only; nothing is copied.
+仅校验并返回计划，不实际移动。	Validates and returns a plan only; nothing is moved.
+仅校验并返回计划，不实际重命名。	Validates and returns a plan only; nothing is renamed.
+仅移除 Awaf 托管的 MCP 条目、指令块或 Skill 文件（先备份）	Remove only Awaf-managed MCP entries, instruction blocks, or Skill files (backs up first)
+仅解析调用元数据，不读取任何文件内容。	Parses call metadata only; no file contents are read.
+仅记录元数据（工具、路径、查询、耗时、状态），不记录文件正文	Logs metadata only (tool, path, query, duration, status); file contents are not logged
+仅记录调用元数据（工具名、路径、结果等，不含文件内容）到 %LOCALAPPDATA%\\Awaf\\agent\\ledger.jsonl，便于追溯。	Logs only call metadata (tool name, path, result, etc.; no file contents) to %LOCALAPPDATA%\\Awaf\\agent\\ledger.jsonl for traceability.
+仅预览文件开头内容 · 按 Enter 用默认应用打开完整文件	Previewing only the start of the file · press Enter to open the full file in the default app
+今天 	Today 
+从「{0}」移除 Awaf 集成失败：{1}	Failed to remove Awaf integration from “{0}”: {1}
+从备份恢复失败：	Failed to restore from backup:
+从收藏取消固定	Unpin from Favorites
+从系统剪贴板粘贴到当前文件夹	Paste from the system clipboard into the current folder
+代码	Code
+代码块	Code block
+代码块较长 · 按空格在 Quick Look 中查看更多	Long code block · press Space to see more in Quick Look
+代码块较长，仅高亮开头部分	Long code block; only the beginning is highlighted
+以中等图标网格显示，图片文件展示缩略图	Medium icon grid with thumbnails for image files
+以多列方式逐级展开子文件夹，像 Finder 一样浏览目录树	Expand subfolders column by column to browse the folder tree, Finder-style
+以表格显示文件名、时间、类型与大小	Table view with name, date, type, and size
+任务	Tasks
+任务 {0}	Task {0}
+任务中心	Task Center
+任务中心 (	Task Center (
+任务中心 (Ctrl+Shift+J)	Task Center (Ctrl+Shift+J)
+任务列表	Task list
+优先使用 Everything 引擎（需要本机安装 Everything + Everything64.dll）	Prefer the Everything engine (requires Everything + Everything64.dll installed locally)
+优先使用后台索引服务（AwafIndexService）	Prefer the background index service (AwafIndexService)
+位置	Location
+位置 · 已固定	Location · Pinned
+作者	Author
+使用 Windows Shell 原生图标	Use native Windows Shell icons
+使用原则：	Guidelines:
+例如：Project_{n} 或 {name}_{nn}	e.g., Project_{n} or {name}_{nn}
+例如：笔记.md	e.g., Notes.md
+例如：项目资料	e.g., Project files
+侧边栏“回收站”直接读取 Windows $Recycle.Bin 的 $I/$R 记录，可还原到原位置、永久删除或清空回收站；无需管理员权限，无法访问的用户目录会被跳过。	The Sidebar's “Recycle Bin” reads Windows $Recycle.Bin $I/$R records directly, so you can restore to the original location, permanently delete, or empty the Recycle Bin. No admin rights required; user folders you can't access are skipped.
+保存	Save
+保存为预设	Save as preset
+保存当前搜索为预设	Save current search as preset
+保存快捷方式失败 (0x{0})。	Failed to save shortcut (0x{0}).
+保存预设	Save preset
+保持搜索索引常驻（极速搜索）	Keep the search index resident (instant search)
+保留两者	Keep both
+信息	Info
+修复	Repair
+修复 AI 集成失败：	Failed to repair AI integration:
+修复未完成：	Repair incomplete:
+修改	Modify
+修改时间	Modified
+修改时间未知	Modified unknown
+修改时间：	Modified:
+健康	Healthy
+健康：MCP 配置与{0}均指向当前 Awaf。	Healthy: MCP configuration and {0} both point to the current Awaf.
+允许 AI 写入文件	Allow AI to write files
+允许写入	Allow writes
+允许写入 · 允许永久删除	Allow writes · allow permanent delete
+允许写入与永久删除	Allow writes and permanent delete
+允许写入的根目录	Allowed roots for writes
+允许写入的根目录（留空 = 允许任意非受保护本地路径；添加后仅允许这些目录内的写入）	Allowed roots for writes (blank = allow any non-protected local path; once added, writes are limited to these folders)
+允许永久删除	Allow permanent delete
+允许目录：	Allowed folders:
+允许目录：沿用全局	Allowed folders: use global
+先关闭查找栏，再按一次关闭 Quick Look	Close the find bar first, then press again to close Quick Look
+光盘映像	Disc image
+光盘驱动器	Optical drive
+全局内容搜索	Global content search
+全局快速搜索	Global Quick Search
+全局快速搜索 (	Global Quick Search (
+全局搜索  查询：{0}	Global Search  Query: {0}
+全局搜索失败。	Global Search failed.
+全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…	Global Search: type a file name, or type:image / ext:cs / size:>1mb…
+全选	Select all
+全选当前列表	Select all in current list
+全选结果	Select all results
+全部恢复默认	Reset all to defaults
+全部暂停	Pause all
+全部继续	Resume all
+全部重置	Reset all
+六套主题、虚拟滚动、拖放与标签页	Six themes, virtual scrolling, drag and drop, and tabs
+共 0 个条目（0 个文件，0 个文件夹）。	0 items (0 files, 0 folders).
+共 1 个条目（1 个文件，0 个文件夹）。	1 item (1 file, 0 folders).
+共 {0} 个条目。	{0} items.
+共 {0} 个条目（{1} 个文件，{2} 个文件夹）。	{0} items ({1} files, {2} folders).
+共 {0} 个条目（文件 {1}，文件夹 {2}），解压后 {3} 字节，压缩后 {4} 字节，压缩比 {5}{6}	{0} items ({1} files, {2} folders), {3} bytes uncompressed, {4} bytes compressed, ratio {5}{6}
+共 {0} 项，显示 {1} 项（隐藏项 {2}）{3}	{0} items, showing {1} (hidden {2}){3}
+关于 Awaf	About Awaf
+关键词	Keywords
+关闭	Close
+关闭 AI 活动 (Esc)	Close AI activity (Esc)
+关闭 Quick Look (Esc)	Close Quick Look (Esc)
+关闭「{0}」聚合显示	Close “{0}” aggregate view
+关闭主窗口时隐藏到托盘	Hide to Tray when closing the main window
+关闭任务中心 (Esc)	Close Task Center (Esc)
+关闭其他标签页	Close other tabs
+关闭到托盘	Close to Tray
+关闭右侧窗格	Close right pane
+关闭右侧窗格，返回单窗格 ({0})	Close right pane, back to single pane ({0})
+关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。	When off, extensions are hidden for regular files; shortcuts always show their full name.
+关闭当前标签页	Close current tab
+关闭快速搜索 (Esc)	Close Quick Search (Esc)
+关闭提示	Dismiss tip
+关闭操作历史 (Esc)	Close action history (Esc)
+关闭查找 (Esc)	Close find (Esc)
+关闭标签页	Close tab
+关闭浮层 / 清除筛选 / 退出编辑	Close overlay / clear filter / exit edit
+关闭设置 (Esc)	Close Settings (Esc)
+其他	Other
+内存	Memory
+内存 {0}	Memory {0}
+内存不足，无法发起 OLE 拖出。	Not enough memory to start OLE drag.
+内容	Content
+内容 · 	Content · 
+内容扫描	Content scan
+内容搜索  查询：{0}	Content Search  Query: {0}
+内容搜索失败。	Content search failed.
+内容搜索失败：	Content search failed:
+内容搜索超时（{0} ms），已终止。	Content search timed out after {0} ms and was stopped.
+内容搜索需要至少一个内容关键字；type:/ext:/size:/modified: 只能作为附加筛选条件。	Content search needs at least one content keyword; type:/ext:/size:/modified: are additional filters only.
+内容搜索高级选项	Content search advanced options
+内容搜索：直接扫描（不读取文件名索引）	Content search: direct scan (does not read filename index)
+内容超过最大限制（{0} 字节）。	Content exceeds the maximum size ({0} bytes).
+内容较长 · 按空格打开 Quick Look	Long content · press Space to open Quick Look
+内容较长 · 按空格打开 Quick Look 查看前 {0} 行高亮	Long content · press Space to open Quick Look and see the first {0} lines highlighted
+内容较长 · 按空格打开 Quick Look 查看完整排版	Long content · press Space to open Quick Look for the full formatted view
+内容较长，仅渲染开头部分 · 按 Enter 用默认应用打开完整文件	Long content; only the beginning is rendered · press Enter to open the full file in the default app
+内容较长，仅高亮前 {0} 行 · 按 Enter 用默认应用打开完整文件	Long content; only the first {0} lines are highlighted · press Enter to open the full file in the default app
+内容选项	Content options
+再次重试	Retry again
+写入	Write
+写入 / 删除	Write / Delete
+写入 Awaf MCP 配置与 Skill/指令（先备份现有文件）	Write Awaf MCP configuration and Skill/instructions (backs up existing files first)
+写入 CF_HDROP 失败（Win32 错误 {0}）。	Failed to write CF_HDROP (Win32 error {0}).
+写入 CF_UNICODETEXT 失败（Win32 错误 {0}）。	Failed to write CF_UNICODETEXT (Win32 error {0}).
+写入 Preferred DropEffect 失败（Win32 错误 {0}）。	Failed to write Preferred DropEffect (Win32 error {0}).
+写入 {0} · 删除 {1}	Write {0} · Delete {1}
+写入 ~/.claude.json 的 mcpServers.awaf，并安装 Awaf Skill 到 ~/.claude/skills/awaf/SKILL.md。	Write mcpServers.awaf to ~/.claude.json and install the Awaf Skill to ~/.claude/skills/awaf/SKILL.md.
+写入/删除工具：删除一个或多个项目。默认移到回收站；permanent=true 永久删除需要开启 McpAllowPermanentDelete。实际删除必须 confirm=true（dry_run=true 预览时除外）；禁止删除驱动器根目录与受保护位置。需要开启 MCP 写入权限且路径在允许根目录内。	Write/delete tool: deletes one or more items. Moves to the Recycle Bin by default; permanent=true requires McpAllowPermanentDelete. Actual deletion requires confirm=true (except dry_run=true previews). Deleting drive roots and protected locations is forbidden. Requires MCP write permission and paths within allowed roots.
+写入/复制工具：把一个或多个源项目复制到已存在的目标文件夹。需要开启 MCP 写入权限且目标文件夹在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不复制。	Write/copy tool: copies one or more source items into an existing destination folder. Requires MCP write permission and the destination folder within allowed roots. conflict handles name conflicts: fail aborts precheck with no changes (default), rename auto-renames, skip skips, overwrite replaces (requires explicit confirm=true). dry_run=true returns a plan only, without copying.
+写入/移动工具：把一个或多个源项目移动到已存在的目标文件夹（同文件夹移动为无操作，禁止移动到自身或子文件夹）。需要开启 MCP 写入权限且源与目标都在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不移动。	Write/move tool: moves one or more source items into an existing destination folder (a move within the same folder is a no-op; moving into itself or a subfolder is forbidden). Requires MCP write permission and both source and destination within allowed roots. conflict handles name conflicts: fail aborts precheck with no changes (default), rename auto-renames, skip skips, overwrite replaces (requires explicit confirm=true). dry_run=true returns a plan only, without moving.
+写入工具（需要设置 McpAllowWrite 或 --allow-write）：awaf_create_folder、awaf_create_file、awaf_write_text、awaf_copy、awaf_move、awaf_rename、awaf_delete	Write tools (requires McpAllowWrite or --allow-write): awaf_create_folder, awaf_create_file, awaf_write_text, awaf_copy, awaf_move, awaf_rename, awaf_delete
+写入工具：以 UTF-8 原子写入/覆盖或追加文本文件（同目录临时文件后替换，最大 8 MiB；append=true 追加到现有文件，否则覆盖/新建）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。	Write tool: atomically writes/overwrites or appends a UTF-8 text file (via a temp file in the same folder, then replaced; max 8 MiB; append=true appends to an existing file, otherwise overwrites/creates). Requires MCP write permission; dry_run=true previews only, without writing.
+写入工具：创建新的 UTF-8 文本文件（不覆盖，目标已存在时报错；内容可选，最大 8 MiB；父文件夹必须存在）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。	Write tool: creates a new UTF-8 text file (does not overwrite; errors if the target exists; content optional, max 8 MiB; parent folder must exist). Requires MCP write permission; dry_run=true previews only, without writing.
+写入工具：在同一文件夹内重命名文件或文件夹（new_name 必须是合法单段名称，不能包含路径分隔符；禁止重命名驱动器根目录）。需要开启 MCP 写入权限且路径在允许根目录内；dry_run=true 仅预览不重命名。	Write tool: renames a file or folder within the same folder (new_name must be a valid single path segment without path separators; renaming drive roots is forbidden). Requires MCP write permission and path within allowed roots; dry_run=true previews only, without renaming.
+写入工具：在绝对本地路径创建单个新文件夹（父文件夹必须存在，目标已存在时报错，不覆盖）。需要开启 MCP 写入权限（设置 McpAllowWrite 或 --allow-write），并受受保护路径与允许根目录限制；dry_run=true 仅预览不修改文件系统。	Write tool: creates a single new folder at an absolute local path (parent folder must exist; errors if the target exists; never overwrites). Requires MCP write permission (set McpAllowWrite or --allow-write) and respects protected paths and allowed roots; dry_run=true previews only, without modifying the file system.
+写入范围由 McpAllowedRoots 限制；永久删除需要 McpAllowPermanentDelete；审计记录写入本地 ledger.jsonl（--no-audit 可关闭）。	Write scope is limited by McpAllowedRoots; permanent delete requires McpAllowPermanentDelete; audit records are written to local ledger.jsonl (disable with --no-audit).
+写操作未启用：请在设置中开启 MCP 写入（McpAllowWrite，或高级用法 --allow-write）。	Writes are disabled: enable MCP writes in Settings (McpAllowWrite, or --allow-write for advanced use).
+准备中	Preparing
+准备更新失败	Failed to prepare update
+准备更新失败：	Failed to prepare update:
+减少动效	Reduce motion
+分栏	Columns
+分栏视图	Columns view
+分栏视图 ({0})	Columns view ({0})
+切换为升序	Switch to ascending
+切换为降序	Switch to descending
+切换修改时间升序/降序	Toggle modified date ascending/descending
+切换到上一个标签页	Switch to previous tab
+切换到下一个 / 上一个标签页	Switch to next / previous tab
+切换到下一个标签页	Switch to next tab
+切换到浅色主题	Switch to light theme
+切换到深色主题	Switch to dark theme
+切换双窗格（左右分栏）	Toggle Dual Pane (left/right columns)
+切换名称升序/降序	Toggle name ascending/descending
+切换多选 / 范围选择	Toggle multi-select / range select
+切换大小升序/降序	Toggle size ascending/descending
+切换标签页或未记忆目录时使用的浏览方式。	View mode used when switching tabs or opening a folder with no saved mode.
+切换活动窗格	Switch active pane
+切换类型升序/降序	Toggle type ascending/descending
+切换纯色模式：经典系统文件管理器风格，纯色不透明、无毛玻璃 / 渐变 / 阴影	Toggle solid mode: classic system file manager look with opaque solid colors and no blur / gradients / shadows
+切换背景、玻璃面板与边框色调	Tints background, glass panels, and borders
+切换预览窗格	Toggle Preview pane
+列出文件夹失败。	Failed to list folder.
+列出条目上限必须大于 0。	The entry listing limit must be greater than 0.
+列数已达上限；双击文件夹可在当前标签页继续浏览。	Column limit reached; double-click a folder to keep browsing in the current tab.
+列目录	List directory
+列表	List
+列表视图	List view
+列表视图 ({0})	List view ({0})
+列表输出超过 {0} 上限。	List output exceeds the limit of {0}.
+创建	Create
+创建失败。	Creation failed.
+创建工具	Create tools
+创建快捷方式	Create shortcut
+创建快捷方式 	Create shortcut 
+创建快捷方式失败：	Failed to create shortcut:
+创建时间	Created
+创建空白文本文件	Create blank text file
+删除	Delete
+删除到回收站	Delete to Recycle Bin
+删除到回收站的文件会出现在这里，可随时还原到原位置。	Files moved to the Recycle Bin appear here and can be restored to their original location at any time.
+删除失败：	Delete failed:
+删除已取消。	Delete canceled.
+删除操作需要 confirm=true 确认（dry_run 预览除外）。	Delete operations require confirm=true (except dry_run previews).
+删除时间	Deleted
+删除时间未知	Deleted unknown
+删除预设：	Delete preset:
+刷新	Refresh
+刷新 ({0})	Refresh ({0})
+刷新 AI 活动统计	Refresh AI activity stats
+刷新 Broker 状态（仅检查锁文件，不连接管道）	Refresh broker status (checks lock file only, does not connect to pipe)
+刷新中	Refreshing
+刷新中…	Refreshing…
+刷新主页	Refresh Home
+刷新右侧窗格	Refresh right pane
+刷新回收站	Refresh Recycle Bin
+刷新回收站 (F5)	Refresh Recycle Bin (F5)
+刷新失败：	Refresh failed:
+刷新归档	Refresh archive
+刷新归档 (F5)	Refresh archive (F5)
+刷新当前文件夹	Refresh current folder
+刷新待审批操作	Refresh pending approvals
+刷新检测	Refresh detection
+刷新状态	Refresh status
+刷新聚合	Refresh aggregate
+刷新聚合 (F5)	Refresh aggregate (F5)
+刷新诊断	Refresh diagnostics
+刷新诊断失败：	Failed to refresh diagnostics: 
+前往下一个访问位置	Go to next visited location
+前进	Forward
+前进 ({0})	Forward ({0})
+剪切	Cut
+剪切 ({0})	Cut ({0})
+剪切 {0} 个项目	Cut {0} items
+剪切所选项目	Cut selected items
+剪贴板为空或没有可粘贴的文件，请先复制或剪切文件。	The clipboard is empty or contains no files to paste. Copy or cut files first.
+剪贴板为空，请先复制或剪切文件。	The clipboard is empty. Copy or cut files first.
+加密	Encrypt
+包含/排除模式，例如 *.cs !bin/**；逗号或空格分隔，最多 32 条	Include/exclude patterns, e.g. *.cs !bin/**; comma or space separated, max 32
+区分大小写	Match case
+区分大小写匹配（关闭时忽略大小写）	Case-sensitive matching (case-insensitive when off)
+区分大小写（默认不区分）。	Case-sensitive (case-insensitive by default).
+升序	Ascending
+午夜	Midnight
+单个项目直接改名；多选时按 {name}_{n} 等模板批量重命名	Rename a single item directly; with multiple selected, batch rename using templates like {name}_{n}
+单击打开项目	Open items with a single click
+单击文件即可预览图片、文本与元数据；按空格打开 Quick Look。	Click a file to preview images, text, and metadata; press Space to open Quick Look.
+单击文件夹展开子列 · 双击打开 · 空格快速预览	Click a folder to expand its column · Double-click to open · Space for quick preview
+单声道	Mono
+即将重启并应用 v{0}…	Restarting to apply v{0}…
+卷不支持 USN 日志。	The volume does not support USN journaling.
+卷未启用 USN 日志。	USN journaling is not enabled on the volume.
+历史	History
+历史 {0}	History {0}
+历史记录	History records
+压缩	Compress
+压缩 	Compress 
+压缩 {0} 项为 TAR	Compress {0} items to TAR
+压缩 {0} 项为 TAR.GZ	Compress {0} items to TAR.GZ
+压缩 {0} 项为 ZIP	Compress {0} items to ZIP
+压缩“{0}”失败：{1}	Failed to compress “{0}”: {1}
+压缩“{0}”失败：文件在压缩过程中增长或发生了变化。	Failed to compress “{0}”: the file grew or changed during compression.
+压缩“{0}”失败：文件在压缩过程中缩短或发生了变化。	Failed to compress “{0}”: the file shrank or changed during compression.
+压缩为 	Compress to 
+压缩为 TAR	Compress to TAR
+压缩为 TAR.GZ	Compress to TAR.GZ
+压缩为 TAR.GZ（聚合视图只读）	Compress to TAR.GZ (read-only in aggregate view)
+压缩为 TAR（聚合视图只读）	Compress to TAR (read-only in aggregate view)
+压缩为 ZIP	Compress to ZIP
+压缩为 ZIP（聚合视图只读）	Compress to ZIP (read-only in aggregate view)
+压缩包	Archive
+压缩包中没有可解压的内容。	There is nothing to extract in the archive.
+压缩包中没有可解压的文件。	There are no files to extract in the archive.
+压缩包为空。	The archive is empty.
+压缩包为空，没有可解压的内容。	The archive is empty; nothing to extract.
+压缩包保存文件夹不存在。	The archive destination folder does not exist.
+压缩包保存路径无效：	Invalid archive save path: 
+压缩包内容在解压过程中不完整或已发生变化，已停止解压。	The archive contents became incomplete or changed during extraction. Extraction stopped.
+压缩包内容在解压过程中发生变化，已停止解压。	The archive contents changed during extraction. Extraction stopped.
+压缩包内没有可列出的条目	There are no entries to list in the archive
+压缩包包含 {0} 个条目，超过上限 {1}，已停止解压。	The archive contains {0} entries, exceeding the limit of {1}. Extraction stopped.
+压缩包包含 {0} 个条目，超过列出上限 {1}。	The archive contains {0} entries, exceeding the listing limit of {1}.
+压缩包包含的条目超过上限 {0}，已停止解压。	The archive contains more entries than the limit of {0}. Extraction stopped.
+压缩包包含的条目超过列出上限 {0}。	The archive contains more entries than the listing limit of {0}.
+压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。	The archive is larger than 1 GB; no entry preview was generated. Double-click to open with the default app.
+压缩包实际解压大小超过上限（{0}），已停止解压。	The archive's actual extracted size exceeds the limit ({0}). Extraction stopped.
+压缩包文件路径。	Archive file path.
+压缩包文件过大（{0}），超过列出上限（{1}）。	The archive file is too large ({0}); it exceeds the listing limit ({1}).
+压缩包条目扫描上限必须大于 0。	The archive entry scan limit must be greater than 0.
+压缩包条目超过 200000 个，未生成条目预览。双击用默认应用打开。	The archive has more than 200000 entries; no entry preview was generated. Double-click to open with the default app.
+压缩包解压后总大小超过上限（{0}），已停止解压。	The archive's total extracted size exceeds the limit ({0}). Extraction stopped.
+压缩包路径无效：	Invalid archive path: 
+压缩包路径无效：路径包含非法字符。	Invalid archive path: the path contains illegal characters.
+压缩包：{0}（格式 {1}）	Archive: {0} (format {1})
+压缩失败。	Compression failed.
+压缩失败：	Compression failed: 
+压缩完成，但出现 {0} 个问题：{1}	Compression completed with {0} issues: {1}
+压缩已取消。	Compression was canceled.
+压缩数据	Compressed data
+压缩文件	Compressed file
+压缩未完成：	Compression did not finish: 
+压缩限制设置无效：条目数上限必须大于 0。	Invalid compression limit settings: the entry limit must be greater than 0.
+压缩项目数量超过上限 {0}，已停止压缩。	The number of items to compress exceeds the limit of {0}. Compression stopped.
+压缩项目路径为空。	The path of an item to compress is empty.
+压缩项目路径无效。	Invalid path for compression.
+压缩项目路径无效：	Invalid path for item to compress: 
+原位置	Original location
+参数 conflict 必须是 fail、rename、overwrite 或 skip。	The conflict parameter must be fail, rename, overwrite, or skip.
+参数 new_name 不能为空。	The new_name parameter cannot be empty.
+参数 new_name 不能包含路径分隔符。	The new_name parameter cannot contain path separators.
+参数 {0} 不能为空。	The {0} parameter cannot be empty.
+参数 {0} 不能包含空路径。	The {0} parameter cannot contain empty paths.
+参数 {0} 必须是字符串。	The {0} parameter must be a string.
+参数 {0} 必须是字符串数组。	The {0} parameter must be an array of strings.
+参数 {0} 必须是布尔值。	The {0} parameter must be a boolean.
+参数 {0} 必须是整数。	The {0} parameter must be an integer.
+参数 {0} 最多支持 {1} 项。	The {0} parameter supports at most {1} items.
+双击可用默认应用打开。	Double-click to open with the default app.
+双击打开 · 单击选中 · 空格快速预览	Double-click to open · Click to select · Space for quick preview
+双击打开 · 右键更多操作	Double-click to open · Right-click for more actions
+双窗格	Dual Pane
+反向选择	Invert selection
+发布于 	Published 
+发布资产缺少 SHA-256 校验信息，已拒绝自动更新。请前往 GitHub Releases 手动下载。	The release asset is missing SHA-256 verification info. Automatic update was refused. Please download manually from GitHub Releases.
+发布页面地址无效。	Invalid release page URL.
+发现新版本 v{0}	New version v{0} available
+发现新版本 v{0}，可前往更新中心下载。	New version v{0} is available. Download it from the Update Center.
+发现新版本 v{0}，点击查看更新	New version v{0} available. Click to view update
+发现未被占用的残留锁文件，常驻 Agent Broker 未运行。	Found an unoccupied stale lock file; the persistent Agent Broker is not running.
+发送到	Send to
+取消	Cancel
+取消下载	Cancel download
+取消任务	Cancel task
+取消固定	Unpin
+取消固定当前标签页	Unpin current tab
+取消固定标签页	Unpin tab
+取消排队	Cancel queuing
+取消操作	Cancel
+取消文件夹优先	Turn off folders first
+取消注册	Unregister
+取消跳过	Cancel skip
+取消选择	Deselect
+受保护的系统或应用路径始终拒绝写入（如 Windows、Program Files、Awaf 数据目录等）；允许根目录仅缩小写入范围。	Protected system or app paths are always denied writes (such as Windows, Program Files, Awaf data folders); allowed roots only narrow the write scope.
+受保护路径、驱动器根目录、8 MiB 内容上限与 confirm 要求始终生效，客户端规则只能覆盖写入/永久删除/允许目录，不能突破这些限制。	Protected paths, drive roots, the 8 MiB content limit, and the confirm requirement always apply. Client rules can only override write/permanent delete/allowed folders and cannot bypass these limits.
+另有 {0} 个位置可在左侧“收藏”或 {1} 命令面板中访问	{0} more locations can be accessed in Favorites on the left or in the {1} command palette
+只保存在本机设置中	Saved only in local settings
+只保留当前标签页	Keep only current tab
+只能拖放到文件夹上	Can only drop onto a folder
+只能解压有效的 ZIP、TAR、TAR.GZ 或 GZ 压缩包。	Only valid ZIP, TAR, TAR.GZ, or GZ archives can be extracted.
+只读	Read-only
+只读列出 ZIP、TAR、TAR.GZ/TGZ 或 GZ 压缩包的条目，不解压任何内容。	Read-only listing of entries in ZIP, TAR, TAR.GZ/TGZ, or GZ archives without extracting anything.
+只读列出一个文件夹的内容（有数量上限，默认不显示隐藏/系统项）。	Read-only listing of a folder's contents (with a limit; hidden/system items are hidden by default).
+只读工具：awaf_list_directory、awaf_search_files、awaf_global_search、awaf_search_content、awaf_file_info、awaf_read_text、awaf_list_archive	Read-only tools: awaf_list_directory, awaf_search_files, awaf_global_search, awaf_search_content, awaf_file_info, awaf_read_text, awaf_list_archive
+只读有界全文内容搜索：优先使用 ripgrep 后端，缺失时透明回退内置扫描；支持多词 AND、引号短语、Awaf 智能筛选 type:/ext:/size:/modified: 以及正则/固定字符串/大小写/glob/上下文/超时/每文件多命中（max_hits_per_file）等高级选项。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。	Read-only bounded full-text content search: prefers the ripgrep backend and transparently falls back to the built-in scanner when missing; supports multi-word AND, quoted phrases, Awaf smart filters type:/ext:/size:/modified:, plus advanced options like regex/fixed string/case/glob/context/timeout/multiple hits per file (max_hits_per_file). Skips binary/media/archive/executable files, reparse points, and binary files containing NUL; writes no files or index.
+只读读取文件或文件夹的元数据，可选计算常规文件的 SHA-256（最大 64 MB）。	Read-only metadata for a file or folder, optionally computing SHA-256 for regular files (up to 64 MB).
+只读读取文本文件的开头部分（UTF-8，最大 64 KB / 16000 字符），拒绝二进制文件和压缩包。	Read-only read of the beginning of a text file (UTF-8, up to 64 KB / 16000 characters); rejects binary files and archives.
+只读跨多个根目录全局搜索（支持 Awaf 智能筛选 type:/ext:/size:/modified:）。默认复用新鲜的文件名索引但不构建、不刷新、不写入索引；索引缺失、过期或损坏时回退直接扫描。结果按路径去重并按匹配分数排序。	Read-only global search across multiple roots (supports Awaf smart filters type:/ext:/size:/modified:). Uses a fresh filename index by default without building, refreshing, or writing it; falls back to direct scanning when the index is missing, stale, or corrupted. Results are deduplicated by path and sorted by match score.
+只读递归搜索文件夹（支持 Awaf 智能筛选：type:/ext:/size:/modified:），不写入索引或任何文件。	Read-only recursive folder search (supports Awaf smart filters: type:/ext:/size:/modified:); writes no index or files.
+只读（归档内条目）	Read-only (entries inside archive)
+可撤销	Undoable
+可撤销 {0} 项 · 可重做 {1} 项 · 共 {2} 条历史记录	{0} undoable · {1} redoable · {2} history records in total
+可直接打开，或按 Space 快速查看	Open directly, or press Space for Quick Look
+可移动磁盘	Removable disk
+可还原	Restorable
+可选 include/exclude glob 规则（例如 *.cs、!bin/**，最多 32 条）。	Optional include/exclude glob rules (e.g. *.cs, !bin/**; max 32).
+可选允许目录，多个用 ; 分隔，例如 D:\\Work; E:\\Data（留空沿用全局允许目录）	Optional allowed folders, separated by ;, e.g. D:\\Work; E:\\Data (leave empty to use global allowed folders)
+可选的 UTF-8 文本内容，省略则创建空文件。	Optional UTF-8 text content; omit to create an empty file.
+可选的客户端允许写入根目录	Optional client allowed write roots
+可重做	Redo
+右	Right
+右侧文件列表	Right file list
+右侧文件区域	Right file area
+右侧窗格	Right pane
+右侧窗格 · {0} · {1}	Right pane · {0} · {1}
+右侧窗格 · 已选择 	Right pane · Selected 
+右侧窗格 · 文件夹 · 	Right pane · Folder · 
+右侧窗格仅支持浏览真实文件夹。	The right pane only supports browsing real folders.
+右侧窗格可独立浏览真实文件夹；可在此新建项目或把左侧文件拖入。	The right pane can browse real folders independently; create new items here or drag files from the left.
+右侧窗格当前文件夹不可用，无法拖放到这里。	The current folder in the right pane is unavailable; cannot drop here.
+右侧窗格当前没有可用的真实文件夹。	There is no available real folder in the right pane.
+右侧窗格拥有独立选择与预览；点击文件即可预览图片、文本与元数据。	The right pane has its own selection and preview; click a file to preview images, text, and metadata.
+右侧窗格暂支持单个项目重命名；请只选择一个项目。	The right pane currently supports renaming one item at a time; please select only one item.
+右键文件夹或按 	Right-click a folder or press 
+右键菜单	Right-click menu
+右键菜单集成	Context menu integration
+同名冲突处理策略。	Same-name conflict handling strategy.
+同步 	Sync 
+名称	Name
+名称不能为空。	Name cannot be empty.
+名称不能以空格或句点结尾。	Name cannot end with a space or period.
+名称不能是 . 或 ..。	Name cannot be . or ..
+名称包含不允许的字符。	Name contains disallowed characters.
+名称过长。	Name is too long.
+后缀	Extension
+后退	Back
+后退 ({0})	Back ({0})
+后退 / 前进	Back / Forward
+否	No
+启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。	Queries GitHub Releases at startup; downloads over HTTPS with SHA-256 verification, then one-click restart to install, with automatic rollback if the new version fails to start.
+启动时自动检查更新	Check for updates automatically at startup
+启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本会主动弹窗，由你选择立即更新、稍后或跳过此版本，不会自动安装。	Queries GitHub Releases for the latest stable version about 3 seconds after startup; when a new version is found, a prompt lets you choose to update now, later, or skip this version. Nothing installs automatically.
+启用	Enable
+启用「{0}」聚合显示	Enable aggregate display for "{0}"
+启用系统托盘图标	Enable system tray icon
+启用默认文件管理器失败	Failed to enable default file manager
+命中 {0} 项（上限 {1}），扫描 {2} 个文件（{3} 字节），用时 {4} ms{5}	{0} matches (limit {1}), scanned {2} files ({3} bytes) in {4} ms{5}
+命中 {0} 项（上限 {1}），索引复用：{2}，用时 {3} ms{4}	{0} matches (limit {1}), index reuse: {2}, time {3} ms{4}
+命中 {0} 项，扫描 {1} 个文件夹，用时 {2} ms{3}	{0} matches, scanned {1} folders in {2} ms{3}
+命中此规则的会话允许创建/写入/复制/移动/重命名/删除；未命中时沿用全局设置。	Sessions matching this rule can create/write/copy/move/rename/delete; when not matched, global settings apply.
+命中此规则的会话可传 permanent=true 永久删除（仍需 confirm=true）；需先开启“该客户端允许写入文件”。	Sessions matching this rule can pass permanent=true for permanent delete (still requires confirm=true); "Allow this client to write files" must be enabled first.
+命令与位置	Commands and locations
+命令面板	Command palette
+命令面板 ({0})	Command palette ({0})
+命令面板搜索	Command palette search
+响应 id 无效。	Invalid response id.
+回到上一个访问位置	Go to previous visited location
+回收站	Recycle Bin
+回收站 · {0} 项 · 可还原到原位置	Recycle Bin · {0} items · Can restore to original location
+回收站 · 可还原到原位置	Recycle Bin · Can restore to original location
+回收站 · 直接读取 Windows $Recycle.Bin，可还原到原位置或永久删除	Recycle Bin · Reads Windows $Recycle.Bin directly; restore to original location or permanently delete
+回收站中发现缺少元数据的项目：	Items missing metadata found in the Recycle Bin: 
+回收站中已找不到对应的 $R 负载文件，仅保留 $I 元数据；可永久删除该记录。	The corresponding $R payload file can no longer be found in the Recycle Bin; only $I metadata remains. This record can be permanently deleted.
+回收站中找不到“{0}”的原始记录。	No original record for “{0}” was found in the Recycle Bin.
+回收站中没有名称或原位置包含 “{0}” 的项目。	No items in the Recycle Bin have a name or original location containing “{0}”.
+回收站中的文件夹 · 还原到原位置后可浏览	Folder in Recycle Bin · Browsable after restoring to original location
+回收站中的文件已不存在，仅保留元数据。	The file in the Recycle Bin no longer exists; only metadata remains.
+回收站为空	Recycle Bin is empty
+回收站仅受 Windows 支持。	Recycle Bin is only supported on Windows.
+回收站已是空的。	The Recycle Bin is already empty.
+回收站是虚拟位置，不可直接编辑	The Recycle Bin is a virtual location and cannot be edited directly
+回收站是虚拟位置，不能固定到收藏；请还原项目后固定其所在文件夹。	The Recycle Bin is a virtual location and cannot be pinned to Favorites; restore the item first, then pin its folder.
+回收站是虚拟位置，不能直接编辑；可用“还原所选”把项目移回原位置。	The Recycle Bin is a virtual location and cannot be edited directly; use "Restore selected" to move items back to their original location.
+回收站是虚拟位置，不能直接跳转；可用“还原所选”把项目移回原位置。	The Recycle Bin is a virtual location and cannot be navigated into directly; use "Restore selected" to move items back to their original location.
+回收站是虚拟位置，无法压缩；请先还原项目到原位置后再操作。	Recycle Bin is a virtual location and cannot be compressed; restore items to their original location first.
+回收站是虚拟位置，无法复制或剪切项目；请先还原到原位置后再操作。	The Recycle Bin is a virtual location; items cannot be copied or cut. Restore them to their original location first.
+回收站是虚拟位置，无法拖放到这里。	The Recycle Bin is a virtual location; cannot drop items here.
+回收站是虚拟位置，无法新建文件夹；请先还原项目或返回文件夹。	The Recycle Bin is a virtual location; cannot create folders. Restore the item or return to a folder first.
+回收站是虚拟位置，无法新建文件；请先还原项目或返回文件夹。	The Recycle Bin is a virtual location; cannot create files. Restore the item or return to a folder first.
+回收站是虚拟位置，无法直接打开终端；请先还原项目到原位置。	The Recycle Bin is a virtual location; cannot open a terminal here. Restore the item to its original location first.
+回收站是虚拟位置，无法粘贴；请先还原项目或返回文件夹。	The Recycle Bin is a virtual location; cannot paste. Restore the item or return to a folder first.
+回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。	The Recycle Bin is a virtual location; cannot extract entries. Restore the item to its original location first.
+回收站是虚拟位置，无法重命名项目；请先还原到原位置后再重命名。	The Recycle Bin is a virtual location; cannot rename items. Restore them to their original location first.
+回收站条目 · {0}	Recycle Bin item · {0}
+回收站目录不存在：	Recycle Bin folder does not exist: 
+回收站直接读取 Windows $Recycle.Bin 的 $I/$R 记录；可还原选中项目到原位置或永久删除	The Recycle Bin reads Windows $Recycle.Bin $I/$R records directly; restore selected items to their original location or permanently delete them
+回收站视图不支持分栏视图；请切换到详细信息/列表视图	The Recycle Bin view does not support Columns view; switch to Details or List view
+回收站视图不支持分栏（Columns）视图，已改用详细信息视图。	The Recycle Bin view does not support Columns view; switched to Details view.
+回收站视图无法剪切	Cannot cut in Recycle Bin view
+回收站视图无法发送项目；请先还原到原位置。	Cannot send items from the Recycle Bin view; restore them to their original location first.
+回收站视图无法复制	Cannot copy in Recycle Bin view
+回收站视图无法新建文件夹；请先还原项目或返回文件夹	Cannot create folders in Recycle Bin view; restore the item or return to a folder first
+回收站视图无法粘贴；请先还原项目或返回文件夹	Cannot paste in Recycle Bin view; restore the item or return to a folder first
+回收站视图无法重命名；请先还原项目	Cannot rename in Recycle Bin view; restore the item first
+回收站记录	Recycle Bin record
+回收站负载	Recycle Bin payload
+回收站（虚拟视图）	Recycle Bin (virtual view)
+回收站：查看、还原或永久删除已删除的项目	Recycle Bin: view, restore, or permanently delete deleted items
+回收站：直接读取 Windows $Recycle.Bin 的 $I/$R 记录；可还原到原位置或永久删除。	Recycle Bin: reads Windows $Recycle.Bin $I/$R records directly; restore to original location or permanently delete.
+回读验证未通过：	Read-back verification failed: 
+固定 / 取消固定当前文件夹	Pin / unpin current folder
+固定到收藏	Pin to Favorites
+固定字符串	Fixed string
+固定字符串匹配	Fixed string match
+固定字符串匹配：不解析智能筛选或正则，整个 query 作为单个字面字符串。	Fixed string match: does not parse smart filters or regex; the entire query is treated as a single literal string.
+固定字符串（优先于正则）	Fixed string (takes precedence over regex)
+固定当前文件夹到收藏	Pin current folder to Favorites
+固定当前标签页	Pin current tab
+固定或取消固定当前标签页	Pin or unpin current tab
+固定标签页	Pin tab
+固定磁盘	Fixed disk
+图像	Image
+图标	Icon
+图标视图	Icon view
+图标视图 ({0})	Icon view ({0})
+图片	Images
+图片大于 {0}，未内嵌预览。双击用默认应用打开。	Image is larger than {0}; no inline preview. Double-click to open with the default app.
+图片尺寸过大（{0} × {1}），超出安全解码上限。	Image dimensions too large ({0} × {1}), exceeding the safe decode limit.
+图片文件	Image file
+图片文件为空。	The image file is empty.
+图片解码失败，文件可能已损坏。	Failed to decode image; the file may be corrupted.
+在 	In 
+在 Awaf 中打开	Open in Awaf
+在 GitHub 查看	View on GitHub
+在 {0} 中搜索…	Search in {0}…
+在 ~/.codex/config.toml 写入托管的 [mcp_servers.awaf] 段，并在 ~/.codex/AGENTS.md 追加 Awaf 指令块。	Writes a managed [mcp_servers.awaf] section to ~/.codex/config.toml and appends an Awaf instructions block to ~/.codex/AGENTS.md.
+在 ~/.cursor/mcp.json 写入 mcpServers.awaf，并创建规则 ~/.cursor/rules/awaf.mdc。	Writes mcpServers.awaf to ~/.cursor/mcp.json and creates the rule ~/.cursor/rules/awaf.mdc.
+在 ~/.gemini/settings.json 写入 mcpServers.awaf，并在 ~/.gemini/GEMINI.md 追加 Awaf 指令块。	Writes mcpServers.awaf to ~/.gemini/settings.json and appends an Awaf instructions block to ~/.gemini/GEMINI.md.
+在主区域并排显示两个文件窗格；右侧窗格拥有独立位置、历史、选择与预览，可用 Ctrl + \\ 快速切换。	Shows two file panes side by side in the main area; the right pane has its own location, history, selection, and preview. Quickly toggle with Ctrl + \\.
+在另一窗格打开当前文件夹	Open current folder in other pane
+在大小列、提示与属性中后台递归统计文件夹总大小；遇到大目录或网络驱动器导致 CPU 飙升时可关闭，关闭后文件夹大小显示为“—”。	Recursively compute total folder sizes in the background for the Size column, tooltips, and properties; disable this if large directories or network drives cause high CPU usage. When off, folder sizes show as "—".
+在子文件夹中搜索	Search in subfolders
+在左侧新标签页中打开	Open in new tab on the left
+在左侧窗格打开此文件夹	Open this folder in the left pane
+在当前文件夹中创建文件夹	Create folder in current folder
+在当前标签页旁创建一个相同位置的副本	Create a duplicate of the current tab at the same location
+在文件列表、侧边栏和主页使用系统文件类型图标；缓存上限 512 项 / 8 MB，不可用或非 Windows 环境自动回退到内置图标。	Use system file type icons in the file list, sidebar, and home; cache limit is 512 items / 8 MB, and falls back to built-in icons automatically if unavailable or not on Windows.
+在文件列表右侧显示图片、文本与元数据预览。	Show an image, text, and metadata preview on the right side of the file list.
+在文件夹、文件夹背景和文件的右键菜单中添加“在 Awaf 中打开”/“用 Awaf 打开”。仅写入当前用户 HKCU，无需管理员权限，不修改系统级注册表，可随时取消注册。	Add "Open in Awaf" / "Open with Awaf" to the context menus for folders, folder backgrounds, and files. Writes only to the current user HKCU, requires no admin rights, does not modify system-level registry, and can be unregistered at any time.
+在文件资源管理器中显示	Show in File Explorer
+在新标签页中打开	Open in new tab
+在深海极光与晨雾白之间切换	Switch between Deep Sea Aurora and Morning Mist White
+在终端中打开	Open in terminal
+在设置 → AI 集成与 MCP 一键接入后，AI 的搜索与文件操作会记录在这里（仅元数据，不含文件内容）	After one-click setup in Settings → AI Integration & MCP, AI searches and file operations are recorded here (metadata only, no file contents)
+在通知区域显示 Awaf 图标；左键单击显示或隐藏主窗口，双击恢复，右键打开卡片菜单（快速搜索、任务中心、操作历史、释放内存、检查更新、设置、退出）。	Show the Awaf icon in the notification area; left-click shows or hides the main window, double-click restores it, right-click opens a card menu (Quick Search, Task Center, Action History, Free Memory, Check for Updates, Settings, Exit).
+在预览中查找	Find in preview
+在预览中查找 (Ctrl+F)	Find in preview (Ctrl+F)
+在预览中查找…	Find in preview…
+在预览内容中查找；Enter / F3 下一个，Shift + Enter / Shift + F3 上一个	Search within preview content; Enter / F3 for next, Shift + Enter / Shift + F3 for previous
+地址栏	Address bar
+声道	Channels
+声音	Audio
+处理中…	Processing…
+备份不存在：{0}	Backup does not exist: {0}
+备份中没有可恢复的 Awaf 配置文件。	No restorable Awaf configuration files in the backup.
+备份文件不存在：	Backup file does not exist: 
+备份文件缺失或路径无效：	Backup file missing or invalid path: 
+备份清单中的原始路径不是受支持的 Awaf 配置文件：	Original path in backup manifest is not a supported Awaf configuration file: 
+备份清单包含无效条目。	Backup manifest contains invalid entries.
+备份现有配置失败，已取消写入：	Failed to back up the existing configuration; write canceled: 
+备份路径不在 Awaf 备份目录内，已拒绝操作。	The backup path is outside the Awaf backup directory; operation refused.
+备份路径无效：	Invalid backup path: 
+复制	Copy
+复制 ({0})	Copy ({0})
+复制 / 剪切 / 粘贴	Copy / Cut / Paste
+复制 JSON	Copy JSON
+复制 MCP 启动命令：Awaf.exe --mcp	Copy MCP startup command: Awaf.exe --mcp
+复制 {0} 个项目	Copy {0} items
+复制“{0}”失败：{1}	Failed to copy “{0}”: {1}
+复制、移动、删除或解压文件时，任务会出现在这里；可按 {0} 随时打开。	When copying, moving, deleting, or extracting files, tasks appear here; press {0} to open anytime.
+复制为路径	Copy as path
+复制到系统剪贴板	Copy to system clipboard
+复制原位置	Copy original location
+复制原位置路径	Copy original location path
+复制失败：	Copy failed: 
+复制完整路径	Copy full path
+复制当前 AI 活动统计报告（JSON，仅元数据）	Copy current AI activity statistics report (JSON, metadata only)
+复制当前标签页	Duplicate current tab
+复制所选路径	Copy selected paths
+复制所选项目	Copy selected items
+复制手动配置片段	Copy manual configuration snippet
+复制文本	Copy text
+复制文本（Markdown 源文本）	Copy text (Markdown source)
+复制文本（当前预览的原始文本）	Copy text (raw text of current preview)
+复制标签页	Duplicate tab
+复制虚拟路径	Copy virtual path
+复制阶段出现错误，已保留源文件夹。	An error occurred during the copy phase; the source folder was preserved.
+外观	Appearance
+外观、浏览、预览、更新与关于	Appearance, browsing, preview, updates, and about
+外观与主题	Appearance & theme
+多选状态不显示单文件预览。	Single-file preview is not shown for multiple selections.
+大小	Size
+大小：	Size: 
+大缩略图网格，以照片墙展示图片与文件夹	Large thumbnail grid displaying images and folders as a photo wall
+失败	Failed
+失败 / 拦截	Failed / Blocked
+失败 {0} · 拦截 {1}	{0} failed · {1} blocked
+如已安装该工具，请确认其配置目录存在，或复制手动配置片段自行添加。	If the tool is installed, make sure its configuration directory exists, or copy the manual configuration snippet and add it yourself.
+字体	Font
+字体文件	Font file
+字数	Word count
+字段 {0} 只能包含字符串。	Field {0} can only contain strings.
+字段 {0} 必须是字符串或 null。	Field {0} must be a string or null.
+字段 {0} 必须是布尔值。	Field {0} must be a boolean.
+字段 {0} 必须是数值。	Field {0} must be a number.
+字段 {0} 必须是数组或 null。	Field {0} must be an array or null.
+字段 {0} 必须是整数。	Field {0} must be an integer.
+字段 {0} 必须是非负整数。	Field {0} must be a non-negative integer.
+存在多个 awaf 配置表	Multiple awaf configuration tables exist
+存档	Archive
+安装并启动 AwafIndexService 后，索引与 USN 监控由高权限后台服务常驻持有，主程序通过命名管道 \\\\.\\pipe\\awaf-index-v1 查询，跨重启保留内存索引并解决普通用户 USN 权限问题；服务未安装/未启动时自动回退内置 worker。	After installing and starting AwafIndexService, the index and USN monitoring are held persistently by a high-privilege background service; the main app queries via the named pipe \\\\.\\pipe\\awaf-index-v1, retains the in-memory index across restarts, and resolves USN permission issues for standard users; falls back to the built-in worker automatically when the service is not installed or not running.
+实时同步	Live sync
+实时同步 · 静默刷新	Live sync · Silent refresh
+实时推导悬停/选中/描边色	Derive hover/selected/outline colors live
+实际删除必须为 true 以确认操作。	Actual delete must be true to confirm the operation.
+审批	Approval
+审批已过期，未执行操作。	The approval has expired; operation not performed.
+审批执行失败：	Approval execution failed: 
+审批请求无效。	Invalid approval request.
+审批请求缺少工具或操作类型。	Approval request is missing the tool or operation type.
+审批队列路径无效。	Invalid approval queue path.
+审批队列路径是目录，无法写入。	The approval queue path is a directory and cannot be written.
+审批队列路径是目录，无法读取。	The approval queue path is a directory and cannot be read.
+审计	Audit
+审计账本	Audit ledger
+客户端	Client
+客户端允许目录不存在：	Client allowed folder does not exist: 
+客户端允许目录必须是完整本地路径（例如 D:\\Work）：	Client allowed folder must be a full local path (for example D:\\Work):
+客户端名称模式过长（最多 {0} 个字符）。	Client name pattern is too long (maximum {0} characters).
+容量未知	Capacity unknown
+导航	Navigation
+将修改 {0} 个文件：	{0} files will be modified:
+将当前用户的文件夹与驱动器默认打开命令指向 {0}；不改动 explorer.exe、不写入文件类型关联或 HKLM。启用前会备份原有默认值，点击“恢复 Windows 默认”即可完整还原。	Points the current user's default folder and drive open command to {0}; does not modify explorer.exe, write file associations, or touch HKLM. Existing defaults are backed up before enabling; click “Restore Windows defaults” to fully revert.
+将所选压缩包直接解压到所在文件夹（冲突文件自动重命名）	Extract the selected archive directly into its folder (conflicting files are renamed automatically)
+将所选压缩包（ZIP / TAR / TAR.GZ / TGZ / GZ）解压到同目录子文件夹，可撤销	Extract the selected archive (ZIP / TAR / TAR.GZ / TGZ / GZ) into a subfolder in the same directory; can be undone
+将整个归档解压到压缩包所在文件夹的新子文件夹	Extract the entire archive into a new subfolder in the archive's folder
+将永久删除 {0} 个项目，此操作无法撤销，也不会经过回收站。	Permanently delete {0} items. This cannot be undone and does not go through the Recycle Bin.
+将永久删除回收站中的 {0} 个项目，此操作无法撤销，也不会再经过回收站。	Permanently delete {0} items from the Recycle Bin. This cannot be undone and they will not go through the Recycle Bin again.
+将重命名 {0} 个项目。可用变量：{{name}} 原名、{{n}} / {{nn}} 序号、{{ext}} 扩展名；未写 {{ext}} 时自动保留原扩展名。	Rename {0} items. Available variables: {{name}} original name, {{n}} / {{nn}} counter, {{ext}} extension; if {{ext}} is omitted, the original extension is kept automatically.
+尚无备份	No backup yet
+尚无已加载的索引根。执行一次快速搜索后，这里会显示各磁盘的引擎（USN/扫描回退）、条目与目录覆盖、截断和错误；也可点击“刷新诊断”读取工作进程当前缓存的根状态。	No index root loaded yet. After a Quick Search, each disk's engine (USN/scan fallback), entry and directory coverage, truncation, and errors will appear here; you can also click “Refresh diagnostics” to read the root state currently cached by the worker process.
+尚无索引根诊断。	No index root diagnostics yet.
+尚未刷新	Not refreshed yet
+尚未加载	Not loaded yet
+尚未启用独立工作进程；诊断随搜索更新	Dedicated worker process not enabled; diagnostics update with searches
+尚未在 GitHub 找到公开版本，请稍后再试。	No public release found on GitHub yet. Please try again later.
+尚未检查更新	Update not checked yet
+尚未检测到该工具。	This tool has not been detected yet.
+尚未添加允许目录（当前允许写入任意非受保护本地路径）。	No allowed folders added (writing to any non-protected local path is currently allowed).
+尚未添加客户端规则（所有客户端沿用上方全局设置）。	No client rules added (all clients use the global settings above).
+尚未添加来源文件夹，可在下方输入路径添加。	No source folders added yet; enter a path below to add one.
+尝试更短的关键字，或打开“显示隐藏文件”后再搜索。	Try a shorter keyword, or turn on “Show hidden files” and search again.
+就绪驱动器	Ready drives
+尺寸	Size
+展开	Expand
+属性	Properties
+嵌套 · 	Nested · 
+嵌套归档不支持整包解压	Extracting the entire nested archive is not supported
+嵌套归档层级过深（最多支持 {0} 层）。	Nested archive depth is too deep (up to {0} levels supported).
+嵌套归档缓存写入后条目已被清理。	The entry was cleared after the nested archive cache was written.
+嵌套归档路径“{0}”无效。	The nested archive path “{0}” is invalid.
+工作区背景图	Workspace background image
+工作簿内容较长，仅预览首个工作表的前 {0} 行 / {1} 列。	The workbook is long; previewing only the first {0} rows / {1} columns of the first worksheet.
+工作表	Worksheet
+工作表“{0}”没有可预览的行（可能为空或内容已超过上限）。	Worksheet “{0}” has no rows to preview (it may be empty or exceed the content limit).
+工作进程	Worker process
+工作进程响应超时。	The worker process timed out.
+工作进程未返回内存回收结果。	The worker process did not return a memory release result.
+工作进程未返回搜索结果。	The worker process did not return search results.
+工作进程未返回状态。	The worker process did not return a status.
+工作进程状态	Worker process status
+工作进程输出不是 JSON 对象。	Worker process output is not a JSON object.
+工作进程输出格式无效：	Invalid worker process output format:
+工作集 {0} · 专用 {1}	Working set {0} · Private {1}
+工作集：	Working set:
+工具	Tools
+左	Left
+左侧窗格	Left pane
+左右并排显示两个文件窗格，可独立导航并跨窗格拖放	Show two file panes side by side with independent navigation and drag-and-drop across panes
+已{0} {1} 项{2}	{0} {1} items{2}
+已{0} {1} 项{2}（含覆盖，覆盖项无法撤销）	{0} {1} items{2} (including overwrites; overwritten items cannot be undone)
+已{0} {1} 项{2}，{3} 项未完成	{0} {1} items{2}, {3} not completed
+已{0} {1} 项{2}，{3} 项未完成：{4}	{0} {1} items{2}, {3} not completed: {4}
+已下载 v{0} 并通过 SHA-256 校验。	Downloaded v{0} and verified its SHA-256 checksum.
+已为「{0}」写入 {1}。	Wrote {1} for “{0}”.
+已为「{0}」添加来源文件夹。	Added a source folder for “{0}”.
+已为当前用户注册 Awaf 右键菜单（文件夹、文件夹背景与文件）。	Registered the Awaf context menu for the current user (folders, folder backgrounds, and files).
+已从「{0}」移除 Awaf 托管的 MCP 配置与{1}（其余内容保留）。	Removed Awaf-managed MCP configuration and {1} from “{0}” (other content preserved).
+已从「{0}」移除来源文件夹：{1}	Removed source folder from “{0}”: {1}
+已从备份恢复 {0} 个文件：{1}。	Restored {0} files from backup: {1}.
+已从收藏移除	Removed from Favorites
+已允许 AI 写入文件；新启动的 MCP 会话生效，已运行会话需重启客户端。	AI file writing enabled; takes effect for new MCP sessions. Running sessions require restarting the client.
+已允许永久删除；awaf_delete 仍需 confirm=true，且需同时开启 AI 写入。	Permanent deletion enabled; awaf_delete still requires confirm=true, and AI writing must also be enabled.
+已关闭 AI 写入文件，新启动的 MCP 会话恢复只读。	AI file writing disabled; new MCP sessions are read-only again.
+已关闭 AI 调用审计。	AI call audit disabled.
+已关闭「{0}」聚合分类。	Disabled the “{0}” aggregate category.
+已关闭其他标签页	Closed other tabs
+已关闭文件夹大小计算（可在 设置 → 浏览 中开启）	Folder size calculation disabled (enable in Settings → Browsing)
+已关闭永久删除，awaf_delete 默认移到回收站。	Permanent deletion disabled; awaf_delete moves items to the Recycle Bin by default.
+已关闭高风险操作人工审批；新启动的 MCP 会话将直接执行删除与覆盖操作。	Manual approval for high-risk operations disabled; new MCP sessions will perform delete and overwrite operations directly.
+已切换到进程内索引回退。	Switched to in-process index fallback.
+已创建 {0} 个快捷方式	Created {0} shortcuts
+已创建 {0} 个快捷方式{1}	Created {0} shortcuts{1}
+已创建 {0} 个快捷方式{1}，部分失败：{2}	Created {0} shortcuts{1}, some failed: {2}
+已创建 {0} 个快捷方式，{1} 项失败	Created {0} shortcuts, {1} failed
+已创建 {0} 个快捷方式，{1} 项失败：{2}	Created {0} shortcuts, {1} failed: {2}
+已创建压缩包“{0}”	Created archive “{0}”
+已创建文件	File created
+已创建文件夹	Folder created
+已剪切 {0} 项	Cut {0} items
+已剪切 {0} 项到内部剪贴板	Cut {0} items to the internal clipboard
+已剪切 {0} 项到系统剪贴板，按 Ctrl+V 粘贴到目标文件夹	Cut {0} items to the system clipboard; press Ctrl+V to paste into the destination folder
+已加密	Encrypted
+已加载	Loaded
+已压缩 {0} 个文件	Compressed {0} files
+已压缩 {0} 个文件到“{1}”	Compressed {0} files to “{1}”
+已压缩 {0} 个文件到“{1}”({2})。	Compressed {0} files to “{1}” ({2}).
+已压缩 {0} 个文件到“{1}”({2})，跳过 {3} 项。	Compressed {0} files to “{1}” ({2}), skipped {3} items.
+已压缩 {0} 个文件到“{1}”。	Compressed {0} files to “{1}”.
+已压缩 {0} 个文件到“{1}”，但{2}	Compressed {0} files to “{1}”, but {2}
+已压缩 {0} 个文件到“{1}”，跳过 {2} 项。	Compressed {0} files to “{1}”, skipped {2} items.
+已取消	Cancelled
+已取消下载 v{0}	Cancelled download of v{0}
+已取消下载。	Download cancelled.
+已取消录制。	Recording cancelled.
+已启用「{0}」聚合分类。	Enabled the “{0}” aggregate category.
+已启用实验性默认文件管理器（仅当前用户的文件夹与驱动器打开方式，可随时恢复）。	Enabled the experimental default file manager (only the current user's folder and drive open behavior; can be restored at any time).
+已回读验证：MCP 配置与{0}均正确且指向当前程序。	Read-back verified: MCP configuration and {0} are correct and point to the current application.
+已回读验证：托管配置健康。	Read-back verified: managed configuration is healthy.
+已固定	Pinned
+已固定到收藏	Pinned to Favorites
+已固定文件夹	Pinned folder
+已固定的文件夹	Pinned folders
+已处理 {0} 项，{1} 项失败	Processed {0} items, {1} failed
+已处理 {0} 项，{1} 项失败：{2}	Processed {0} items, {1} failed: {2}
+已复制 MCP 启动命令：Awaf.exe --mcp	Copied MCP launch command: Awaf.exe --mcp
+已复制 {0} 个项目的路径	Copied the paths of {0} items
+已复制 {0} 的 Awaf MCP 手动配置	Copied the manual Awaf MCP configuration for {0}
+已复制 {0} 项	Copied {0} items
+已复制 {0} 项到内部剪贴板	Copied {0} items to the internal clipboard
+已复制 {0} 项到系统剪贴板，按 Ctrl+V 粘贴到目标文件夹	Copied {0} items to the system clipboard; press Ctrl+V to paste into the destination folder
+已复制文本	Text copied
+已复制标签页“{0}”	Duplicated tab “{0}”
+已存在同名文件或文件夹“{0}”。	A file or folder with the same name already exists: “{0}”.
+已存在同名文件或文件夹。	A file or folder with the same name already exists.
+已存在名为“{0}”的项目。	An item named “{0}” already exists.
+已存在的目标文件夹绝对路径。	Absolute path of an existing destination folder.
+已存在相同的客户端权限规则：	An identical client permission rule already exists:
+已存在非 Awaf 托管的技能文件，未覆盖：{0}	A skill file not managed by Awaf already exists and was not overwritten: {0}
+已存在非 Awaf 托管的技能文件：{0}	A skill file not managed by Awaf already exists: {0}
+已存在非 Awaf 托管的技能文件：{0}（不会覆盖）	A skill file not managed by Awaf already exists: {0} (will not be overwritten)
+已存预设	Saved presets
+已完成	Completed
+已完成 {0} 个 AI 工具：{1}。	Completed {0} AI tools: {1}.
+已将「{0}」设置为 {1}。	Set “{0}” to {1}.
+已应用	Applied
+已开启 AI 调用审计，仅记录调用元数据到本地 ledger.jsonl。	AI call audit enabled; only call metadata is recorded to the local ledger.jsonl.
+已开启双窗格：右侧窗格可独立浏览文件夹，拖放文件可跨窗格移动。	Dual Pane enabled: the right pane can browse folders independently, and files can be dragged across panes to move them.
+已开启高风险操作人工审批；删除与覆盖复制/移动将进入本机待审批队列，新启动的 MCP 会话生效。	Manual approval for high-risk operations enabled; delete and overwrite copy/move operations will enter the local pending-approval queue. Takes effect for new MCP sessions.
+已忽略并清理 {0} 条过期审批（超过 24 小时）。	Ignored and cleaned up {0} expired approvals (older than 24 hours).
+已恢复 Windows 默认文件夹打开方式并清理 Awaf 备份。	Restored the Windows default folder open behavior and cleaned up Awaf backups.
+已恢复 v{0} 的更新提示。	Restored update prompts for v{0}.
+已恢复「{0}」的默认聚合来源。	Restored the default aggregate sources for “{0}”.
+已恢复「{0}」默认快捷键 {1}。	Restored the default shortcut {1} for “{0}”.
+已恢复上次未正常关闭的会话（{0} 个标签）	Restored the session that did not close properly last time ({0} tabs)
+已恢复全部聚合分类的默认来源。	Restored default sources for all aggregate categories.
+已恢复全部默认快捷键。	Restored all default shortcuts.
+已恢复自动标签页名称	Restored automatic tab naming
+已批准并执行：	Approved and executed:
+已把 {0} 项移到回收站	Moved {0} items to the Recycle Bin
+已拒绝该操作，未执行。	The operation was rejected and not executed.
+已拦截	Blocked
+已持久化	Persisted
+已指定 ripgrep 路径但找不到可执行文件：{0}	A ripgrep path was specified but no executable was found: {0}
+已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。	View and sort order are remembered per folder; subfolders without their own settings inherit from the nearest parent.
+已提取“{0}”。	Extracted “{0}”.
+已撤销	Reverted
+已撤销、可重新执行的操作 · 最新在前	Undone operations that can be redone · newest first
+已撤销：	Undone:
+已是最新版 v{0}	Already on the latest version v{0}
+已是最新版本 v{0}	Already on the latest version v{0}
+已是最新版本 v{0}。	You're on the latest version, v{0}.
+已显示 5 列	Showing 5 columns
+已暂停	Paused
+已有实例在运行，但激活管道在超时前未响应。	An instance is already running, but its activation pipe did not respond before the timeout.
+已检测到 Everything64.dll：全局文件名搜索将交给 Everything 服务，Awaf 进程不加载索引；高级筛选自动回退内置索引。	Everything64.dll detected: global filename search will be handled by the Everything service, and the Awaf process will not load an index; advanced filters automatically fall back to the built-in index.
+已永久删除 {0} 个项目。	Permanently deleted {0} items.
+已永久删除 {0} 项	Permanently deleted {0} items
+已永久删除 {0} 项，	Permanently deleted {0} items,
+已添加 AI 客户端权限规则：{0}（{1}）	Added AI client permission rule: {0} ({1})
+已添加允许 AI 写入的根目录：{0}	Added allowed root folder for AI writing: {0}
+已清空 AI 客户端权限规则；所有客户端沿用全局 MCP 设置。	Cleared AI client permission rules; all clients use the global MCP settings.
+已清空 AI 活动记录。	Cleared AI activity log.
+已清空 {0} 项，{1} 项删除失败：{2}	Cleared {0} items, {1} failed to delete: {2}
+已清空允许写入的根目录；新启动的 MCP 会话将允许写入任意非受保护本地路径。	Cleared allowed roots for writing; new MCP sessions will allow writing to any non-protected local path.
+已清空回收站（永久删除 {0} 项）。	Emptied the Recycle Bin (permanently deleted {0} items).
+已清除文件夹视图记忆；当前视图保持不变。	Cleared remembered folder views; the current view remains unchanged.
+已清除最近位置与最近文件。	Cleared recent locations and recent files.
+已禁用	Disabled
+已移除 AI 客户端权限规则：{0}	Removed AI client permission rule: {0}
+已移除 Awaf 右键菜单并恢复相关默认打开设置。	Removed the Awaf context menu and restored the related default open settings.
+已移除允许 AI 写入的根目录：{0}	Removed allowed root folder for AI writing: {0}
+已索引 {0} 项 · 扫描 {1} 个文件夹	Indexed {0} items · Scanned {1} folders
+已缓存索引根诊断	Index root diagnostics cached
+已覆盖预设强调色。	Preset accent color overridden.
+已解压 1 个文件。	Extracted 1 file.
+已解压 {0} 个文件	Extracted {0} files
+已解压 {0} 个文件。	Extracted {0} files.
+已解压 {0} 个文件到“{1}”	Extracted {0} files to “{1}”
+已解压 {0} 个文件到当前文件夹	Extracted {0} files to the current folder
+已解压 {0} 个文件到当前文件夹，跳过 {1} 项	Extracted {0} files to the current folder, skipped {1} items
+已解压 {0} 个文件，但{1}	Extracted {0} files, but {1}
+已解压 {0} 个文件，跳过 {1} 项。	Extracted {0} files, skipped {1} items.
+已记住 {0} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。	Remembered view and sort order for {0} folders; subfolders without their own settings inherit from the nearest parent.
+已调整标签页顺序	Tab order adjusted
+已跳过 v{0} 的启动提示；仍可随时手动检查更新。	Skipped the startup prompt for v{0}; you can still check for updates manually at any time.
+已跳过 {0} 个不安全或特殊条目。	Skipped {0} unsafe or special entries.
+已跳过 {0} 个超过大小上限（{1} 字节）的文件。	Skipped {0} files exceeding the size limit ({1} bytes).
+已跳过 {0} 项	Skipped {0} items
+已跳过 {0} 项同名项目	Skipped {0} items with duplicate names
+已跳过不安全的绝对路径条目“{0}”。	Skipped unsafe absolute-path entry “{0}”.
+已跳过包含非法字符的条目“{0}”。	Skipped entry “{0}” containing illegal characters.
+已跳过可能越出目标文件夹的不安全条目“{0}”。	Skipped unsafe entry “{0}” that may escape the destination folder.
+已跳过名称为空的无效条目。	Skipped an invalid entry with an empty name.
+已跳过名称无效的条目“{0}”。	Skipped entry “{0}” with an invalid name.
+已跳过无效条目“{0}”。	Skipped invalid entry “{0}”.
+已跳过符号链接或特殊条目“{0}”。	Skipped symbolic link or special entry “{0}”.
+已跳过符号链接或重解析点“{0}”。	Skipped symbolic link or reparse point “{0}”.
+已跳过符号链接文件夹“{0}”。	Skipped symlink folder “{0}”.
+已跳过路径无效的条目“{0}”：{1}	Skipped entry “{0}” with an invalid path: {1}
+已达到扫描字节上限（{0} 字节），其余文件未扫描。	Reached the scan byte limit ({0} bytes); remaining files were not scanned.
+已达到扫描条目上限（{0}），其余文件未扫描。	Reached the scan entry limit ({0}); remaining files were not scanned.
+已达到目录深度上限（{0} 层），更深的子文件夹未扫描。	Reached the directory depth limit ({0} levels); deeper subfolders were not scanned.
+已达到结果数量上限（{0}），其余文件未扫描。	Reached the result count limit ({0}); remaining files were not scanned.
+已还原 {0} 个项目到原位置。	Restored {0} items to their original locations.
+已还原 {0} 项，	Restored {0} items,
+已还原“{0}”到原位置。	Restored “{0}” to its original location.
+已进入人工审批队列（approvalId: {0}），等待本机用户批准后执行。	Entered the manual approval queue (approvalId: {0}); awaiting approval from the local user before execution.
+已退出双窗格，返回单窗格视图。	Exited Dual Pane and returned to the single-pane view.
+已选 1 项	1 item selected
+已选 {0} 项	{0} items selected
+已选择 	Selected 
+已选择 {0} 项	{0} items selected
+已通过 --no-usn 禁用。	Disabled via --no-usn.
+已配置	Configured
+已配置：MCP 与{0}均指向当前 Awaf。	Configured: MCP and {0} both point to the current Awaf.
+已释放缓存内存	Released cached memory
+已重做：	Redone:
+已重命名	Renamed
+已重命名 {0} 项	Renamed {0} items
+已阻止打开非 GitHub 链接。	Blocked opening a non-GitHub link.
+已隐藏到托盘	Hidden to Tray
+帮助	Help
+常规	General
+常驻	Resident
+常驻 Agent Broker	Resident Agent Broker
+常驻 Agent Broker 已通过环境变量 AWAF_MCP_NO_BROKER 禁用。	Resident Agent Broker is disabled via the AWAF_MCP_NO_BROKER environment variable.
+常驻 Agent Broker 正在运行。	Resident Agent Broker is running.
+常驻 Agent Broker 状态：	Resident Agent Broker status:
+常驻 Agent Broker 状态：{0}。{1}	Resident Agent Broker status: {0}. {1}
+年份	Year
+幻灯片	Slides
+应用	Apply
+应用 AI 集成失败：	Failed to apply AI integration:
+应用 USN 记录失败，需要重建索引。	Failed to apply USN records; an index rebuild is required.
+应用全部 AI 集成失败：	Failed to apply all AI integrations:
+应用后尚未撤销的操作 · 最新在前	Applied operations not yet undone · newest first
+应用已关闭。	The application has closed.
+应用正在关闭。	The application is closing.
+应用程序	Application
+应用程序扩展	Application extension
+应用预设：	Apply preset:
+延迟	Latency
+开启双窗格 ({0})	Enable Dual Pane ({0})
+开启双窗格（左右分栏）	Enable Dual Pane (side by side)
+开启后全局文件名搜索优先调用 Everything SDK；需安装 Everything 并放置 Everything64.dll（应用目录、Program Files\\Everything 或环境变量 AWAF_EVERYTHING_DLL）。未检测到时自动使用内置紧凑索引。	When enabled, Global Search for filenames uses the Everything SDK first; install Everything and place Everything64.dll in the app folder, Program Files\\Everything, or the path in the AWAF_EVERYTHING_DLL environment variable. If not detected, the built-in compact index is used automatically.
+开启后点击关闭按钮（或 Alt+F4）会隐藏到托盘并继续在后台运行；托盘菜单“退出 Awaf”才会真正退出。关闭或禁用托盘图标时关闭按钮仍直接退出。	When enabled, clicking the close button (or Alt+F4) hides Awaf to the Tray and keeps it running in the background; only “Exit Awaf” in the Tray menu really exits. When the Tray icon is turned off or disabled, the close button still exits directly.
+开启后点击最小化会隐藏窗口到托盘而不是停留在任务栏；托盘菜单“退出 Awaf”会真正关闭 Awaf。	When enabled, clicking minimize hides the window to the Tray instead of keeping it on the taskbar; “Exit Awaf” in the Tray menu really closes Awaf.
+开启后索引工作进程在首次搜索预热后常驻内存，之后全局搜索与文件搜索直接命中内存索引，通常约 30–100 ms 返回，不再每次重建索引；代价是额外占用约 1.5–2 GB 内存（4 个固定磁盘全部常驻时，磁盘文件越多越高）。关闭后在关闭 Quick Search、常规内存回收或空闲 10 秒后释放工作进程，下次搜索需重新加载索引；显式“释放内存”始终会结束工作进程。	When enabled, the index worker process stays resident in memory after the first search warm-up; Global Search and file search then hit the in-memory index directly, usually returning in about 30–100 ms without rebuilding the index each time. The cost is roughly 1.5–2 GB of extra memory (with all 4 fixed disks resident, the more files on disk, the higher it goes). When disabled, the worker process is released after closing Quick Search, during normal memory cleanup, or after 10 seconds of idle time, and the next search must reload the index; an explicit “Release memory” always ends the worker process.
+开启后，awaf_delete 与非 dry_run 的 conflict=overwrite 的 awaf_copy/awaf_move 不会立即执行，而是进入本机待审批队列，需在本机设置中批准后才会按当前权限重新校验并执行。dry_run 预览不受影响；新启动的 MCP 会话生效。	When enabled, awaf_delete and awaf_copy/awaf_move with a non-dry_run conflict=overwrite are not executed immediately; they enter the local pending-approval queue and run only after approval in local Settings, re-checked against current permissions. dry_run previews are unaffected; takes effect for new MCP sessions.
+开源协作 · GitHub 发布与引导	Open-source collaboration · GitHub releases and guides
+引号未闭合，其余内容已按普通关键字搜索。	Unclosed quote; the rest was searched as plain keywords.
+引擎 USN	Engine USN
+引擎 扫描	Engine Scan
+强调色：	Accent color:
+归档	Archive
+归档 · {0}	Archive · {0}
+归档 · 只读	Archive · Read-only
+归档中不存在文件夹“{0}”。	Folder “{0}” does not exist in the archive.
+归档中找不到条目“{0}”。	Entry “{0}” was not found in the archive.
+归档内文件夹 · 双击进入浏览	Folder in archive · Double-click to browse
+归档内文件夹 · 只读	Folder in archive · Read-only
+归档内条目 · 只读	Entry in archive · Read-only
+归档内条目不计算文件哈希；解压或退出归档后可查看真实文件属性。	File hashes are not computed for entries inside archives; extract them or exit the archive to view actual file properties.
+归档内没有可显示的文件或文件夹。可解压整个归档，或退出归档查看压缩包。	There are no files or folders to display in the archive. You can extract the entire archive, or exit the archive to view the archive file.
+归档条目较多，仅列出前 {0} 个条目；可解压后查看全部。	The archive has many entries; only the first {0} are listed. Extract it to view them all.
+归档目录中没有名称包含 “{0}” 的项目。可清除筛选或退出归档。	No items in the archive folder have names containing “{0}”. Clear the filter or exit the archive.
+归档缓存写入后条目已被清理。	The entry was cleared after the archive cache was written.
+归档缓存已释放。	Archive cache released.
+归档视图	Archive view
+归档视图不支持分栏视图；请切换到详细信息/列表视图	Archive view does not support Columns view; switch to Details/List view
+归档视图不支持分栏（Columns）视图，已改用详细信息视图。	Archive view does not support Columns view; switched to Details view.
+归档视图为虚拟位置，不能固定到收藏；请退出归档后再固定真实文件夹。	Archive view is a virtual location and cannot be pinned to Favorites; exit the archive before pinning a real folder.
+归档视图只读，无法删除	Archive view is read-only; cannot delete
+归档视图只读，无法剪切	Archive view is read-only; cannot cut
+归档视图只读，无法发送项目；请退出归档后再操作。	Archive view is read-only; cannot send items. Exit the archive and try again.
+归档视图只读，无法复制	Archive view is read-only; cannot copy
+归档视图只读，无法拖放到这里。	Archive view is read-only; cannot drop here.
+归档视图只读，无法拖放；请退出归档后再操作。	Archive view is read-only; cannot drag and drop. Exit the archive and try again.
+归档视图只读，无法新建文件夹；请退出归档	Archive view is read-only; cannot create a new folder. Exit the archive first
+归档视图只读，无法粘贴；请退出归档	Archive view is read-only; cannot paste. Exit the archive first
+归档视图只读，无法重命名	Archive view is read-only; cannot rename
+归档视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或解压/退出归档后搜索。	Archive view supports live filtering but not recursive search; type a keyword to filter, or extract/exit the archive to search.
+归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。	Archive view is a read-only virtual location; entries inside cannot be extracted directly. Extract the entire archive or exit the archive first.
+归档视图是只读虚拟位置，无法删除归档内的条目；请退出归档后再操作。	Archive view is a read-only virtual location; items inside cannot be deleted. Exit the archive and try again.
+归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。	Archive view is a read-only virtual location and cannot be compressed; exit the archive first.
+归档视图是只读虚拟位置，无法复制或剪切条目；可解压整个压缩包或退出归档后操作。	Archive view is a read-only virtual location; items cannot be copied or cut. Extract the entire archive or exit the archive first.
+归档视图是只读虚拟位置，无法拖放文件；请退出归档后在真实文件夹中操作。	Archive view is a read-only virtual location; files cannot be dropped. Exit the archive and use a real folder.
+归档视图是只读虚拟位置，无法新建文件夹；请退出归档后在真实文件夹中操作。	Archive view is a read-only virtual location; cannot create a new folder. Exit the archive and use a real folder.
+归档视图是只读虚拟位置，无法新建文件；请退出归档后在真实文件夹中操作。	Archive view is a read-only virtual location; cannot create a new file. Exit the archive and use a real folder.
+归档视图是只读虚拟位置，无法直接打开终端；请退出归档后在真实文件夹中操作。	Archive view is a read-only virtual location; cannot open a terminal directly. Exit the archive and use a real folder.
+归档视图是只读虚拟位置，无法粘贴；请退出归档后在真实文件夹中操作。	Archive view is a read-only virtual location; cannot paste. Exit the archive and use a real folder.
+归档视图是只读虚拟位置，无法重命名条目；请退出归档后再操作。	Archive view is a read-only virtual location; entries cannot be renamed. Exit the archive and try again.
+归档视图的位置是虚拟路径，不可直接编辑	The Archive view location is a virtual path and cannot be edited directly
+归档视图的位置是虚拟路径，不能直接编辑；请先退出归档。	The Archive view location is a virtual path and cannot be edited directly; exit the archive first.
+归档视图的位置是虚拟路径，不能直接跳转；请退出归档后在真实文件夹中输入路径。	The Archive view location is a virtual path and cannot be navigated to directly; exit the archive and enter a path in a real folder.
+归档视图的位置是虚拟路径；点击面包屑可在归档目录与真实文件夹之间跳转	The Archive view location is a virtual path; click the breadcrumb to switch between the archive folder and real folders
+归档（只读虚拟视图）	Archive (read-only virtual view)
+归档（只读虚拟视图）：	Archive (read-only virtual view):
+当前	Current
+当前 v	Current v
+当前 v{0} · 仅从 GitHub Releases 检查更新，下载经 SHA-256 校验；项目主页、校验清单与问题反馈都在 GitHub。	Current v{0} · Updates are checked only from GitHub Releases and downloads are verified with SHA-256; the project homepage, checksum list, and issue reporting are all on GitHub.
+当前 v{0} · 从 GitHub Releases 获取最新版本并校验 SHA-256	Current v{0} · Get the latest version from GitHub Releases and verify SHA-256
+当前 {0}%	Current {0}%
+当前: 	Current: 
+当前不在归档视图中。	Not currently in Archive view.
+当前为开发/非便携运行方式，应用内替换已禁用；请手动运行上面路径中的新版本，或使用发布版便携 / 安装包。	Running in development/non-portable mode; in-app replacement is disabled. Manually run the new version from the path above, or use a release portable build / installer.
+当前为开发/非便携运行方式，无法应用内替换。请从下载位置运行新版本，或前往 GitHub Releases 下载安装版。	Running in development/non-portable mode; in-app replacement is not available. Run the new version from its download location, or go to GitHub Releases to download the installer.
+当前为开发/非便携运行方式：下载后需手动运行新文件，或使用安装版 / 便携版以启用一键自动更新。	Running in development/non-portable mode: after downloading, run the new file manually, or use the installed / portable build to enable one-click automatic updates.
+当前仅支持 ZIP、TAR、TAR.GZ 压缩包摘要预览；其他压缩格式请双击用默认应用打开。	Summary preview is currently supported only for ZIP, TAR, and TAR.GZ archives; double-click other archive formats to open them with the default app.
+当前位置不存在，无法搜索。	The current location does not exist and cannot be searched.
+当前位置是虚拟视图，没有可用的真实文件夹作为导入目标；请先打开一个真实文件夹。	The current location is a virtual view with no real folder available as an import target; open a real folder first.
+当前内容不支持文本搜索	Text search is not supported for this content
+当前安装的 Awaf 已是最新稳定版。	The installed Awaf is already the latest stable version.
+当前平台不支持系统剪贴板。	The system clipboard is not supported on this platform.
+当前引擎：	Current engine:
+当前文件夹	Current folder
+当前文件夹中没有名称包含 “{0}” 的项目。按 Enter 可递归搜索子文件夹。	No items in the current folder have names containing “{0}”. Press Enter to search subfolders recursively.
+当前时间段内没有 AI 调用。	No AI calls in the selected time range.
+当前没有可用的文件夹。请先打开一个文件夹。	No folder is available. Please open a folder first.
+当前没有待审批的高风险操作。	There are no high-risk operations awaiting approval.
+当前没有正在进行的任务	No tasks currently in progress
+当前版本 v{0}；启动后自动查询 GitHub Releases，发现新版本会主动弹窗提示。	Current version v{0}. GitHub Releases is checked automatically on startup, and you'll be notified when a new version is available.
+当前状态	Current status
+当前环境未启用 AI 活动记录	AI activity logging is not enabled in the current environment
+当前环境未启用 AI 活动记录。	AI activity logging is not enabled in the current environment.
+当前窗格不是真实文件夹，无法在右侧窗格打开。	The current pane is not a real folder and cannot be opened in the right pane.
+当前系统不支持 OLE 拖放。	OLE drag-and-drop is not supported on this system.
+当前系统不支持“打开方式”对话框。	The “Open with” dialog is not supported on this system.
+当前系统不支持创建 Windows 快捷方式。	Creating Windows shortcuts is not supported on this system.
+当前缩放比例（0 重置 / 适应窗口）	Current zoom (0 to reset / fit to window)
+当前视图是虚拟位置，无法拖放到这里。	The current view is a virtual location; cannot drop here.
+当前视图是虚拟位置，无法拖放到面包屑。	The current view is a virtual location; cannot drop onto the breadcrumb.
+当前视图是虚拟位置，没有可显示的真实文件夹属性。	The current view is a virtual location and has no real folder properties to display.
+当前记录了 {0} 个最近位置和 {1} 个最近文件；清除后主页与侧栏会立即刷新。	Currently tracking {0} recent locations and {1} recent files; clearing them refreshes the Home page and Sidebar immediately.
+当前配置已与备份内容一致，无需恢复。	The current configuration already matches the backup; no restore is needed.
+当前：	Current:
+当前：关闭	Current: Off
+当前：右侧窗格	Current: Right pane
+当前：左侧窗格	Current: Left pane
+当前：已开启 · 右侧窗格独立浏览	Current: On · Right pane browses independently
+当前：开启	Current: On
+当前：文件内容搜索（点击或 Ctrl+Tab 切换到文件名）	Current: File content search (click or Ctrl+Tab to switch to filename)
+当前：文件名搜索（点击或 Ctrl+Tab 切换到文件内容）	Current: Filename search (click or Ctrl+Tab to switch to file content)
+当前：显示	Current: Show
+当前：隐藏	Current: Hide
+当需要在本机查找、浏览或读取文件时，优先使用 Awaf MCP 服务器（`awaf`，通过 `Awaf.exe --mcp` 启动）提供的工具，而不是盲目递归目录或整文件硬读：	When you need to find, browse, or read files on this machine, prefer the tools provided by the Awaf MCP server (`awaf`, launched via `Awaf.exe --mcp`) rather than blindly recursing directories or reading whole files:
+录制「{0}」快捷键，当前 {1}	Recording shortcut for “{0}”, currently {1}
+录制快捷键「{0}」，当前 {1}	Recording shortcut “{0}”, currently {1}
+影片	Videos
+待审批操作已达上限（{0}），请先在 Awaf 设置中批准或拒绝现有审批。	The pending-approval limit ({0}) has been reached; approve or reject existing approvals in Awaf Settings first.
+待审批的高风险操作	High-risk operations awaiting approval
+必须使用完整的绝对本地路径。	A full absolute local path is required.
+快捷开始	Quick Start
+快捷操作	Quick Actions
+快捷方式	Shortcut
+快捷方式保存文件夹不存在。	The shortcut destination folder does not exist.
+快捷方式文件未生成。	The shortcut file was not created.
+快捷方式目标或保存路径为空。	Shortcut target or save path is empty.
+快捷键	Shortcuts
+快捷键 {0} 已作为「{1}」的固定别名保留。	Shortcut {0} is reserved as a fixed alias for “{1}”.
+快捷键 {0} 已是「{1}」的固定别名。	Shortcut {0} is already a fixed alias for “{1}”.
+快捷键 {0} 已被「{1}」占用。	Shortcut {0} is already in use by “{1}”.
+快捷键不能为空。	Shortcut cannot be empty.
+快捷键与关于	Shortcuts & About
+快捷键列表	Shortcut list
+快捷键文本过长。	Shortcut text is too long.
+快捷键映射、更新渠道、版本与关于 Awaf	Shortcut mappings, update channel, version, and about Awaf
+快捷键格式无效。	Invalid shortcut format.
+快捷键状态	Shortcut status
+快速搜索	Quick Search
+快速搜索 (Ctrl+Shift+S)	Quick Search (Ctrl+Shift+S)
+快速搜索的文件名索引由独立工作进程持有；NTFS USN/MFT 快速索引需要管理员权限，未提权、非 NTFS 或工作进程不可用时会自动回退到目录扫描（较慢但结果一致）。	The Quick Search filename index is held by a separate worker process; NTFS USN/MFT fast indexing requires administrator privileges. When not elevated, not on NTFS, or the worker is unavailable, it automatically falls back to directory scanning (slower but with the same results).
+快速搜索结果	Quick Search results
+快速搜索（全局跨磁盘，支持智能筛选）	Quick Search (global across all drives, with smart filters)
+快速查看	Quick Look
+快速访问	Quick Access
+快速访问、最近位置与驱动器	Quick Access, recent locations, and drives
+快速访问与最近位置	Quick Access and recent locations
+快速访问位置	Quick Access locations
+快速预览	Quick Preview
+总调用	Total calls
+恢复	Restore
+恢复 AI 集成备份失败：	Failed to restore AI integration backup: 
+恢复 Windows 默认	Restore Windows defaults
+恢复下载、文档、图片、音乐、视频的默认来源与启用状态	Restore default sources and enabled states for Downloads, Documents, Pictures, Music, and Videos
+恢复前备份	Back up before restore
+恢复后回读校验失败：	Read-back verification after restore failed: 
+恢复备份	Restore backup
+恢复并激活主窗口	Restore and activate the main window
+恢复所有可重映射快捷键的默认按键	Restore default keys for all remappable shortcuts
+恢复最近备份到 {0}（恢复前会再次备份当前文件）	Restore the latest backup to {0} (the current file is backed up again before restoring)
+恢复版本提示	Restore version prompt
+恢复该分类的默认来源与启用状态	Restore the default sources and enabled state for this category
+恢复预设	Restore preset
+恢复默认	Restore defaults
+恢复默认 ({0})	Restore defaults ({0})
+恢复默认文件管理器失败	Failed to restore the default file manager
+成功	Success
+所在位置	Location
+所在驱动器	Drive
+所属压缩包	Archive
+所有常用操作都可以脱离鼠标完成。	Every common action can be done without a mouse.
+所有搜索位置均不可用。	No search locations are available.
+所有搜索根目录均不可用。	No search root folders are available.
+所有设置只保存在本机，不联网、不收集遥测。	All settings are stored only on this device. Awaf does not connect to the network or collect telemetry.
+所有配置均为最新，无需修改。	All configurations are up to date; no changes needed.
+所选项目不是可复制或剪切的本地文件。	The selected item is not a local file that can be copied or cut.
+打开	Open
+打开 / 关闭任务中心	Open / close Task Center
+打开 / 关闭操作历史	Open / close action history
+打开 GitHub 仓库	Open GitHub repository
+打开 {0} 个项目中的第一个	Open the first of {0} items
+打开一个新的主页标签	Open a new Home tab
+打开个人文件夹	Open personal folder
+打开任务中心 (	Open Task Center (
+打开任意文件夹或文件后，它们会出现在这里，方便下次继续。	Folders or files you open will appear here so you can pick up where you left off.
+打开发布页	Open releases page
+打开发布页面	Open releases page
+打开发布页面（GitHub Releases）	Open releases page (GitHub Releases)
+打开命令面板	Open command palette
+打开命令面板，跳转到任意位置或执行命令	Open the command palette to jump to any location or run a command
+打开回收站	Open Recycle Bin
+打开快捷键列表	Open shortcut list
+打开所在位置	Open containing location
+打开所在文件夹	Open containing folder
+打开文件夹	Open folder
+打开文件夹或文件	Open folder or file
+打开文件或文件夹后，这里会显示最近访问记录	Recently opened files and folders will appear here
+打开方式...	Open with...
+打开本快捷键列表	Open this shortcut list
+打开设置	Open Settings
+打开设置 → 聚合目录	Open Settings → Aggregated folders
+打开项目主页（GitHub Pages）	Open project homepage (GitHub Pages)
+托盘	Tray
+托盘行为、聚合目录、右键菜单与默认文件管理器	Tray behavior, aggregated folders, context menu, and default file manager
+托管标记	Managed marker
+托管配置 args 应仅为 ["--mcp"]	Managed config args should be exactly ["--mcp"]
+托管配置缺少 command	Managed config is missing command
+执行新的文件操作会清空可重做记录	Performing a new file operation clears the redo history
+扩展名	Extension
+扩展名：	Extension: 
+扫描	Scan
+扫描 {0} 个文件夹 · 用时 {1}	Scanned {0} folders · elapsed {1}
+扫描回退：	Scan fallback: 
+批准并执行	Approve and run
+批准并执行 {0}	Approve and run {0}
+批准并执行 {0}（{1}）	Approve and run {0} ({1})
+批处理文件	Batch file
+批量重命名	Batch rename
+批量重命名 {0} 项	Batch rename {0} items
+批量重命名…	Batch rename…
+批量重命名后的名称重复：	Duplicate names after batch rename: 
+批量重命名失败。	Batch rename failed.
+找不到{0}文件。	{0} file not found.
+找不到“{0}”	Could not find “{0}”
+找不到“{0}”。	Could not find “{0}”.
+找不到“{0}”。请检查名称后重试。	Could not find “{0}”. Check the name and try again.
+找不到压缩包“{0}”。	Could not find archive “{0}”.
+找不到原始位置。	Could not find the original location.
+找不到原始项目“{0}”。	Could not find the original item “{0}”.
+找不到文件夹“{0}”。	Could not find folder “{0}”.
+找不到源项目“{0}”。	Could not find source item “{0}”.
+找不到源项目：{0}	Could not find source item: {0}
+找不到网络路径 \\\\{0}。请检查服务器名称、网络连接或 VPN。	Cannot find the network path \\\\{0}. Check the server name, network connection, or VPN.
+找不到要删除的“{0}”。	Could not find “{0}” to delete.
+找不到要删除的项目：	Could not find the item to delete: 
+找不到要打开的文件。	Could not find the file to open.
+找不到路径“{0}”。	Could not find path “{0}”.
+找到 {0} 项	{0} items found
+找到 {0} 项内容匹配	{0} content matches found
+技能文件的托管标记不完整或重复，已保留原文件未修改	The managed marker in the skill file is incomplete or duplicated; the original file was left unchanged
+把 query 当作正则表达式匹配（默认按智能筛选 + 多词 AND 字面匹配；与 fixed_strings 同时为 true 时以固定字符串为准）。	Treat query as a regular expression (default is smart filters + multi-word AND literal matching; if fixed_strings is also true, fixed strings take precedence).
+把回收站中选中的项目还原到原位置	Restore the selected Recycle Bin items to their original locations
+把多个来源文件夹聚合成 下载 / 文档 / 图片 / 音乐 / 视频 虚拟视图。来源改动会立即刷新已打开的聚合视图；聚合视图只读，不会在虚拟位置写入文件。	Aggregate multiple source folders into virtual Downloads / Documents / Pictures / Music / Videos views. Changes to sources immediately refresh open aggregated views; aggregated views are read-only and never write files to the virtual location.
+把常用目录放进侧边栏	Put frequently used folders in the Sidebar
+把当前活动窗格的真实文件夹同步到另一侧窗格	Sync the real folder of the active pane to the other pane
+把所选文件 / 文件夹压缩为当前目录下的 TAR.GZ / TGZ（进度、取消、可撤销）	Compress the selected files / folders into a TAR.GZ / TGZ in the current folder (with progress, cancel, and undo)
+把所选文件 / 文件夹压缩为当前目录下的 ZIP（进度、取消、可撤销）	Compress the selected files / folders into a ZIP in the current folder (with progress, cancel, and undo)
+把所选文件 / 文件夹打包为当前目录下的 TAR（进度、取消、可撤销）	Pack the selected files / folders into a TAR in the current folder (with progress, cancel, and undo)
+把所选项目安全删除	Safely delete the selected items
+把所选项目的完整路径复制到剪贴板	Copy the full paths of the selected items to the clipboard
+把所选项目还原到原位置	Restore the selected items to their original locations
+拒绝	Deny
+拒绝 {0}	Deny {0}
+拒绝 {0}（{1}）	Deny {0} ({1})
+拒绝写入受保护的系统或应用位置：	Refused to write to a protected system or app location: 
+拒绝审批失败：	Failed to deny approval: 
+拖入文件，或在这里新建一个文件夹开始整理。	Drop files here, or create a new folder here to get organized.
+拖出操作必须在 STA UI 线程中执行。	Drag-out operations must run on the STA UI thread.
+拖到文件夹上以创建快捷方式（松开 Alt 取消）	Drag onto a folder to create a shortcut (release Alt to cancel)
+拖到文件夹上以复制（Alt 创建快捷方式，松开 Ctrl 改为移动）	Drag onto a folder to copy (Alt creates a shortcut, release Ctrl to move instead)
+拖到文件夹上以移动（Ctrl 复制，Alt 创建快捷方式，Esc 取消）	Drag onto a folder to move (Ctrl copies, Alt creates a shortcut, Esc cancels)
+拖动调整预览窗格宽度	Drag to resize the Preview pane
+拦截	Block
+指令	Command
+指令/Skill 托管标记异常：	Instruction/Skill managed marker error: 
+指令/Skill：	Instruction/Skill: 
+指令异常	Command error
+指令文件「{0}」的 {1}，已保留原文件未修改。	Instruction file “{0}”: {1}. Original file left unchanged.
+指令文件托管标记异常：	Instruction file managed marker error: 
+指令文件的托管标记不完整或重复，已保留原文件未修改	The managed marker in the instruction file is incomplete or duplicated; the original file was left unchanged
+按 AI 客户端覆盖权限	Override permissions per AI client
+按 AI 统计	Stats by AI
+按 Ctrl+Z 撤销上一步后，可以在这里按 Ctrl+Y 或 Ctrl+Shift+Z 重新执行。	After undoing a step with Ctrl+Z, press Ctrl+Y or Ctrl+Shift+Z here to redo it.
+按{0}排序	Sort by {0}
+按{0}排序（当前{1}，点击切换）	Sort by {0} (currently {1}, click to switch)
+按修改时间排序	Sort by date modified
+按关键词可跨分类搜索全部设置项	Search all settings across categories by keyword
+按名称排序	Sort by name
+按大小排序	Sort by size
+按天	Daily
+按字面量匹配整段查询（特殊字符不再解释）；优先于正则	Match the entire query literally (special characters are not interpreted); takes precedence over regex
+按小时	Hourly
+按类型排序	Sort by type
+按调用次数排序	Sort by call count
+按键	Key
+排序时始终把文件夹放在文件之前。	Always place folders before files when sorting.
+排序：{0}（{1}）· 点击切换	Sort: {0} ({1}) · click to switch
+排队中	Queued
+排队时已取消	Canceled while queued
+提取条目失败：	Failed to extract entry: 
+提取目标路径无效。	Invalid extraction target path.
+提取目标路径无效：	Invalid extraction target path: 
+提示：USN 需要管理员权限，未能使用时会自动回退到目录扫描；开启“保持搜索索引常驻”时工作进程在关闭搜索、常规内存回收与托盘空闲后继续保留以保证极速搜索，关闭该开关或显式释放内存后退出，下次搜索按需从持久化索引恢复。	Tip: USN requires administrator privileges and automatically falls back to directory scanning when unavailable. When “Keep search index resident” is enabled, the worker process stays alive after closing search, regular memory cleanup, and tray idle to keep search fast; it exits when the option is turned off or memory is explicitly released, and rebuilds from the persisted index on the next search as needed.
+搜索	Search
+搜索 “{0}” · {1} 个结果	Search “{0}” · {1} results
+搜索个人文件夹…	Search personal folder…
+搜索位置不存在或已被移动。	The search location does not exist or has been moved.
+搜索关键字及可选智能筛选，例如 ext:cs size:>1mb。	Search keywords with optional smart filters, e.g. ext:cs size:>1mb.
+搜索关键字及可选智能筛选，例如 report ext:pdf size:>1mb。	Search keywords with optional smart filters, e.g. report ext:pdf size:>1mb.
+搜索关键字无效。	Invalid search keyword.
+搜索失败。	Search failed.
+搜索子文件夹	Search subfolders
+搜索当前文件夹	Search current folder
+搜索当前文件夹（{0}），Enter 递归搜索	Search current folder ({0}), Enter to search recursively
+搜索当前文件夹；按 Enter 递归查找子文件夹	Search the current folder; press Enter to recursively search subfolders
+搜索文件内容	Search file contents
+搜索文件内容：多词 AND，可附加 type: / ext: / size: / modified:…	Search file contents: multi-word AND, with optional type: / ext: / size: / modified:…
+搜索未完成：	Search incomplete: 
+搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。	Search root folder list (1-16 entries, deduplicated automatically); if omitted or empty, all ready fixed drives are used.
+搜索根目录路径为空。	Search root folder path is empty.
+搜索结果	Search results
+搜索设置，例如：文件夹大小、主题、托盘…	Search settings, e.g. folder size, theme, tray…
+搜索诊断	Search diagnostics
+搜索起始文件夹路径。	Starting folder path for the search.
+搜索：{0}  查询：{1}	Search: {0}  Query: {1}
+撤销	Undo
+撤销上一步文件操作	Undo the last file operation
+撤销：	Undo: 
+撤销：{0} (Ctrl+Z)	Undo: {0} (Ctrl+Z)
+操作	Actions
+操作历史	Action history
+操作历史 (	Action history (
+操作历史 (Ctrl+Shift+O)	Action history (Ctrl+Shift+O)
+操作失败：	Operation failed: 
+操作已取消。	Operation canceled.
+操作已结束。	Operation finished.
+操作无法重试。	The operation cannot be retried.
+操作未完成：	Operation incomplete: 
+操作未成功。	Operation was not successful.
+操作未返回结果。	The operation returned no result.
+操作：	Action: 
+操作：{0} · 工具：{1} · 客户端：{2} · 时间：{3} · 有效期至：{4}	Action: {0} · Tool: {1} · Client: {2} · Time: {3} · Valid until: {4}
+收起	Collapse
+放大 (+ / =)	Zoom in (+ / =)
+数据库	Databases
+数据库文件	Database file
+整体搜索超时毫秒数（0 表示不超时；超时会终止 ripgrep 进程并返回错误）。	Overall search timeout in milliseconds (0 means no timeout; on timeout the ripgrep process is terminated and an error is returned).
+文件	Files
+文件“{0}”超过 TAR 单条目 8 GiB 上限，已跳过。	File “{0}” exceeds the TAR single-entry limit of 8 GiB and was skipped.
+文件不存在。	File not found.
+文件不存在或已被移动。	The file does not exist or has been moved.
+文件不存在：{0}	File not found: {0}
+文件不是可读取的文本文件。	The file is not a readable text file.
+文件不是有效的 UTF-8 文本或可能是二进制文件。	The file is not valid UTF-8 text or may be a binary file.
+文件为空，不是有效 JSON	The file is empty and is not valid JSON
+文件信息：{0}	File info: {0}
+文件冲突	File conflict
+文件列表	File list
+文件包含二进制数据或控制字符，无法作为文本读取。	The file contains binary data or control characters and cannot be read as text.
+文件区域	File area
+文件可能已损坏，或使用了暂不支持的编码。	The file may be corrupted or use an unsupported encoding.
+文件名	File name
+文件名 · 	File name · 
+文件图标列表	File icon list
+文件大于 256 MB，未计算 SHA-256。	The file is larger than 256 MB; SHA-256 was not computed.
+文件大小（{0} 字节）超过哈希计算上限（{1} 字节），无法计算 SHA-256。	The file size ({0} bytes) exceeds the hashing limit ({1} bytes); SHA-256 cannot be computed.
+文件头可能已损坏，或使用了暂不支持的编码。	The file header may be corrupted or use an unsupported encoding.
+文件夹	Folders
+文件夹 · 	Folder · 
+文件夹不存在	Folder not found
+文件夹不存在或已被移动。	The folder does not exist or has been moved.
+文件夹不存在：	Folder not found: 
+文件夹不存在：{0}	Folder not found: {0}
+文件夹不支持计算哈希，请指定文件路径。	Hashing is not supported for folders; specify a file path.
+文件夹优先	Folders first
+文件夹总大小：{0}{1}	Total folder size: {0}{1}
+文件夹视图记忆	Folder view memory
+文件已损坏或格式无效。	The file is corrupted or its format is invalid.
+文件或文件夹路径。	File or folder path.
+文件操作	File operations
+文件文本编码无效或已损坏，无法解码。	The file's text encoding is invalid or corrupted and cannot be decoded.
+文件系统 {0} 不支持 USN 索引。	File system {0} does not support USN indexing.
+文件缺失	File missing
+文件菜单	File menu
+文件视图	File view
+文件路径无效：	Invalid file path: 
+文件较大，仅扫描了开头与结尾部分	The file is large; only the beginning and end were scanned
+文件过大（{0}），超过 {1} 的文档解析上限。	The file is too large ({0}), exceeding the document parsing limit of {1}.
+文件过滤 glob（逗号或空格分隔，最多 32 条）	File filter globs (comma or space separated, up to 32)
+文件过滤 glob：*.cs, !bin/**（逗号或空格分隔）	File filter globs: *.cs, !bin/** (comma or space separated)
+文本	Text
+文本内容：{0}（{1} 字节，读取 {2} 字节，编码 {3}{4}）	Text content: {0} ({1} bytes, read {2} bytes, encoding {3}{4})
+文本文件路径。	Text file path.
+文本文档	Text document
+文档	Documents
+文档 / 表格 / 演示 / PDF / 文本 / 代码	Documents / Spreadsheets / Presentations / PDF / Text / Code
+文档内容超过解析上限：	Document content exceeds the parsing limit: 
+文档包含 {0} 个压缩条目，超过上限 {1}，已停止解析。	The document contains {0} compressed entries, exceeding the limit of {1}; parsing stopped.
+文档已加密，仅显示可读取的头信息，页面与元数据可能不完整	The document is encrypted. Only readable header info is shown; pages and metadata may be incomplete
+新建	New
+新建、重命名、复制、移动、压缩、解压或移到回收站后，会在这里留下记录。	New, rename, copy, move, compress, extract, or move to Recycle Bin actions will be recorded here.
+新建文件	New file
+新建文件夹	New folder
+新建文件夹 ({0})	New folder ({0})
+新建文件夹（右侧窗格）	New folder (right pane)
+新建文件夹（归档视图只读）	New folder (Archive view is read-only)
+新建文件夹（聚合视图只读）	New folder (Aggregated view is read-only)
+新建文件（右侧窗格）	New file (right pane)
+新建文本文档	New text document
+新建标签页	New tab
+新建标签页 ({0})	New tab ({0})
+新建标签页 / 关闭当前标签页	New tab / close current tab
+新标签页	New tab
+新的文件或文件夹名称（不含路径分隔符）。	New file or folder name (without path separators).
+无	None
+无匹配	No matches
+无效的 JSON-RPC 请求 id。	Invalid JSON-RPC request id.
+无效的 JSON-RPC 请求。	Invalid JSON-RPC request.
+无效的 JSON-RPC 请求：jsonrpc 必须为 "2.0"。	Invalid JSON-RPC request: jsonrpc must be "2.0".
+无效的 JSON-RPC 请求：缺少 method。	Invalid JSON-RPC request: missing method.
+无效的参数：arguments 必须是对象。	Invalid params: arguments must be an object.
+无效的参数：params 必须是对象。	Invalid params: params must be an object.
+无效的参数：protocolVersion 必须是字符串。	Invalid params: protocolVersion must be a string.
+无效的参数：缺少 params 对象。	Invalid params: missing params object.
+无效的参数：缺少工具名称 name。	Invalid params: missing tool name name.
+无效的操作日志 ID。	Invalid action log ID.
+无效的文件夹路径。	Invalid folder path.
+无效的文件路径。	Invalid file path.
+无效的源路径：{0}	Invalid source path: {0}
+无法与索引工作进程通信：	Cannot communicate with the index worker process: 
+无法为驱动器创建快捷方式。	Cannot create a shortcut for a drive.
+无法从发布页面解析版本标签。	Cannot parse the version tag from the releases page.
+无法从回收站还原项目。	Cannot restore the item from the Recycle Bin.
+无法写入审批队列：	Cannot write to the approval queue: 
+无法写入归档缓存：	Cannot write to the archive cache: 
+无法写入目标名称。	Cannot write the target name.
+无法创建 Shell 链接对象 (0x{0})。	Cannot create Shell link object (0x{0}).
+无法创建“{0}”的快捷方式	Cannot create a shortcut for “{0}”
+无法创建“{0}”的快捷方式。	Cannot create a shortcut for “{0}”.
+无法创建临时快捷方式	Cannot create temporary shortcut
+无法创建人工审批请求。	Cannot create manual approval request.
+无法创建人工审批请求：	Cannot create manual approval request: 
+无法创建压缩包保存位置：	Cannot create archive save location: 
+无法创建压缩包：	Cannot create archive: 
+无法创建文件夹“{0}”：{1}	Cannot create folder “{0}”: {1}
+无法创建文件夹“{0}”：已存在同名文件。	Cannot create folder “{0}”: a file with the same name already exists.
+无法创建解压目标文件夹：	Cannot create extraction target folder: 
+无法删除“{0}”：{1}	Cannot delete “{0}”: {1}
+无法删除“{0}”：回收站记录路径无效。	Cannot delete “{0}”: invalid Recycle Bin record path.
+无法压缩“{0}”：{1}	Cannot compress “{0}”: {1}
+无法压缩驱动器。	Cannot compress a drive.
+无法启动 ripgrep 进程。	Cannot start the ripgrep process.
+无法启动 ripgrep：	Cannot start ripgrep: 
+无法启动更新助手，请前往 GitHub Releases 手动下载。	Cannot start the update helper. Please download manually from GitHub Releases.
+无法启动更新：	Cannot start update: 
+无法启动系统 tar.exe	Cannot start system tar.exe
+无法启动系统 tar.exe：	Cannot start system tar.exe: 
+无法启动索引工作进程。	Cannot start the index worker process.
+无法启动索引工作进程：	Cannot start the index worker process: 
+无法复制“{0}”。	Cannot copy “{0}”.
+无法完成重命名“{0}”：{1}	Cannot rename “{0}”: {1}
+无法将“{0}”移到回收站：{1}	Cannot move “{0}” to the Recycle Bin: {1}
+无法打开“打开方式”对话框（0x{0}），请稍后重试。	Cannot open the “Open with” dialog (0x{0}). Please try again later.
+无法打开“打开方式”对话框，请稍后重试。	Cannot open the “Open with” dialog. Please try again later.
+无法打开卷句柄（Win32 错误 {0}）。	Cannot open volume handle (Win32 error {0}).
+无法打开卷句柄：访问被拒绝（USN 索引通常需要管理员权限）。	Cannot open volume handle: access denied (USN indexing usually requires administrator privileges).
+无法打开嵌套归档“{0}”：{1}	Cannot open nested archive “{0}”: {1}
+无法打开嵌套归档。	Cannot open nested archive.
+无法打开嵌套归档：	Cannot open nested archive: 
+无法打开归档条目。	Cannot open archive entry.
+无法打开所选项目：	Cannot open selected item: 
+无法打开文件资源管理器：	Cannot open File Explorer: 
+无法打开此文件：	Cannot open this file: 
+无法打开此条目：	Cannot open this entry: 
+无法打开浏览器：	Cannot open browser: 
+无法打开系统剪贴板（Win32 错误 {0}）。	Cannot open system clipboard (Win32 error {0}).
+无法打开终端：	Cannot open terminal: 
+无法打开路径：	Cannot open path: 
+无法拖出到资源管理器：	Cannot drag out to File Explorer: 
+无法拖放虚拟位置“{0}”。	Cannot drop onto virtual location “{0}”.
+无法提取嵌套归档。	Cannot extract nested archive.
+无法提取归档条目。	Cannot extract archive entry.
+无法撤销：	Cannot undo: 
+无法查询 USN 日志（Win32 错误 {0}）。	Cannot query USN journal (Win32 error {0}).
+无法查询 USN 日志：访问被拒绝。	Cannot query USN journal: access denied.
+无法检测 Broker 锁文件占用状态。	Cannot detect the Broker lock file status.
+无法检测常驻 Agent Broker 状态。	Cannot detect the resident Agent Broker status.
+无法生成预览	Cannot generate preview
+无法确定压缩包保存位置。	Cannot determine archive save location.
+无法确定压缩包保存位置：	Cannot determine archive save location: 
+无法确定压缩包保存文件夹。	Could not determine the folder to save the archive in.
+无法确定压缩包所在的文件夹。	Could not determine the folder containing the archive.
+无法确定压缩项目的名称。	Cannot determine the name of the item to compress.
+无法确定当前可执行文件路径。	Cannot determine the current executable path.
+无法移动“{0}”。	Cannot move “{0}”.
+无法移动或复制驱动器。	Cannot move or copy a drive.
+无法聚合此目录	Cannot aggregate this folder
+无法获取 IPersistFile 接口 (0x{0})。	Cannot obtain the IPersistFile interface (0x{0}).
+无法覆盖同名文件夹“{0}”。	Cannot overwrite folder “{0}” with the same name.
+无法解析 JSON 请求。	Cannot parse JSON request.
+无法解析 JSON 请求：	Unable to parse JSON request: 
+无法解析工作进程输出：	Unable to parse worker process output: 
+无法解析此音频或视频的元数据，或容器格式暂不支持内嵌预览。双击用默认应用打开。	Unable to parse the metadata for this audio or video, or the container format does not support embedded preview. Double-click to open with the default app.
+无法解析版本标签“{0}”。	Unable to parse version tag “{0}”.
+无法解码这张图片	Unable to decode this image
+无法计算哈希：	Unable to compute hash: 
+无法计算文件夹大小	Unable to calculate folder size
+无法访问 \\\\{0}：没有权限查看网络共享（拒绝访问）。	Cannot access \\\\{0}: no permission to view the network share (access denied).
+无法访问“{0}”：{1}	Unable to access “{0}”: {1}
+无法访问回收站目录：	Unable to access the Recycle Bin folder: 
+无法访问文件夹：	Unable to access folder: 
+无法访问文件：	Unable to access file: 
+无法访问此文件夹	Unable to access this folder
+无法访问此文件夹。	Unable to access this folder.
+无法访问背景图文件，请检查路径与访问权限。	Unable to access the background image file. Check the path and access permissions.
+无法访问路径：	Unable to access path: 
+无法识别图片格式或文件已损坏。	Unrecognized image format or the file is corrupted.
+无法识别的修改时间筛选 “{0}”，已按普通文件名关键字搜索。	Unrecognized modified-time filter “{0}”; searching by plain filename keyword instead.
+无法识别的大小筛选 “{0}”，已按普通文件名关键字搜索。	Unrecognized size filter “{0}”; searching by plain filename keyword instead.
+无法识别的扩展名筛选 “{0}”，已按普通文件名关键字搜索。	Unrecognized extension filter “{0}”; searching by plain filename keyword instead.
+无法识别的按键。	Unrecognized key.
+无法识别的按键：{0}。	Unrecognized key: {0}.
+无法识别的类型筛选 “{0}”，已按普通文件名关键字搜索。	Unrecognized type filter “{0}”; searching by plain filename keyword instead.
+无法读取 Excel 工作簿：工作簿信息已损坏。	Unable to read Excel workbook: workbook information is corrupted.
+无法读取 Excel 工作簿：没有工作表。	Unable to read Excel workbook: no worksheets.
+无法读取 Excel 工作簿：缺少工作簿信息（xl/workbook.xml）。	Unable to read Excel workbook: missing workbook information (xl/workbook.xml).
+无法读取 GZ 压缩文件：文件已损坏或不是有效的 GZIP 压缩文件。	Unable to read GZ archive: the file is corrupted or not a valid GZIP file.
+无法读取 PDF 文件：	Unable to read PDF file: 
+无法读取 PDF 文档：文件已损坏或不是有效的 PDF 文件。	Unable to read PDF document: the file is corrupted or not a valid PDF file.
+无法读取 PowerPoint 演示文稿：没有幻灯片。	Unable to read PowerPoint presentation: no slides.
+无法读取 PowerPoint 演示文稿：演示文稿信息已损坏。	Unable to read PowerPoint presentation: presentation information is corrupted.
+无法读取 PowerPoint 演示文稿：缺少演示文稿信息（ppt/presentation.xml）。	Unable to read PowerPoint presentation: missing presentation information (ppt/presentation.xml).
+无法读取 TAR 压缩包：	Unable to read TAR archive: 
+无法读取 TAR 压缩包：文件已损坏或内容不完整。	Unable to read TAR archive: the file is corrupted or incomplete.
+无法读取 Word 文档：正文内容已损坏。	Unable to read Word document: body content is corrupted.
+无法读取 Word 文档：缺少正文内容（word/document.xml）。	Unable to read Word document: missing body content (word/document.xml).
+无法读取 ZIP 压缩包：	Unable to read ZIP archive: 
+无法读取 ZIP 压缩包：文件已损坏或不是有效的 ZIP 压缩包。	Unable to read ZIP archive: the file is corrupted or not a valid ZIP archive.
+无法读取 ZIP 压缩包：文件数据已损坏或格式无效。	Unable to read ZIP archive: file data is corrupted or the format is invalid.
+无法读取 {0} 压缩包：文件已损坏或不是有效的 {1} 归档。	Unable to read {0} archive: the file is corrupted or not a valid {1} archive.
+无法读取 {0} 压缩包：文件数据已损坏或格式无效。	Unable to read {0} archive: file data is corrupted or the format is invalid.
+无法读取 {0} 文档	Unable to read {0} document
+无法读取 {0} 文档：文件不是有效的 Office 文档，或已加密/损坏。	Unable to read {0} document: the file is not a valid Office document, or it is encrypted/corrupted.
+无法读取 {0} 文档：文件已损坏或格式无效。	Unable to read {0} document: the file is corrupted or the format is invalid.
+无法读取{0}文档：	Unable to read {0} document: 
+无法读取卷信息：	Unable to read volume information: 
+无法读取压缩包。	Unable to read archive.
+无法读取压缩包：	Unable to read archive: 
+无法读取回收站	Unable to read Recycle Bin
+无法读取回收站。	Unable to read Recycle Bin.
+无法读取图片：	Unable to read image: 
+无法读取备份目录：	Unable to read backup folder: 
+无法读取媒体信息	Unable to read media information
+无法读取审批队列：	Unable to read approval queue: 
+无法读取属性：	Unable to read properties: 
+无法读取归档	Unable to read archive
+无法读取归档：	Unable to read archive: 
+无法读取待审批操作。	Unable to read pending approval operations.
+无法读取文件信息：	Unable to read file information: 
+无法读取文件夹“{0}”：{1}	Unable to read folder “{0}”: {1}
+无法读取文件：	Unable to read file: 
+无法读取此项目。	Unable to read this item.
+无法读取背景图文件信息，请检查访问权限。	Unable to read background image file information. Check access permissions.
+无法读取背景图文件，请检查访问权限。	Unable to read the background image file. Check access permissions.
+无法还原“{0}”：{1}	Unable to restore “{0}”: {1}
+无法还原“{0}”：原位置已存在同名项目。	Unable to restore “{0}”: an item with the same name already exists at the original location.
+无法还原“{0}”：回收站中的文件已不存在。	Unable to restore “{0}”: the file no longer exists in the Recycle Bin.
+无法连接 GitHub：	Unable to connect to GitHub: 
+无法连接 \\\\{0}：RPC 服务不可用或无法访问。	Cannot connect to \\\\{0}: the RPC service is unavailable or unreachable.
+无法连接 \\\\{0}：网络凭据冲突或用户名密码不被接受。	Cannot connect to \\\\{0}: network credentials conflict or the username/password was not accepted.
+无法连接网络共享 \\\\{0}（错误 {1}）。	Cannot connect to network share \\\\{0} (error {1}).
+无法重做：	Unable to redo: 
+无法重命名“{0}”：{1}	Unable to rename “{0}”: {1}
+无法重命名根目录。	Unable to rename root folder.
+无法重命名驱动器。	Unable to rename drive.
+无法重命名驱动器根目录。	Unable to rename drive root folder.
+无法预览回收站条目：	Unable to preview Recycle Bin item: 
+无法预览归档条目。	Unable to preview archive item.
+无法预览：	Unable to preview: 
+无需修复。	No repair needed.
+无需双击，单击即可打开文件夹与文件。	Single-click to open folders and files; double-clicking is not required.
+无（直接扫描）	None (direct scan)
+日志文件	Log file
+日期	Date
+时长	Duration
+时长未知	Duration unknown
+时间	Time
+星云蓝	Nebula Blue
+昨天 	Yesterday 
+是	Yes
+是否包含隐藏和系统文件。	Whether to include hidden and system files.
+是否包含隐藏和系统项。	Whether to include hidden and system items.
+是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 false 始终直接扫描。	Whether to reuse a fresh persisted filename index read-only (does not build or write the index); default false always scans directly.
+是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。	Whether to reuse a fresh persisted filename index read-only (does not build or write the index); default true.
+是否永久删除（需要 McpAllowPermanentDelete，默认 false 移到回收站）。	Whether to permanently delete (requires McpAllowPermanentDelete; default false moves to Recycle Bin).
+是否计算 SHA-256 哈希。	Whether to compute a SHA-256 hash.
+是否追加到现有文件末尾（默认 false 覆盖/新建）。	Whether to append to the end of an existing file (default false overwrites/creates).
+是（仅显示可读取的头信息）	Yes (show readable header information only)
+显示 Awaf	Show Awaf
+显示/隐藏窗口	Show/hide window
+显示具有“隐藏”或“系统”属性的项目。	Show items with the “Hidden” or “System” attributes.
+显示或隐藏隐藏文件	Show or hide hidden files
+显示文件扩展名	Show file extensions
+显示隐藏文件	Show hidden files
+显示预览窗格	Show preview pane
+普通	Normal
+暂不支持内嵌预览	Embedded preview not supported
+暂停任务	Pause task
+暂停会在数据块之间停止磁盘读写，继续后从原位置恢复	Pausing stops disk reads/writes between chunks; resuming continues from the same position
+暂停所有正在进行的任务	Pause all active tasks
+暂无 AI 调用记录	No AI call records yet
+暂无任务记录	No task records yet
+暂无可聚合的文件	No files to aggregate
+暂无最近位置或最近文件；打开文件夹或文件后会记录在这里，仅保存在本机。	No recent locations or files yet; folders and files you open will be recorded here and stored only on this device.
+暂无调用记录	No call records yet
+暮光紫	Twilight Purple
+暮霞	Dusk Glow
+更新	Update
+更新 Awaf MCP 配置与 Skill/指令（先备份现有文件）	Update Awaf MCP configuration and Skill/instructions (backs up existing files first)
+更新 v{0} 已下载并通过 SHA-256 校验	Update v{0} downloaded and verified with SHA-256
+更新 v{0} 已准备好，重启 Awaf 即可应用。	Update v{0} is ready. Restart Awaf to apply it.
+更新中	Updating
+更新包	Update package
+更新包 SHA-256 已变化，请重新下载。	The update package SHA-256 has changed. Please download again.
+更新包下载地址不是 HTTPS，已拒绝下载。	The update package download URL is not HTTPS; download refused.
+更新包仅从 GitHub Releases 经 HTTPS 下载，应用前校验 SHA-256；不会上传任何本机数据。	Update packages are downloaded only from GitHub Releases over HTTPS and verified with SHA-256 before applying; no local data is uploaded.
+更新包体积超出安全上限，已中止下载。	The update package exceeds the safety size limit; download aborted.
+更新包体积超出安全上限，已拒绝下载。	The update package exceeds the safety size limit; download refused.
+更新包已不存在，请重新下载。	The update package no longer exists. Please download again.
+更新包已保存到本机更新目录。重启后将替换当前程序，若新版本无法保持运行会自动回滚。	The update package has been saved to the local update folder. It will replace the current program after restart, and will roll back automatically if the new version fails to keep running.
+更新包已准备好。	Update package is ready.
+更新包校验失败，请重新下载。	Update package verification failed. Please download again.
+更新已下载并校验；开发/非便携运行方式不会替换当前进程，请手动运行下载的文件。	The update has been downloaded and verified; in development/non-portable mode the current process is not replaced, so run the downloaded file manually.
+更新未完成	Update incomplete
+更新未完成。	Update incomplete.
+更新来源：GitHub Releases · {0}/{1}	Update source: GitHub Releases · {0}/{1}
+替换	Replace
+替换文件	Replace files
+替换文件夹	Replace folders
+替换：用来源文件夹合并目标并覆盖同名文件；跳过：保留目标不改动；保留两者：自动使用新名称。	Replace: merge the source folder into the target and overwrite files with the same name; Skip: keep the target unchanged; Keep both: automatically use a new name.
+替换：覆盖目标文件；跳过：保留目标不改动；保留两者：自动使用新名称。	Replace: overwrite the target file; Skip: keep the target unchanged; Keep both: automatically use a new name.
+最多添加 {0} 个允许写入的根目录。	You can add up to {0} writable allowed roots.
+最多添加 {0} 条客户端权限规则。	You can add up to {0} client permission rules.
+最多返回的命中数量。	Maximum number of matches to return.
+最多返回的命中数量（合并所有根目录后截断）。	Maximum number of matches to return (truncated after merging all root folders).
+最多返回的命中数量（总数上限，截断时 truncated 为 true）。	Maximum number of matches to return (total limit; truncated is true when truncated).
+最多返回的字符数量。	Maximum number of characters to return.
+最多返回的条目数量。	Maximum number of entries to return.
+最大化	Maximize
+最小化	Minimize
+最小化到系统托盘	Minimize to system tray
+最新发布仍是草稿，暂不可更新。	The latest release is still a draft and cannot be updated to yet.
+最新发布是预发布版本，当前更新通道只接受稳定版。	The latest release is a pre-release; the current update channel only accepts stable versions.
+最新在前 · 最多 100 条	Newest first · up to 100 entries
+最近备份：{0}（共 {1} 份）	Latest backup: {0} ({1} total)
+最近记录	Recent records
+最近访问	Recently visited
+最近调用	Recent calls
+服务器内部错误。	Internal server error.
+服务器名称 \\\\{0} 格式无效。	The server name \\\\{0} has an invalid format.
+服务模式不支持关闭引擎。	Server mode does not support shutting down the engine.
+未加载	Not loaded
+未发现 Broker 锁文件，常驻 Agent Broker 尚未运行（首次 MCP 会话会按需启动）。	No Broker lock file found; the resident Agent Broker is not running yet (it starts on demand with the first MCP session).
+未启用	Disabled
+未启用独立索引工作进程，使用目录扫描索引。	No dedicated index worker process is enabled; using directory-scan indexing.
+未在应用目录或 PATH 中找到 {0}。	{0} was not found in the application folder or PATH.
+未执行修复：未检测到该工具。	Repair not performed: tool not detected.
+未找到 Everything64.dll。	Everything64.dll not found.
+未找到可读取的元数据，文件可能不完整。	No readable metadata found; the file may be incomplete.
+未找到可读取的文档信息字典	No readable document information dictionary found
+未找到待审批操作（可能已被处理）。	No pending approval operation found (it may already have been handled).
+未找到文件结束标记，文件可能不完整或已损坏	End-of-file marker not found; the file may be incomplete or corrupted
+未找到：{0}	Not found: {0}
+未持久化	Not persisted
+未指定要恢复的备份路径。	No backup path specified to restore.
+未指定要提取的条目。	No entries specified to extract.
+未指定要查看的压缩包。	No archive specified to inspect.
+未指定要浏览的压缩包。	No archive specified to browse.
+未指定要解压的压缩包。	No archive specified to extract.
+未指定要读取的压缩包。	No archive specified to read.
+未指定要预览的归档条目。	No archive item specified to preview.
+未提取到可预览的正文文本。	No previewable body text was extracted.
+未检测到	Not detected
+未检测到 {0}（未发现 ~/{1}）。	{0} not detected (no ~/{1} found).
+未检测到可配置的 AI 工具	No configurable AI tools detected
+未检测到就绪的驱动器	No ready drives detected
+未检测到就绪的驱动器。	No ready drives detected.
+未检测到已安装的 AI 工具，未做任何修改。可在各工具行复制手动配置片段。	No installed AI tools detected; nothing was modified. You can copy the manual configuration snippet from each tool row.
+未检测到本机安装目录；如使用该客户端，可复制以下配置手动添加：	No local installation directory detected; if you use this client, copy the configuration below to add it manually:
+未检测到该工具；可复制手动配置片段	Tool not detected; you can copy the manual configuration snippet
+未检测到该工具；无法修复	Tool not detected; cannot repair
+未检测到页面	No pages detected
+未检测到驱动器	No drives detected
+未检测到（未发现 ~/{0}）	Not detected (no ~/{0} found)
+未知	Unknown
+未知事件：	Unknown event: 
+未知修饰键：{0}。	Unknown modifier key: {0}.
+未知参数：{0}	Unknown argument: {0}
+未知命令：{0}	Unknown command: {0}
+未知工具：{0}	Unknown tool: {0}
+未知操作	Unknown operation
+未知操作：{0}	Unknown operation: {0}
+未知方法：{0}	Unknown method: {0}
+未知模板变量：{{{0}}}。可用变量：{{name}}、{{n}}、{{nn}}、{{ext}}。	Unknown template variable: {{{0}}}. Available variables: {{name}}, {{n}}, {{nn}}, {{ext}}.
+未知的 AI 工具：{0}	Unknown AI tool: {0}
+未知的 AI 工具：{0}。	Unknown AI tool: {0}.
+未知的快捷键动作。	Unknown shortcut action.
+未知的聚合分类。	Unknown aggregation category.
+未知选项：{0}	Unknown option: {0}
+未知错误	Unknown error
+未知错误。	Unknown error.
+未获取到文档信息。双击用默认应用打开。	Could not retrieve document information. Double-click to open with the default app.
+未设置	Not set
+未设置背景图	No background image set
+未运行	Not running
+未选择要压缩的文件或文件夹。	No files or folders selected to compress.
+未配置	Not configured
+未配置 Awaf MCP 与{0}。	Awaf MCP and {0} are not configured.
+未配置 Awaf MCP。	Awaf MCP is not configured.
+本地磁盘	Local disk
+本地磁盘 ({0})	Local Disk ({0})
+本机 AI 的搜索与文件操作统计	Search and file operation statistics for local AI tools
+本机只读 MCP / CLI 与开源协作	Local read-only MCP / CLI and open-source collaboration
+权限	Permissions
+权限与审计改动对新启动的 MCP 会话生效，已运行的会话需重启客户端（Awaf.exe --mcp）后生效。	Permission and audit changes take effect for newly started MCP sessions; running sessions require restarting the client (Awaf.exe --mcp).
+条目	Item
+条目“{0}”大小为 {1}，超过上限 {2}。	Item “{0}” is {1} in size, exceeding the limit of {2}.
+条目“{0}”大小超过上限 {1}。	Item “{0}” exceeds the maximum size of {1}.
+条目“{0}”数据不完整或已损坏。	Item “{0}” data is incomplete or corrupted.
+条目“{0}”是文件夹，无法作为文件提取。	Item “{0}” is a folder and cannot be extracted as a file.
+条目“{0}”是符号链接或特殊条目，出于安全考虑不会提取。	Item “{0}” is a symbolic link or special entry and will not be extracted for security reasons.
+条目“{0}”解压后大小（{1}）超过上限（{2}），已停止解压。	Item “{0}” has an extracted size ({1}) exceeding the limit ({2}); extraction stopped.
+条目“{0}”超过单条目上限 {1}。	Item “{0}” exceeds the per-item limit of {1}.
+条目“{0}”超过大小上限（{1}）。	Item “{0}” exceeds the size limit ({1}).
+条目大小上限必须大于 0。	The item size limit must be greater than 0.
+条目摘要	Item summary
+条目路径“{0}”无效。	Item path “{0}” is invalid.
+来源	Source
+来源不是文件夹	Source is not a folder
+来源位置	Source location
+来源列表中没有找到该文件夹。	That folder was not found in the source list.
+来源文件夹	Source folder
+来源文件夹中没有符合当前分类的文件，或来源暂时不可用。可打开“管理来源”添加其他来源文件夹。	No files in the source folder match the current category, or the source is temporarily unavailable. You can open “Manage sources” to add other source folders.
+来源文件较多，仅聚合了前 {0} 个文件；请缩小来源范围或使用筛选。	The source has many files; only the first {0} files were aggregated. Narrow the source scope or use filters.
+来源目录	Source directory
+松开以{0} {1} 项到“{2}”	Release to {0} {1} item(s) into “{2}”
+松开以{0} {1} 项到“{2}”（{3} 项已在该文件夹中）	Release to {0} {1} item(s) into “{2}” ({3} item(s) already in this folder)
+松开以{0} {1} 项到标签页“{2}”	Release to {0} {1} item(s) into tab “{2}”
+松开以在标签页“{0}”中创建快捷方式 {1} 项	Release to create {1} shortcut(s) in tab “{0}”
+松开以调整标签页顺序	Release to reorder tabs
+极光	Aurora
+极光青	Aurora Cyan
+极简	Minimal
+极简 + 自定义背景图；Details / List 万级目录虚拟滚动；拖拽文件到文件夹移动 / 复制与侧边栏标签页拖拽排序；聚合目录、历史重做与访问性语义。	Minimal + custom background image; virtual scrolling for Details / List views with tens of thousands of entries; drag files onto folders to move/copy and drag sidebar tabs to reorder; aggregated folders, history redo, and accessibility semantics.
+极速	Speed
+构建 	Build 
+枚举 MFT 失败（Win32 错误 {0}）。	Failed to enumerate MFT (Win32 error {0}).
+查找	Find
+查看	View
+查看全部版本、便携版 / 安装版、更新日志与 SHA256SUMS	View all versions, portable/installer builds, changelog, and SHA256SUMS
+查看大小、时间、路径与 SHA-256	View size, time, path, and SHA-256
+查看完整快捷键列表	View full shortcut list
+查看属性与 SHA-256	View properties and SHA-256
+查看已删除项目并还原到原位置	View deleted items and restore them to their original location
+查看更新	View update
+查看本机 AI 的搜索与文件操作统计（按 AI 区分）	View search and file operation statistics for local AI tools (by AI)
+查询：	Query: 
+标签页	Tab
+标签页“{0}”是虚拟位置，无法作为拖放目标。	Tab “{0}” is a virtual location and cannot be used as a drop target.
+标签页已重命名为“{0}”	Tab renamed to “{0}”
+标签页菜单	Tab menu
+标记	Mark
+标题	Title
+样式表	Stylesheet
+根目录	Root folder
+根目录不可用：{0}  {1}	Root folder unavailable: {0}  {1}
+根目录数量超过上限 {0}，已忽略其余目录。	The number of root folders exceeds the limit of {0}; the remaining folders were ignored.
+桌面	Desktop
+桌面、下载、文档与媒体库	Desktop, Downloads, Documents, and media libraries
+检查更新	Check for updates
+检查更新失败。	Failed to check for updates.
+检查更新失败：	Failed to check for updates: 
+检测到 {0} 个未完成的操作（剩余 {1} 项），可恢复或丢弃	{0} unfinished operations detected ({1} items remaining); you can resume or discard them
+森境	Forest
+模拟系统剪贴板写入失败	Failed to simulate system clipboard write
+模拟系统剪贴板清空失败	Failed to simulate system clipboard clear
+模板中存在多余的 }。	The template contains an extra }.
+模板中的 { 缺少对应的 }。	A { in the template is missing its matching }.
+模板至少需要包含 {name} 或 {n} 序号变量。	The template must include at least the {name} or {n} sequence variable.
+正则	Regex
+正则表达式匹配	Regular expression match
+正则表达式匹配（如 needle\\d+、^class）；与固定字符串同时开启时固定字符串优先	Regular expression match (e.g. needle\\d+, ^class); when enabled together with fixed string, fixed string takes priority
+正则表达式无效：	Invalid regular expression: 
+正在	In progress
+正在 “	Searching “
+正在下载 v{0} · Awaf.exe	Downloading v{0} · Awaf.exe
+正在下载 v{0} 的 Awaf.exe…	Downloading Awaf.exe for v{0}…
+正在准备…	Preparing…
+正在准备预览…	Preparing preview…
+正在创建快捷方式	Creating shortcut
+正在刷新 AI 活动统计	Refreshing AI activity statistics
+正在刷新内容匹配…	Refreshing content matches…
+正在刷新结果…	Refreshing results…
+正在压缩	Compressing
+正在压缩为 	Compressing to 
+正在取消	Cancelling
+正在后台下载更新…	Downloading update in the background…
+正在后台计算…	Calculating in background…
+正在后台计算文件夹总大小…	Calculating total folder size in background…
+正在向 GitHub Releases 查询最新稳定版本，请稍候。	Querying GitHub Releases for the latest stable version, please wait.
+正在复制	Copying
+正在建立索引 “{0}”…	Indexing “{0}”…
+正在建立索引：{0}	Indexing: {0}
+正在录制「{0}」：请按下新快捷键… (Esc 取消)	Recording “{0}”: press the new shortcut… (Esc to cancel)
+正在录制「{0}」：请按下新快捷键，Esc 取消	Recording “{0}”: press the new shortcut, Esc to cancel
+正在扫描 $Recycle.Bin 的 $I/$R 记录…	Scanning $I/$R records in $Recycle.Bin…
+正在扫描 {0} 个来源	Scanning {0} sources
+正在搜索	Searching
+正在搜索 “{0}”…	Searching for “{0}”…
+正在搜索…	Searching…
+正在搜索子文件夹…	Searching subfolders…
+正在搜索文件内容…	Searching file contents…
+正在搜索文件内容…（已扫描 {0} 个文件）{1}	Searching file contents… ({0} files scanned){1}
+正在检查更新…	Checking for updates…
+正在永久删除	Permanently deleting
+正在移到回收站	Moving to Recycle Bin
+正在移动	Moving
+正在聚合 {0} 个来源文件夹…	Aggregating {0} source folders…
+正在聚合来源文件夹…	Aggregating source folders…
+正在解压	Extracting
+正在计算文件哈希…	Computing file hash…
+正在读取右侧文件夹…	Reading right folder…
+正在读取回收站…	Reading Recycle Bin…
+正在读取归档…	Reading archive…
+正在读取归档… · {0} · {1}	Reading archive… · {0} · {1}
+正在读取文件夹…	Reading folder…
+正在读取本机 AI 活动记录…	Reading local AI activity records…
+正在跨分类搜索	Searching across categories
+正在连接 GitHub Releases 检查最新版本…	Connecting to GitHub Releases to check for the latest version…
+正文较长，仅显示前 {0} 段 / {1} 字符。	The body is long; showing only the first {0} paragraphs / {1} characters.
+此归档目录为空	This archive folder is empty
+此操作需要本机人工审批，尚未执行。请在 Awaf 设置 → AI 集成与 MCP → 待审批的高风险操作中批准或拒绝。	This operation requires manual approval on this device and has not been executed. Approve or reject it in Awaf Settings → AI Integration & MCP → Pending high-risk operations.
+此文件夹为空	This folder is empty
+此文档格式暂不支持内嵌预览。双击用默认应用打开。	This document format does not support embedded preview. Double-click to open with the default app.
+此格式暂不支持内嵌预览。双击用默认应用打开。	This format does not support embedded preview. Double-click to open with the default app.
+每个命中附带匹配行前后上下文行数（0 表示不附带）。	Number of context lines before and after each match per hit (0 means none).
+每个文件最多返回的命中数量（1-20，默认 1 即每个文件最多一条；超过每文件上限不设置 truncated）。	Maximum hits returned per file (1-20, default 1 means at most one per file; when the per-file limit is exceeded, truncated is not set).
+每个聚合分类最多添加 {0} 个来源文件夹。	You can add up to {0} source folders per aggregation category.
+每文件 {0} 条	{0} per file
+每文件:{0}	Per file: {0}
+每文件最多命中数（当前 {0}，可切换 1/2/3/5）	Max hits per file (current {0}; switch between 1/2/3/5)
+每文件最多返回命中数：{0} 条（点击循环 1/2/3/5 条；1 条为经典每文件单条）	Max hits returned per file: {0} (click to cycle 1/2/3/5; 1 is classic one per file)
+每条客户端规则最多 {0} 个允许目录。	Up to {0} allowed directories per client rule.
+永久删除	Permanent delete
+永久删除 ({0})	Permanent delete ({0})
+永久删除回收站中的所有项目（不可撤销）	Permanently delete all items in the Recycle Bin (irreversible)
+永久删除失败：	Permanent delete failed: 
+永久删除所选	Permanently delete selected
+永久删除所选项目（不可撤销）	Permanently delete selected items (irreversible)
+永久删除所选项目（回收站）	Permanently delete selected items (Recycle Bin)
+永久删除未启用：请开启 McpAllowPermanentDelete（永久删除不可恢复）。	Permanent delete is not enabled: turn on McpAllowPermanentDelete (permanent deletion cannot be undone).
+永久删除（会先确认）	Permanent delete (confirms first)
+永久删除（归档只读）	Permanent delete (archive is read-only)
+没有删除任何项目	No items were deleted
+没有删除任何项目。	No items were deleted.
+没有匹配的项目	No matching items
+没有可写入系统剪贴板的本地文件路径	No local file paths available to write to the system clipboard
+没有可写入系统剪贴板的本地文件路径。	No local file paths available to write to the system clipboard.
+没有可创建快捷方式的真实项目	No real items available to create shortcuts for
+没有可创建快捷方式的真实项目。	No real items available to create shortcuts for.
+没有可压缩的文件或文件夹。	No files or folders to compress.
+没有可压缩的文件或文件夹，已跳过 {0} 项。	No files or folders to compress; skipped {0} items.
+没有可在当前系统创建快捷方式的真实项目。	No real items can have shortcuts created on the current system.
+没有可复制的文本。	No text to copy.
+没有可复制的项目	No items to copy
+没有可复制的项目。	No items to copy.
+没有可安全解压的条目，已跳过 {0} 项：{1}	No entries could be safely extracted; skipped {0} items: {1}
+没有可恢复的备份	No backups to restore
+没有可拖出的真实文件。	No real files available to drag out.
+没有可拖放的项目。	No items to drag and drop.
+没有可搜索的位置。	No locations available to search.
+没有可撤销的操作	No actions to undo
+没有可撤销的操作。	No actions to undo.
+没有可显示的项目	No items to display
+没有可清除的最近记录。	No recent records to clear.
+没有可用的固定磁盘作为搜索范围。	No available fixed drives to use as search scope.
+没有可移动的项目	No items to move
+没有可移除的 Awaf 托管内容	No Awaf-managed content to remove
+没有可还原的项目。	No items to restore.
+没有可重做的操作	No actions to redo
+没有可重做的操作。	No actions to redo.
+没有找到与 “{0}” 匹配的命令或位置	No commands or locations matching “{0}” were found
+没有找到匹配“{0}”的设置项，请尝试其他关键字。	No settings matching “{0}” were found. Try a different keyword.
+没有找到匹配的项目	No matching items found
+没有找到匹配项	No matches found
+没有权限访问此文件夹。	You don't have permission to access this folder.
+没有权限访问该位置。	You don't have permission to access this location.
+没有解压文件，跳过 1 项。	No files extracted; skipped 1 item.
+没有解压文件，跳过 {0} 项。	No files extracted; skipped {0} items.
+没有需要修改的文件：	No files need modification:
+注册	Register
+注册右键菜单	Register context menu
+注册右键菜单失败	Failed to register context menu
+活动趋势	Activity trend
+浅色	Light
+浏览	Browse
+浏览下载	Browse downloads
+浏览与预览	Browse and preview
+深色	Dark
+深色 / 浅色	Dark / Light
+添加	Add
+添加允许 AI 写入的根目录（必须已存在的本地文件夹）	Add a root folder that AI is allowed to write to (must be an existing local folder)
+添加按 AI 客户端生效的 MCP 权限规则	Add MCP permission rules that apply per AI client
+添加来源文件夹（必须已存在）	Add a source folder (must already exist)
+添加目录	Add folder
+添加规则	Add rule
+清空	Clear
+清空 AI 活动记录	Clear AI activity log
+清空 AI 活动记录失败，请检查文件是否被占用或没有写入权限。	Failed to clear the AI activity log. Check whether the file is in use or not writable.
+清空允许目录；清空后允许写入任意非受保护本地路径	Clear allowed folders; once cleared, writing to any non-protected local path is allowed
+清空剪贴板	Clear clipboard
+清空回收站	Empty Recycle Bin
+清空回收站失败：	Failed to empty Recycle Bin: 
+清空所有按客户端权限规则；所有客户端恢复沿用全局设置	Clear all per-client permission rules; all clients return to using global settings
+清空搜索内容	Clear search text
+清空系统剪贴板失败（Win32 错误 {0}）。	Failed to clear the system clipboard (Win32 error {0}).
+清空规则	Clear rules
+清除	Clear
+清除已完成	Clear completed
+清除已完成、失败和已取消的历史记录	Clear completed, failed, and cancelled history
+清除当前列表中的全部选择	Clear all selections in the current list
+清除搜索	Clear search
+清除搜索 (Esc)	Clear search (Esc)
+清除最近位置与最近文件	Clear recent locations and recent files
+清除最近访问记录	Clear recent access history
+清除筛选	Clear filters
+清除记忆	Clear memory
+清除设置搜索	Clear settings search
+源代码	Source code
+源代码文件	Source code file
+源文件或文件夹绝对路径列表。	List of absolute paths to source files or folders.
+源码	Source code
+源项目路径无效：{0}	Invalid source item path: {0}
+滚动 Quick Look 内容	Scroll Quick Look content
+演示	Presentations
+演示文稿	Presentation
+点击“修复”或“一键应用”写入 Awaf 托管配置（会先备份现有文件）。	Click “Repair” or “Apply all” to write the Awaf-managed configuration (existing files are backed up first).
+点击“修复”更新为当前程序：{0}（会先备份现有配置）。	Click “Repair” to update to the current program: {0} (existing configuration is backed up first).
+点击“修复”重新写入 Awaf 托管配置并回读验证（会先备份现有文件）。	Click “Repair” to rewrite the Awaf-managed configuration and verify by reading it back (existing files are backed up first).
+点击按键胶囊即可重新录制；修改会立即保存。	Click a key capsule to record again; changes are saved immediately.
+点击按键胶囊后按下新的组合键；Esc 取消。支持 Ctrl / Alt / Shift 搭配字母、数字、标点，以及 F1–F12、Delete、Space。Enter、Esc、方向键等保留键仅用于编辑或浮层操作，不参与全局重映射。	After clicking a key capsule, press the new key combination; Esc cancels. Supports Ctrl / Alt / Shift combined with letters, digits, and punctuation, as well as F1–F12, Delete, and Space. Reserved keys such as Enter, Esc, and the arrow keys are used only for editing or overlay actions and are not remapped globally.
+点击编辑地址栏 ({0})	Click to edit address bar ({0})
+热键	Hotkeys
+照片	Photos
+照片列表	Photo list
+照片墙缩略图 · 双击打开 · 空格快速预览	Photo wall thumbnails · Double-click to open · Space for quick preview
+照片视图	Photos view
+照片视图 ({0})	Photos view ({0})
+熔金橙	Molten orange
+父文件夹不存在：	Parent folder does not exist:
+版本	Version
+版本 {0} · C# 15 · .NET 10 · AwAUI {1}	Version {0} · C# 15 · .NET 10 · AwAUI {1}
+版本与发布	Version and releases
+版本信息与技术栈	Version info and tech stack
+状态	Status
+状态 	Status 
+状态栏	Status bar
+状态：已启用（实验性，仅当前用户）。	Status: Enabled (experimental, current user only).
+状态：已注册，指向当前 Awaf 程序。	Status: Registered, pointing to the current Awaf program.
+状态：当前系统不支持 Windows 注册表集成。	Status: Windows registry integration is not supported on this system.
+状态：当前系统不支持。	Status: Not supported on this system.
+状态：未启用。	Status: Not enabled.
+状态：未注册。	Status: Not registered.
+状态：检测到旧条目或路径不匹配，重新注册即可覆盖。	Status: Legacy entry or path mismatch detected; re-register to overwrite.
+状态：检测到残留覆盖或备份，建议点击恢复。	Status: Leftover override or backup detected; clicking Restore is recommended.
+独立索引工作进程	Standalone index worker process
+独立索引工作进程（未运行，按需启动）	Standalone index worker process (not running, starts on demand)
+环境变量 AWAF_RG_PATH 指向的 ripgrep 不存在：{0}	The ripgrep pointed to by environment variable AWAF_RG_PATH does not exist: {0}
+现有 JSON 文件为空，不是有效 JSON，已保留原文件未修改	The existing JSON file is empty and not valid JSON; the original file was left unmodified
+现有 JSON 根节点不是对象，已保留原文件未修改	The existing JSON root is not an object; the original file was left unmodified
+现有 JSON 语法无效，已保留原文件未修改	The existing JSON has invalid syntax; the original file was left unmodified
+现有 TOML 配置的托管标记	Managed marker for existing TOML configuration
+现有配置中的 mcpServers 不是对象，已保留原文件未修改	mcpServers in the existing configuration is not an object; the original file was left unmodified
+玻璃 {0}%	Glass {0}%
+玻璃不透明度	Glass opacity
+玻璃不透明度 {0}%	Glass opacity {0}%
+生成 CF_HDROP 数据失败。	Failed to generate CF_HDROP data.
+生成器	Generator
+用 Awaf 打开	Open with Awaf
+用 C# 与 AwAUI 打造的原生 Windows 文件资源管理器。	A native Windows File Explorer built with C# and AwAUI.
+用 Quick Look 预览所选项目	Preview selected items with Quick Look
+用法：\r\n  Awaf.exe --index-worker [options]\r\n\r\n启动后台文件名索引工作进程，通过标准输入/输出按行交换 JSON（UTF-8 无 BOM），不打开窗口、不监听端口。\r\n操作：ping、status、search、refresh、trim、shutdown。\r\n\r\n选项：\r\n  --index-dir <dir>             索引持久化目录（默认 %LOCALAPPDATA%\\Awaf\\index）\r\n  --ttl-seconds <n>             索引新鲜度阈值（秒，默认 600；过期索引立即返回并后台刷新）\r\n  --max-entries <n>             条目上限（默认 2500000）\r\n  --max-directories <n>         目录上限（默认 500000）\r\n  --max-depth <n>               最大递归深度（默认 64）\r\n  --max-cached-roots <n>        内存中最多保留的根索引数（默认 4）\r\n  --max-cached-bytes <n>        内存中根索引字节上限（默认 1073741824）\r\n  --idle-trim-seconds <n>       空闲回收秒数（0 禁用，默认 60）\r\n  --watch-debounce-ms <n>       FileSystemWatcher 增量合并延迟（毫秒，默认 250）\r\n  --no-watch                    禁用 FileSystemWatcher 增量刷新\r\n  --no-usn                      禁用 NTFS USN/MFT 快速索引，改用常规目录扫描\r\n  -h, --help                    显示此帮助	Usage:\r\n  Awaf.exe --index-worker [options]\r\n\r\nStarts the background file name index worker process, exchanging line-based JSON over stdin/stdout (UTF-8 without BOM); opens no window and listens on no port.\r\nOperations: ping, status, search, refresh, trim, shutdown.\r\n\r\nOptions:\r\n  --index-dir <dir>             Directory for index persistence (default %LOCALAPPDATA%\\Awaf\\index)\r\n  --ttl-seconds <n>             Index freshness threshold in seconds (default 600; stale indexes are returned immediately and refreshed in the background)\r\n  --max-entries <n>             Maximum number of entries (default 2500000)\r\n  --max-directories <n>         Maximum number of directories (default 500000)\r\n  --max-depth <n>               Maximum recursion depth (default 64)\r\n  --max-cached-roots <n>        Maximum number of root indexes kept in memory (default 4)\r\n  --max-cached-bytes <n>        Byte limit for root indexes in memory (default 1073741824)\r\n  --idle-trim-seconds <n>       Idle reclamation seconds (0 disables, default 60)\r\n  --watch-debounce-ms <n>       FileSystemWatcher incremental merge delay in milliseconds (default 250)\r\n  --no-watch                    Disable FileSystemWatcher incremental refresh\r\n  --no-usn                      Disable NTFS USN/MFT fast indexing and use regular directory scanning\r\n  -h, --help                    Show this help
+用法：Awaf.exe --mcp [--allow-write] [--no-audit] [--no-broker] [--idle-seconds N]	Usage: Awaf.exe --mcp [--allow-write] [--no-audit] [--no-broker] [--idle-seconds N]
+电子书	E-books
+电子表格	Spreadsheets
+界面密度	Interface density
+界面密度：紧凑	Interface density: Compact
+界面密度：舒适	Interface density: Comfortable
+界面语言	Interface language
+的项目。	items.
+监视中	Watching
+目录	Folder
+目录：	Folder:
+目录：{0}	Folder: {0}
+目标	Target
+目标“{0}”已存在。	Target “{0}” already exists.
+目标位置“{0}”是同名文件，无法作为解压文件夹。	Target location “{0}” is a file with the same name and cannot be used as the extraction folder.
+目标位置“{0}”是文件夹，无法写入文件。	Target location “{0}” is a folder; cannot write a file there.
+目标位置“{0}”是文件夹，无法创建压缩包。	Target location “{0}” is a folder; cannot create an archive there.
+目标位置已存在名为“{0}”的{1}。要{2}时如何处理？	A {1} named “{0}” already exists at the target location. How do you want to handle {2}?
+目标位置已存在名为“{0}”的{1}，请选择处理方式。	A {1} named “{0}” already exists at the target location. Please choose how to handle it.
+目标名称已存在：	Target name already exists:
+目标已包含同名项目	Target already contains an item with the same name
+目标已存在“{0}”。	“{0}” already exists at the target.
+目标已存在，awaf_create_file 不会覆盖现有文件：	Target already exists; awaf_create_file will not overwrite existing files:
+目标已存在：	Destination already exists:
+目标已存在：{0}（conflict=fail）	Target already exists: {0} (conflict=fail)
+目标文件夹“{0}”已存在。	Target folder “{0}” already exists.
+目标文件夹不可写，无法创建快捷方式。	Target folder is not writable; cannot create shortcut.
+目标文件夹不可写：{0}	Target folder is not writable: {0}
+目标文件夹不存在。	Target folder does not exist.
+目标文件夹不存在或不可用，无法创建快捷方式。	Target folder does not exist or is unavailable; cannot create shortcut.
+目标文件夹不存在或不可用，无法导入拖入的项目。	Target folder does not exist or is unavailable; cannot import dropped items.
+目标文件夹不存在或不可用，无法粘贴。	Target folder does not exist or is unavailable; cannot paste.
+目标文件夹不存在，无法发送。	Target folder does not exist; cannot send.
+目标文件夹不存在，无法导入拖入的项目。	Target folder does not exist; cannot import dropped items.
+目标文件夹不存在：	Target folder does not exist:
+目标文件夹无效。	Target folder is invalid.
+目标文件夹无效，无法创建快捷方式。	Target folder is invalid; cannot create shortcut.
+目标文件夹无效，无法导入拖入的项目。	Target folder is invalid; cannot import dropped items.
+目标未生成。	Target was not generated.
+目标标签页不存在。	Target tab does not exist.
+目标路径已存在：	Target path already exists:
+目标路径是文件夹：	Target path is a folder:
+目标项目不存在：	Target item does not exist:
+目标：	Target:
+直接扫描	Direct scan
+真实 Shell 图标、回收站虚拟视图（还原 / 永久删除 / 清空）、系统托盘菜单、单实例路径转发、窗口位置恢复与可重映射快捷键。	Real Shell icons, Recycle Bin virtual view (Restore / Permanent delete / Empty), system tray menu, single-instance path forwarding, window position restore, and remappable shortcuts.
+矢量	Vector
+矢量图	Vector graphics
+知道了	Got it
+石墨	Graphite
+码率	Bitrate
+确定	OK
+种类	Kind
+移到回收站	Move to Recycle Bin
+移到回收站 ({0})	Move to Recycle Bin ({0})
+移到回收站 {0} 项	Move {0} items to Recycle Bin
+移到回收站失败。	Failed to move to Recycle Bin.
+移到回收站（归档只读）	Move to Recycle Bin (archive is read-only)
+移动	Move
+移动“{0}”失败。	Failed to move “{0}”.
+移动“{0}”失败：{1}	Failed to move “{0}”: {1}
+移动到系统剪贴板	Move to system clipboard
+移动失败。	Move failed.
+移动选择；按住 Shift 连续多选	Move selection; hold Shift to select a range
+移除	Remove
+移除 AI 集成失败：	Failed to remove AI integration: 
+移除允许目录	Remove allowed folder
+移除右键菜单失败	Failed to remove context menu
+移除客户端权限规则	Remove client permission rules
+移除该来源文件夹	Remove this source folder
+程序	Program
+稍后	Later
+空压缩包	Empty archive
+空文件夹	Empty folder
+空闲 · {0} 条历史记录	Idle · {0} history records
+窗口	Window
+窗口与托盘	Window and tray
+窗口与系统	Window and system
+立体声	Stereo
+立即安装	Install now
+立即重启并安装	Restart and install now
+等待当前任务完成	Waiting for the current task to finish
+等待重试…	Waiting to retry…
+筛选：{0}	Filter: {0}
+简体中文	Simplified Chinese
+管理来源	Manage sources
+管理聚合来源…	Manage aggregated sources…
+类型	Type
+类型：	Type:
+粘贴	Paste
+粘贴 ({0})	Paste ({0})
+粘贴到右侧窗格	Paste to right pane
+粘贴到文件夹	Paste into folder
+粘贴到此	Paste here
+粘贴到此处	Paste here
+粘贴到此文件夹	Paste into this folder
+粘贴快捷方式	Paste shortcut
+粘贴快捷方式到右侧窗格	Paste shortcut to right pane
+粘贴快捷方式到此处	Paste shortcut here
+粘贴快捷方式到此文件夹	Paste shortcut into this folder
+粘贴（归档视图只读）	Paste (archive view is read-only)
+粘贴（聚合视图只读）	Paste (aggregated view is read-only)
+系统	System
+系统不支持读取 7z/RAR 或归档损坏	This system cannot read 7z/RAR, or the archive is corrupted
+系统托盘 · v{0} · {1} 个标签页	System tray · v{0} · {1} tabs
+系统拖放初始化失败。	Failed to initialize system drag and drop.
+系统集成	System integration
+索引	Index
+索引不可用，已直接扫描目录。	Index unavailable; scanned the folder directly.
+索引不可用：	Index unavailable: 
+索引与当前文件夹不匹配。	Index does not match the current folder.
+索引与搜索诊断	Index and search diagnostics
+索引与诊断	Index and diagnostics
+索引估算内存 {0} 字节超过缓存上限 {1} 字节，已保留当前根索引；请提高 --max-cached-bytes 或降低 --max-entries。	Estimated index memory of {0} bytes exceeds the cache limit of {1} bytes; the current root index was kept. Increase --max-cached-bytes or lower --max-entries.
+索引估算：	Index estimate:
+索引保存失败：	Failed to save index: 
+索引包含多余数据。	Index contains extra data.
+索引名字偏移无效。	Index name offset is invalid.
+索引命中 · 	Index hit · 
+索引命中（	Index hit (
+索引就绪	Index ready
+索引工作进程响应超时。	Index worker process timed out.
+索引工作进程客户端已释放。	Index worker process client has been disposed.
+索引工作进程已因内存回收到终止。	Index worker process was terminated due to memory reclamation.
+索引工作进程已退出。	Index worker process has exited.
+索引工作进程状态	Index worker process status
+索引工作进程空闲超时已回收。	Index worker process was reclaimed after being idle for too long.
+索引工作进程返回错误。	Index worker process returned an error.
+索引扩展名表无效。	Index extension table is invalid.
+索引数据过大，无法保存。	Index data is too large to save.
+索引文件不存在。	Index file does not exist.
+索引文件名字符表无效。	Index filename character table is invalid.
+索引文件名字符表长度无效。	Index filename character table length is invalid.
+索引文件名数据过大。	Index filename data is too large.
+索引文件名数据过大，无法建立内存检索缓存。	Index filename data is too large to build an in-memory search cache.
+索引文件夹表无效。	Index folder table is invalid.
+索引文件已损坏或截断。	Index file is corrupted or truncated.
+索引文件无法读取：	Cannot read index file: 
+索引文件格式无效。	Index file format is invalid.
+索引时间无效。	Index timestamp is invalid.
+索引未建立	Index not built
+索引条目修改时间无效。	Index entry modification time is invalid.
+索引条目创建时间无效。	Index entry creation time is invalid.
+索引条目大小无效。	Index entry size is invalid.
+索引条目扩展名无效。	Index entry extension is invalid.
+索引条目数值无效。	Index entry value is invalid.
+索引条目文件夹无效。	Index entry folder is invalid.
+索引条目标志无效。	Index entry flags are invalid.
+索引条目类型无效。	Index entry type is invalid.
+索引条目计数无效。	Index entry count is invalid.
+索引标志无效。	Index flags are invalid.
+索引校验失败，文件可能已损坏。	Index checksum failed; the file may be corrupted.
+索引版本不兼容，已忽略。	Incompatible index version; ignored.
+索引状态必须是对象。	Index status must be an object.
+索引目录计数无效。	Index directory count is invalid.
+索引：USN	Index: USN
+索引：USN + 扫描	Index: USN + scan
+索引：尚未建立（输入关键字后按需加载）	Index: not built yet (loads on demand after you type a keyword)
+索引：建立中	Index: building
+索引：建立中 · 	Index: building · 
+索引：扫描	Index: scanning
+索引：搜索中…	Index: searching…
+紧凑	Compact
+紧凑多列 · 方向键切换 · 空格快速预览	Compact multi-column · Arrow keys to switch · Space for quick preview
+紧凑的多列名称列表，适合快速浏览大量项目	Compact multi-column name list, ideal for quickly browsing large numbers of items
+纯文本	Plain text
+纯色模式 · SOLID	Solid mode · SOLID
+纯色模式 · 无毛玻璃	Solid mode · no glass blur
+组合键需要包含一个非修饰键。	A key combination must include at least one non-modifier key.
+经典系统文件管理器风格：纯色不透明表面、无毛玻璃 / 渐变 / 阴影，简洁自然	Classic system file manager style: solid opaque surfaces with no glass blur, gradients, or shadows—clean and natural
+统计	Statistics
+统计时间段	Statistics period
+继续任务	Resume task
+继续所有已暂停的任务	Resume all paused tasks
+缓存	Cache
+缓存已清理	Cache cleared
+缓存根：	Cache roots:
+缓存预算：	Cache budget:
+编辑地址栏	Edit address bar
+编辑地址栏 ({0})	Edit address bar ({0})
+缩小 (-)	Zoom out (-)
+缺少 MCP 配置（awaf）	Missing MCP configuration (awaf)
+缺少 op。	Missing op.
+缺少{0}	Missing {0}
+缺少压缩包路径参数。	Missing archive path parameter.
+缺少参数 {0}。	Missing parameter {0}.
+缺少字符串字段 {0}。	Missing string field {0}.
+缺少对象字段 {0}。	Missing object field {0}.
+缺少搜索关键字或筛选条件。	Missing search keyword or filter criteria.
+缺少搜索根目录。	Missing search root folder.
+缺少搜索根目录参数。	Missing search root folder parameter.
+缺少路径参数。	Missing path parameter.
+缺少首个工作表数据，无法生成单元格预览。	Missing first worksheet data; cannot generate cell preview.
+网络路径必须以 \\\\ 开头。	Network paths must start with \\\\.
+网络路径格式无效：共享名称包含非法字符。	Invalid network path format: share name contains illegal characters.
+网络路径格式无效：文件夹名称包含非法字符。	Invalid network path format: folder name contains illegal characters.
+网络路径格式无效：缺少服务器名称。	Invalid network path format: missing server name.
+网络驱动器	Network drive
+耗时 {0}	Elapsed {0}
+聚合	Aggregated
+聚合 · 	Aggregated · 
+聚合 · {0}	Aggregated · {0}
+聚合分类	Aggregate categories
+聚合分类「{0}」已关闭，可在 设置 → 聚合目录 中重新启用。	Aggregate category “{0}” is turned off. You can re-enable it in Settings → Aggregated folders.
+聚合失败：	Aggregation failed: 
+聚合库	Aggregate library
+聚合文件	Aggregate file
+聚合目录	Aggregated folders
+聚合目录：	Aggregated folders: 
+聚合结果中没有名称包含 “{0}” 的文件。可清除筛选，或打开“管理来源”添加其他来源文件夹。	No files in the aggregated results have names containing “{0}”. Clear the filter, or open “Manage sources” to add other source folders.
+聚合视图不支持分栏视图；请切换到详细信息/列表视图	The aggregated view does not support Columns view; switch to Details or List view
+聚合视图不支持分栏（Columns）视图，已改用详细信息视图。	The aggregated view does not support Columns view; switched to Details view.
+聚合视图为虚拟位置，不能固定到收藏；请打开来源文件夹后再固定。	The aggregated view is a virtual location and cannot be pinned to Favorites; open the source folder before pinning.
+聚合视图只读，无法拖放到这里。	The aggregated view is read-only; items cannot be dropped here.
+聚合视图只读，无法新建文件夹；请打开来源文件夹	The aggregated view is read-only; cannot create a new folder. Open a source folder.
+聚合视图只读，无法粘贴；请打开目标来源文件夹	The aggregated view is read-only; cannot paste. Open the target source folder.
+聚合视图只读，请打开目标来源文件夹后再拖放。	The aggregated view is read-only; open the target source folder before dragging and dropping.
+聚合视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或打开来源文件夹后搜索。	The aggregated view supports live filtering but not recursive search; type a keyword to filter directly, or open a source folder to search.
+聚合视图是只读虚拟位置，无法直接打开终端；请打开来源文件夹后再操作。	The aggregated view is a read-only virtual location and cannot open a terminal directly; open a source folder first.
+聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。	Aggregated view is a read-only virtual list and cannot be compressed; open the source folder first.
+聚合视图是只读虚拟列表，无法新建文件夹；请打开来源文件夹后再操作，或使用“管理来源”调整聚合目录。	The aggregated view is a read-only virtual list; cannot create a new folder. Open a source folder first, or use “Manage sources” to adjust aggregated folders.
+聚合视图是只读虚拟列表，无法新建文件；请打开来源文件夹后再操作。	The aggregated view is a read-only virtual list; cannot create new files. Open a source folder first.
+聚合视图是只读虚拟列表，无法粘贴；请打开目标来源文件夹后再操作。	The aggregated view is a read-only virtual list; cannot paste. Open the target source folder first.
+聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。	The aggregated view is a read-only virtual list; cannot extract archives. Open a source folder first.
+聚合视图的位置是虚拟路径，不能直接编辑；请使用“管理来源”调整聚合目录。	The aggregated view's location is a virtual path and cannot be edited directly; use “Manage sources” to adjust aggregated folders.
+聚合视图的位置是虚拟路径，不能直接跳转；请输入来源文件夹路径或先切换到真实文件夹。	The aggregated view's location is a virtual path and cannot be navigated to directly; enter a source folder path or switch to a real folder first.
+聚合视图的位置是虚拟路径，可通过“管理来源”调整来源文件夹	The aggregated view's location is a virtual path; adjust source folders via “Manage sources”
+聚合视图（只读虚拟列表）	Aggregated view (read-only virtual list)
+背景图	Background image
+背景图不透明度 {0}%	Background image opacity {0}%
+背景图文件不存在。	Background image file does not exist.
+背景图文件为空。	Background image file is empty.
+背景图文件过大（{0}），最大支持 16 MB。	Background image file is too large ({0}); maximum supported size is 16 MB.
+背景图文件过大，最大支持 16 MB。	Background image file is too large; maximum supported size is 16 MB.
+背景图服务已释放。	Background image service has been disposed.
+背景图设置失败：	Failed to set background image: 
+背景图路径格式无效。	Invalid background image path format.
+背景图预览	Background image preview
+背景图：PNG / JPG / JPEG / WebP / BMP，最大 16 MB	Background image: PNG / JPG / JPEG / WebP / BMP, max 16 MB
+背景菜单	Background menu
+自动更新与 GitHub 引导	Auto-update and GitHub guide
+自定义 	Custom 
+自定义强调色	Custom accent color
+自定义强调色格式无效，请使用 #RRGGBB（例如 #4fd1c5）。	Invalid custom accent color format. Use #RRGGBB (e.g. #4fd1c5).
+自定义范围	Custom range
+至少 	At least 
+舒适	Comfortable
+艺术家	Artist
+范围：	Scope: 
+范围：{0} · 内容模式：试试更短的关键字（多词需同时出现），或减少 ext: / type: / size: / modified: 筛选。{1}	Scope: {0} · Content mode: try shorter keywords (multiple words must all match), or use fewer ext: / type: / size: / modified: filters. {1}
+范围：{0} · 在文本、代码、Markdown、配置文件中搜索内容（多词 AND，引号短语），支持 ext: / type: / size: / modified: 附加筛选；Ctrl+Tab 切换模式。{1}	Scope: {0} · Search content in text, code, Markdown, and config files (multiple words use AND; quote phrases). Supports extra ext: / type: / size: / modified: filters; Ctrl+Tab switches mode. {1}
+范围：{0} · 正在建立索引：{1}（{2} 个文件夹 / {3} 个条目）{4}	Scope: {0} · Indexing: {1} ({2} folders / {3} entries){4}
+范围：{0} · 正在搜索 {1} 个根目录…	Scope: {0} · Searching {1} root folders…
+范围：{0} · 正在搜索文件内容（已扫描 {1} 个文件）{2}{3}	Scope: {0} · Searching file contents ({1} files scanned){2}{3}
+范围：{0} · 正在搜索：{1}（{2}/{3}）	Scope: {0} · Searching: {1} ({2}/{3})
+范围：{0} · 试试更短的关键字，或使用 type: / ext: / size: / modified: 筛选。	Scope: {0} · Try shorter keywords, or use type: / ext: / size: / modified: filters.
+范围：{0} · 输入文件名即可边输边搜，支持 type: / ext: / size: / modified: 智能筛选；↑↓ 选择，Enter 打开，Ctrl+Enter 定位。	Scope: {0} · Type a file name to search as you type; supports smart type: / ext: / size: / modified: filters; ↑↓ to select, Enter to open, Ctrl+Enter to locate.
+范围：{0} 个根目录  {1}	Scope: {0} root folders  {1}
+范围：{0}（{1} 个根目录）· {2}	Scope: {0} ({1} root folders) · {2}
+范围：{0}（{1} 个根目录）· 内容模式：输入文件内容关键字，可用 type: / ext: / size: / modified: 附加筛选{2}	Scope: {0} ({1} root folders) · Content mode: type content keywords; optional type: / ext: / size: / modified: filters{2}
+范围：{0}（{1} 个根目录）· 输入文件名，或 type: / ext: / size: / modified: 智能筛选	Scope: {0} ({1} root folders) · Type a file name, or smart type: / ext: / size: / modified: filters
+虚拟视图 · 只读	Virtual view · Read-only
+虚拟视图 · 可还原	Virtual view · Restorable
+行 {0} · 列 {1}	Line {0} · Column {1}
+表格	Table
+要写入的 UTF-8 文本内容。	The UTF-8 text content to write.
+要写入的文本文件绝对路径。	Absolute path of the text file to write.
+要列出的文件夹路径。	Path of the folder to list.
+要创建的文件夹绝对路径。	Absolute path of the folder to create.
+要创建的文件的绝对路径。	Absolute path of the file to create.
+要删除的项目绝对路径列表。	List of absolute paths of items to delete.
+要搜索的文件内容关键字（至少一个内容词），可附加 type:/ext:/size:/modified: 筛选，例如 needle ext:cs size:>1kb。	Content keyword(s) to search for (at least one content term); optional type:/ext:/size:/modified: filters, e.g. needle ext:cs size:>1kb.
+要撤销的项目已经不存在。	The item to undo no longer exists.
+要重做的项目已经不存在。	The item to redo no longer exists.
+要重命名的项目绝对路径。	Absolute path of the item to rename.
+覆盖复制	Overwrite on copy
+覆盖移动	Overwrite on move
+视图	View
+视频	Videos
+视频文件	Video file
+视频编码	Video codec
+解压	Extract
+解压 	Extract 
+解压“{0}”失败：{1}	Failed to extract “{0}”: {1}
+解压到子文件夹	Extract to subfolder
+解压到子文件夹（聚合视图只读）	Extract to subfolder (read-only in aggregate view)
+解压到当前文件夹	Extract to current folder
+解压到当前文件夹（聚合视图只读）	Extract to current folder (read-only in aggregate view)
+解压后	After extraction
+解压后总大小超过上限 {0}。	Total extracted size exceeds the limit of {0}.
+解压失败。	Extraction failed.
+解压失败：	Extraction failed: 
+解压完成，但出现 {0} 个问题：{1}	Extraction completed with {0} issues: {1}
+解压已取消。	Extraction cancelled.
+解压已取消，已保留已解压的文件。	Extraction cancelled; already extracted files were kept.
+解压文件	Extract files
+解压未完成：	Extraction incomplete: 
+解压目标文件夹路径无效：	Invalid destination folder path for extraction: 
+解压目标路径无效：	Invalid extraction destination path: 
+解压限制设置无效：条目数和总大小上限必须大于 0。	Invalid extraction limit settings: entry count and total size limits must be greater than 0.
+解析 GitHub 版本信息失败：	Failed to parse GitHub release information: 
+警告：{0}	Warning: {0}
+计算中…	Calculating…
+计算文件哈希失败：	Failed to compute file hash: 
+计算文件夹大小	Calculate folder size
+让文件，沿着轨道运转。	Keep your files on track.
+记住窗口	Remember window
+记录 AI 调用审计	Log AI call audit
+记录文件：	Log file: 
+设为默认文件管理器（实验性）	Set as default file manager (experimental)
+设置	Settings
+设置 ({0})	Settings ({0})
+设置 → 聚合目录	Settings → Aggregated folders
+设置分类	Settings category
+设置快捷方式目标失败 (0x{0})。	Failed to set shortcut target (0x{0}).
+设置快捷方式起始位置失败 (0x{0})。	Failed to set shortcut working directory (0x{0}).
+设置自定义名称；留空或使用默认名称可恢复自动标题。	Set a custom name; leave blank or use the default name to restore the automatic title.
+设计	Design
+设计文件	Design files
+诊断	Diagnostics
+诊断 AI 集成失败：	Failed to diagnose AI integration: 
+诊断 {0} 的 Awaf 配置、指令与备份状态（只读）	Diagnose Awaf config, instructions, and backup status for {0} (read-only)
+诊断状态：{0}。{1}	Diagnostic status: {0}. {1}
+诊断：	Diagnostics: 
+试试“新建”“搜索”“标签页”“下载”或输入盘符 C:	Try “New”, “Search”, “Tabs”, “Downloads”, or type drive C:
+试运行	Dry run
+该名称是 Windows 保留名称。	That name is reserved by Windows.
+该客户端允许写入文件	Allow this client to write files
+该客户端允许永久删除	Allow this client to permanently delete
+该操作不支持重做。	This action cannot be redone.
+该文件夹已在来源列表中。	This folder is already in the sources list.
+该版本无便携包	No portable package for this release
+该版本没有附带 Awaf.exe 便携更新包，请前往 GitHub Releases 手动下载。	This release does not include the Awaf.exe portable update package. Download it manually from GitHub Releases.
+该版本没有附带更新说明。	This release has no release notes.
+该目录已在允许写入的根目录列表中。	This folder is already in the allowed write roots list.
+详细信息	Details
+详细信息 / 图标 / 列表 / 照片 / 分栏视图	Details / Icons / List / Photos / Columns view
+详细信息视图	Details view
+详细信息视图 ({0})	Details view ({0})
+语言	Language
+说明	Description
+请先备份并移走该非 Awaf 托管的 Skill 文件，再重新应用或修复。	Back up and move this Skill file not managed by Awaf first, then reapply or repair.
+请先开启双窗格（Ctrl + \\ 或命令面板）。	Turn on Dual Pane first (Ctrl + \\ or Command Palette).
+请先手动修复该文件的 Awaf 托管标记，再重新诊断；Awaf 不会覆盖异常文件。	Manually fix the Awaf managed marker on this file, then diagnose again; Awaf will not overwrite an abnormal file.
+请先手动修复该配置文件，再重新诊断；Awaf 不会覆盖无法解析的文件。	Manually fix this config file, then diagnose again; Awaf will not overwrite a file it cannot parse.
+请先打开一个文件夹，再新建文件。	Open a folder before creating a new file.
+请先打开一个文件夹，再新建文件夹。	Open a folder before creating a new folder.
+请先打开回收站并选择要永久删除的项目。	Open the Recycle Bin and select the items to permanently delete first.
+请先打开回收站，再执行清空回收站。	Open the Recycle Bin before emptying it.
+请先选择一个 ZIP、TAR、TAR.GZ 或 GZ 压缩包。	Select a ZIP, TAR, TAR.GZ, or GZ archive first.
+请先选择要	Please select the items to
+请先选择要删除的项目。	Select the items to delete first.
+请先选择要压缩的文件或文件夹。	Select the files or folders to compress first.
+请先选择要发送的项目。	Select the items to send first.
+请先选择要复制路径的项目。	Select the items whose paths to copy first.
+请先选择要永久删除的项目。	Select the items to permanently delete first.
+请先选择要还原的项目。	Select the items to restore first.
+请按下新快捷键… (Esc 取消)	Press the new shortcut… (Esc to cancel)
+请求已取消。	Request cancelled.
+请求必须是 JSON 对象。	The request must be a JSON object.
+请求行超过最大长度限制（1 MB）。	Request line exceeds the maximum length limit (1 MB).
+请求行超过最大长度限制（4 MB）。	Request line exceeds the maximum length limit (4 MB).
+请输入 AI 客户端名称或通配符模式（例如 Codex、claude-code 或 *）。	Enter an AI client name or wildcard pattern (e.g. Codex, claude-code, or *).
+请输入命名模板。	Enter a naming template.
+请输入完整的文件夹路径（例如 D:\\资料 或 ~\\Documents）。	Enter the full folder path (e.g. D:\\Data or ~\\Documents).
+请输入完整路径（例如 D:\\Work）。	Enter the full path (e.g. D:\\Work).
+请输入搜索关键字或筛选条件。	Enter a search keyword or filter.
+请输入文件夹路径。	Enter a folder path.
+请输入目录路径。	Enter a directory path.
+请输入网络路径，例如 \\\\server\\share。	Enter a network path, e.g. \\\\server\\share.
+请输入背景图文件路径。	Enter the background image file path.
+请输入要搜索的文件内容关键字。	Enter a keyword to search file contents.
+请输入路径。	Enter a path.
+请选择一个项目以查看属性。	Select an item to view its properties.
+请选择一个项目进行快速预览。	Select an item for Quick Preview.
+请选择图片文件，而不是文件夹。	Select an image file, not a folder.
+请选择普通图片文件。	Select a regular image file.
+请选择要重命名的项目。	Select the item to rename.
+读 {0} · 写 {1}	Read {0} · Write {1}
+读写字节	Read/write bytes
+读取	Read
+读取 AI 活动记录失败：	Failed to read AI activity log: 
+读取 USN 日志失败（Win32 错误 {0}），需要重建索引。	Failed to read USN journal (Win32 error {0}); the index must be rebuilt.
+读取 {0} 次	Read {0} times
+读取中	Reading
+读取压缩包失败。	Failed to read archive.
+读取回收站失败：	Failed to read Recycle Bin: 
+读取备份失败：	Failed to read backup: 
+读取备份文件失败，未修改任何配置：	Failed to read backup file; no configuration was modified: 
+读取文件信息失败。	Failed to read file information.
+读取文件失败：	Failed to read file: 
+读取文件夹失败：	Failed to read folder:
+读取文件时发生错误。	An error occurred while reading the file.
+读取文本失败。	Failed to read text.
+读取版本信息失败：	Failed to read version information: 
+读取超时。	Read timed out.
+资料夹	Folders
+资源管理器	File Explorer
+超时	Timeout
+跟随系统	Follow system
+跨固定磁盘全局搜索文件名，支持 type:/ext:/size:/modified: 智能筛选与持久化索引	Global search of file names across fixed disks with smart type:/ext:/size:/modified: filters and a persistent index
+路径“{0}”是文件夹，不是压缩包。	Path “{0}” is a folder, not an archive.
+路径“{0}”是文件夹，无法作为文本读取。	Path “{0}” is a folder and cannot be read as text.
+路径“{0}”是文件，不是文件夹。	Path “{0}” is a file, not a folder.
+路径“{0}”过长，已跳过。	Path “{0}” is too long and was skipped.
+路径不在允许写入的根目录（McpAllowedRoots）内：	Path is not under an allowed write root (McpAllowedRoots): 
+路径不存在：{0}	Path does not exist: {0}
+路径不能为空。	Path cannot be empty.
+路径包含无效字符。	Path contains invalid characters.
+路径已复制到剪贴板	Path copied to clipboard
+路径已复制到剪贴板（带引号）	Path copied to clipboard (quoted)
+路径无效，USN 索引不可用。	Invalid path; USN index unavailable.
+路径是文件夹，无法作为文本读取。	Path is a folder and cannot be read as text.
+路径格式无效。	Invalid path format.
+路径格式无效：	Invalid path format: 
+路径过期	Path expired
+路径过长。	Path is too long.
+路径：	Path: 
+跳过	Skip
+跳过损坏的回收站记录：	Skipping corrupted Recycle Bin record: 
+跳过此版本	Skip this version
+转到	Go to
+软件更新	Software Update
+软件更新与 GitHub	Software update and GitHub
+输入 #RRGGBB 覆盖预设色。	Enter #RRGGBB to override the preset color.
+输入允许写入的文件夹完整路径，例如 D:\\Work	Enter the full path of a folder to allow writes, e.g. D:\\Work
+输入关键字筛选，按 Enter 递归搜索子文件夹	Type keywords to filter; press Enter to search subfolders recursively
+输入即筛选当前文件夹（{0}）；按 Enter 递归搜索子文件夹并加速索引。支持过滤：type:image / ext:png / size:>10mb / modified:<7d	Typing filters the current folder ({0}); press Enter to search subfolders recursively and speed up the index. Supported filters: type:image / ext:png / size:>10mb / modified:<7d
+输入命令、位置或驱动器…	Type a command, location, or drive…
+输入文件名（含扩展名）	Enter a file name (including extension)
+输入文件夹名称	Enter a folder name
+输入新名称	Enter a new name
+输入新的名称	Enter a new name
+输入来源文件夹完整路径，例如 D:\\资料 或 ~\\Documents	Enter the full source folder path, e.g. D:\\Data or ~\\Documents
+输入路径、环境变量或 ~ 快速跳转	Type a path, environment variable, or ~ to jump quickly
+输入路径跳转，例如 \\\\server\\share 或 C:\\Users	Type a path to jump, e.g. \\\\server\\share or C:\\Users
+输入路径，例如 C:\\Users、\\\\server\\share 或 ~\\Documents	Type a path, e.g. C:\\Users, \\\\server\\share, or ~\\Documents
+运行中	Running
+近 24 小时	Last 24 hours
+近 30 天	Last 30 days
+近 7 天	Last 7 days
+返回上一级	Go up one level
+返回主页	Go to Home
+返回压缩包所在的真实文件夹	Go to the archive's actual folder
+返回父文件夹	Go to parent folder
+还原	Restore
+还原会把项目移回原位置；如果原位置已存在同名项目，将保留回收站记录并提示冲突。	Restore moves the item back to its original location; if an item with the same name already exists there, the Recycle Bin record is kept and a conflict is reported.
+还原位置失败。	Failed to restore location.
+还原到原位置	Restore to original location
+还原失败：	Restore failed: 
+还原已删除的项目	Restore deleted items
+还原所选	Restore selected
+还原所选 ({0})	Restore selected ({0})
+还原所选项目（回收站）	Restore selected items (Recycle Bin)
+还原说明	Restore details
+还有 {0} 个快速访问位置 · 在主页查看	{0} more Quick Access locations · View on Home
+还有更多警告未显示。	More warnings were not shown.
+还没有最近记录	No recent items yet
+进程内回退（独立工作进程不可用）	In-process fallback (standalone worker process unavailable)
+进程内直接索引（未启用独立索引工作进程）	Direct in-process indexing (standalone index worker process not enabled)
+进程内索引引擎（InProcess）	In-process index engine (InProcess)
+进行中	In progress
+进行中与排队	Active and queued
+连接	Connect
+连接 GitHub 超时，请检查网络后重试。	Timed out connecting to GitHub. Check your network and try again.
+追加后的文件超过最大限制（{0} 字节）。	The file would exceed the maximum limit after appending ({0} bytes).
+退出 Awaf	Exit Awaf
+退出双窗格	Exit Dual Pane
+退出双窗格 ({0})	Exit Dual Pane ({0})
+退出归档	Exit archive
+适应	Fit
+选中当前列表中尚未选中的项目	Select items in the current list that are not yet selected
+选择	Select
+选择一个文件以预览	Select a file to preview
+选择右侧文件以预览	Select a file on the right to preview
+选择后退出自定义	Exit custom mode after selecting
+选项 --glob 最多指定 32 条。	At most 32 --glob options can be specified.
+选项 --glob 的值不能为空。	The --glob option value cannot be empty.
+选项 {0} 的值必须是 {1}-{2} 的整数：{3}	The value of option {0} must be an integer from {1} to {2}: {3}
+选项 {0} 的值必须是正整数：{1}	The value of option {0} must be a positive integer: {1}
+选项 {0} 缺少参数值。	Option {0} is missing a value.
+递归搜索子文件夹	Search subfolders recursively
+部分回收站位置不可用：	Some Recycle Bin locations are unavailable: 
+部分完成（成功 {0} 个，失败 {1} 个）：{2}	Partially completed ({0} succeeded, {1} failed): {2}
+部分扫描回退：	Partial scan fallback: 
+部分来源不可用：	Some sources are unavailable: 
+部分根目录索引不可用。	Some root folder indexes are unavailable.
+配置	Configuration
+配置「{0}」无效：{1}，已保留原文件未修改。	Invalid configuration “{0}”: {1}. The original file was left unchanged.
+配置文件	Config file
+配置文件无效：	Invalid config file: 
+配置文件无法解析：	Unable to parse config file: 
+配置文本	Configuration text
+配置无效	Invalid configuration
+配置：	Configuration: 
+采样率	Sample rate
+释放内存	Free memory
+重做	Redo
+重做上一步已撤销的文件操作	Redo the last undone file operation
+重做已撤销的文件操作	Redo undone file operations
+重做：	Redo: 
+重做：{0} (Ctrl+Y)	Redo: {0} (Ctrl+Y)
+重命名	Rename
+重命名 	Rename 
+重命名 ({0})	Rename ({0})
+重命名 / 批量重命名	Rename / Batch rename
+重命名失败。	Rename failed.
+重命名当前标签页	Rename current tab
+重命名所选项目 / 批量重命名	Rename selected items / Batch rename
+重命名所选项目；多选时按模板批量重命名	Rename the selected item; with multiple items selected, batch rename using a template
+重命名标签页	Rename tab
+重命名标签页…	Rename tab…
+重命名（右侧窗格）	Rename (right pane)
+重复	Duplicates
+重复选择了“{0}”。	Selected “{0}” more than once.
+重新写入并回读验证 Awaf 托管配置（先备份现有文件）	Rewrite and read back to verify Awaf-managed config (backs up the existing file first)
+重新检查	Recheck
+重新检测本机 AI 工具与配置状态	Re-detect local AI tools and configuration status
+重新读取当前文件夹	Reload current folder
+重新读取待审批操作	Reload pending approval operations
+重新读取索引工作进程状态与各根目录诊断（不会重建索引）	Reload index worker status and per-root diagnostics (does not rebuild the index)
+重置	Reset
+重置主题工作室设置（含背景图）	Reset Theme Studio settings (including background image)
+重置缩放 / 适应窗口 (0)	Reset zoom / Fit window (0)
+重解析点	Reparse point
+重试	Retry
+重试下载	Retry download
+重试任务	Retry task
+链接目标	Link target
+错误：	Error: 
+键 {0} 为保留键，请搭配 Ctrl / Alt / Shift 使用。	Key {0} is reserved; use it with Ctrl / Alt / Shift.
+键盘	Keyboard
+键盘快捷键	Keyboard shortcuts
+降序	Descending
+隐藏	Hide
+隐藏主窗口到系统托盘	Hide main window to system tray
+隐藏到托盘	Hide to tray
+隐藏文件扩展名	Hide file extensions
+隐藏隐藏文件	Hide hidden files
+隐藏预览窗格	Hide preview pane
+需修复	Needs repair
+需先开启“允许 AI 写入文件”	Turn on “Allow AI to write files” first
+需先开启“该客户端允许写入文件”	Turn on “Allow this client to write files” first
+需先开启双窗格	Turn on Dual Pane first
+需处理	Needs attention
+需更新	Update required
+需要修复：	Needs repair: 
+需要先打开一个文件夹	Open a folder first
+需要更新：现有 Awaf 配置路径、参数或指令内容已变化（当前程序：{0}）。	Update needed: the existing Awaf config path, arguments, or instructions have changed (current program: {0}).
+需要更新：缺少 MCP 配置（{0}）。	Update needed: missing MCP configuration ({0}).
+需要更新：缺少{0}。	Update needed: missing {0}.
+非 Windows 系统，USN 索引不可用。	USN index is unavailable on non-Windows systems.
+面板	Panel
+音乐	Music
+音频	Audio
+音频或视频文件为空，无法解析元数据。双击用默认应用打开。	The audio or video file is empty; metadata cannot be parsed. Double-click to open it with the default app.
+音频文件	Audio file
+音频编码	Audio codec
+页数	Pages
+项目不存在或已被移动。	The item does not exist or has been moved.
+项目不存在或已被移动：	The item does not exist or has been moved: 
+项目主页	Project homepage
+项目已在该文件夹中，无需移动。	The item is already in that folder; no move needed.
+预览	Preview
+预览窗格	Preview pane
+预设 	Preset 
+预设名称（最多 40 字，留空使用查询内容）	Preset name (up to 40 characters; leave blank to use the query)
+预设强调色	Preset accent color
+驱动器	Drives
+驱动器 · 	Drives · 
+驱动器未就绪。	The drive is not ready.
+驱动器未就绪，USN 索引不可用。	Drive is not ready; USN index unavailable.
+高风险操作需人工审批	Require manual approval for high-risk operations
+高风险操作需要本机人工审批。	High-risk operations require manual approval on this machine.
+默认 	Default 
+默认删除时移到回收站。开启后 awaf_delete 可传 permanent=true 永久删除（仍需 confirm=true）；需先开启“允许 AI 写入文件”。	By default, deleted items go to the Recycle Bin. When enabled, awaf_delete accepts permanent=true for permanent deletion (confirm=true still required); “Allow AI to write files” must be enabled first.
+默认只读。开启后允许 awaf_create_folder / awaf_create_file / awaf_write_text / awaf_copy / awaf_move / awaf_rename / awaf_delete；新启动的 MCP 会话生效，已运行会话需重启客户端。	Read-only by default. When enabled, allows awaf_create_folder / awaf_create_file / awaf_write_text / awaf_copy / awaf_move / awaf_rename / awaf_delete. Applies to new MCP sessions; restart the client for sessions already running.
+默认文件管理器	Default file manager
+默认文件管理器（实验性）	Default file manager (experimental)
+默认视图	Default view
+默认视图、显示选项、图标、预览窗格与双窗格	Default view, display options, icons, preview pane, and Dual Pane
+默认跟随 Windows 显示语言，也可手动选择简体中文或 English。	Follows the Windows display language by default; you can also choose Simplified Chinese or English manually.
+默认通过当前用户命名管道连接常驻 Agent Broker（懒启动，空闲 60 秒退出）；--no-broker 或策略参数覆盖时直接进程内运行。	By default, connects to the persistent Agent Broker via the current user's named pipe (lazy start, exits after 60 seconds idle); runs in-process directly when overridden by --no-broker or policy parameters.
+（{0} 个文件）	({0} files)
+（{0} 项已在该文件夹中）	({0} items already in that folder)
+（不会覆盖原文件）	(does not overwrite the original file)
+（写入系统剪贴板失败：{0}），仍可在 Awaf 内粘贴	(Failed to write to the system clipboard: {0}); you can still paste within Awaf
+（压缩包为空）	(archive is empty)
+（备份目录：{0}）	(Backup folder: {0})
+（已是最新）	(Up to date)
+（恢复前备份：{0}）	(Backup before restore: {0})
+（文件夹不存在，请检查磁盘或移除）	(Folder not found; check the drive or remove it)
+（文件夹）	(Folder)
+（无标题）	(Untitled)
+（没有匹配项）	(No matches)
+（没有可显示的项）	(No items to display)
+（空 Markdown 文档）	(Empty Markdown document)
+（空行）	(Empty line)
+（读取超时）。	(Read timed out).
+（锁文件更新于 {0}前）	(Lock file updated {0} ago)
+，已保留原文件未修改	, original file left unchanged
+，已截断	, truncated
+，已跳过 {0} 项	, skipped {0} items
+，或归档已加密。	, or the archive is encrypted.
+，跳过 {0} 项	, skipped {0} items
+：无法启动系统 tar.exe。	: Unable to start system tar.exe.
+：未找到系统 tar.exe。	: System tar.exe not found.
+：条目名称包含不支持的字符。	: Entry name contains unsupported characters.
+；固定别名 	; pinned alias 
+；成功：{0}。	; succeeded: {0}.
+Awaf 只读本地工具命令行\r\n\r\n用法：\r\n  Awaf.exe --cli [--json] list <path> [--limit N] [--hidden]\r\n  Awaf.exe --cli [--json] search <root> <query...> [--max N] [--hidden]\r\n  Awaf.exe --cli [--json] search-all <query...> [--root DIR]... [--max N] [--hidden] [--no-index]\r\n  Awaf.exe --cli [--json] search-content <query...> [--root DIR]... [--max N] [--hidden]\r\n                            [--max-per-file N] [--regex | --fixed-strings] [--case-sensitive] [--glob PATTERN]...\r\n                            [--context N] [--timeout-ms N]\r\n  Awaf.exe --cli [--json] info <path> [--hash]\r\n  Awaf.exe --cli [--json] read <path> [--max-chars N]\r\n  Awaf.exe --cli [--json] archive <path> [--limit N]\r\n  Awaf.exe --mcp                        以 stdio 启动只读本地 MCP 服务器\r\n  Awaf.exe --index-worker [options]     以 stdio 启动后台文件名索引工作进程（JSON，按行分隔）\r\n\r\n选项：\r\n  --json          在标准输出打印单个 JSON 文档\r\n  --hidden        包含隐藏和系统项（list / search / search-all / search-content）\r\n  --limit N       条目数量上限（list 默认 200 最大 1000；archive 默认 100 最大 500）\r\n  --max N         搜索命中数量上限（search/search-all 默认 100 最大 500；search-content 默认 50 最大 200）\r\n  --max-per-file N 内容搜索每个文件最多返回的命中数量（1-20，默认 1）\r\n  --root DIR      搜索根目录，可重复指定（最多 16 个；search-all/search-content 默认所有就绪的固定磁盘）\r\n  --no-index      全局搜索不复用持久化索引（只直接扫描；默认只读复用新鲜索引，从不写入索引）\r\n  --regex         内容搜索按正则表达式匹配（默认智能筛选 + 多词 AND 字面匹配）\r\n  --fixed-strings 内容搜索按单个固定字符串匹配（不解析筛选/正则）\r\n  --case-sensitive 内容搜索区分大小写\r\n  --glob PATTERN  内容搜索 include/exclude glob（可重复，最多 32 条，例如 *.cs 或 !bin/**）\r\n  --context N     内容搜索附带匹配行前后 N 行上下文（0-50，默认 0）\r\n  --timeout-ms N  内容搜索整体超时毫秒数（0-600000，默认 0 不超时）\r\n  --max-chars N   文本字符数量上限（默认 4000 最大 16000）\r\n  --hash          计算 SHA-256（常规文件，最大 64 MB）\r\n  -h, --help      显示此帮助\r	Awaf read-only local tools CLI\n\nUsage:\n  Awaf.exe --cli [--json] list <path> [--limit N] [--hidden]\n  Awaf.exe --cli [--json] search <root> <query...> [--max N] [--hidden]\n  Awaf.exe --cli [--json] search-all <query...> [--root DIR]... [--max N] [--hidden] [--no-index]\n  Awaf.exe --cli [--json] search-content <query...> [--root DIR]... [--max N] [--hidden]\n                            [--max-per-file N] [--regex | --fixed-strings] [--case-sensitive] [--glob PATTERN]...\n                            [--context N] [--timeout-ms N]\n  Awaf.exe --cli [--json] info <path> [--hash]\n  Awaf.exe --cli [--json] read <path> [--max-chars N]\n  Awaf.exe --cli [--json] archive <path> [--limit N]\n  Awaf.exe --mcp                        Start the read-only local MCP server over stdio\n  Awaf.exe --index-worker [options]     Start the background filename index worker over stdio (line-delimited JSON)\n\nOptions:\n  --json          Print a single JSON document to stdout\n  --hidden        Include hidden and system items (list / search / search-all / search-content)\n  --limit N       Item count limit (list default 200 max 1000; archive default 100 max 500)\n  --max N         Search hit limit (search/search-all default 100 max 500; search-content default 50 max 200)\n  --max-per-file N Max hits returned per file for content search (1-20, default 1)\n  --root DIR      Search root folder, repeatable (up to 16; search-all/search-content default to all ready fixed drives)\n  --no-index      Global search does not reuse the persistent index (direct scan only; default reuses fresh index read-only, never writes the index)\n  --regex         Content search uses regular expressions (default: smart filters + multi-term AND literal matching)\n  --fixed-strings Content search matches a single fixed string (no filter/regex parsing)\n  --case-sensitive Case-sensitive content search\n  --glob PATTERN  Content search include/exclude glob (repeatable, up to 32, e.g. *.cs or !bin/**)\n  --context N     Show N lines of context before/after matches (0-50, default 0)\n  --timeout-ms N  Overall content search timeout in milliseconds (0-600000, default 0 = no timeout)\n  --max-chars N   Text character limit (default 4000 max 16000)\n  --hash          Compute SHA-256 (regular files, up to 64 MB)\n  -h, --help      Show this help
+用法：\r\n  Awaf.exe --index-worker [options]\r\n\r\n启动后台文件名索引工作进程，通过标准输入/输出按行交换 JSON（UTF-8 无 BOM），不打开窗口、不监听端口。\r\n操作：ping、status、search、refresh、trim、shutdown。\r\n\r\n选项：\r\n  --index-dir <dir>             索引持久化目录（默认 %LOCALAPPDATA%\\Awaf\\index）\r\n  --ttl-seconds <n>             索引新鲜度阈值（秒，默认 600；过期索引立即返回并后台刷新）\r\n  --max-entries <n>             条目上限（默认 2500000）\r\n  --max-directories <n>         目录上限（默认 500000）\r\n  --max-depth <n>               最大递归深度（默认 64）\r\n  --max-cached-roots <n>        内存中最多保留的根索引数（默认 4）\r\n  --max-cached-bytes <n>        内存中根索引字节上限（默认 1073741824）\r\n  --idle-trim-seconds <n>       空闲回收秒数（0 禁用，默认 60）\r\n  --watch-debounce-ms <n>       FileSystemWatcher 增量合并延迟（毫秒，默认 250）\r\n  --no-watch                    禁用 FileSystemWatcher 增量刷新\r\n  --no-usn                      禁用 NTFS USN/MFT 快速索引，改用常规目录扫描\r\n  -h, --help                    显示此帮助\r	Usage:\n  Awaf.exe --index-worker [options]\n\nStart the background filename index worker; exchanges line-delimited JSON over stdin/stdout (UTF-8 without BOM), opens no window and listens on no port.\nOperations: ping, status, search, refresh, trim, shutdown.\n\nOptions:\n  --index-dir <dir>             Index persistence directory (default %LOCALAPPDATA%\\Awaf\\index)\n  --ttl-seconds <n>             Index freshness threshold in seconds (default 600; a stale index is returned immediately and refreshed in the background)\n  --max-entries <n>             Entry limit (default 2500000)\n  --max-directories <n>         Directory limit (default 500000)\n  --max-depth <n>               Maximum recursion depth (default 64)\n  --max-cached-roots <n>        Maximum root indexes kept in memory (default 4)\n  --max-cached-bytes <n>        Memory budget for cached root indexes in bytes (default 1073741824)\n  --idle-trim-seconds <n>       Idle trim seconds (0 disables, default 60)\n  --watch-debounce-ms <n>       FileSystemWatcher incremental merge debounce in milliseconds (default 250)\n  --no-watch                    Disable FileSystemWatcher incremental refresh\n  --no-usn                      Disable fast NTFS USN/MFT indexing and use regular directory scans\n  -h, --help                    Show this help

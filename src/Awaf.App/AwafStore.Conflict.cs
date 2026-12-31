@@ -49,9 +49,9 @@ public sealed partial class AwafStore
         DialogInput.Value = "";
         Dialog.Value = new DialogState(
             DialogKind.Conflict,
-            "目标已包含同名项目",
+            Awaf.Core.Loc.T("目标已包含同名项目"),
             ConflictMessage(info),
-            "替换",
+            Awaf.Core.Loc.T("替换"),
             Danger: true,
             Conflict: info);
 
@@ -73,9 +73,9 @@ public sealed partial class AwafStore
 
     static string ConflictMessage(FileConflictInfo info)
     {
-        string kind = info.IsDirectory ? "文件夹" : "文件";
-        string verb = info.IsMove ? "移动" : "复制";
-        return $"目标位置已存在名为“{info.Name}”的{kind}。要{verb}时如何处理？";
+        string kind = info.IsDirectory ? Awaf.Core.Loc.T("文件夹") : Awaf.Core.Loc.T("文件");
+        string verb = info.IsMove ? Awaf.Core.Loc.T("移动") : Awaf.Core.Loc.T("复制");
+        return Awaf.Core.Loc.T($"目标位置已存在名为“{info.Name}”的{kind}。要{verb}时如何处理？");
     }
 
     public void ToggleConflictApplyAll()

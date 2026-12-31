@@ -101,7 +101,7 @@ public sealed partial class AwafStore
         error = "";
         if (_disposed)
         {
-            error = "应用正在关闭。";
+            error = Awaf.Core.Loc.T("应用正在关闭。");
             return false;
         }
         string current = CurrentFolder;
@@ -131,8 +131,8 @@ public sealed partial class AwafStore
             }
         }
         error = current.Length > 0
-            ? "目标文件夹不存在或不可用，无法导入拖入的项目。"
-            : "当前位置是虚拟视图，没有可用的真实文件夹作为导入目标；请先打开一个真实文件夹。";
+            ? Awaf.Core.Loc.T("目标文件夹不存在或不可用，无法导入拖入的项目。")
+            : Awaf.Core.Loc.T("当前位置是虚拟视图，没有可用的真实文件夹作为导入目标；请先打开一个真实文件夹。");
         return false;
     }
 
@@ -162,19 +162,19 @@ public sealed partial class AwafStore
         if (_disposed) return false;
         if (string.IsNullOrWhiteSpace(targetFolder) || IsVirtualLocation(targetFolder))
         {
-            Notify("目标文件夹无效，无法导入拖入的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("目标文件夹无效，无法导入拖入的项目。"), NoticeKind.Info);
             return false;
         }
         if (!PathUtil.TryNormalize(targetFolder, null, out string target, out _) || !Directory.Exists(target))
         {
-            Notify("目标文件夹不存在，无法导入拖入的项目。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("目标文件夹不存在，无法导入拖入的项目。"), NoticeKind.Warning);
             return false;
         }
         bool writable = ExternalDropWritableCheck is { } writableCheck ? writableCheck(target) : ProbeFolderWritable(target);
         if (!writable)
         {
             string name = Path.GetFileName(target);
-            Notify($"目标文件夹不可写：{(name.Length > 0 ? name : target)}", NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T($"目标文件夹不可写：{(name.Length > 0 ? name : target)}"), NoticeKind.Error);
             return false;
         }
 
@@ -191,7 +191,7 @@ public sealed partial class AwafStore
         }
         if (entries.Count == 0)
         {
-            Notify("没有可复制的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("没有可复制的项目。"), NoticeKind.Info);
             return false;
         }
         var check = ValidateDropTarget(entries, target, copy: true);

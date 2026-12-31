@@ -51,7 +51,7 @@ public static class DirectoryLister
                 var single = FromInfo(file);
                 return new DirectoryListing(Path.GetDirectoryName(full) ?? full, [single], [single], 0, sw.Elapsed, null);
             }
-            return new DirectoryListing(full, [], [], 0, sw.Elapsed, "文件夹不存在或已被移动。");
+            return new DirectoryListing(full, [], [], 0, sw.Elapsed, Awaf.Core.Loc.T("文件夹不存在或已被移动。"));
         }
 
         // Fast path: System.IO.Enumeration.FileSystemEnumerable constructs FileEntry directly from the
@@ -223,10 +223,10 @@ public static class DirectoryLister
 
     public static string FriendlyError(Exception ex) => ex switch
     {
-        UnauthorizedAccessException => "没有权限访问此文件夹。",
-        DirectoryNotFoundException => "文件夹不存在或已被移动。",
-        DriveNotFoundException => "驱动器未就绪。",
-        IOException => "读取文件夹失败：" + ex.Message,
+        UnauthorizedAccessException => Awaf.Core.Loc.T("没有权限访问此文件夹。"),
+        DirectoryNotFoundException => Awaf.Core.Loc.T("文件夹不存在或已被移动。"),
+        DriveNotFoundException => Awaf.Core.Loc.T("驱动器未就绪。"),
+        IOException => Awaf.Core.Loc.T("读取文件夹失败：") + ex.Message,
         _ => ex.Message,
     };
 }

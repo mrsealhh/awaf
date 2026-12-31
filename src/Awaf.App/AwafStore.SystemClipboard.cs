@@ -113,13 +113,13 @@ public sealed partial class AwafStore
         if (TrySyncToSystemClipboard(state, out string error))
         {
             Notify(cut
-                ? $"已剪切 {paths.Length} 项到系统剪贴板，按 Ctrl+V 粘贴到目标文件夹"
-                : $"已复制 {paths.Length} 项到系统剪贴板，按 Ctrl+V 粘贴到目标文件夹", NoticeKind.Info);
+                ? Awaf.Core.Loc.T($"已剪切 {paths.Length} 项到系统剪贴板，按 Ctrl+V 粘贴到目标文件夹")
+                : Awaf.Core.Loc.T($"已复制 {paths.Length} 项到系统剪贴板，按 Ctrl+V 粘贴到目标文件夹"), NoticeKind.Info);
         }
         else
         {
-            Notify((cut ? $"已剪切 {paths.Length} 项到内部剪贴板" : $"已复制 {paths.Length} 项到内部剪贴板")
-                + $"（写入系统剪贴板失败：{error}），仍可在 Awaf 内粘贴", NoticeKind.Warning);
+            Notify((cut ? Awaf.Core.Loc.T($"已剪切 {paths.Length} 项到内部剪贴板") : Awaf.Core.Loc.T($"已复制 {paths.Length} 项到内部剪贴板"))
+                + Awaf.Core.Loc.T($"（写入系统剪贴板失败：{error}），仍可在 Awaf 内粘贴"), NoticeKind.Warning);
         }
     }
 

@@ -130,12 +130,12 @@ public sealed class McpPolicy
         string text = (raw ?? "").Trim().Trim('"').Trim();
         if (text.Length == 0)
         {
-            error = "路径不能为空。";
+            error = Awaf.Core.Loc.T("路径不能为空。");
             return false;
         }
         if (text.IndexOf('\0') >= 0)
         {
-            error = "路径包含无效字符。";
+            error = Awaf.Core.Loc.T("路径包含无效字符。");
             return false;
         }
         if (IsVirtualOrSpecialLocation(text, out string specialError))
@@ -147,13 +147,13 @@ public sealed class McpPolicy
         {
             if (!Path.IsPathFullyQualified(text))
             {
-                error = "必须使用完整的绝对本地路径。";
+                error = Awaf.Core.Loc.T("必须使用完整的绝对本地路径。");
                 return false;
             }
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            error = "路径格式无效：" + ex.Message;
+            error = Awaf.Core.Loc.T("路径格式无效：") + ex.Message;
             return false;
         }
         if (!PathUtil.TryNormalize(text, null, out string normalized, out error))
@@ -165,7 +165,7 @@ public sealed class McpPolicy
         }
         if (!Path.IsPathFullyQualified(normalized))
         {
-            error = "必须使用完整的绝对本地路径。";
+            error = Awaf.Core.Loc.T("必须使用完整的绝对本地路径。");
             return false;
         }
         full = normalized;
@@ -179,12 +179,12 @@ public sealed class McpPolicy
             path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ||
             path.Contains("::", StringComparison.Ordinal))
         {
-            error = "不支持虚拟路径、压缩包内部路径或资源库路径。";
+            error = Awaf.Core.Loc.T("不支持虚拟路径、压缩包内部路径或资源库路径。");
             return true;
         }
         if (Locations.IsArchive(path) || Locations.IsLibrary(path) || Locations.IsRecycle(path) || Locations.IsHome(path))
         {
-            error = "不支持虚拟路径、压缩包内部路径或资源库路径。";
+            error = Awaf.Core.Loc.T("不支持虚拟路径、压缩包内部路径或资源库路径。");
             return true;
         }
         return false;
@@ -202,7 +202,7 @@ public sealed class McpPolicy
         blocked = false;
         if (!AllowWrite)
         {
-            error = "写操作未启用：请在设置中开启 MCP 写入（McpAllowWrite，或高级用法 --allow-write）。";
+            error = Awaf.Core.Loc.T("写操作未启用：请在设置中开启 MCP 写入（McpAllowWrite，或高级用法 --allow-write）。");
             blocked = true;
             return false;
         }
@@ -210,13 +210,13 @@ public sealed class McpPolicy
             return false;
         if (IsProtectedPath(full))
         {
-            error = "拒绝写入受保护的系统或应用位置：" + full;
+            error = Awaf.Core.Loc.T("拒绝写入受保护的系统或应用位置：") + full;
             blocked = true;
             return false;
         }
         if (AllowedRoots.Count > 0 && !IsUnderAllowedRoot(full))
         {
-            error = "路径不在允许写入的根目录（McpAllowedRoots）内：" + full;
+            error = Awaf.Core.Loc.T("路径不在允许写入的根目录（McpAllowedRoots）内：") + full;
             blocked = true;
             return false;
         }

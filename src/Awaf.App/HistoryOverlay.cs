@@ -9,17 +9,17 @@ public static class OperationHistoryDisplay
 {
     public static string KindLabel(OperationKind kind) => kind switch
     {
-        OperationKind.NewFolder => "新建文件夹",
-        OperationKind.NewFile => "新建文件",
-        OperationKind.Rename => "重命名",
-        OperationKind.BatchRename => "批量重命名",
-        OperationKind.Copy => "复制",
-        OperationKind.Move => "移动",
-        OperationKind.RecycleDelete => "移到回收站",
-        OperationKind.Extract => "解压",
-        OperationKind.Compress => "压缩",
-        OperationKind.Shortcut => "创建快捷方式",
-        _ => "文件操作",
+        OperationKind.NewFolder => Awaf.Core.Loc.T("新建文件夹"),
+        OperationKind.NewFile => Awaf.Core.Loc.T("新建文件"),
+        OperationKind.Rename => Awaf.Core.Loc.T("重命名"),
+        OperationKind.BatchRename => Awaf.Core.Loc.T("批量重命名"),
+        OperationKind.Copy => Awaf.Core.Loc.T("复制"),
+        OperationKind.Move => Awaf.Core.Loc.T("移动"),
+        OperationKind.RecycleDelete => Awaf.Core.Loc.T("移到回收站"),
+        OperationKind.Extract => Awaf.Core.Loc.T("解压"),
+        OperationKind.Compress => Awaf.Core.Loc.T("压缩"),
+        OperationKind.Shortcut => Awaf.Core.Loc.T("创建快捷方式"),
+        _ => Awaf.Core.Loc.T("文件操作"),
     };
 
     public static SvgDocument KindGlyph(OperationKind kind) => kind switch
@@ -39,10 +39,10 @@ public static class OperationHistoryDisplay
 
     public static string StateLabel(HistoryEntryState state) => state switch
     {
-        HistoryEntryState.Undoable => "可撤销",
-        HistoryEntryState.Redoable => "可重做",
-        HistoryEntryState.Undone => "已撤销",
-        HistoryEntryState.Applied => "已应用",
+        HistoryEntryState.Undoable => Awaf.Core.Loc.T("可撤销"),
+        HistoryEntryState.Redoable => Awaf.Core.Loc.T("可重做"),
+        HistoryEntryState.Undone => Awaf.Core.Loc.T("已撤销"),
+        HistoryEntryState.Applied => Awaf.Core.Loc.T("已应用"),
         _ => "",
     };
 
@@ -76,24 +76,24 @@ public sealed class HistoryOverlay : Component
         bool canUndo = store.CanUndo && undoEntries.Length > 0;
         bool canRedo = store.CanRedo && redoEntries.Length > 0;
 
-        string summary = $"可撤销 {undoEntries.Length} 项 · 可重做 {redoEntries.Length} 项 · 共 {entries.Count} 条历史记录";
+        string summary = Awaf.Core.Loc.T($"可撤销 {undoEntries.Length} 项 · 可重做 {redoEntries.Length} 项 · 共 {entries.Count} 条历史记录");
 
-        var undoButton = Ui.IconTextButton("history-undo", UiIcons.Undo, "撤销",
+        var undoButton = Ui.IconTextButton("history-undo", UiIcons.Undo, Awaf.Core.Loc.T("撤销"),
             e =>
             {
                 e.StopPropagation();
                 _ = store.UndoAsync();
             },
             "btn sm hist-head-btn", disabled: !canUndo,
-            tooltip: canUndo ? $"撤销：{store.UndoLabel} (Ctrl+Z)" : "没有可撤销的操作", iconSize: "12px");
-        var redoButton = Ui.IconTextButton("history-redo", UiIcons.Redo, "重做",
+            tooltip: canUndo ? Awaf.Core.Loc.T($"撤销：{store.UndoLabel} (Ctrl+Z)") : Awaf.Core.Loc.T("没有可撤销的操作"), iconSize: "12px");
+        var redoButton = Ui.IconTextButton("history-redo", UiIcons.Redo, Awaf.Core.Loc.T("重做"),
             e =>
             {
                 e.StopPropagation();
                 _ = store.RedoAsync();
             },
             "btn sm hist-head-btn", disabled: !canRedo,
-            tooltip: canRedo ? $"重做：{store.RedoLabel} (Ctrl+Y)" : "没有可重做的操作", iconSize: "12px");
+            tooltip: canRedo ? Awaf.Core.Loc.T($"重做：{store.RedoLabel} (Ctrl+Y)") : Awaf.Core.Loc.T("没有可重做的操作"), iconSize: "12px");
 
         var head = new Div
         {
@@ -106,7 +106,7 @@ public sealed class HistoryOverlay : Component
                     Class = (ClassValue)"hist-head-text",
                     Children =
                     [
-                        new Text("操作历史") { Class = (ClassValue)"hist-title" },
+                        new Text(Awaf.Core.Loc.T("操作历史")) { Class = (ClassValue)"hist-title" },
                         new Text(summary) { Class = (ClassValue)"hist-sub", Id = "history-summary" },
                     ],
                 },
@@ -118,7 +118,7 @@ public sealed class HistoryOverlay : Component
                     [
                         undoButton,
                         redoButton,
-                        Ui.IconButton("history-close", UiIcons.Close, "关闭操作历史 (Esc)", e =>
+                        Ui.IconButton("history-close", UiIcons.Close, Awaf.Core.Loc.T("关闭操作历史 (Esc)"), e =>
                         {
                             e.StopPropagation();
                             store.CloseHistory();
@@ -130,21 +130,21 @@ public sealed class HistoryOverlay : Component
 
         var body = new Div { Class = (ClassValue)"hist-body" };
         body.Attributes["role"] = "list";
-        body.Children.Add(BuildSection("undo", "可撤销", "应用后尚未撤销的操作 · 最新在前", "Ctrl+Z", undoEntries, canUndo,
-            "没有可撤销的操作", "新建、重命名、复制、移动、压缩、解压或移到回收站后，会在这里留下记录。", UiIcons.CheckCircle));
-        body.Children.Add(BuildSection("redo", "可重做", "已撤销、可重新执行的操作 · 最新在前", "Ctrl+Y / Ctrl+Shift+Z", redoEntries, canRedo,
-            "没有可重做的操作", "按 Ctrl+Z 撤销上一步后，可以在这里按 Ctrl+Y 或 Ctrl+Shift+Z 重新执行。", UiIcons.Redo));
+        body.Children.Add(BuildSection("undo", Awaf.Core.Loc.T("可撤销"), Awaf.Core.Loc.T("应用后尚未撤销的操作 · 最新在前"), "Ctrl+Z", undoEntries, canUndo,
+            Awaf.Core.Loc.T("没有可撤销的操作"), Awaf.Core.Loc.T("新建、重命名、复制、移动、压缩、解压或移到回收站后，会在这里留下记录。"), UiIcons.CheckCircle));
+        body.Children.Add(BuildSection("redo", Awaf.Core.Loc.T("可重做"), Awaf.Core.Loc.T("已撤销、可重新执行的操作 · 最新在前"), "Ctrl+Y / Ctrl+Shift+Z", redoEntries, canRedo,
+            Awaf.Core.Loc.T("没有可重做的操作"), Awaf.Core.Loc.T("按 Ctrl+Z 撤销上一步后，可以在这里按 Ctrl+Y 或 Ctrl+Shift+Z 重新执行。"), UiIcons.Redo));
 
         var foot = new Div
         {
             Class = (ClassValue)"hist-foot",
             Children =
             [
-                new Text("Ctrl+Z 撤销 · Ctrl+Y / Ctrl+Shift+Z 重做") { Class = (ClassValue)"hist-foot-hint hist-foot-key" },
+                new Text(Awaf.Core.Loc.T("Ctrl+Z 撤销 · Ctrl+Y / Ctrl+Shift+Z 重做")) { Class = (ClassValue)"hist-foot-hint hist-foot-key" },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("执行新的文件操作会清空可重做记录") { Class = (ClassValue)"hist-foot-hint" },
-                new Text(store.EffectiveShortcutDisplay("history") + " 打开 / 关闭") { Class = (ClassValue)"hist-foot-hint" },
-                new Text("Esc 关闭") { Class = (ClassValue)"hist-foot-hint hist-foot-key" },
+                new Text(Awaf.Core.Loc.T("执行新的文件操作会清空可重做记录")) { Class = (ClassValue)"hist-foot-hint" },
+                new Text(store.EffectiveShortcutDisplay("history") + Awaf.Core.Loc.T(" 打开 / 关闭")) { Class = (ClassValue)"hist-foot-hint" },
+                new Text(Awaf.Core.Loc.T("Esc 关闭")) { Class = (ClassValue)"hist-foot-hint hist-foot-key" },
             ],
         };
 
@@ -167,7 +167,7 @@ public sealed class HistoryOverlay : Component
         };
         historyPanel.Attributes["role"] = "dialog";
         historyPanel.Attributes["aria-modal"] = "true";
-        historyPanel.Attributes["aria-label"] = "操作历史";
+        historyPanel.Attributes["aria-label"] = Awaf.Core.Loc.T("操作历史");
         return new Div
         {
             Id = "history-overlay",

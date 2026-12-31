@@ -51,14 +51,14 @@ public sealed class QuickSearchOverlay : Component
 
         Button modeButton = Ui.Button(
             "quick-search-mode-btn",
-            contentMode ? "内容" : "文件名",
+            contentMode ? Awaf.Core.Loc.T("内容") : Awaf.Core.Loc.T("文件名"),
             e =>
             {
                 e.StopPropagation();
                 store.ToggleQuickSearchMode();
             },
             "btn sm quick-search-mode-btn" + (contentMode ? " is-content" : ""),
-            tooltip: contentMode ? "当前：文件内容搜索（点击或 Ctrl+Tab 切换到文件名）" : "当前：文件名搜索（点击或 Ctrl+Tab 切换到文件内容）");
+            tooltip: contentMode ? Awaf.Core.Loc.T("当前：文件内容搜索（点击或 Ctrl+Tab 切换到文件名）") : Awaf.Core.Loc.T("当前：文件名搜索（点击或 Ctrl+Tab 切换到文件内容）"));
         modeButton.Style = contentMode
             ? "border-color:var(--accent);color:var(--accent);white-space:nowrap;"
             : "white-space:nowrap;";
@@ -71,8 +71,8 @@ public sealed class QuickSearchOverlay : Component
             Class = (ClassValue)"cmdk-input quick-search-input",
             Value = query,
             Placeholder = contentMode
-                ? "搜索文件内容：多词 AND，可附加 type: / ext: / size: / modified:…"
-                : "全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…",
+                ? Awaf.Core.Loc.T("搜索文件内容：多词 AND，可附加 type: / ext: / size: / modified:…")
+                : Awaf.Core.Loc.T("全局搜索：输入文件名，或 type:image / ext:cs / size:>1mb…"),
             OnInput = e => store.SetQuickSearchQuery(e.Value),
             OnKeyDown = e =>
             {
@@ -84,11 +84,11 @@ public sealed class QuickSearchOverlay : Component
             },
         };
         quickSearchInput.Attributes["role"] = "searchbox";
-        quickSearchInput.Attributes["aria-label"] = contentMode ? "搜索文件内容" : "全局快速搜索";
+        quickSearchInput.Attributes["aria-label"] = contentMode ? Awaf.Core.Loc.T("搜索文件内容") : Awaf.Core.Loc.T("全局快速搜索");
         Button clearButton = Ui.IconButton(
             "quick-search-clear",
             UiIcons.Close,
-            "清空搜索内容",
+            Awaf.Core.Loc.T("清空搜索内容"),
             e =>
             {
                 e.StopPropagation();
@@ -107,7 +107,7 @@ public sealed class QuickSearchOverlay : Component
                 clearButton,
                 modeButton,
                 new Div { Class = (ClassValue)"search-kbd", Children = [new Text("ESC")] },
-                Ui.IconButton("quick-search-close", UiIcons.Close, "关闭快速搜索 (Esc)", e =>
+                Ui.IconButton("quick-search-close", UiIcons.Close, Awaf.Core.Loc.T("关闭快速搜索 (Esc)"), e =>
                 {
                     e.StopPropagation();
                     store.CloseQuickSearch();
@@ -120,7 +120,7 @@ public sealed class QuickSearchOverlay : Component
         {
             Button regexButton = Ui.Button(
                 "quick-search-opt-regex",
-                "正则",
+                Awaf.Core.Loc.T("正则"),
                 e =>
                 {
                     e.StopPropagation();
@@ -128,13 +128,13 @@ public sealed class QuickSearchOverlay : Component
                     store.FocusLater(store.QuickSearchInputRef);
                 },
                 "btn sm quick-search-opt-btn" + (contentRegex ? " is-active" : ""),
-                tooltip: "正则表达式匹配（如 needle\\d+、^class）；与固定字符串同时开启时固定字符串优先");
-            regexButton.Attributes["aria-label"] = "正则表达式匹配";
+                tooltip: Awaf.Core.Loc.T("正则表达式匹配（如 needle\\d+、^class）；与固定字符串同时开启时固定字符串优先"));
+            regexButton.Attributes["aria-label"] = Awaf.Core.Loc.T("正则表达式匹配");
             regexButton.Attributes["aria-pressed"] = contentRegex ? "true" : "false";
 
             Button caseButton = Ui.Button(
                 "quick-search-opt-case",
-                "区分大小写",
+                Awaf.Core.Loc.T("区分大小写"),
                 e =>
                 {
                     e.StopPropagation();
@@ -142,13 +142,13 @@ public sealed class QuickSearchOverlay : Component
                     store.FocusLater(store.QuickSearchInputRef);
                 },
                 "btn sm quick-search-opt-btn" + (contentCaseSensitive ? " is-active" : ""),
-                tooltip: "区分大小写匹配（关闭时忽略大小写）");
-            caseButton.Attributes["aria-label"] = "区分大小写";
+                tooltip: Awaf.Core.Loc.T("区分大小写匹配（关闭时忽略大小写）"));
+            caseButton.Attributes["aria-label"] = Awaf.Core.Loc.T("区分大小写");
             caseButton.Attributes["aria-pressed"] = contentCaseSensitive ? "true" : "false";
 
             Button fixedButton = Ui.Button(
                 "quick-search-opt-fixed",
-                "固定字符串",
+                Awaf.Core.Loc.T("固定字符串"),
                 e =>
                 {
                     e.StopPropagation();
@@ -156,14 +156,14 @@ public sealed class QuickSearchOverlay : Component
                     store.FocusLater(store.QuickSearchInputRef);
                 },
                 "btn sm quick-search-opt-btn" + (contentFixed ? " is-active" : ""),
-                tooltip: "按字面量匹配整段查询（特殊字符不再解释）；优先于正则");
-            fixedButton.Attributes["aria-label"] = "固定字符串匹配";
+                tooltip: Awaf.Core.Loc.T("按字面量匹配整段查询（特殊字符不再解释）；优先于正则"));
+            fixedButton.Attributes["aria-label"] = Awaf.Core.Loc.T("固定字符串匹配");
             fixedButton.Attributes["aria-pressed"] = contentFixed ? "true" : "false";
 
-            string contextLabel = contentContextLines == 0 ? "上下文:关" : $"上下文:{contentContextLines}";
+            string contextLabel = contentContextLines == 0 ? Awaf.Core.Loc.T("上下文:关") : Awaf.Core.Loc.T($"上下文:{contentContextLines}");
             string contextTooltip = contentContextLines == 0
-                ? "上下文行数：关闭（点击切换 0/1/2/3 行）"
-                : $"上下文行数：{contentContextLines} 行（点击切换 0/1/2/3 行）";
+                ? Awaf.Core.Loc.T("上下文行数：关闭（点击切换 0/1/2/3 行）")
+                : Awaf.Core.Loc.T($"上下文行数：{contentContextLines} 行（点击切换 0/1/2/3 行）");
             Button contextButton = Ui.Button(
                 "quick-search-opt-context",
                 contextLabel,
@@ -178,10 +178,10 @@ public sealed class QuickSearchOverlay : Component
             contextButton.Attributes["aria-label"] = contextTooltip;
             contextButton.Attributes["aria-pressed"] = contentContextLines > 0 ? "true" : "false";
 
-            string maxHitsTooltip = $"每文件最多返回命中数：{contentMaxHits} 条（点击循环 1/2/3/5 条；1 条为经典每文件单条）";
+            string maxHitsTooltip = Awaf.Core.Loc.T($"每文件最多返回命中数：{contentMaxHits} 条（点击循环 1/2/3/5 条；1 条为经典每文件单条）");
             Button maxHitsButton = Ui.Button(
                 "quick-search-opt-multihit",
-                $"每文件:{contentMaxHits}",
+                Awaf.Core.Loc.T($"每文件:{contentMaxHits}"),
                 e =>
                 {
                     e.StopPropagation();
@@ -190,7 +190,7 @@ public sealed class QuickSearchOverlay : Component
                 },
                 "btn sm quick-search-opt-btn quick-search-opt-multihit" + (contentMaxHits > 1 ? " is-active" : ""),
                 tooltip: maxHitsTooltip);
-            maxHitsButton.Attributes["aria-label"] = $"每文件最多命中数（当前 {contentMaxHits}，可切换 1/2/3/5）";
+            maxHitsButton.Attributes["aria-label"] = Awaf.Core.Loc.T($"每文件最多命中数（当前 {contentMaxHits}，可切换 1/2/3/5）");
             maxHitsButton.Attributes["aria-pressed"] = contentMaxHits > 1 ? "true" : "false";
             maxHitsButton.Attributes["data-max-hits"] = contentMaxHits.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -200,7 +200,7 @@ public sealed class QuickSearchOverlay : Component
                 Ref = store.QuickSearchGlobsInputRef,
                 Class = (ClassValue)"cmdk-input quick-search-opt-globs",
                 Value = contentGlobs,
-                Placeholder = "文件过滤 glob：*.cs, !bin/**（逗号或空格分隔）",
+                Placeholder = Awaf.Core.Loc.T("文件过滤 glob：*.cs, !bin/**（逗号或空格分隔）"),
                 OnInput = e => store.SetQuickSearchContentGlobs(e.Value),
                 OnKeyDown = e =>
                 {
@@ -219,8 +219,8 @@ public sealed class QuickSearchOverlay : Component
                     }
                 },
             };
-            globsInput.Attributes["aria-label"] = "文件过滤 glob（逗号或空格分隔，最多 32 条）";
-            globsInput.Attributes["title"] = "包含/排除模式，例如 *.cs !bin/**；逗号或空格分隔，最多 32 条";
+            globsInput.Attributes["aria-label"] = Awaf.Core.Loc.T("文件过滤 glob（逗号或空格分隔，最多 32 条）");
+            globsInput.Attributes["title"] = Awaf.Core.Loc.T("包含/排除模式，例如 *.cs !bin/**；逗号或空格分隔，最多 32 条");
 
             contentOptionsBar = new Div
             {
@@ -228,7 +228,7 @@ public sealed class QuickSearchOverlay : Component
                 Class = (ClassValue)"quick-search-content-options",
                 Children =
                 [
-                    new Text("内容选项") { Class = (ClassValue)"quick-search-opt-label" },
+                    new Text(Awaf.Core.Loc.T("内容选项")) { Class = (ClassValue)"quick-search-opt-label" },
                     regexButton,
                     caseButton,
                     fixedButton,
@@ -238,7 +238,7 @@ public sealed class QuickSearchOverlay : Component
                 ],
             };
             contentOptionsBar.Attributes["role"] = "toolbar";
-            contentOptionsBar.Attributes["aria-label"] = "内容搜索高级选项";
+            contentOptionsBar.Attributes["aria-label"] = Awaf.Core.Loc.T("内容搜索高级选项");
         }
 
         var statusChildren = new NodeList();
@@ -249,7 +249,7 @@ public sealed class QuickSearchOverlay : Component
         var indexIndicator = new Div
         {
             Id = "quick-search-index-indicator",
-            Class = (ClassValue)("quick-search-index-indicator" + (indexIndicatorText == "更新中" ? " is-updating" : indexIndicatorText == "直接扫描" ? " is-scanning" : " is-ready")),
+            Class = (ClassValue)("quick-search-index-indicator" + (indexIndicatorText == Awaf.Core.Loc.T("更新中") ? " is-updating" : indexIndicatorText == Awaf.Core.Loc.T("直接扫描") ? " is-scanning" : " is-ready")),
             Style = "display:inline-flex;align-items:center;font-size:11px;line-height:1.4;padding:1px 7px;border-radius:999px;border:1px solid var(--border);white-space:nowrap;flex:none;margin-right:8px;",
             Children = [new Text(indexIndicatorText)],
         };
@@ -295,23 +295,23 @@ public sealed class QuickSearchOverlay : Component
             Style = "max-height:440px;min-height:120px;",
         };
         list.Attributes["role"] = "listbox";
-        list.Attributes["aria-label"] = "快速搜索结果";
+        list.Attributes["aria-label"] = Awaf.Core.Loc.T("快速搜索结果");
         list.Attributes["aria-activedescendant"] = resultCount > 0
             ? "quick-search-row-" + selected.ToString(System.Globalization.CultureInfo.InvariantCulture)
             : "";
 
-        string contentOptionSuffix = contentOptionsSummary.Length == 0 ? "" : $" · 当前选项：{contentOptionsSummary}";
+        string contentOptionSuffix = contentOptionsSummary.Length == 0 ? "" : Awaf.Core.Loc.T($" · 当前选项：{contentOptionsSummary}");
         if (string.IsNullOrWhiteSpace(query))
         {
             if (contentMode)
             {
-                list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, "全局内容搜索",
-                    $"范围：{scope} · 在文本、代码、Markdown、配置文件中搜索内容（多词 AND，引号短语），支持 ext: / type: / size: / modified: 附加筛选；Ctrl+Tab 切换模式。{contentOptionSuffix}"));
+                list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, Awaf.Core.Loc.T("全局内容搜索"),
+                    Awaf.Core.Loc.T($"范围：{scope} · 在文本、代码、Markdown、配置文件中搜索内容（多词 AND，引号短语），支持 ext: / type: / size: / modified: 附加筛选；Ctrl+Tab 切换模式。{contentOptionSuffix}")));
             }
             else
             {
-                list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, "全局快速搜索",
-                    $"范围：{scope} · 输入文件名即可边输边搜，支持 type: / ext: / size: / modified: 智能筛选；↑↓ 选择，Enter 打开，Ctrl+Enter 定位。"));
+                list.Children.Add(EmptyPanel("quick-search-empty", UiIcons.Search, Awaf.Core.Loc.T("全局快速搜索"),
+                    Awaf.Core.Loc.T($"范围：{scope} · 输入文件名即可边输边搜，支持 type: / ext: / size: / modified: 智能筛选；↑↓ 选择，Enter 打开，Ctrl+Enter 定位。")));
             }
         }
         else if (resultCount == 0 && loading)
@@ -321,14 +321,14 @@ public sealed class QuickSearchOverlay : Component
             {
                 int scannedFiles = store.QuickSearchContentScannedFiles.Value;
                 hint = scannedFiles > 0
-                    ? $"正在搜索文件内容…（已扫描 {scannedFiles} 个文件）{contentOptionSuffix}"
-                    : "正在搜索文件内容…" + contentOptionSuffix;
+                    ? Awaf.Core.Loc.T($"正在搜索文件内容…（已扫描 {scannedFiles} 个文件）{contentOptionSuffix}")
+                    : Awaf.Core.Loc.T("正在搜索文件内容…") + contentOptionSuffix;
             }
             else
             {
                 hint = indexing && store.QuickSearchActiveRoot.Value.Length > 0
-                    ? $"正在建立索引：{store.QuickSearchActiveRoot.Value}"
-                    : "正在搜索…";
+                    ? Awaf.Core.Loc.T($"正在建立索引：{store.QuickSearchActiveRoot.Value}")
+                    : Awaf.Core.Loc.T("正在搜索…");
             }
             list.Children.Add(new Div
             {
@@ -344,10 +344,10 @@ public sealed class QuickSearchOverlay : Component
         }
         else if (resultCount == 0)
         {
-            string title = error ?? "没有找到匹配项";
+            string title = error ?? Awaf.Core.Loc.T("没有找到匹配项");
             string subtitle = contentMode
-                ? $"范围：{scope} · 内容模式：试试更短的关键字（多词需同时出现），或减少 ext: / type: / size: / modified: 筛选。{contentOptionSuffix}"
-                : $"范围：{scope} · 试试更短的关键字，或使用 type: / ext: / size: / modified: 筛选。";
+                ? Awaf.Core.Loc.T($"范围：{scope} · 内容模式：试试更短的关键字（多词需同时出现），或减少 ext: / type: / size: / modified: 筛选。{contentOptionSuffix}")
+                : Awaf.Core.Loc.T($"范围：{scope} · 试试更短的关键字，或使用 type: / ext: / size: / modified: 筛选。");
             list.Children.Add(EmptyPanel("quick-search-empty", error is null ? UiIcons.Search : UiIcons.AlertCircle, title, subtitle));
         }
         else if (contentMode)
@@ -382,18 +382,18 @@ public sealed class QuickSearchOverlay : Component
                                 ],
                             },
                             new Text(first.Entry.TypeName) { Class = (ClassValue)"cmdk-item-cat" },
-                            new Text($"{groupCount} 处") { Class = (ClassValue)"quick-search-content-hitcount" },
+                            new Text(Awaf.Core.Loc.T($"{groupCount} 处")) { Class = (ClassValue)"quick-search-content-hitcount" },
                             new Div
                             {
                                 Class = (ClassValue)"cmdk-shortcut quick-search-source is-content",
                                 Style = "color:var(--accent);border-color:var(--accent-border);",
-                                Children = [new Text("内容")],
+                                Children = [new Text(Awaf.Core.Loc.T("内容"))],
                             },
                         ],
                     };
                     groupHead.Attributes["title"] = first.Path;
                     groupHead.Attributes["role"] = "presentation";
-                    groupHead.Attributes["aria-label"] = $"{first.Name} · {groupFolder} · 共 {groupCount} 处匹配";
+                    groupHead.Attributes["aria-label"] = Awaf.Core.Loc.T($"{first.Name} · {groupFolder} · 共 {groupCount} 处匹配");
 
                     var groupChildren = new NodeList { groupHead };
                     for (int j = hitIndex; j < groupEnd; j++)
@@ -402,7 +402,7 @@ public sealed class QuickSearchOverlay : Component
                         int captured = j;
                         bool active = j == selected;
                         var hitChildren = new NodeList();
-                        hitChildren.Add(new Text($"行 {hit.LineNumber} · 列 {hit.Column}")
+                        hitChildren.Add(new Text(Awaf.Core.Loc.T($"行 {hit.LineNumber} · 列 {hit.Column}"))
                         {
                             Class = (ClassValue)"cmdk-item-sub quick-search-location quick-search-hit-location",
                         });
@@ -437,10 +437,10 @@ public sealed class QuickSearchOverlay : Component
                                 },
                             ],
                         };
-                        hitRow.Attributes["title"] = hit.Path + " · 行 " + hit.LineNumber.ToString(CultureInfo.InvariantCulture) + " · 列 " + hit.Column.ToString(CultureInfo.InvariantCulture);
+                        hitRow.Attributes["title"] = hit.Path + Awaf.Core.Loc.T(" · 行 ") + hit.LineNumber.ToString(CultureInfo.InvariantCulture) + Awaf.Core.Loc.T(" · 列 ") + hit.Column.ToString(CultureInfo.InvariantCulture);
                         hitRow.Attributes["role"] = "option";
                         hitRow.Attributes["aria-selected"] = active ? "true" : "false";
-                        hitRow.Attributes["aria-label"] = $"{hit.Name} 第 {hit.LineNumber} 行第 {hit.Column} 列";
+                        hitRow.Attributes["aria-label"] = Awaf.Core.Loc.T($"{hit.Name} 第 {hit.LineNumber} 行第 {hit.Column} 列");
                         hitRow.Attributes["data-hit-index"] = captured.ToString(CultureInfo.InvariantCulture);
                         hitRow.Attributes["data-line"] = hit.LineNumber.ToString(CultureInfo.InvariantCulture);
                         hitRow.Attributes["data-column"] = hit.Column.ToString(CultureInfo.InvariantCulture);
@@ -454,7 +454,7 @@ public sealed class QuickSearchOverlay : Component
                         Children = groupChildren,
                     };
                     group.Attributes["role"] = "group";
-                    group.Attributes["aria-label"] = $"{first.Name}（{groupCount} 处匹配）";
+                    group.Attributes["aria-label"] = Awaf.Core.Loc.T($"{first.Name}（{groupCount} 处匹配）");
                     list.Children.Add(group);
                     groupIndex++;
                     hitIndex = groupEnd;
@@ -482,7 +482,7 @@ public sealed class QuickSearchOverlay : Component
                         foreach (string line in hit.ContextAfter)
                             contentTextChildren.Add(new Text("  " + line) { Class = (ClassValue)"cmdk-item-sub quick-search-context" });
                     }
-                    contentTextChildren.Add(new Text($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列")
+                    contentTextChildren.Add(new Text(Awaf.Core.Loc.T($"{folder} · 第 {hit.LineNumber} 行第 {hit.Column} 列"))
                     {
                         Class = (ClassValue)"cmdk-item-sub quick-search-location",
                     });
@@ -509,7 +509,7 @@ public sealed class QuickSearchOverlay : Component
                             {
                                 Class = (ClassValue)"cmdk-shortcut quick-search-source is-content",
                                 Style = "color:var(--accent);border-color:var(--accent-border);",
-                                Children = [new Text("内容")],
+                                Children = [new Text(Awaf.Core.Loc.T("内容"))],
                             },
                         ],
                     };
@@ -529,7 +529,7 @@ public sealed class QuickSearchOverlay : Component
                 int captured = i;
                 bool active = i == selected;
                 string folder = string.IsNullOrEmpty(hit.RelativeFolder) ? hit.Root : Path.Combine(hit.Root, hit.RelativeFolder);
-                string kindLabel = hit.Entry.IsDirectory ? "文件夹" : hit.Entry.TypeName;
+                string kindLabel = hit.Entry.IsDirectory ? Awaf.Core.Loc.T("文件夹") : hit.Entry.TypeName;
                 var row = new Div
                 {
                     Id = "quick-search-row-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -557,7 +557,7 @@ public sealed class QuickSearchOverlay : Component
                         {
                             Class = (ClassValue)("cmdk-shortcut quick-search-source" + (hit.FromIndex ? " is-indexed" : "")),
                             Style = hit.FromIndex ? "color:var(--accent);border-color:var(--accent-border);" : "",
-                            Children = [new Text(hit.FromIndex ? "索引" : "扫描")],
+                            Children = [new Text(hit.FromIndex ? Awaf.Core.Loc.T("索引") : Awaf.Core.Loc.T("扫描"))],
                         },
                     ],
                 };
@@ -573,7 +573,7 @@ public sealed class QuickSearchOverlay : Component
             list.Children.Add(new Div
             {
                 Class = (ClassValue)"quick-search-refreshing",
-                Children = [new Text(contentMode ? "正在刷新内容匹配…" : "正在刷新结果…") { Class = (ClassValue)"cmdk-item-sub" }],
+                Children = [new Text(contentMode ? Awaf.Core.Loc.T("正在刷新内容匹配…") : Awaf.Core.Loc.T("正在刷新结果…")) { Class = (ClassValue)"cmdk-item-sub" }],
             });
         }
 
@@ -583,15 +583,15 @@ public sealed class QuickSearchOverlay : Component
             Children =
             [
                 new Text(contentMode
-                    ? "↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Ctrl+Tab 切换模式 · Esc 关闭"
-                    : "↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Esc 关闭") { Class = (ClassValue)"cmdk-foot-hint" },
+                    ? Awaf.Core.Loc.T("↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Ctrl+Tab 切换模式 · Esc 关闭")
+                    : Awaf.Core.Loc.T("↑↓ 选择 · Enter 打开 · Ctrl+Enter 定位 · Esc 关闭")) { Class = (ClassValue)"cmdk-foot-hint" },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.Button("quick-search-save", "保存预设", e =>
+                Ui.Button("quick-search-save", Awaf.Core.Loc.T("保存预设"), e =>
                 {
                     e.StopPropagation();
                     store.OpenQuickSearchSaveBar();
-                }, "btn sm quick-search-save-btn", disabled: string.IsNullOrWhiteSpace(query) || saveBarOpen, tooltip: "保存当前搜索为预设"),
-                new Text(resultCount == 0 ? "0 项" : $"{selected + 1} / {resultCount}") { Id = "quick-search-count", Class = (ClassValue)"cmdk-foot-count" },
+                }, "btn sm quick-search-save-btn", disabled: string.IsNullOrWhiteSpace(query) || saveBarOpen, tooltip: Awaf.Core.Loc.T("保存当前搜索为预设")),
+                new Text(resultCount == 0 ? Awaf.Core.Loc.T("0 项") : $"{selected + 1} / {resultCount}") { Id = "quick-search-count", Class = (ClassValue)"cmdk-foot-count" },
             ],
         };
 
@@ -606,14 +606,14 @@ public sealed class QuickSearchOverlay : Component
                 Style = "display:flex;flex-direction:row;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--border);",
                 Children =
                 [
-                    new Text("保存为预设") { Class = (ClassValue)"quick-search-save-label" },
+                    new Text(Awaf.Core.Loc.T("保存为预设")) { Class = (ClassValue)"quick-search-save-label" },
                     new Input
                     {
                         Id = "quick-search-save-name",
                         Ref = store.QuickSearchSaveInputRef,
                         Class = (ClassValue)"cmdk-input quick-search-save-input",
                         Value = saveName,
-                        Placeholder = "预设名称（最多 40 字，留空使用查询内容）",
+                        Placeholder = Awaf.Core.Loc.T("预设名称（最多 40 字，留空使用查询内容）"),
                         OnInput = e => store.SetQuickSearchSaveName(e.Value),
                         OnKeyDown = e =>
                         {
@@ -624,17 +624,17 @@ public sealed class QuickSearchOverlay : Component
                             }
                         },
                     },
-                    Ui.Button("quick-search-save-confirm", "保存", e =>
+                    Ui.Button("quick-search-save-confirm", Awaf.Core.Loc.T("保存"), e =>
                     {
                         e.StopPropagation();
                         store.ConfirmQuickSearchSave();
                     }, "btn primary sm"),
-                    Ui.Button("quick-search-save-cancel", "取消", e =>
+                    Ui.Button("quick-search-save-cancel", Awaf.Core.Loc.T("取消"), e =>
                     {
                         e.StopPropagation();
                         store.CloseQuickSearchSaveBar();
                     }, "btn sm"),
-                    new Text("Enter 保存 · Esc 取消") { Class = (ClassValue)"cmdk-foot-hint" },
+                    new Text(Awaf.Core.Loc.T("Enter 保存 · Esc 取消")) { Class = (ClassValue)"cmdk-foot-hint" },
                 ],
             });
         }
@@ -646,14 +646,14 @@ public sealed class QuickSearchOverlay : Component
                 Class = (ClassValue)"quick-search-saved-bar",
                 Style = "display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid var(--border);",
             };
-            savedBar.Children.Add(new Text("已存预设") { Class = (ClassValue)"quick-search-saved-label" });
+            savedBar.Children.Add(new Text(Awaf.Core.Loc.T("已存预设")) { Class = (ClassValue)"quick-search-saved-label" });
             foreach (SavedSearch saved in savedSearches)
             {
                 string id = saved.Id;
                 bool isContent = string.Equals(saved.Mode, "content", StringComparison.OrdinalIgnoreCase);
-                string label = (isContent ? "内容 · " : "文件名 · ") + saved.Name;
+                string label = (isContent ? Awaf.Core.Loc.T("内容 · ") : Awaf.Core.Loc.T("文件名 · ")) + saved.Name;
                 string optionSummary = isContent ? saved.ContentOptionsSummary : "";
-                string applyTooltip = "应用预设：" + saved.Query + (optionSummary.Length > 0 ? " · 选项：" + optionSummary : "");
+                string applyTooltip = Awaf.Core.Loc.T("应用预设：") + saved.Query + (optionSummary.Length > 0 ? Awaf.Core.Loc.T(" · 选项：") + optionSummary : "");
                 var apply = Ui.Button("quick-search-saved-" + id, label, e =>
                 {
                     e.StopPropagation();
@@ -661,7 +661,7 @@ public sealed class QuickSearchOverlay : Component
                 }, "btn sm quick-search-saved-apply", tooltip: applyTooltip);
                 apply.Attributes["aria-label"] = label + (optionSummary.Length > 0 ? "（" + optionSummary + "）" : "");
                 apply.Attributes["data-options"] = optionSummary;
-                var delete = Ui.IconButton("quick-search-saved-delete-" + id, UiIcons.Close, "删除预设：" + saved.Name, e =>
+                var delete = Ui.IconButton("quick-search-saved-delete-" + id, UiIcons.Close, Awaf.Core.Loc.T("删除预设：") + saved.Name, e =>
                 {
                     e.StopPropagation();
                     store.DeleteSavedSearch(id);
@@ -690,7 +690,7 @@ public sealed class QuickSearchOverlay : Component
         };
         quickPanel.Attributes["role"] = "dialog";
         quickPanel.Attributes["aria-modal"] = "true";
-        quickPanel.Attributes["aria-label"] = "快速搜索";
+        quickPanel.Attributes["aria-label"] = Awaf.Core.Loc.T("快速搜索");
         return new Div
         {
             Id = "quick-search-overlay",

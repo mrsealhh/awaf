@@ -22,10 +22,10 @@ public sealed partial class SettingsOverlay
             Id = "theme-backdrop-section",
             Class = (ClassValue)"theme-backdrop-block",
         };
-        block.Attributes["title"] = "背景图：PNG / JPG / JPEG / WebP / BMP，最大 16 MB";
+        block.Attributes["title"] = Awaf.Core.Loc.T("背景图：PNG / JPG / JPEG / WebP / BMP，最大 16 MB");
 
         var row = new Div { Class = (ClassValue)"theme-backdrop-row" };
-        row.Children.Add(new Text("背景图") { Class = (ClassValue)"theme-backdrop-label" });
+        row.Children.Add(new Text(Awaf.Core.Loc.T("背景图")) { Class = (ClassValue)"theme-backdrop-label" });
         row.Children.Add(new Input
         {
             Id = "theme-backdrop-input",
@@ -35,20 +35,20 @@ public sealed partial class SettingsOverlay
             OnInput = e => store.ThemeBackdropDraft.Value = e.Value,
             OnSubmit = _ => ApplyBackdropFromInput(store),
         });
-        row.Children.Add(Ui.Button("theme-backdrop-apply", "应用", _ => ApplyBackdropFromInput(store), "btn sm primary"));
-        row.Children.Add(Ui.Button("theme-backdrop-clear", "清除", _ => store.ClearBackdropImage(), "btn sm"));
+        row.Children.Add(Ui.Button("theme-backdrop-apply", Awaf.Core.Loc.T("应用"), _ => ApplyBackdropFromInput(store), "btn sm primary"));
+        row.Children.Add(Ui.Button("theme-backdrop-clear", Awaf.Core.Loc.T("清除"), _ => store.ClearBackdropImage(), "btn sm"));
 
         string statusText = error.Length > 0
             ? error
             : path.Length > 0
-                ? "当前：" + Path.GetFileName(path)
-                : "未设置";
+                ? Awaf.Core.Loc.T("当前：") + Path.GetFileName(path)
+                : Awaf.Core.Loc.T("未设置");
         var status = new Text(statusText)
         {
             Id = "theme-backdrop-status",
             Class = (ClassValue)("theme-backdrop-status" + (error.Length > 0 ? " is-error" : "")),
         };
-        status.Attributes["title"] = error.Length > 0 ? error : path.Length > 0 ? path : "未设置背景图";
+        status.Attributes["title"] = error.Length > 0 ? error : path.Length > 0 ? path : Awaf.Core.Loc.T("未设置背景图");
         row.Children.Add(status);
 
         var opacitySeg = new Div { Class = (ClassValue)"theme-seg theme-backdrop-opacity" };
@@ -61,7 +61,7 @@ public sealed partial class SettingsOverlay
                 captured + "%",
                 active,
                 () => store.SetBackdropOpacity(captured / 100.0),
-                $"背景图不透明度 {captured}%"));
+                Awaf.Core.Loc.T($"背景图不透明度 {captured}%")));
         }
         row.Children.Add(opacitySeg);
         block.Children.Add(row);
@@ -71,6 +71,6 @@ public sealed partial class SettingsOverlay
     static void ApplyBackdropFromInput(AwafStore store)
     {
         if (!store.SetBackdropImage(store.ThemeBackdropDraft.Value, out string error))
-            store.Notify("背景图设置失败：" + error, NoticeKind.Warning);
+            store.Notify(Awaf.Core.Loc.T("背景图设置失败：") + error, NoticeKind.Warning);
     }
 }

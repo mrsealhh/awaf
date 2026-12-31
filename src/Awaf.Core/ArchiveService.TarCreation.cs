@@ -53,7 +53,7 @@ public static partial class ArchiveService
             ArchiveFormat.Zip => CreateZipCore(sourcePaths, archivePath, options, progress, ct),
             ArchiveFormat.Tar => CreateTarCore(sourcePaths, archivePath, ArchiveFormat.Tar, options, progress, ct, gate),
             ArchiveFormat.TarGz => CreateTarCore(sourcePaths, archivePath, ArchiveFormat.TarGz, options, progress, ct, gate),
-            _ => CreateFailure(archivePath ?? "", "不支持的创建格式：仅支持 ZIP、TAR 和 TAR.GZ 压缩包。") with { Format = format },
+            _ => CreateFailure(archivePath ?? "", Awaf.Core.Loc.T("不支持的创建格式：仅支持 ZIP、TAR 和 TAR.GZ 压缩包。")) with { Format = format },
         }, ct);
     }
 
@@ -70,9 +70,9 @@ public static partial class ArchiveService
         string label = format == ArchiveFormat.TarGz ? "TAR.GZ" : "TAR";
         string rawArchive = archivePath ?? "";
         if (options.MaxEntries < 1)
-            return CreateFailure(rawArchive, "压缩限制设置无效：条目数上限必须大于 0。") with { Format = format };
+            return CreateFailure(rawArchive, Awaf.Core.Loc.T("压缩限制设置无效：条目数上限必须大于 0。")) with { Format = format };
         if (sourcePaths is null || sourcePaths.Count == 0)
-            return CreateFailure(rawArchive, "未选择要压缩的文件或文件夹。") with { Format = format };
+            return CreateFailure(rawArchive, Awaf.Core.Loc.T("未选择要压缩的文件或文件夹。")) with { Format = format };
 
         string archiveFull;
         try
@@ -81,16 +81,16 @@ public static partial class ArchiveService
         }
         catch (Exception ex)
         {
-            return CreateFailure(rawArchive, "压缩包保存路径无效：" + ex.Message) with { Format = format };
+            return CreateFailure(rawArchive, Awaf.Core.Loc.T("压缩包保存路径无效：") + ex.Message) with { Format = format };
         }
         if (Directory.Exists(archiveFull))
-            return CreateFailure(archiveFull, $"目标位置“{Path.GetFileName(archiveFull)}”是文件夹，无法创建压缩包。") with { Format = format };
+            return CreateFailure(archiveFull, Awaf.Core.Loc.T($"目标位置“{Path.GetFileName(archiveFull)}”是文件夹，无法创建压缩包。")) with { Format = format };
 
         string parent;
         try { parent = Path.GetDirectoryName(archiveFull) ?? ""; }
-        catch (Exception ex) { return CreateFailure(archiveFull, "无法确定压缩包保存位置：" + ex.Message) with { Format = format }; }
+        catch (Exception ex) { return CreateFailure(archiveFull, Awaf.Core.Loc.T("无法确定压缩包保存位置：") + ex.Message) with { Format = format }; }
         if (parent.Length == 0)
-            return CreateFailure(archiveFull, "无法确定压缩包保存位置。") with { Format = format };
+            return CreateFailure(archiveFull, Awaf.Core.Loc.T("无法确定压缩包保存位置。")) with { Format = format };
 
         ct.ThrowIfCancellationRequested();
         Checkpoint(gate, ct);
@@ -101,7 +101,7 @@ public static partial class ArchiveService
             try { Directory.CreateDirectory(parent); }
             catch (Exception ex)
             {
-                return CreateFailure(archiveFull, "无法创建压缩包保存位置：" + FriendlyError(ex)) with { Format = format };
+                return CreateFailure(archiveFull, Awaf.Core.Loc.T("无法创建压缩包保存位置：") + FriendlyError(ex)) with { Format = format };
             }
         }
 
@@ -116,19 +116,19 @@ public static partial class ArchiveService
             ct.ThrowIfCancellationRequested();
             if (Encoding.UTF8.GetByteCount(item.EntryName) > MaxTarPathBytes)
             {
-                errors.Add($"路径“{item.EntryName}”过长，已跳过。");
+                errors.Add(Awaf.Core.Loc.T($"路径“{item.EntryName}”过长，已跳过。"));
                 skipped++;
                 return true;
             }
             if (!item.IsDirectory && item.Size > MaxTarEntrySize)
             {
-                errors.Add($"文件“{item.EntryName.TrimEnd('/')}”超过 TAR 单条目 8 GiB 上限，已跳过。");
+                errors.Add(Awaf.Core.Loc.T($"文件“{item.EntryName.TrimEnd('/')}”超过 TAR 单条目 8 GiB 上限，已跳过。"));
                 skipped++;
                 return true;
             }
             if (plan.Count >= options.MaxEntries)
             {
-                errors.Add($"压缩项目数量超过上限 {options.MaxEntries}，已停止压缩。");
+                errors.Add(Awaf.Core.Loc.T($"压缩项目数量超过上限 {options.MaxEntries}，已停止压缩。"));
                 fatal = true;
                 return false;
             }
@@ -149,7 +149,7 @@ public static partial class ArchiveService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                errors.Add($"无法读取文件夹“{directory.Name}”：{FriendlyError(ex)}");
+                errors.Add(Awaf.Core.Loc.T($"无法读取文件夹“{directory.Name}”：{FriendlyError(ex)}"));
                 skipped++;
                 return true;
             }
@@ -162,7 +162,7 @@ public static partial class ArchiveService
                 try { attributes = child.Attributes; }
                 catch (Exception ex)
                 {
-                    errors.Add($"无法访问“{child.Name}”：{FriendlyError(ex)}");
+                    errors.Add(Awaf.Core.Loc.T($"无法访问“{child.Name}”：{FriendlyError(ex)}"));
                     skipped++;
                     continue;
                 }
@@ -204,7 +204,7 @@ public static partial class ArchiveService
             if (fatal) break;
             if (string.IsNullOrWhiteSpace(rawSource))
             {
-                errors.Add("压缩项目路径为空。");
+                errors.Add(Awaf.Core.Loc.T("压缩项目路径为空。"));
                 skipped++;
                 continue;
             }
@@ -212,7 +212,7 @@ public static partial class ArchiveService
             try { source = PathUtil.NormalizeOrThrow(rawSource); }
             catch (Exception ex)
             {
-                errors.Add("压缩项目路径无效：" + ex.Message);
+                errors.Add(Awaf.Core.Loc.T("压缩项目路径无效：") + ex.Message);
                 skipped++;
                 continue;
             }
@@ -220,13 +220,13 @@ public static partial class ArchiveService
             bool isFile = !isDir && File.Exists(source);
             if (!isDir && !isFile)
             {
-                errors.Add($"找不到“{Path.GetFileName(source)}”。");
+                errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(source)}”。"));
                 skipped++;
                 continue;
             }
             if (PathUtil.IsDriveRoot(source))
             {
-                errors.Add("无法压缩驱动器。");
+                errors.Add(Awaf.Core.Loc.T("无法压缩驱动器。"));
                 skipped++;
                 continue;
             }
@@ -235,27 +235,27 @@ public static partial class ArchiveService
                 FileAttributes attrs = File.GetAttributes(source);
                 if ((attrs & FileAttributes.ReparsePoint) != 0)
                 {
-                    errors.Add($"已跳过符号链接或重解析点“{Path.GetFileName(source)}”。");
+                    errors.Add(Awaf.Core.Loc.T($"已跳过符号链接或重解析点“{Path.GetFileName(source)}”。"));
                     skipped++;
                     continue;
                 }
             }
             catch (Exception ex)
             {
-                errors.Add($"无法访问“{Path.GetFileName(source)}”：{FriendlyError(ex)}");
+                errors.Add(Awaf.Core.Loc.T($"无法访问“{Path.GetFileName(source)}”：{FriendlyError(ex)}"));
                 skipped++;
                 continue;
             }
             if (isFile && string.Equals(source, archiveFull, StringComparison.OrdinalIgnoreCase))
             {
-                errors.Add("不能将压缩包自身加入压缩包。");
+                errors.Add(Awaf.Core.Loc.T("不能将压缩包自身加入压缩包。"));
                 skipped++;
                 continue;
             }
             string rawName = Path.GetFileName(Path.TrimEndingDirectorySeparator(source));
             if (string.IsNullOrWhiteSpace(rawName))
             {
-                errors.Add("无法确定压缩项目的名称。");
+                errors.Add(Awaf.Core.Loc.T("无法确定压缩项目的名称。"));
                 skipped++;
                 continue;
             }
@@ -277,7 +277,7 @@ public static partial class ArchiveService
         if (fatal)
         {
             if (!parentExisted) TryDeleteEmptyDirectory(parent);
-            string firstError = errors.Count > 0 ? errors[0] : "压缩失败。";
+            string firstError = errors.Count > 0 ? errors[0] : Awaf.Core.Loc.T("压缩失败。");
             return new ArchiveCreateResult(false, archiveFull, 0, 0, 0, skipped, firstError,
                 errors.Count > 0 ? errors.ToArray() : [firstError]) { Format = format };
         }
@@ -285,8 +285,8 @@ public static partial class ArchiveService
         if (plan.Count == 0)
         {
             if (!parentExisted) TryDeleteEmptyDirectory(parent);
-            string firstError = errors.Count > 0 ? errors[0] : "没有可压缩的文件或文件夹。";
-            string emptyMessage = errors.Count > 0 ? firstError : (skipped > 0 ? $"没有可压缩的文件或文件夹，已跳过 {skipped} 项。" : firstError);
+            string firstError = errors.Count > 0 ? errors[0] : Awaf.Core.Loc.T("没有可压缩的文件或文件夹。");
+            string emptyMessage = errors.Count > 0 ? firstError : (skipped > 0 ? Awaf.Core.Loc.T($"没有可压缩的文件或文件夹，已跳过 {skipped} 项。") : firstError);
             return new ArchiveCreateResult(false, archiveFull, 0, 0, 0, skipped, emptyMessage,
                 errors.Count > 0 ? errors.ToArray() : [emptyMessage]) { Format = format };
         }
@@ -313,7 +313,7 @@ public static partial class ArchiveService
             long now = clock.ElapsedMilliseconds;
             if (!force && now - lastReportMs < ProgressIntervalMs) return;
             lastReportMs = now;
-            progress.Report(new FileOperationProgress("压缩", name, completed, totalItems, bytesDone, totalBytesPlan));
+            progress.Report(new FileOperationProgress(Awaf.Core.Loc.T("压缩"), name, completed, totalItems, bytesDone, totalBytesPlan));
         }
 
         string tempPath = Path.Combine(parent, ".awaf-tar-" + Guid.NewGuid().ToString("N") + ".part");
@@ -374,13 +374,13 @@ public static partial class ArchiveService
                             }
                             if (remaining != 0)
                             {
-                                errors.Add($"压缩“{shortName}”失败：文件在压缩过程中缩短或发生了变化。");
+                                errors.Add(Awaf.Core.Loc.T($"压缩“{shortName}”失败：文件在压缩过程中缩短或发生了变化。"));
                                 fatal = true;
                                 break;
                             }
                             if (input.ReadByte() >= 0)
                             {
-                                errors.Add($"压缩“{shortName}”失败：文件在压缩过程中增长或发生了变化。");
+                                errors.Add(Awaf.Core.Loc.T($"压缩“{shortName}”失败：文件在压缩过程中增长或发生了变化。"));
                                 fatal = true;
                                 break;
                             }
@@ -396,11 +396,11 @@ public static partial class ArchiveService
                     {
                         if (entryStarted)
                         {
-                            errors.Add($"压缩“{shortName}”失败：{FriendlyError(ex)}");
+                            errors.Add(Awaf.Core.Loc.T($"压缩“{shortName}”失败：{FriendlyError(ex)}"));
                             fatal = true;
                             break;
                         }
-                        errors.Add($"无法压缩“{shortName}”：{FriendlyError(ex)}");
+                        errors.Add(Awaf.Core.Loc.T($"无法压缩“{shortName}”：{FriendlyError(ex)}"));
                         skipped++;
                         completed++;
                         Report(shortName, true);
@@ -435,7 +435,7 @@ public static partial class ArchiveService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            errors.Add("无法创建压缩包：" + FriendlyError(ex));
+            errors.Add(Awaf.Core.Loc.T("无法创建压缩包：") + FriendlyError(ex));
             fatal = true;
             TryDeleteFile(tempPath);
         }
@@ -445,24 +445,24 @@ public static partial class ArchiveService
         }
 
         if (totalItems > 0)
-            progress?.Report(new FileOperationProgress("压缩", "", completed, totalItems, bytesDone, totalBytesPlan));
+            progress?.Report(new FileOperationProgress(Awaf.Core.Loc.T("压缩"), "", completed, totalItems, bytesDone, totalBytesPlan));
 
         bool succeeded = !fatal && errors.Count == 0 && archiveCreated;
         string message;
         if (!succeeded)
         {
-            string first = errors.Count > 0 ? errors[0] : "压缩失败。";
+            string first = errors.Count > 0 ? errors[0] : Awaf.Core.Loc.T("压缩失败。");
             message = archiveCreated
-                ? $"压缩完成，但出现 {errors.Count} 个问题：{first}"
+                ? Awaf.Core.Loc.T($"压缩完成，但出现 {errors.Count} 个问题：{first}")
                 : first;
         }
         else if (skipped > 0)
         {
-            message = $"已压缩 {filesAdded} 个文件到“{Path.GetFileName(archiveFull)}”({label})，跳过 {skipped} 项。";
+            message = Awaf.Core.Loc.T($"已压缩 {filesAdded} 个文件到“{Path.GetFileName(archiveFull)}”({label})，跳过 {skipped} 项。");
         }
         else
         {
-            message = $"已压缩 {filesAdded} 个文件到“{Path.GetFileName(archiveFull)}”({label})。";
+            message = Awaf.Core.Loc.T($"已压缩 {filesAdded} 个文件到“{Path.GetFileName(archiveFull)}”({label})。");
         }
 
         if (!archiveCreated && !parentExisted) TryDeleteEmptyDirectory(parent);

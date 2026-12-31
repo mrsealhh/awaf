@@ -9,7 +9,7 @@ public sealed partial class AwafStore
     public const int QuickLookZoomMax = 400;
     public const int QuickLookZoomStep = 25;
     public const int QuickLookZoomDefault = 100;
-    public const string PreviewTextCopiedMessage = "已复制文本";
+    public static string PreviewTextCopiedMessage => Awaf.Core.Loc.T("已复制文本");
 
     /// <summary>Current Quick Look image zoom percentage (100 = fit to the Quick Look stage).</summary>
     public State<int> QuickLookZoomPercent { get; } = new(QuickLookZoomDefault);
@@ -78,7 +78,7 @@ public sealed partial class AwafStore
         string? text = PreviewCopyText(data);
         if (text is null)
         {
-            Notify("没有可复制的文本。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("没有可复制的文本。"), NoticeKind.Info);
             return false;
         }
         LastCopiedText.Value = text;

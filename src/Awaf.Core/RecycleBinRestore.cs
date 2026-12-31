@@ -36,7 +36,7 @@ public static class RecycleBinRestore
         var errors = new List<string>();
         if (originalPaths is null || originalPaths.Count == 0) return new FileOperationResult(items, errors);
         if (!OperatingSystem.IsWindows())
-            return FileOperationResult.Failure("回收站仅受 Windows 支持。");
+            return FileOperationResult.Failure(Awaf.Core.Loc.T("回收站仅受 Windows 支持。"));
 
         long minFileTime = 0;
         if (deletedAfterUtc is { } cutoff)
@@ -50,7 +50,7 @@ public static class RecycleBinRestore
             ct.ThrowIfCancellationRequested();
             if (!PathUtil.TryNormalize(raw, null, out string normalized, out string error))
             {
-                errors.Add($"无法还原“{raw}”：{error}");
+                errors.Add(Awaf.Core.Loc.T($"无法还原“{raw}”：{error}"));
                 continue;
             }
             targets.Add((raw, normalized));
@@ -72,12 +72,12 @@ public static class RecycleBinRestore
             if (string.IsNullOrEmpty(name)) name = normalized;
             if (!best.TryGetValue(normalized, out var candidate))
             {
-                errors.Add($"回收站中找不到“{name}”的原始记录。");
+                errors.Add(Awaf.Core.Loc.T($"回收站中找不到“{name}”的原始记录。"));
                 continue;
             }
             if (PathUtil.Exists(normalized))
             {
-                errors.Add($"无法还原“{name}”：原位置已存在同名项目。");
+                errors.Add(Awaf.Core.Loc.T($"无法还原“{name}”：原位置已存在同名项目。"));
                 continue;
             }
             try
@@ -92,7 +92,7 @@ public static class RecycleBinRestore
             }
             catch (Exception ex)
             {
-                errors.Add($"无法还原“{name}”：{DirectoryLister.FriendlyError(ex)}");
+                errors.Add(Awaf.Core.Loc.T($"无法还原“{name}”：{DirectoryLister.FriendlyError(ex)}"));
             }
         }
         return new FileOperationResult(items, errors);
@@ -201,7 +201,7 @@ public static class RecycleBinRestore
             var errors = new List<string>();
             if (entries is null || entries.Count == 0) return new FileOperationResult(items, errors);
             if (!OperatingSystem.IsWindows())
-                return FileOperationResult.Failure("回收站仅受 Windows 支持。");
+                return FileOperationResult.Failure(Awaf.Core.Loc.T("回收站仅受 Windows 支持。"));
 
             foreach (var entry in entries)
             {
@@ -211,19 +211,19 @@ public static class RecycleBinRestore
                 if (string.IsNullOrEmpty(name)) name = rawOriginal;
                 if (!PathUtil.TryNormalize(rawOriginal, null, out string normalized, out string normalizeError))
                 {
-                    errors.Add($"无法还原“{name}”：{normalizeError}");
+                    errors.Add(Awaf.Core.Loc.T($"无法还原“{name}”：{normalizeError}"));
                     continue;
                 }
                 string dataPath = entry.PayloadPath ?? "";
                 bool payloadExists = dataPath.Length > 0 && (File.Exists(dataPath) || Directory.Exists(dataPath));
                 if (entry.Status != RecycleEntryStatus.Ready || !payloadExists)
                 {
-                    errors.Add($"无法还原“{name}”：回收站中的文件已不存在。");
+                    errors.Add(Awaf.Core.Loc.T($"无法还原“{name}”：回收站中的文件已不存在。"));
                     continue;
                 }
                 if (PathUtil.Exists(normalized))
                 {
-                    errors.Add($"无法还原“{name}”：原位置已存在同名项目。");
+                    errors.Add(Awaf.Core.Loc.T($"无法还原“{name}”：原位置已存在同名项目。"));
                     continue;
                 }
                 try
@@ -238,7 +238,7 @@ public static class RecycleBinRestore
                 }
                 catch (Exception ex)
                 {
-                    errors.Add($"无法还原“{name}”：{DirectoryLister.FriendlyError(ex)}");
+                    errors.Add(Awaf.Core.Loc.T($"无法还原“{name}”：{DirectoryLister.FriendlyError(ex)}"));
                 }
             }
             return new FileOperationResult(items, errors);

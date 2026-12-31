@@ -71,19 +71,19 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
         error = "";
         if (string.IsNullOrWhiteSpace(raw))
         {
-            error = "快捷键不能为空。";
+            error = Awaf.Core.Loc.T("快捷键不能为空。");
             return false;
         }
         string text = raw.Trim();
         if (text.Length > 64)
         {
-            error = "快捷键文本过长。";
+            error = Awaf.Core.Loc.T("快捷键文本过长。");
             return false;
         }
         string[] parts = text.Split('+');
         if (parts.Length == 0)
         {
-            error = "快捷键不能为空。";
+            error = Awaf.Core.Loc.T("快捷键不能为空。");
             return false;
         }
         var modifiers = ShortcutModifiers.None;
@@ -93,7 +93,7 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
             string part = parts[i].Trim();
             if (part.Length == 0)
             {
-                error = "快捷键格式无效。";
+                error = Awaf.Core.Loc.T("快捷键格式无效。");
                 return false;
             }
             bool isLast = i == parts.Length - 1;
@@ -101,7 +101,7 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
             {
                 if (isLast)
                 {
-                    error = "组合键需要包含一个非修饰键。";
+                    error = Awaf.Core.Loc.T("组合键需要包含一个非修饰键。");
                     return false;
                 }
                 modifiers |= modifier;
@@ -109,14 +109,14 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
             }
             if (!isLast)
             {
-                error = $"未知修饰键：{part}。";
+                error = Awaf.Core.Loc.T($"未知修饰键：{part}。");
                 return false;
             }
             keyToken = part;
         }
         if (string.IsNullOrWhiteSpace(keyToken))
         {
-            error = "组合键需要包含一个非修饰键。";
+            error = Awaf.Core.Loc.T("组合键需要包含一个非修饰键。");
             return false;
         }
         if (!TryCreate(modifiers, keyToken, out KeyGesture gesture, out error))
@@ -132,12 +132,12 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
         string token = (keyToken ?? "").Trim();
         if (token.Length == 0)
         {
-            error = "组合键需要包含一个非修饰键。";
+            error = Awaf.Core.Loc.T("组合键需要包含一个非修饰键。");
             return false;
         }
         if (TryParseModifier(token, out _))
         {
-            error = "组合键需要包含一个非修饰键。";
+            error = Awaf.Core.Loc.T("组合键需要包含一个非修饰键。");
             return false;
         }
         if (!TryNormalizeKeyToken(token, out string key, out error))
@@ -145,7 +145,7 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
         bool hasModifier = modifiers != ShortcutModifiers.None;
         if (!hasModifier && !IsAllowedUnmodifiedKey(key))
         {
-            error = $"键 {key} 为保留键，请搭配 Ctrl / Alt / Shift 使用。";
+            error = Awaf.Core.Loc.T($"键 {key} 为保留键，请搭配 Ctrl / Alt / Shift 使用。");
             return false;
         }
         gesture = new KeyGesture(modifiers, key);
@@ -206,7 +206,7 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
                 key = mapped.ToString();
                 return true;
             }
-            error = $"无法识别的按键：{token}。";
+            error = Awaf.Core.Loc.T($"无法识别的按键：{token}。");
             return false;
         }
         if (TryParseFunctionKey(token, out key))
@@ -216,7 +216,7 @@ public readonly record struct KeyGesture(ShortcutModifiers Modifiers, string Key
             key = named;
             return true;
         }
-        error = $"无法识别的按键：{token}。";
+        error = Awaf.Core.Loc.T($"无法识别的按键：{token}。");
         return false;
     }
 
@@ -305,7 +305,7 @@ public sealed record KeyBinding(string ActionId, KeyGesture Gesture)
         binding = null;
         if (string.IsNullOrWhiteSpace(actionId))
         {
-            error = "未知的快捷键动作。";
+            error = Awaf.Core.Loc.T("未知的快捷键动作。");
             return false;
         }
         if (!KeyGesture.TryParse(gesture, out KeyGesture parsed, out error)) return false;
@@ -343,59 +343,59 @@ public static class ShortcutCatalog
 {
     public const int ConfigVersion = 1;
 
-    public static readonly IReadOnlyList<ShortcutAction> Actions =
+    public static IReadOnlyList<ShortcutAction> Actions =>
     [
         // Navigation
-        new("back", "后退", ShortcutGroup.Navigation, "Alt+Left"),
-        new("forward", "前进", ShortcutGroup.Navigation, "Alt+Right"),
-        new("up", "返回上一级", ShortcutGroup.Navigation, "Alt+Up", ["Backspace"]),
-        new("refresh", "刷新当前文件夹", ShortcutGroup.Navigation, "F5"),
-        new("address", "编辑地址栏", ShortcutGroup.Navigation, "Ctrl+L"),
-        new("pin-folder", "固定 / 取消固定当前文件夹", ShortcutGroup.Navigation, "Ctrl+D"),
+        new("back", Awaf.Core.Loc.T("后退"), ShortcutGroup.Navigation, "Alt+Left"),
+        new("forward", Awaf.Core.Loc.T("前进"), ShortcutGroup.Navigation, "Alt+Right"),
+        new("up", Awaf.Core.Loc.T("返回上一级"), ShortcutGroup.Navigation, "Alt+Up", ["Backspace"]),
+        new("refresh", Awaf.Core.Loc.T("刷新当前文件夹"), ShortcutGroup.Navigation, "F5"),
+        new("address", Awaf.Core.Loc.T("编辑地址栏"), ShortcutGroup.Navigation, "Ctrl+L"),
+        new("pin-folder", Awaf.Core.Loc.T("固定 / 取消固定当前文件夹"), ShortcutGroup.Navigation, "Ctrl+D"),
 
         // Search
-        new("palette", "打开命令面板", ShortcutGroup.Search, "Ctrl+K", ["Ctrl+Shift+P"]),
-        new("quick-search", "快速搜索（全局跨磁盘，支持智能筛选）", ShortcutGroup.Search, "Ctrl+Shift+S"),
-        new("focus-search", "搜索当前文件夹", ShortcutGroup.Search, "Ctrl+F"),
-        new("recursive-search", "递归搜索子文件夹", ShortcutGroup.Search, "Ctrl+Shift+F"),
+        new("palette", Awaf.Core.Loc.T("打开命令面板"), ShortcutGroup.Search, "Ctrl+K", ["Ctrl+Shift+P"]),
+        new("quick-search", Awaf.Core.Loc.T("快速搜索（全局跨磁盘，支持智能筛选）"), ShortcutGroup.Search, "Ctrl+Shift+S"),
+        new("focus-search", Awaf.Core.Loc.T("搜索当前文件夹"), ShortcutGroup.Search, "Ctrl+F"),
+        new("recursive-search", Awaf.Core.Loc.T("递归搜索子文件夹"), ShortcutGroup.Search, "Ctrl+Shift+F"),
 
         // File
-        new("new-folder", "新建文件夹", ShortcutGroup.File, "Ctrl+Shift+N"),
-        new("rename", "重命名所选项目 / 批量重命名", ShortcutGroup.File, "F2"),
-        new("copy", "复制所选项目", ShortcutGroup.File, "Ctrl+C"),
-        new("cut", "剪切所选项目", ShortcutGroup.File, "Ctrl+X"),
-        new("paste", "粘贴", ShortcutGroup.File, "Ctrl+V"),
-        new("undo", "撤销上一步文件操作", ShortcutGroup.File, "Ctrl+Z"),
-        new("redo", "重做已撤销的文件操作", ShortcutGroup.File, "Ctrl+Y", ["Ctrl+Shift+Z"]),
-        new("properties", "查看属性与 SHA-256", ShortcutGroup.File, "Alt+Enter"),
-        new("delete", "移到回收站", ShortcutGroup.File, "Delete"),
-        new("delete-permanent", "永久删除（会先确认）", ShortcutGroup.File, "Shift+Delete"),
-        new("select-all", "全选当前列表", ShortcutGroup.File, "Ctrl+A"),
-        new("invert-selection", "反向选择", ShortcutGroup.File, "Ctrl+Shift+I"),
+        new("new-folder", Awaf.Core.Loc.T("新建文件夹"), ShortcutGroup.File, "Ctrl+Shift+N"),
+        new("rename", Awaf.Core.Loc.T("重命名所选项目 / 批量重命名"), ShortcutGroup.File, "F2"),
+        new("copy", Awaf.Core.Loc.T("复制所选项目"), ShortcutGroup.File, "Ctrl+C"),
+        new("cut", Awaf.Core.Loc.T("剪切所选项目"), ShortcutGroup.File, "Ctrl+X"),
+        new("paste", Awaf.Core.Loc.T("粘贴"), ShortcutGroup.File, "Ctrl+V"),
+        new("undo", Awaf.Core.Loc.T("撤销上一步文件操作"), ShortcutGroup.File, "Ctrl+Z"),
+        new("redo", Awaf.Core.Loc.T("重做已撤销的文件操作"), ShortcutGroup.File, "Ctrl+Y", ["Ctrl+Shift+Z"]),
+        new("properties", Awaf.Core.Loc.T("查看属性与 SHA-256"), ShortcutGroup.File, "Alt+Enter"),
+        new("delete", Awaf.Core.Loc.T("移到回收站"), ShortcutGroup.File, "Delete"),
+        new("delete-permanent", Awaf.Core.Loc.T("永久删除（会先确认）"), ShortcutGroup.File, "Shift+Delete"),
+        new("select-all", Awaf.Core.Loc.T("全选当前列表"), ShortcutGroup.File, "Ctrl+A"),
+        new("invert-selection", Awaf.Core.Loc.T("反向选择"), ShortcutGroup.File, "Ctrl+Shift+I"),
 
         // View
-        new("toggle-hidden", "显示或隐藏隐藏文件", ShortcutGroup.View, "Ctrl+Shift+H"),
-        new("quick-look", "Quick Look 快速预览", ShortcutGroup.View, "Space"),
-        new("view-details", "详细信息视图", ShortcutGroup.View, "Ctrl+1"),
-        new("view-icons", "图标视图", ShortcutGroup.View, "Ctrl+2"),
-        new("view-list", "列表视图", ShortcutGroup.View, "Ctrl+3"),
-        new("view-photos", "照片视图", ShortcutGroup.View, "Ctrl+4"),
-        new("view-columns", "分栏视图", ShortcutGroup.View, "Ctrl+5"),
-        new("dual-pane", "切换双窗格（左右分栏）", ShortcutGroup.View, "Ctrl+\\"),
+        new("toggle-hidden", Awaf.Core.Loc.T("显示或隐藏隐藏文件"), ShortcutGroup.View, "Ctrl+Shift+H"),
+        new("quick-look", Awaf.Core.Loc.T("Quick Look 快速预览"), ShortcutGroup.View, "Space"),
+        new("view-details", Awaf.Core.Loc.T("详细信息视图"), ShortcutGroup.View, "Ctrl+1"),
+        new("view-icons", Awaf.Core.Loc.T("图标视图"), ShortcutGroup.View, "Ctrl+2"),
+        new("view-list", Awaf.Core.Loc.T("列表视图"), ShortcutGroup.View, "Ctrl+3"),
+        new("view-photos", Awaf.Core.Loc.T("照片视图"), ShortcutGroup.View, "Ctrl+4"),
+        new("view-columns", Awaf.Core.Loc.T("分栏视图"), ShortcutGroup.View, "Ctrl+5"),
+        new("dual-pane", Awaf.Core.Loc.T("切换双窗格（左右分栏）"), ShortcutGroup.View, "Ctrl+\\"),
 
         // Tabs
-        new("new-tab", "新建标签页", ShortcutGroup.Tabs, "Ctrl+T"),
-        new("close-tab", "关闭当前标签页", ShortcutGroup.Tabs, "Ctrl+W"),
-        new("next-tab", "切换到下一个标签页", ShortcutGroup.Tabs, "Ctrl+Tab"),
-        new("prev-tab", "切换到上一个标签页", ShortcutGroup.Tabs, "Ctrl+Shift+Tab"),
+        new("new-tab", Awaf.Core.Loc.T("新建标签页"), ShortcutGroup.Tabs, "Ctrl+T"),
+        new("close-tab", Awaf.Core.Loc.T("关闭当前标签页"), ShortcutGroup.Tabs, "Ctrl+W"),
+        new("next-tab", Awaf.Core.Loc.T("切换到下一个标签页"), ShortcutGroup.Tabs, "Ctrl+Tab"),
+        new("prev-tab", Awaf.Core.Loc.T("切换到上一个标签页"), ShortcutGroup.Tabs, "Ctrl+Shift+Tab"),
 
         // Panels
-        new("history", "打开 / 关闭操作历史", ShortcutGroup.Panels, "Ctrl+Shift+O"),
-        new("task-center", "打开 / 关闭任务中心", ShortcutGroup.Panels, "Ctrl+Shift+J"),
+        new("history", Awaf.Core.Loc.T("打开 / 关闭操作历史"), ShortcutGroup.Panels, "Ctrl+Shift+O"),
+        new("task-center", Awaf.Core.Loc.T("打开 / 关闭任务中心"), ShortcutGroup.Panels, "Ctrl+Shift+J"),
 
         // Help
-        new("help", "打开快捷键列表", ShortcutGroup.Help, "F1"),
-        new("settings", "打开设置", ShortcutGroup.Help, "Ctrl+,"),
+        new("help", Awaf.Core.Loc.T("打开快捷键列表"), ShortcutGroup.Help, "F1"),
+        new("settings", Awaf.Core.Loc.T("打开设置"), ShortcutGroup.Help, "Ctrl+,"),
     ];
 
     static readonly Dictionary<string, ShortcutAction> ById =
@@ -426,13 +426,13 @@ public static class ShortcutCatalog
 
     public static string GroupLabel(ShortcutGroup group) => group switch
     {
-        ShortcutGroup.Navigation => "导航",
-        ShortcutGroup.File => "文件",
-        ShortcutGroup.View => "视图",
-        ShortcutGroup.Search => "搜索",
-        ShortcutGroup.Tabs => "标签页",
-        ShortcutGroup.Panels => "面板",
-        ShortcutGroup.Help => "帮助",
+        ShortcutGroup.Navigation => Awaf.Core.Loc.T("导航"),
+        ShortcutGroup.File => Awaf.Core.Loc.T("文件"),
+        ShortcutGroup.View => Awaf.Core.Loc.T("视图"),
+        ShortcutGroup.Search => Awaf.Core.Loc.T("搜索"),
+        ShortcutGroup.Tabs => Awaf.Core.Loc.T("标签页"),
+        ShortcutGroup.Panels => Awaf.Core.Loc.T("面板"),
+        ShortcutGroup.Help => Awaf.Core.Loc.T("帮助"),
         _ => group.ToString(),
     };
 

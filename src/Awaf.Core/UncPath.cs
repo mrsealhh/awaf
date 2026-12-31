@@ -30,14 +30,14 @@ public static class UncPath
         string text = (input ?? "").Trim().Trim('"').Trim();
         if (text.Length == 0)
         {
-            error = "请输入网络路径，例如 \\\\server\\share。";
+            error = Awaf.Core.Loc.T("请输入网络路径，例如 \\\\server\\share。");
             return false;
         }
         if (text.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
             text = @"\\" + text[8..];
         if (!(text.StartsWith(@"\\", StringComparison.Ordinal) || text.StartsWith("//", StringComparison.Ordinal)))
         {
-            error = "网络路径必须以 \\\\ 开头。";
+            error = Awaf.Core.Loc.T("网络路径必须以 \\\\ 开头。");
             return false;
         }
         text = text.Replace('/', '\\');
@@ -48,19 +48,19 @@ public static class UncPath
         string[] parts = rest.Split('\\', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || !IsValidName(parts[0]))
         {
-            error = "网络路径格式无效：缺少服务器名称。";
+            error = Awaf.Core.Loc.T("网络路径格式无效：缺少服务器名称。");
             return false;
         }
         if (parts.Length >= 2 && !IsValidName(parts[1]))
         {
-            error = "网络路径格式无效：共享名称包含非法字符。";
+            error = Awaf.Core.Loc.T("网络路径格式无效：共享名称包含非法字符。");
             return false;
         }
         for (int i = 2; i < parts.Length; i++)
         {
             if (!IsValidSegment(parts[i]))
             {
-                error = "网络路径格式无效：文件夹名称包含非法字符。";
+                error = Awaf.Core.Loc.T("网络路径格式无效：文件夹名称包含非法字符。");
                 return false;
             }
         }

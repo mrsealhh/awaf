@@ -363,7 +363,7 @@ public static class IndexWorkerProtocol
         }
         catch (JsonException ex)
         {
-            error = "无法解析 JSON 请求：" + ex.Message;
+            error = Awaf.Core.Loc.T("无法解析 JSON 请求：") + ex.Message;
             return false;
         }
         using (document)
@@ -371,14 +371,14 @@ public static class IndexWorkerProtocol
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                error = "请求必须是 JSON 对象。";
+                error = Awaf.Core.Loc.T("请求必须是 JSON 对象。");
                 return false;
             }
             if (root.TryGetProperty("id", out JsonElement idElement) && idElement.ValueKind != JsonValueKind.Null)
             {
                 if (idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out long parsedId))
                 {
-                    error = "id 必须是整数或 null。";
+                    error = Awaf.Core.Loc.T("id 必须是整数或 null。");
                     return false;
                 }
                 id = parsedId;
@@ -386,7 +386,7 @@ public static class IndexWorkerProtocol
             if (!root.TryGetProperty("op", out JsonElement opElement) || opElement.ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(opElement.GetString()))
             {
-                error = "缺少 op。";
+                error = Awaf.Core.Loc.T("缺少 op。");
                 return false;
             }
             string op = opElement.GetString()!;
@@ -401,12 +401,12 @@ public static class IndexWorkerProtocol
                 if (!root.TryGetProperty("root", out JsonElement rootElement) || rootElement.ValueKind != JsonValueKind.String ||
                     string.IsNullOrWhiteSpace(rootElement.GetString()))
                 {
-                    error = "search 需要 root 字符串。";
+                    error = Awaf.Core.Loc.T("search 需要 root 字符串。");
                     return false;
                 }
                 if (!root.TryGetProperty("query", out JsonElement queryElement) || queryElement.ValueKind != JsonValueKind.String)
                 {
-                    error = "search 需要 query 字符串。";
+                    error = Awaf.Core.Loc.T("search 需要 query 字符串。");
                     return false;
                 }
                 requestRoot = rootElement.GetString();
@@ -415,7 +415,7 @@ public static class IndexWorkerProtocol
                 {
                     if (hiddenElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     {
-                        error = "includeHidden 必须是布尔值。";
+                        error = Awaf.Core.Loc.T("includeHidden 必须是布尔值。");
                         return false;
                     }
                     includeHidden = hiddenElement.GetBoolean();
@@ -425,7 +425,7 @@ public static class IndexWorkerProtocol
                     if (maxElement.ValueKind != JsonValueKind.Number || !maxElement.TryGetInt32(out maxResults) ||
                         maxResults < 1 || maxResults > 100_000)
                     {
-                        error = "maxResults 必须是 1 到 100000 的整数。";
+                        error = Awaf.Core.Loc.T("maxResults 必须是 1 到 100000 的整数。");
                         return false;
                     }
                 }
@@ -434,7 +434,7 @@ public static class IndexWorkerProtocol
             {
                 if (root.TryGetProperty("root", out JsonElement rootElement) && rootElement.ValueKind != JsonValueKind.Null)
                 {
-                    if (rootElement.ValueKind != JsonValueKind.String) { error = "refresh 的 root 必须是字符串或 null。"; return false; }
+                    if (rootElement.ValueKind != JsonValueKind.String) { error = Awaf.Core.Loc.T("refresh 的 root 必须是字符串或 null。"); return false; }
                     requestRoot = rootElement.GetString();
                     if (requestRoot is not null && string.IsNullOrWhiteSpace(requestRoot)) requestRoot = null;
                 }
@@ -442,7 +442,7 @@ public static class IndexWorkerProtocol
                 {
                     if (fullElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     {
-                        error = "full 必须是布尔值。";
+                        error = Awaf.Core.Loc.T("full 必须是布尔值。");
                         return false;
                     }
                     full = fullElement.GetBoolean();
@@ -467,7 +467,7 @@ public static class IndexWorkerProtocol
         }
         catch (JsonException ex)
         {
-            error = "无法解析工作进程输出：" + ex.Message;
+            error = Awaf.Core.Loc.T("无法解析工作进程输出：") + ex.Message;
             return false;
         }
         using (document)
@@ -477,7 +477,7 @@ public static class IndexWorkerProtocol
                 JsonElement root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
                 {
-                    error = "工作进程输出不是 JSON 对象。";
+                    error = Awaf.Core.Loc.T("工作进程输出不是 JSON 对象。");
                     return false;
                 }
                 if (root.TryGetProperty("event", out JsonElement eventElement) && eventElement.ValueKind == JsonValueKind.String)
@@ -503,7 +503,7 @@ public static class IndexWorkerProtocol
                             return true;
                         }
                         default:
-                            error = "未知事件：" + eventName;
+                            error = Awaf.Core.Loc.T("未知事件：") + eventName;
                             return false;
                     }
                 }
@@ -513,7 +513,7 @@ public static class IndexWorkerProtocol
                 {
                     if (idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out long parsedId))
                     {
-                        error = "响应 id 无效。";
+                        error = Awaf.Core.Loc.T("响应 id 无效。");
                         return false;
                     }
                     id = parsedId;
@@ -522,7 +522,7 @@ public static class IndexWorkerProtocol
                 string? op = OptionalString(root, "op");
                 if (!ok)
                 {
-                    string message = OptionalString(root, "error") ?? "未知错误。";
+                    string message = OptionalString(root, "error") ?? Awaf.Core.Loc.T("未知错误。");
                     string? code = OptionalString(root, "code");
                     incoming = new IndexWorkerIncoming("response", id, false, op, message, code, null, null, null, null, null, false, null, null, null);
                     return true;
@@ -581,7 +581,7 @@ public static class IndexWorkerProtocol
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
             {
-                error = "工作进程输出格式无效：" + ex.Message;
+                error = Awaf.Core.Loc.T("工作进程输出格式无效：") + ex.Message;
                 return false;
             }
         }
@@ -590,67 +590,67 @@ public static class IndexWorkerProtocol
     static string RequiredString(JsonElement obj, string name)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String)
-            throw new JsonException($"缺少字符串字段 {name}。");
+            throw new JsonException(Awaf.Core.Loc.T($"缺少字符串字段 {name}。"));
         return value.GetString() ?? "";
     }
 
     static JsonElement RequiredObject(JsonElement obj, string name)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Object)
-            throw new JsonException($"缺少对象字段 {name}。");
+            throw new JsonException(Awaf.Core.Loc.T($"缺少对象字段 {name}。"));
         return value;
     }
 
     static string? OptionalString(JsonElement obj, string name)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return null;
-        if (value.ValueKind != JsonValueKind.String) throw new JsonException($"字段 {name} 必须是字符串或 null。");
+        if (value.ValueKind != JsonValueKind.String) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是字符串或 null。"));
         return value.GetString();
     }
 
     static int OptionalInt(JsonElement obj, string name, int fallback = 0)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int parsed)) throw new JsonException($"字段 {name} 必须是整数。");
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int parsed)) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是整数。"));
         return parsed;
     }
 
     static long OptionalLong(JsonElement obj, string name, long fallback = 0)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out long parsed)) throw new JsonException($"字段 {name} 必须是整数。");
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out long parsed)) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是整数。"));
         return parsed;
     }
 
     static ulong OptionalULong(JsonElement obj, string name, ulong fallback = 0)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetUInt64(out ulong parsed)) throw new JsonException($"字段 {name} 必须是非负整数。");
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetUInt64(out ulong parsed)) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是非负整数。"));
         return parsed;
     }
 
     static double OptionalDouble(JsonElement obj, string name, double fallback = 0)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
-        if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out double parsed)) throw new JsonException($"字段 {name} 必须是数值。");
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out double parsed)) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是数值。"));
         return parsed;
     }
 
     static bool OptionalBool(JsonElement obj, string name, bool fallback = false)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return fallback;
-        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new JsonException($"字段 {name} 必须是布尔值。");
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是布尔值。"));
         return value.GetBoolean();
     }
 
     static IReadOnlyList<string>? OptionalStringList(JsonElement obj, string name)
     {
         if (!obj.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null) return null;
-        if (value.ValueKind != JsonValueKind.Array) throw new JsonException($"字段 {name} 必须是数组或 null。");
+        if (value.ValueKind != JsonValueKind.Array) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 必须是数组或 null。"));
         var list = new List<string>();
         foreach (JsonElement item in value.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.String) throw new JsonException($"字段 {name} 只能包含字符串。");
+            if (item.ValueKind != JsonValueKind.String) throw new JsonException(Awaf.Core.Loc.T($"字段 {name} 只能包含字符串。"));
             list.Add(item.GetString() ?? "");
         }
         return list;
@@ -658,7 +658,7 @@ public static class IndexWorkerProtocol
 
     static IndexRootState ParseRootState(JsonElement obj)
     {
-        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException("索引状态必须是对象。");
+        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException(Awaf.Core.Loc.T("索引状态必须是对象。"));
         return new IndexRootState(
             Root: RequiredString(obj, "root"),
             State: OptionalString(obj, "state") ?? "missing",
@@ -683,7 +683,7 @@ public static class IndexWorkerProtocol
 
     static IndexWorkerStatus ParseStatus(JsonElement obj)
     {
-        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException("status 必须是对象。");
+        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException(Awaf.Core.Loc.T("status 必须是对象。"));
         var roots = new List<IndexRootState>();
         if (obj.TryGetProperty("roots", out JsonElement rootsElement) && rootsElement.ValueKind == JsonValueKind.Array)
         {
@@ -708,7 +708,7 @@ public static class IndexWorkerProtocol
 
     static IndexTrimResult ParseTrim(JsonElement obj)
     {
-        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException("trim 必须是对象。");
+        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException(Awaf.Core.Loc.T("trim 必须是对象。"));
         return new IndexTrimResult(
             OptionalLong(obj, "beforeWorkingSetBytes"),
             OptionalLong(obj, "afterWorkingSetBytes"),
@@ -720,14 +720,14 @@ public static class IndexWorkerProtocol
 
     static SearchOutcome ParseOutcome(JsonElement obj)
     {
-        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException("outcome 必须是对象。");
+        if (obj.ValueKind != JsonValueKind.Object) throw new JsonException(Awaf.Core.Loc.T("outcome 必须是对象。"));
         var hits = new List<SearchHit>();
         if (obj.TryGetProperty("hits", out JsonElement hitsElement))
         {
-            if (hitsElement.ValueKind != JsonValueKind.Array) throw new JsonException("hits 必须是数组。");
+            if (hitsElement.ValueKind != JsonValueKind.Array) throw new JsonException(Awaf.Core.Loc.T("hits 必须是数组。"));
             foreach (JsonElement item in hitsElement.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object) throw new JsonException("hit 必须是对象。");
+                if (item.ValueKind != JsonValueKind.Object) throw new JsonException(Awaf.Core.Loc.T("hit 必须是对象。"));
                 int kindValue = OptionalInt(item, "kind");
                 if (kindValue < 0 || kindValue > (int)FileKind.Ebook) kindValue = 0;
                 var entry = new FileEntry(

@@ -48,6 +48,18 @@ public static class LibraryCatalog
 
     public static string DefaultLabel(string id) => NormalizeId(id) switch
     {
+        DownloadsId => Awaf.Core.Loc.T("下载"),
+        DocumentsId => Awaf.Core.Loc.T("文档"),
+        PicturesId => Awaf.Core.Loc.T("图片"),
+        MusicId => Awaf.Core.Loc.T("音乐"),
+        VideosId => Awaf.Core.Loc.T("视频"),
+        _ => Awaf.Core.Loc.T("聚合"),
+    };
+
+    public static string LabelFor(string? id) => DefaultLabel(NormalizeId(id));
+
+    static string DefaultKey(string id) => NormalizeId(id) switch
+    {
         DownloadsId => "下载",
         DocumentsId => "文档",
         PicturesId => "图片",
@@ -56,9 +68,17 @@ public static class LibraryCatalog
         _ => "聚合",
     };
 
-    public static string LabelFor(string? id) => DefaultLabel(NormalizeId(id));
+    /// <summary>Returns the localized default label for built-in categories even when the persisted name is stale.</summary>
+    public static string DisplayName(LibraryCollection collection)
+    {
+        string id = NormalizeId(collection.Id);
+        string key = DefaultKey(id);
+        string name = (collection.Name ?? "").Trim();
+        if (name.Length == 0 || name == key || name == Loc.T(key) || name == DefaultLabel(id)) return DefaultLabel(id);
+        return name;
+    }
 
-    public static string TabTitle(string? id) => "聚合 · " + LabelFor(id);
+    public static string TabTitle(string? id) => Awaf.Core.Loc.T("聚合 · ") + LabelFor(id);
 
     public static string IconKey(string id) => NormalizeId(id) switch
     {
@@ -223,30 +243,30 @@ public static class LibraryCatalog
         string text = (raw ?? "").Trim().Trim('"').Trim();
         if (text.Length == 0)
         {
-            error = "请输入文件夹路径。";
+            error = Awaf.Core.Loc.T("请输入文件夹路径。");
             return false;
         }
         foreach (char c in text)
         {
             if (c < 0x20 || c == '\u007f')
             {
-                error = "路径格式无效。";
+                error = Awaf.Core.Loc.T("路径格式无效。");
                 return false;
             }
         }
         string expanded;
-        try { expanded = Environment.ExpandEnvironmentVariables(text); } catch { error = "路径格式无效。"; return false; }
+        try { expanded = Environment.ExpandEnvironmentVariables(text); } catch { error = Awaf.Core.Loc.T("路径格式无效。"); return false; }
         if (expanded == "~" || expanded.StartsWith("~\\", StringComparison.Ordinal) || expanded.StartsWith("~/", StringComparison.Ordinal))
             expanded = PathUtil.HomeDirectory + expanded[1..];
         if (OperatingSystem.IsWindows()) expanded = expanded.Replace('/', '\\');
         if (expanded.Length == 0 || !Path.IsPathFullyQualified(expanded))
         {
-            error = "请输入完整的文件夹路径（例如 D:\\资料 或 ~\\Documents）。";
+            error = Awaf.Core.Loc.T("请输入完整的文件夹路径（例如 D:\\资料 或 ~\\Documents）。");
             return false;
         }
         if (expanded.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || expanded.Contains('\0'))
         {
-            error = "路径格式无效。";
+            error = Awaf.Core.Loc.T("路径格式无效。");
             return false;
         }
         if (!PathUtil.TryNormalize(expanded, null, out normalized, out error)) return false;

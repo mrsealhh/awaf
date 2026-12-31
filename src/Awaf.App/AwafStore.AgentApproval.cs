@@ -109,14 +109,14 @@ public sealed partial class AwafStore
         else if (decision.Outcome is AgentApprovalOutcome.NotFound or AgentApprovalOutcome.Expired)
             Notify(decision.Message, NoticeKind.Warning);
         else
-            Notify("审批执行失败：" + (decision.Error ?? decision.Message), NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("审批执行失败：") + (decision.Error ?? decision.Message), NoticeKind.Error);
         return decision;
     }
 
     public AgentApprovalDecision ApproveAgentApprovalAt(int index)
     {
         if (index < 0 || index >= _pendingAgentApprovals.Count)
-            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = "未找到待审批操作（可能已被处理）。" };
+            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = Awaf.Core.Loc.T("未找到待审批操作（可能已被处理）。") };
         string id = _pendingAgentApprovals[index].Id;
         return ApproveAgentApproval(id);
     }
@@ -132,14 +132,14 @@ public sealed partial class AwafStore
         else if (decision.Outcome is AgentApprovalOutcome.NotFound or AgentApprovalOutcome.Expired)
             Notify(decision.Message, NoticeKind.Warning);
         else
-            Notify("拒绝审批失败：" + (decision.Error ?? decision.Message), NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("拒绝审批失败：") + (decision.Error ?? decision.Message), NoticeKind.Error);
         return decision;
     }
 
     public AgentApprovalDecision RejectAgentApprovalAt(int index)
     {
         if (index < 0 || index >= _pendingAgentApprovals.Count)
-            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = "未找到待审批操作（可能已被处理）。" };
+            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = Awaf.Core.Loc.T("未找到待审批操作（可能已被处理）。") };
         string id = _pendingAgentApprovals[index].Id;
         return RejectAgentApproval(id);
     }

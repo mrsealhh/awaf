@@ -14,13 +14,13 @@ public static class FileNameValidator
     {
         error = "";
         string value = name ?? "";
-        if (value.Length == 0) { error = "名称不能为空。"; return false; }
-        if (value is "." or "..") { error = "名称不能是 . 或 ..。"; return false; }
-        if (value.IndexOfAny(s_invalid) >= 0) { error = "名称包含不允许的字符。"; return false; }
-        if (value.EndsWith(' ') || value.EndsWith('.')) { error = "名称不能以空格或句点结尾。"; return false; }
+        if (value.Length == 0) { error = Awaf.Core.Loc.T("名称不能为空。"); return false; }
+        if (value is "." or "..") { error = Awaf.Core.Loc.T("名称不能是 . 或 ..。"); return false; }
+        if (value.IndexOfAny(s_invalid) >= 0) { error = Awaf.Core.Loc.T("名称包含不允许的字符。"); return false; }
+        if (value.EndsWith(' ') || value.EndsWith('.')) { error = Awaf.Core.Loc.T("名称不能以空格或句点结尾。"); return false; }
         string stem = value.Split('.')[0];
-        if (s_reserved.Contains(stem)) { error = "该名称是 Windows 保留名称。"; return false; }
-        if (value.Length > 255) { error = "名称过长。"; return false; }
+        if (s_reserved.Contains(stem)) { error = Awaf.Core.Loc.T("该名称是 Windows 保留名称。"); return false; }
+        if (value.Length > 255) { error = Awaf.Core.Loc.T("名称过长。"); return false; }
         return true;
     }
 

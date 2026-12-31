@@ -44,7 +44,7 @@ public sealed class ColumnsView : Component
 
         var root = new Div { Id = "column-0", Class = (ClassValue)("column-pane is-root" + store.DropZoneClass(store.CurrentFolder)) };
         root.Attributes["role"] = "listbox";
-        root.Attributes["aria-label"] = "文件列表";
+        root.Attributes["aria-label"] = Awaf.Core.Loc.T("文件列表");
         root.Attributes["aria-multiselectable"] = "true";
         if (!string.IsNullOrEmpty(store.CurrentFolder)) root.Attributes["data-drop-path"] = store.CurrentFolder;
         var rootScroll = new Div
@@ -100,12 +100,12 @@ public sealed class ColumnsView : Component
     {
         string name = PathUtil.GetDisplayName(pane.Path);
         string countText = pane.Loading
-            ? "读取中"
+            ? Awaf.Core.Loc.T("读取中")
             : pane.Error is not null
-                ? "不可用"
+                ? Awaf.Core.Loc.T("不可用")
                 : pane.TotalCount > pane.Entries.Count
                     ? $"{Formatting.Count(pane.Entries.Count)}/{Formatting.Count(pane.TotalCount)}"
-                    : $"{Formatting.Count(pane.Entries.Count)} 项";
+                    : Awaf.Core.Loc.T($"{Formatting.Count(pane.Entries.Count)} 项");
 
         var head = new Div
         {
@@ -131,15 +131,15 @@ public sealed class ColumnsView : Component
 
         if (pane.Loading)
         {
-            div.Children.Add(BuildPaneState($"column-{columnIndex}-loading", UiIcons.Refresh, "正在读取文件夹…", null, loading: true));
+            div.Children.Add(BuildPaneState($"column-{columnIndex}-loading", UiIcons.Refresh, Awaf.Core.Loc.T("正在读取文件夹…"), null, loading: true));
         }
         else if (pane.Error is not null)
         {
-            div.Children.Add(BuildPaneState($"column-{columnIndex}-error", UiIcons.Alert, "无法访问此文件夹", pane.Error, error: true));
+            div.Children.Add(BuildPaneState($"column-{columnIndex}-error", UiIcons.Alert, Awaf.Core.Loc.T("无法访问此文件夹"), pane.Error, error: true));
         }
         else if (pane.Entries.Count == 0)
         {
-            div.Children.Add(BuildPaneState($"column-{columnIndex}-empty", UiIcons.FolderOpen, "此文件夹为空", "没有可显示的项目"));
+            div.Children.Add(BuildPaneState($"column-{columnIndex}-empty", UiIcons.FolderOpen, Awaf.Core.Loc.T("此文件夹为空"), Awaf.Core.Loc.T("没有可显示的项目")));
         }
         else
         {
@@ -168,7 +168,7 @@ public sealed class ColumnsView : Component
                 {
                     Id = $"column-{columnIndex}-truncated",
                     Class = (ClassValue)"column-truncated",
-                    Children = [new Text($"仅显示前 {Formatting.Count(pane.Entries.Count)} 项，共 {Formatting.Count(pane.TotalCount)} 项")],
+                    Children = [new Text(Awaf.Core.Loc.T($"仅显示前 {Formatting.Count(pane.Entries.Count)} 项，共 {Formatting.Count(pane.TotalCount)} 项"))],
                 });
             }
             div.Children.Add(scroll);
@@ -203,7 +203,7 @@ public sealed class ColumnsView : Component
             new Text(display) { Class = (ClassValue)"column-row-name" },
         };
         if (entry.IsReparsePoint) children.Add(Ui.Glyph(UiIcons.Link, "11px", "column-row-link"));
-        if (cut) children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill" });
+        if (cut) children.Add(new Text(Awaf.Core.Loc.T("剪切")) { Class = (ClassValue)"cut-pill" });
         if (entry.IsDirectory) children.Add(Ui.Glyph(UiIcons.ChevronRight, "12px", "column-row-chevron"));
 
         var row = new Div
@@ -278,8 +278,8 @@ public sealed class ColumnsView : Component
             Children =
             [
                 new Div { Class = (ClassValue)"column-cap-icon", Children = [Ui.Glyph(UiIcons.Columns, "18px")] },
-                new Text("已显示 5 列") { Class = (ClassValue)"column-cap-title" },
-                new Text("列数已达上限；双击文件夹可在当前标签页继续浏览。") { Class = (ClassValue)"column-cap-detail" },
+                new Text(Awaf.Core.Loc.T("已显示 5 列")) { Class = (ClassValue)"column-cap-title" },
+                new Text(Awaf.Core.Loc.T("列数已达上限；双击文件夹可在当前标签页继续浏览。")) { Class = (ClassValue)"column-cap-detail" },
             ],
         };
     }

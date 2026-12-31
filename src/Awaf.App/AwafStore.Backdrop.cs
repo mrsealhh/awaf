@@ -30,7 +30,7 @@ public sealed partial class AwafStore
         error = "";
         if (_disposed)
         {
-            error = "应用已关闭。";
+            error = Awaf.Core.Loc.T("应用已关闭。");
             return false;
         }
 

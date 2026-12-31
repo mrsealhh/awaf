@@ -37,7 +37,7 @@ public sealed class DragLayerView : Component
             FileEntry? single = entries.Count == 1 ? entries[0] : null;
             string title = single is not null
                 ? single.Name
-                : $"{entries.Count.ToString(CultureInfo.InvariantCulture)} 个项目";
+                : Awaf.Core.Loc.T($"{entries.Count.ToString(CultureInfo.InvariantCulture)} 个项目");
             string ghostClass = "drag-ghost" + ((copy || shortcut) ? " is-copy" : "") + (valid ? " is-valid-target" : invalid ? " is-invalid" : "");
             var ghost = new Div
             {
@@ -60,7 +60,7 @@ public sealed class DragLayerView : Component
                             new Div
                             {
                                 Class = (ClassValue)("drag-ghost-badge" + ((copy || shortcut) ? " is-copy" : "")),
-                                Children = [new Text(shortcut ? "快捷方式" : copy ? "复制" : "移动")],
+                                Children = [new Text(shortcut ? Awaf.Core.Loc.T("快捷方式") : copy ? Awaf.Core.Loc.T("复制") : Awaf.Core.Loc.T("移动"))],
                             },
                         ],
                     },
@@ -99,7 +99,7 @@ public sealed class DragLayerView : Component
                 new Div
                 {
                     Class = (ClassValue)"drop-indicator is-target",
-                    Children = [new Text("松开以调整标签页顺序")],
+                    Children = [new Text(Awaf.Core.Loc.T("松开以调整标签页顺序"))],
                 },
             ],
         });

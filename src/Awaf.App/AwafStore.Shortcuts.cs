@@ -6,41 +6,41 @@ namespace Awaf.App;
 
 public sealed partial class AwafStore
 {
-    public static readonly ShortcutInfo[] ShortcutList =
+    public static ShortcutInfo[] ShortcutList =>
     [
-        new("Ctrl + K / Ctrl + Shift + P", "打开命令面板"),
-        new("Ctrl + Shift + J", "打开 / 关闭任务中心"),
-        new("Ctrl + F", "搜索当前文件夹"),
-        new("Ctrl + Shift + S", "快速搜索（全局跨磁盘，支持智能筛选）"),
-        new("Enter（搜索框）", "递归搜索子文件夹"),
-        new("Esc", "关闭浮层 / 清除筛选 / 退出编辑"),
-        new("Ctrl + L", "编辑地址栏"),
-        new("Alt + ← / →", "后退 / 前进"),
-        new("Alt + ↑ 或 Backspace", "返回上一级"),
-        new("F5", "刷新当前文件夹"),
-        new("↑ / ↓ / Home / End", "移动选择；按住 Shift 连续多选"),
-        new("Ctrl / Shift + 单击", "切换多选 / 范围选择"),
-        new("Ctrl + A", "全选当前列表"),
-        new("Enter / 双击", "打开文件夹或文件"),
-        new("Space", "Quick Look 快速预览；← → 切换；图片 + / - 缩放，0 重置；文本 Ctrl+C 复制"),
-        new("Ctrl + F（Quick Look）", "在预览内容中查找；Enter / F3 下一个，Shift + Enter / Shift + F3 上一个"),
-        new("Esc（Quick Look 查找栏）", "先关闭查找栏，再按一次关闭 Quick Look"),
-        new("PageUp / PageDown / Home / End（Quick Look）", "滚动 Quick Look 内容"),
-        new("F2", "重命名所选项目；多选时按模板批量重命名"),
-        new("Ctrl + C / X / V", "复制 / 剪切 / 粘贴"),
-        new("Delete", "移到回收站"),
-        new("Shift + Delete", "永久删除（会先确认）"),
-        new("Ctrl + Z", "撤销上一步文件操作"),
-        new("Ctrl + Y / Ctrl + Shift + Z", "重做已撤销的文件操作"),
-        new("Ctrl + Shift + O", "打开 / 关闭操作历史"),
-        new("Alt + Enter", "查看属性与 SHA-256"),
-        new("Ctrl + T / W", "新建标签页 / 关闭当前标签页"),
-        new("Ctrl + Tab / Ctrl + Shift + Tab", "切换到下一个 / 上一个标签页"),
-        new("Ctrl + 1 – 5", "详细信息 / 图标 / 列表 / 照片 / 分栏视图"),
-        new("Ctrl + \\", "切换双窗格（左右分栏）"),
-        new("Ctrl + D", "固定 / 取消固定当前文件夹"),
-        new("Ctrl + Shift + H", "显示或隐藏隐藏文件"),
-        new("F1", "打开本快捷键列表"),
+        new("Ctrl + K / Ctrl + Shift + P", Awaf.Core.Loc.T("打开命令面板")),
+        new("Ctrl + Shift + J", Awaf.Core.Loc.T("打开 / 关闭任务中心")),
+        new("Ctrl + F", Awaf.Core.Loc.T("搜索当前文件夹")),
+        new("Ctrl + Shift + S", Awaf.Core.Loc.T("快速搜索（全局跨磁盘，支持智能筛选）")),
+        new(Awaf.Core.Loc.T("Enter（搜索框）"), Awaf.Core.Loc.T("递归搜索子文件夹")),
+        new("Esc", Awaf.Core.Loc.T("关闭浮层 / 清除筛选 / 退出编辑")),
+        new("Ctrl + L", Awaf.Core.Loc.T("编辑地址栏")),
+        new("Alt + ← / →", Awaf.Core.Loc.T("后退 / 前进")),
+        new(Awaf.Core.Loc.T("Alt + ↑ 或 Backspace"), Awaf.Core.Loc.T("返回上一级")),
+        new("F5", Awaf.Core.Loc.T("刷新当前文件夹")),
+        new("↑ / ↓ / Home / End", Awaf.Core.Loc.T("移动选择；按住 Shift 连续多选")),
+        new(Awaf.Core.Loc.T("Ctrl / Shift + 单击"), Awaf.Core.Loc.T("切换多选 / 范围选择")),
+        new("Ctrl + A", Awaf.Core.Loc.T("全选当前列表")),
+        new(Awaf.Core.Loc.T("Enter / 双击"), Awaf.Core.Loc.T("打开文件夹或文件")),
+        new("Space", Awaf.Core.Loc.T("Quick Look 快速预览；← → 切换；图片 + / - 缩放，0 重置；文本 Ctrl+C 复制")),
+        new("Ctrl + F（Quick Look）", Awaf.Core.Loc.T("在预览内容中查找；Enter / F3 下一个，Shift + Enter / Shift + F3 上一个")),
+        new(Awaf.Core.Loc.T("Esc（Quick Look 查找栏）"), Awaf.Core.Loc.T("先关闭查找栏，再按一次关闭 Quick Look")),
+        new("PageUp / PageDown / Home / End（Quick Look）", Awaf.Core.Loc.T("滚动 Quick Look 内容")),
+        new("F2", Awaf.Core.Loc.T("重命名所选项目；多选时按模板批量重命名")),
+        new("Ctrl + C / X / V", Awaf.Core.Loc.T("复制 / 剪切 / 粘贴")),
+        new("Delete", Awaf.Core.Loc.T("移到回收站")),
+        new("Shift + Delete", Awaf.Core.Loc.T("永久删除（会先确认）")),
+        new("Ctrl + Z", Awaf.Core.Loc.T("撤销上一步文件操作")),
+        new("Ctrl + Y / Ctrl + Shift + Z", Awaf.Core.Loc.T("重做已撤销的文件操作")),
+        new("Ctrl + Shift + O", Awaf.Core.Loc.T("打开 / 关闭操作历史")),
+        new("Alt + Enter", Awaf.Core.Loc.T("查看属性与 SHA-256")),
+        new("Ctrl + T / W", Awaf.Core.Loc.T("新建标签页 / 关闭当前标签页")),
+        new("Ctrl + Tab / Ctrl + Shift + Tab", Awaf.Core.Loc.T("切换到下一个 / 上一个标签页")),
+        new("Ctrl + 1 – 5", Awaf.Core.Loc.T("详细信息 / 图标 / 列表 / 照片 / 分栏视图")),
+        new("Ctrl + \\", Awaf.Core.Loc.T("切换双窗格（左右分栏）")),
+        new("Ctrl + D", Awaf.Core.Loc.T("固定 / 取消固定当前文件夹")),
+        new("Ctrl + Shift + H", Awaf.Core.Loc.T("显示或隐藏隐藏文件")),
+        new("F1", Awaf.Core.Loc.T("打开本快捷键列表")),
     ];
 
     static bool IsEditingTarget(KeyEvent e)
@@ -193,7 +193,7 @@ public sealed partial class AwafStore
             if (selected.Count == 1) { _ = OpenActivePaneEntryAsync(selected[0]); return true; }
             if (selected.Count > 1)
             {
-                Notify("一次只能打开一个项目。请先缩小选择范围。", NoticeKind.Info);
+                Notify(Awaf.Core.Loc.T("一次只能打开一个项目。请先缩小选择范围。"), NoticeKind.Info);
                 return true;
             }
             return false;

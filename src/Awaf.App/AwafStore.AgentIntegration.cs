@@ -88,9 +88,9 @@ public sealed partial class AwafStore
             AgentIntegrationVersion.Value++;
             AgentIntegrationDoctorVersion.Value++;
             if (diagnosis is null)
-                Notify($"未知的 AI 工具：{targetId}。", NoticeKind.Warning);
+                Notify(Awaf.Core.Loc.T($"未知的 AI 工具：{targetId}。"), NoticeKind.Warning);
             else
-                Notify($"{diagnosis.DisplayName} 诊断：{diagnosis.Summary} {diagnosis.ActionMessage}",
+                Notify(Awaf.Core.Loc.T($"{diagnosis.DisplayName} 诊断：{diagnosis.Summary} {diagnosis.ActionMessage}"),
                     diagnosis.IsHealthy ? NoticeKind.Success : NoticeKind.Warning);
             return diagnosis;
         }
@@ -98,7 +98,7 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("agent-integration", ex);
             RefreshAgentIntegrations();
-            Notify("诊断 AI 集成失败：" + ex.Message, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("诊断 AI 集成失败：") + ex.Message, NoticeKind.Warning);
             return null;
         }
     }
@@ -126,7 +126,7 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("agent-integration", ex);
             RefreshAgentIntegrations();
-            Notify("修复 AI 集成失败：" + ex.Message, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("修复 AI 集成失败：") + ex.Message, NoticeKind.Warning);
             return false;
         }
     }
@@ -151,7 +151,7 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("agent-integration", ex);
             RefreshAgentIntegrations();
-            Notify("恢复 AI 集成备份失败：" + ex.Message, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("恢复 AI 集成备份失败：") + ex.Message, NoticeKind.Warning);
             return false;
         }
     }
@@ -160,7 +160,7 @@ public sealed partial class AwafStore
     public AgentBrokerHealth GetAgentBrokerHealth()
     {
         if (_disposed)
-            return new AgentBrokerHealth(AgentBrokerHealthState.Unknown, false, false, "", "", null, null, "无法检测常驻 Agent Broker 状态。");
+            return new AgentBrokerHealth(AgentBrokerHealthState.Unknown, false, false, "", "", null, null, Awaf.Core.Loc.T("无法检测常驻 Agent Broker 状态。"));
         return _agentBrokerHealth ??= AgentBroker.GetHealth();
     }
 
@@ -172,7 +172,7 @@ public sealed partial class AwafStore
         _agentBrokerHealth = health;
         AgentBrokerHealthVersion.Value++;
         if (notify)
-            Notify($"常驻 Agent Broker 状态：{health.StatusText}。{health.Message}", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T($"常驻 Agent Broker 状态：{health.StatusText}。{health.Message}"), NoticeKind.Info);
         return health;
     }
 
@@ -189,7 +189,7 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("agent-integration", ex);
             RefreshAgentIntegrations();
-            Notify("应用 AI 集成失败：" + ex.Message, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("应用 AI 集成失败：") + ex.Message, NoticeKind.Warning);
             return false;
         }
     }
@@ -211,7 +211,7 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("agent-integration", ex);
             RefreshAgentIntegrations();
-            Notify("应用全部 AI 集成失败：" + ex.Message, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("应用全部 AI 集成失败：") + ex.Message, NoticeKind.Warning);
             return 0;
         }
     }
@@ -229,7 +229,7 @@ public sealed partial class AwafStore
         {
             AppPaths.Log("agent-integration", ex);
             RefreshAgentIntegrations();
-            Notify("移除 AI 集成失败：" + ex.Message, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("移除 AI 集成失败：") + ex.Message, NoticeKind.Warning);
             return false;
         }
     }

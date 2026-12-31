@@ -144,19 +144,19 @@ public static class NtfsUsnIndex
         reason = "";
         if (!OperatingSystem.IsWindows())
         {
-            reason = "非 Windows 系统，USN 索引不可用。";
+            reason = Awaf.Core.Loc.T("非 Windows 系统，USN 索引不可用。");
             return false;
         }
         string full;
         try { full = PathUtil.NormalizeOrThrow(root); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
         {
-            reason = "路径无效，USN 索引不可用。";
+            reason = Awaf.Core.Loc.T("路径无效，USN 索引不可用。");
             return false;
         }
         if (!TryGetDriveLetter(full, out char drive))
         {
-            reason = "仅 NTFS 盘符根目录支持 USN 索引。";
+            reason = Awaf.Core.Loc.T("仅 NTFS 盘符根目录支持 USN 索引。");
             return false;
         }
         try
@@ -164,18 +164,18 @@ public static class NtfsUsnIndex
             var info = new DriveInfo(drive.ToString());
             if (!info.IsReady)
             {
-                reason = "驱动器未就绪，USN 索引不可用。";
+                reason = Awaf.Core.Loc.T("驱动器未就绪，USN 索引不可用。");
                 return false;
             }
             if (!string.Equals(info.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
             {
-                reason = $"文件系统 {info.DriveFormat} 不支持 USN 索引。";
+                reason = Awaf.Core.Loc.T($"文件系统 {info.DriveFormat} 不支持 USN 索引。");
                 return false;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            reason = "无法读取卷信息：" + ex.Message;
+            reason = Awaf.Core.Loc.T("无法读取卷信息：") + ex.Message;
             return false;
         }
         return true;
@@ -251,12 +251,12 @@ public static class NtfsUsnIndex
         ArgumentNullException.ThrowIfNull(records);
         if (bytesReturned < 0 || bytesReturned > buffer.Length)
         {
-            error = "USN 读取缓冲区长度无效。";
+            error = Awaf.Core.Loc.T("USN 读取缓冲区长度无效。");
             return false;
         }
         if (bytesReturned < 8)
         {
-            error = "USN 读取缓冲区缺少 nextUsn。";
+            error = Awaf.Core.Loc.T("USN 读取缓冲区缺少 nextUsn。");
             return false;
         }
         nextUsn = BinaryPrimitives.ReadInt64LittleEndian(buffer);
@@ -265,18 +265,18 @@ public static class NtfsUsnIndex
         {
             if (bytesReturned - offset < UsnRecordV2FixedLength)
             {
-                error = "USN 记录被截断。";
+                error = Awaf.Core.Loc.T("USN 记录被截断。");
                 return false;
             }
             uint length = BinaryPrimitives.ReadUInt32LittleEndian(buffer[offset..]);
             if (length < UsnRecordV2FixedLength || length > (uint)(bytesReturned - offset))
             {
-                error = "USN 记录长度无效。";
+                error = Awaf.Core.Loc.T("USN 记录长度无效。");
                 return false;
             }
             if (!TryParseRecord(buffer.Slice(offset, (int)length), out UsnRecord record))
             {
-                error = "USN 记录版本或字段无效。";
+                error = Awaf.Core.Loc.T("USN 记录版本或字段无效。");
                 return false;
             }
             records.Add(record);
@@ -495,9 +495,9 @@ public static class NtfsUsnIndex
         public bool Apply(UsnRecord record)
         {
             if (NeedsFullRebuild) return false;
-            if (record.MajorVersion != 2) return Fail("不支持 USN 记录版本。");
+            if (record.MajorVersion != 2) return Fail(Awaf.Core.Loc.T("不支持 USN 记录版本。"));
             uint reason = record.Reason;
-            if ((reason & ~UsnReason.KnownMask) != 0) return Fail("USN 记录包含未知原因标志。");
+            if ((reason & ~UsnReason.KnownMask) != 0) return Fail(Awaf.Core.Loc.T("USN 记录包含未知原因标志。"));
             ulong frn = record.FileReferenceNumber;
             if (frn == 0 || IsReservedMetadata(frn) || IsRootReference(frn)) return true;
             if (string.IsNullOrEmpty(record.FileName) || record.FileName == ".") return true;
@@ -583,7 +583,7 @@ public static class NtfsUsnIndex
             if (_entries.TryGetValue(frn, out IndexEntry tracked)) old = tracked;
 
             if (!ResolveParent(record.ParentFileReferenceNumber, out string folder, out bool inheritedHidden))
-                return Fail("USN 记录引用了无法解析的父目录。");
+                return Fail(Awaf.Core.Loc.T("USN 记录引用了无法解析的父目录。"));
 
             long ticks = FileTimeToLocalTicks(record.TimeStamp);
             long created = old?.CreatedTicks ?? ticks;
@@ -675,17 +675,17 @@ public static class NtfsUsnIndex
         rebuildReason = null;
         if (journalId != journal.JournalId)
         {
-            rebuildReason = "USN 日志 ID 已变化，需要重建索引。";
+            rebuildReason = Awaf.Core.Loc.T("USN 日志 ID 已变化，需要重建索引。");
             return false;
         }
         if (nextUsn < journal.FirstUsn)
         {
-            rebuildReason = "USN 日志已回绕或记录已溢出，需要重建索引。";
+            rebuildReason = Awaf.Core.Loc.T("USN 日志已回绕或记录已溢出，需要重建索引。");
             return false;
         }
         if (nextUsn > journal.NextUsn)
         {
-            rebuildReason = "USN 检查点超前于当前日志，需要重建索引。";
+            rebuildReason = Awaf.Core.Loc.T("USN 检查点超前于当前日志，需要重建索引。");
             return false;
         }
         return true;
@@ -733,7 +733,7 @@ public static class NtfsUsnIndex
                     {
                         int error = Marshal.GetLastWin32Error();
                         if (error is ErrorHandleEof or ErrorNoMoreFiles) break;
-                        reason = $"枚举 MFT 失败（Win32 错误 {error}）。";
+                        reason = Awaf.Core.Loc.T($"枚举 MFT 失败（Win32 错误 {error}）。");
                         return new UsnFullResult(false, reason, null, null);
                     }
                     if (bytes < 8) break;
@@ -752,7 +752,7 @@ public static class NtfsUsnIndex
                     }
                     if (!parseOk)
                     {
-                        reason = "MFT 枚举返回了无效的 USN 记录。";
+                        reason = Awaf.Core.Loc.T("MFT 枚举返回了无效的 USN 记录。");
                         return new UsnFullResult(false, reason, null, null);
                     }
                     if (records.Count >= recordCap) break;
@@ -787,7 +787,7 @@ public static class NtfsUsnIndex
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return new UsnFullResult(false, "USN 索引失败：" + ex.Message, null, null);
+            return new UsnFullResult(false, Awaf.Core.Loc.T("USN 索引失败：") + ex.Message, null, null);
         }
         finally
         {
@@ -853,7 +853,7 @@ public static class NtfsUsnIndex
                     {
                         int error = Marshal.GetLastWin32Error();
                         if (error is ErrorHandleEof or ErrorNoMoreFiles) break;
-                        return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, $"读取 USN 日志失败（Win32 错误 {error}），需要重建索引。", null, null);
+                        return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T($"读取 USN 日志失败（Win32 错误 {error}），需要重建索引。"), null, null);
                     }
                     if (bytes <= 8) break;
                     var batch = new List<UsnRecord>();
@@ -863,12 +863,12 @@ public static class NtfsUsnIndex
                     {
                         parsedRecords++;
                         if (parsedRecords > MaxSyncRecords)
-                            return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, "USN 变更记录过多，需要重建索引。", null, null);
+                            return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T("USN 变更记录过多，需要重建索引。"), null, null);
                         if (!applier.Apply(record))
                         {
                             if (applier.NeedsFullRebuild)
                                 return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, applier.RebuildReason, null, null);
-                            return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, "应用 USN 记录失败，需要重建索引。", null, null);
+                            return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T("应用 USN 记录失败，需要重建索引。"), null, null);
                         }
                     }
                     if (nextUsn <= cursor)
@@ -918,7 +918,7 @@ public static class NtfsUsnIndex
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, "USN 增量同步失败：" + ex.Message, null, null);
+            return new UsnSyncResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T("USN 增量同步失败：") + ex.Message, null, null);
         }
         finally
         {
@@ -976,7 +976,7 @@ public static class NtfsUsnIndex
                     {
                         int error = Marshal.GetLastWin32Error();
                         if (error is ErrorHandleEof or ErrorNoMoreFiles) break;
-                        return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, $"读取 USN 日志失败（Win32 错误 {error}），需要重建索引。", null);
+                        return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T($"读取 USN 日志失败（Win32 错误 {error}），需要重建索引。"), null);
                     }
                     if (bytes <= 8) break;
                     var batch = new List<UsnRecord>();
@@ -986,12 +986,12 @@ public static class NtfsUsnIndex
                     {
                         parsedRecords++;
                         if (parsedRecords > MaxSyncRecords)
-                            return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, "USN 变更记录过多，需要重建索引。", null);
+                            return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T("USN 变更记录过多，需要重建索引。"), null);
                         if (!applier.Apply(record))
                         {
                             return new UsnDeltaReadResult(
                                 UsnOpenStatus.NeedsFullRebuild,
-                                applier.NeedsFullRebuild ? applier.RebuildReason : "应用 USN 记录失败，需要重建索引。",
+                                applier.NeedsFullRebuild ? applier.RebuildReason : Awaf.Core.Loc.T("应用 USN 记录失败，需要重建索引。"),
                                 null);
                         }
                     }
@@ -1019,7 +1019,7 @@ public static class NtfsUsnIndex
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, "USN 增量读取失败：" + ex.Message, null);
+            return new UsnDeltaReadResult(UsnOpenStatus.NeedsFullRebuild, Awaf.Core.Loc.T("USN 增量读取失败：") + ex.Message, null);
         }
         finally
         {
@@ -1071,8 +1071,8 @@ public static class NtfsUsnIndex
         {
             int error = Marshal.GetLastWin32Error();
             reason = error == 5
-                ? "无法打开卷句柄：访问被拒绝（USN 索引通常需要管理员权限）。"
-                : $"无法打开卷句柄（Win32 错误 {error}）。";
+                ? Awaf.Core.Loc.T("无法打开卷句柄：访问被拒绝（USN 索引通常需要管理员权限）。")
+                : Awaf.Core.Loc.T($"无法打开卷句柄（Win32 错误 {error}）。");
             return false;
         }
         handle = result;
@@ -1090,16 +1090,16 @@ public static class NtfsUsnIndex
             int error = Marshal.GetLastWin32Error();
             reason = error switch
             {
-                5 => "无法查询 USN 日志：访问被拒绝。",
-                1179 => "卷未启用 USN 日志。",
-                1 => "卷不支持 USN 日志。",
-                _ => $"无法查询 USN 日志（Win32 错误 {error}）。",
+                5 => Awaf.Core.Loc.T("无法查询 USN 日志：访问被拒绝。"),
+                1179 => Awaf.Core.Loc.T("卷未启用 USN 日志。"),
+                1 => Awaf.Core.Loc.T("卷不支持 USN 日志。"),
+                _ => Awaf.Core.Loc.T($"无法查询 USN 日志（Win32 错误 {error}）。"),
             };
             return false;
         }
         if (bytes < 56)
         {
-            reason = "USN 日志信息不完整。";
+            reason = Awaf.Core.Loc.T("USN 日志信息不完整。");
             return false;
         }
         info = new UsnJournalInfo(
@@ -1287,7 +1287,7 @@ public sealed class UsnState
                     long compressedLength = tracking.BytesWritten;
                     ulong checksum = tracking.Hash;
                     if (compressedLength <= 0 || compressedLength > NtfsUsnIndex.SidecarMaxPayloadBytes)
-                        throw new InvalidOperationException("USN 状态数据过大，无法保存。");
+                        throw new InvalidOperationException(Awaf.Core.Loc.T("USN 状态数据过大，无法保存。"));
                     Span<byte> trailer = stackalloc byte[8];
                     BinaryPrimitives.WriteUInt64LittleEndian(trailer, checksum);
                     fs.Write(trailer);
@@ -1378,33 +1378,33 @@ public sealed class UsnState
         {
             if (!File.Exists(path))
             {
-                error = "USN 状态文件不存在。";
+                error = Awaf.Core.Loc.T("USN 状态文件不存在。");
                 return null;
             }
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             long length = fs.Length;
             if (length < HeaderOverhead + 8 || length > HeaderOverhead + (long)NtfsUsnIndex.SidecarMaxPayloadBytes)
             {
-                error = "USN 状态文件已损坏或截断。";
+                error = Awaf.Core.Loc.T("USN 状态文件已损坏或截断。");
                 return null;
             }
             Span<byte> header = stackalloc byte[16];
             fs.ReadExactly(header);
             if (!header[..s_magic.Length].SequenceEqual(s_magic))
             {
-                error = "USN 状态文件格式无效。";
+                error = Awaf.Core.Loc.T("USN 状态文件格式无效。");
                 return null;
             }
             int version = BinaryPrimitives.ReadInt32LittleEndian(header[8..12]);
             if (version != SidecarVersionLegacy && version != SidecarVersion)
             {
-                error = "USN 状态版本不兼容。";
+                error = Awaf.Core.Loc.T("USN 状态版本不兼容。");
                 return null;
             }
             int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header[12..16]);
             if (payloadLength <= 0 || payloadLength > NtfsUsnIndex.SidecarMaxPayloadBytes || HeaderOverhead + (long)payloadLength != length)
             {
-                error = "USN 状态文件已损坏或截断。";
+                error = Awaf.Core.Loc.T("USN 状态文件已损坏或截断。");
                 return null;
             }
             byte[] payload = new byte[payloadLength];
@@ -1413,7 +1413,7 @@ public sealed class UsnState
             fs.ReadExactly(trailer);
             if (BinaryPrimitives.ReadUInt64LittleEndian(trailer) != Fnv1a64(payload))
             {
-                error = "USN 状态校验失败。";
+                error = Awaf.Core.Loc.T("USN 状态校验失败。");
                 return null;
             }
             if (version == SidecarVersionLegacy)
@@ -1425,12 +1425,12 @@ public sealed class UsnState
             using var bounded = new BoundedReadStream(buffered, NtfsUsnIndex.SidecarMaxPayloadBytes);
             UsnState state = ParsePayloadV2(bounded, fullRoot);
             if (bounded.ReadByte() != -1)
-                throw new InvalidDataException("USN 状态包含多余数据。");
+                throw new InvalidDataException(Awaf.Core.Loc.T("USN 状态包含多余数据。"));
             return state;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            error = "USN 状态无法读取：" + ex.Message;
+            error = Awaf.Core.Loc.T("USN 状态无法读取：") + ex.Message;
             return null;
         }
     }
@@ -1440,7 +1440,7 @@ public sealed class UsnState
         using var reader = new BinaryReader(input, Encoding.UTF8, leaveOpen: true);
         string root = reader.ReadString();
         if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("USN 状态与当前文件夹不匹配。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("USN 状态与当前文件夹不匹配。"));
         var state = new UsnState(root)
         {
             JournalId = reader.ReadUInt64(),
@@ -1448,38 +1448,38 @@ public sealed class UsnState
             SyncedAtUtcTicks = reader.ReadInt64(),
         };
         if (state.NextUsn < 0 || state.SyncedAtUtcTicks < 0 || state.SyncedAtUtcTicks > DateTime.MaxValue.Ticks)
-            throw new InvalidDataException("USN 检查点无效。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("USN 检查点无效。"));
 
         int folderCount = reader.ReadInt32();
-        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException("USN 文件夹表无效。");
+        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException(Awaf.Core.Loc.T("USN 文件夹表无效。"));
         var folders = new string[folderCount];
         for (int i = 0; i < folderCount; i++) folders[i] = reader.ReadString();
         int extCount = reader.ReadInt32();
-        if (extCount < 0 || extCount > MaxTableCount) throw new InvalidDataException("USN 扩展名表无效。");
+        if (extCount < 0 || extCount > MaxTableCount) throw new InvalidDataException(Awaf.Core.Loc.T("USN 扩展名表无效。"));
         var exts = new string[extCount];
         for (int i = 0; i < extCount; i++) exts[i] = reader.ReadString();
 
         int count = reader.ReadInt32();
-        if (count < 0 || count > MaxEntries) throw new InvalidDataException("USN 条目计数无效。");
+        if (count < 0 || count > MaxEntries) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目计数无效。"));
         state.Entries.EnsureCapacity(count);
         for (int i = 0; i < count; i++)
         {
             ulong fileId = reader.ReadUInt64();
             int folderId = reader.ReadInt32();
-            if (folderId < 0 || folderId >= folderCount) throw new InvalidDataException("USN 条目文件夹无效。");
+            if (folderId < 0 || folderId >= folderCount) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目文件夹无效。"));
             string name = reader.ReadString();
             int extId = reader.ReadInt32();
-            if (extId < -1 || extId >= extCount) throw new InvalidDataException("USN 条目扩展名无效。");
+            if (extId < -1 || extId >= extCount) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目扩展名无效。"));
             byte flags = reader.ReadByte();
-            if ((flags & ~0x1F) != 0) throw new InvalidDataException("USN 条目标志无效。");
+            if ((flags & ~0x1F) != 0) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目标志无效。"));
             byte kindValue = reader.ReadByte();
-            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException("USN 条目类型无效。");
+            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目类型无效。"));
             long size = reader.ReadInt64();
             long modifiedTicks = reader.ReadInt64();
             long createdTicks = reader.ReadInt64();
             if (size < 0 || modifiedTicks < 0 || modifiedTicks > DateTime.MaxValue.Ticks ||
                 createdTicks < 0 || createdTicks > DateTime.MaxValue.Ticks)
-                throw new InvalidDataException("USN 条目数值无效。");
+                throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目数值无效。"));
             state.Entries[fileId] = new IndexEntry(
                 name, folders[folderId], extId >= 0 ? exts[extId] : null,
                 (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0,
@@ -1494,7 +1494,7 @@ public sealed class UsnState
         using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
         string root = reader.ReadString();
         if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("USN 状态与当前文件夹不匹配。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("USN 状态与当前文件夹不匹配。"));
         var state = new UsnState(root)
         {
             JournalId = reader.ReadUInt64(),
@@ -1502,33 +1502,33 @@ public sealed class UsnState
             SyncedAtUtcTicks = reader.ReadInt64(),
         };
         if (state.NextUsn < 0 || state.SyncedAtUtcTicks < 0 || state.SyncedAtUtcTicks > DateTime.MaxValue.Ticks)
-            throw new InvalidDataException("USN 检查点无效。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("USN 检查点无效。"));
         int count = reader.ReadInt32();
-        if (count < 0 || count > MaxEntries) throw new InvalidDataException("USN 条目计数无效。");
+        if (count < 0 || count > MaxEntries) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目计数无效。"));
         for (int i = 0; i < count; i++)
         {
             ulong fileId = reader.ReadUInt64();
             string folder = reader.ReadString();
             string name = reader.ReadString();
             byte extFlag = reader.ReadByte();
-            if (extFlag > 1) throw new InvalidDataException("USN 扩展名标志无效。");
+            if (extFlag > 1) throw new InvalidDataException(Awaf.Core.Loc.T("USN 扩展名标志无效。"));
             string? extension = extFlag == 1 ? reader.ReadString() : null;
             byte flags = reader.ReadByte();
-            if ((flags & ~0x1F) != 0) throw new InvalidDataException("USN 条目标志无效。");
+            if ((flags & ~0x1F) != 0) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目标志无效。"));
             byte kindValue = reader.ReadByte();
-            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException("USN 条目类型无效。");
+            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目类型无效。"));
             long size = reader.ReadInt64();
             long modifiedTicks = reader.ReadInt64();
             long createdTicks = reader.ReadInt64();
             if (size < 0 || modifiedTicks < 0 || modifiedTicks > DateTime.MaxValue.Ticks ||
                 createdTicks < 0 || createdTicks > DateTime.MaxValue.Ticks)
-                throw new InvalidDataException("USN 条目数值无效。");
+                throw new InvalidDataException(Awaf.Core.Loc.T("USN 条目数值无效。"));
             state.Entries[fileId] = new IndexEntry(
                 name, folder, extension,
                 (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0,
                 size, modifiedTicks, createdTicks, (FileKind)kindValue);
         }
-        if (ms.Position != payload.Length) throw new InvalidDataException("USN 状态包含多余数据。");
+        if (ms.Position != payload.Length) throw new InvalidDataException(Awaf.Core.Loc.T("USN 状态包含多余数据。"));
         return state;
     }
 
@@ -1584,14 +1584,14 @@ public sealed class UsnState
             if (n > 0)
             {
                 _read += n;
-                if (_read > maxBytes) throw new InvalidDataException("USN 状态解压后数据过大。");
+                if (_read > maxBytes) throw new InvalidDataException(Awaf.Core.Loc.T("USN 状态解压后数据过大。"));
             }
             return n;
         }
         public override int ReadByte()
         {
             int value = inner.ReadByte();
-            if (value >= 0 && ++_read > maxBytes) throw new InvalidDataException("USN 状态解压后数据过大。");
+            if (value >= 0 && ++_read > maxBytes) throw new InvalidDataException(Awaf.Core.Loc.T("USN 状态解压后数据过大。"));
             return value;
         }
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();

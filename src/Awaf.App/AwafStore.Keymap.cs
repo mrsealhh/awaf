@@ -87,7 +87,7 @@ public sealed partial class AwafStore
         error = "";
         if (!ShortcutCatalog.TryGet(actionId, out var action))
         {
-            error = "未知的快捷键动作。";
+            error = Awaf.Core.Loc.T("未知的快捷键动作。");
             return true;
         }
         if (!CoreKeyGesture.TryNormalize(gesture, out string normalized, out error))
@@ -100,8 +100,8 @@ public sealed partial class AwafStore
                 if (!CoreKeyGesture.TryNormalize(alias, out string aliasNormalized, out _)) continue;
                 if (!string.Equals(aliasNormalized, normalized, StringComparison.OrdinalIgnoreCase)) continue;
                 error = other.Id.Equals(action.Id, StringComparison.OrdinalIgnoreCase)
-                    ? $"快捷键 {display} 已是「{other.Label}」的固定别名。"
-                    : $"快捷键 {display} 已作为「{other.Label}」的固定别名保留。";
+                    ? Awaf.Core.Loc.T($"快捷键 {display} 已是「{other.Label}」的固定别名。")
+                    : Awaf.Core.Loc.T($"快捷键 {display} 已作为「{other.Label}」的固定别名保留。");
                 return true;
             }
         }
@@ -110,7 +110,7 @@ public sealed partial class AwafStore
             if (other.Id.Equals(action.Id, StringComparison.OrdinalIgnoreCase)) continue;
             string current = EffectiveShortcut(other.Id);
             if (!string.Equals(current, normalized, StringComparison.OrdinalIgnoreCase)) continue;
-            error = $"快捷键 {display} 已被「{other.Label}」占用。";
+            error = Awaf.Core.Loc.T($"快捷键 {display} 已被「{other.Label}」占用。");
             return true;
         }
         return false;
@@ -123,7 +123,7 @@ public sealed partial class AwafStore
         error = "";
         if (!ShortcutCatalog.TryGet(actionId, out var action))
         {
-            error = "未知的快捷键动作。";
+            error = Awaf.Core.Loc.T("未知的快捷键动作。");
             KeymapStatus.Value = error;
             KeymapStatusIsError.Value = true;
             KeymapVersion.Value++;
@@ -147,7 +147,7 @@ public sealed partial class AwafStore
             _shortcutOverrides.Remove(action.Id);
         else
             _shortcutOverrides[action.Id] = normalized;
-        KeymapStatus.Value = $"已将「{action.Label}」设置为 {CoreKeyGesture.FormatDisplay(normalized)}。";
+        KeymapStatus.Value = Awaf.Core.Loc.T($"已将「{action.Label}」设置为 {CoreKeyGesture.FormatDisplay(normalized)}。");
         KeymapStatusIsError.Value = false;
         KeymapVersion.Value++;
         Persist();
@@ -160,7 +160,7 @@ public sealed partial class AwafStore
         _shortcutOverrides.Remove(action.Id);
         if (string.Equals(KeymapCapturingAction.Peek(), action.Id, StringComparison.OrdinalIgnoreCase))
             KeymapCapturingAction.Value = null;
-        KeymapStatus.Value = $"已恢复「{action.Label}」默认快捷键 {CoreKeyGesture.FormatDisplay(action.DefaultGesture)}。";
+        KeymapStatus.Value = Awaf.Core.Loc.T($"已恢复「{action.Label}」默认快捷键 {CoreKeyGesture.FormatDisplay(action.DefaultGesture)}。");
         KeymapStatusIsError.Value = false;
         KeymapVersion.Value++;
         Persist();
@@ -171,7 +171,7 @@ public sealed partial class AwafStore
     {
         _shortcutOverrides.Clear();
         KeymapCapturingAction.Value = null;
-        KeymapStatus.Value = "已恢复全部默认快捷键。";
+        KeymapStatus.Value = Awaf.Core.Loc.T("已恢复全部默认快捷键。");
         KeymapStatusIsError.Value = false;
         KeymapVersion.Value++;
         Persist();
@@ -190,7 +190,7 @@ public sealed partial class AwafStore
     {
         if (KeymapCapturingAction.Peek() is null) return;
         KeymapCapturingAction.Value = null;
-        KeymapStatus.Value = "已取消录制。";
+        KeymapStatus.Value = Awaf.Core.Loc.T("已取消录制。");
         KeymapStatusIsError.Value = false;
         KeymapVersion.Value++;
     }
@@ -243,16 +243,16 @@ public sealed partial class AwafStore
         return false;
     }
 
-    static readonly ShortcutInfo[] FixedShortcutExtras =
+    static ShortcutInfo[] FixedShortcutExtras =>
     [
-        new("Enter（搜索框）", "递归搜索子文件夹"),
-        new("Esc", "关闭浮层 / 清除筛选 / 退出编辑"),
-        new("↑ / ↓ / Home / End", "移动选择；按住 Shift 连续多选"),
-        new("Ctrl / Shift + 单击", "切换多选 / 范围选择"),
-        new("Enter / 双击", "打开文件夹或文件"),
-        new("Ctrl + F（Quick Look）", "在预览内容中查找；Enter / F3 下一个，Shift + Enter / Shift + F3 上一个"),
-        new("Esc（Quick Look 查找栏）", "先关闭查找栏，再按一次关闭 Quick Look"),
-        new("PageUp / PageDown / Home / End（Quick Look）", "滚动 Quick Look 内容"),
+        new(Awaf.Core.Loc.T("Enter（搜索框）"), Awaf.Core.Loc.T("递归搜索子文件夹")),
+        new("Esc", Awaf.Core.Loc.T("关闭浮层 / 清除筛选 / 退出编辑")),
+        new("↑ / ↓ / Home / End", Awaf.Core.Loc.T("移动选择；按住 Shift 连续多选")),
+        new(Awaf.Core.Loc.T("Ctrl / Shift + 单击"), Awaf.Core.Loc.T("切换多选 / 范围选择")),
+        new(Awaf.Core.Loc.T("Enter / 双击"), Awaf.Core.Loc.T("打开文件夹或文件")),
+        new("Ctrl + F（Quick Look）", Awaf.Core.Loc.T("在预览内容中查找；Enter / F3 下一个，Shift + Enter / Shift + F3 上一个")),
+        new(Awaf.Core.Loc.T("Esc（Quick Look 查找栏）"), Awaf.Core.Loc.T("先关闭查找栏，再按一次关闭 Quick Look")),
+        new("PageUp / PageDown / Home / End（Quick Look）", Awaf.Core.Loc.T("滚动 Quick Look 内容")),
     ];
 
     /// <summary>Dynamic F1 / help rows built from the effective keymap bindings.</summary>

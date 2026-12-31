@@ -9,4 +9,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Awaf.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="LocalizationEnglish.tsv" LogicalName="Awaf.Core.Localization.En.tsv" />
+  </ItemGroup>
 </Project>

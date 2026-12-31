@@ -34,7 +34,7 @@ internal static class NativeOpenWith
     {
         if (!OperatingSystem.IsWindows())
         {
-            onFailure?.Invoke("当前系统不支持“打开方式”对话框。");
+            onFailure?.Invoke(Awaf.Core.Loc.T("当前系统不支持“打开方式”对话框。"));
             return false;
         }
         try
@@ -67,7 +67,7 @@ internal static class NativeOpenWith
                 }
                 if (hr >= 0 || hr == HrErrorCancelled || hr == HrAbort) return;
                 AppPaths.Log("open-with", $"SHOpenWithDialog failed: 0x{hr:X8}");
-                onFailure?.Invoke($"无法打开“打开方式”对话框（0x{hr:X8}），请稍后重试。");
+                onFailure?.Invoke(Awaf.Core.Loc.T($"无法打开“打开方式”对话框（0x{hr:X8}），请稍后重试。"));
             })
             {
                 IsBackground = true,
@@ -80,7 +80,7 @@ internal static class NativeOpenWith
         catch (Exception ex)
         {
             AppPaths.Log("open-with", ex);
-            onFailure?.Invoke("无法打开“打开方式”对话框，请稍后重试。");
+            onFailure?.Invoke(Awaf.Core.Loc.T("无法打开“打开方式”对话框，请稍后重试。"));
             return false;
         }
     }

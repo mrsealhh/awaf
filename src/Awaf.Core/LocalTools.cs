@@ -237,16 +237,16 @@ public static class LocalTools
         limit = Math.Clamp(limit, 1, MaxListLimit);
         string raw = path ?? "";
         if (string.IsNullOrWhiteSpace(raw))
-            return ListDirectoryError(raw, "缺少路径参数。");
+            return ListDirectoryError(raw, Awaf.Core.Loc.T("缺少路径参数。"));
         if (!PathUtil.TryNormalize(raw, null, out string full, out string normalizeError))
-            return ListDirectoryError(raw, "路径格式无效：" + normalizeError);
+            return ListDirectoryError(raw, Awaf.Core.Loc.T("路径格式无效：") + normalizeError);
 
         if (File.Exists(full))
-            return ListDirectoryError(full, $"路径“{full}”是文件，不是文件夹。");
+            return ListDirectoryError(full, Awaf.Core.Loc.T($"路径“{full}”是文件，不是文件夹。"));
 
         DirectoryListing listing = DirectoryLister.List(full, new FileListOptions(ShowHidden: showHidden), ct);
         if (!listing.Success)
-            return ListDirectoryError(listing.Path, listing.Error ?? "列出文件夹失败。");
+            return ListDirectoryError(listing.Path, listing.Error ?? Awaf.Core.Loc.T("列出文件夹失败。"));
 
         var entries = listing.Entries;
         int total = entries.Count;
@@ -294,9 +294,9 @@ public static class LocalTools
         string rawRoot = root ?? "";
         string rawQuery = query ?? "";
         if (string.IsNullOrWhiteSpace(rawRoot))
-            return SearchError(rawRoot, rawQuery, "缺少搜索根目录参数。");
+            return SearchError(rawRoot, rawQuery, Awaf.Core.Loc.T("缺少搜索根目录参数。"));
         if (string.IsNullOrWhiteSpace(rawQuery))
-            return SearchError(rawRoot, rawQuery, "缺少搜索关键字或筛选条件。");
+            return SearchError(rawRoot, rawQuery, Awaf.Core.Loc.T("缺少搜索关键字或筛选条件。"));
 
         SearchOutcome outcome = useIndex
             ? SearchIndexReadOnly(rawRoot, rawQuery, includeHidden, maxResults, indexDirectory, ct: ct)
@@ -352,7 +352,7 @@ public static class LocalTools
         string rawRoot = root ?? "";
         string rawQuery = query ?? "";
         if (string.IsNullOrWhiteSpace(rawQuery))
-            return new SearchOutcome(rawRoot, rawQuery, [], 0, false, TimeSpan.Zero, "缺少搜索关键字或筛选条件。");
+            return new SearchOutcome(rawRoot, rawQuery, [], 0, false, TimeSpan.Zero, Awaf.Core.Loc.T("缺少搜索关键字或筛选条件。"));
         var sw = Stopwatch.StartNew();
         if (!SearchQuery.TryParse(rawQuery, out SearchQuery parsed, out _))
             return FileSearchService.Search(rawRoot, rawQuery, includeHidden, maxResults, ct: ct);
@@ -364,7 +364,7 @@ public static class LocalTools
             return new SearchOutcome(rawRoot, rawQuery, [], 0, false, sw.Elapsed, ex.Message);
         }
         if (!Directory.Exists(fullRoot))
-            return new SearchOutcome(fullRoot, rawQuery, [], 0, false, sw.Elapsed, "搜索位置不存在或已被移动。");
+            return new SearchOutcome(fullRoot, rawQuery, [], 0, false, sw.Elapsed, Awaf.Core.Loc.T("搜索位置不存在或已被移动。"));
 
         FilenameIndex? index = null;
         try
@@ -399,7 +399,7 @@ public static class LocalTools
         maxResults = Math.Clamp(maxResults, 1, MaxSearchMaxResults);
         string rawQuery = query ?? "";
         if (string.IsNullOrWhiteSpace(rawQuery))
-            return GlobalSearchError(rawQuery, maxResults, [], [], "缺少搜索关键字或筛选条件。");
+            return GlobalSearchError(rawQuery, maxResults, [], [], Awaf.Core.Loc.T("缺少搜索关键字或筛选条件。"));
 
         var warnings = new List<string>();
         var rootDisplay = new List<string>();
@@ -409,7 +409,7 @@ public static class LocalTools
         {
             pending.AddRange(ResolveDefaultGlobalRoots());
             if (pending.Count == 0)
-                return GlobalSearchError(rawQuery, maxResults, [], warnings, "没有可用的固定磁盘作为搜索范围。");
+                return GlobalSearchError(rawQuery, maxResults, [], warnings, Awaf.Core.Loc.T("没有可用的固定磁盘作为搜索范围。"));
             rootDisplay.AddRange(pending);
         }
         else
@@ -426,7 +426,7 @@ public static class LocalTools
                 if (string.IsNullOrWhiteSpace(rawText))
                 {
                     rootDisplay.Add(rawText);
-                    rootStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "搜索根目录路径为空。"));
+                    rootStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, Awaf.Core.Loc.T("搜索根目录路径为空。")));
                     continue;
                 }
                 string normalized;
@@ -434,23 +434,23 @@ public static class LocalTools
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     rootDisplay.Add(rawText);
-                    rootStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "路径格式无效：" + ex.Message));
+                    rootStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, Awaf.Core.Loc.T("路径格式无效：") + ex.Message));
                     continue;
                 }
                 if (pending.Contains(normalized, StringComparer.OrdinalIgnoreCase)) continue;
                 pending.Add(normalized);
                 rootDisplay.Add(normalized);
             }
-            if (capped) warnings.Add($"根目录数量超过上限 {MaxGlobalRoots}，已忽略其余目录。");
+            if (capped) warnings.Add(Awaf.Core.Loc.T($"根目录数量超过上限 {MaxGlobalRoots}，已忽略其余目录。"));
             if (pending.Count == 0)
             {
-                string failure = rootStatuses.Count > 0 ? "所有搜索根目录均不可用。" : "缺少搜索根目录。";
+                string failure = rootStatuses.Count > 0 ? Awaf.Core.Loc.T("所有搜索根目录均不可用。") : Awaf.Core.Loc.T("缺少搜索根目录。");
                 return new LocalGlobalSearchResult(rawQuery, maxResults, rootDisplay, [], rootStatuses, [], 0, false, "", warnings, failure);
             }
         }
 
         if (!SearchQuery.TryParse(rawQuery, out SearchQuery parsed, out _))
-            return GlobalSearchError(rawQuery, maxResults, rootDisplay, warnings, "搜索关键字无效。");
+            return GlobalSearchError(rawQuery, maxResults, rootDisplay, warnings, Awaf.Core.Loc.T("搜索关键字无效。"));
 
         var sw = Stopwatch.StartNew();
         var candidates = new List<(SearchHit Hit, string Root, bool Indexed)>();
@@ -566,7 +566,7 @@ public static class LocalTools
             anySucceeded = true;
             if (status.Indexed) indexedRoots.Add(status.Root);
         }
-        string? error = !anySucceeded && rootStatuses.Count > 0 ? "所有搜索根目录均不可用。" : null;
+        string? error = !anySucceeded && rootStatuses.Count > 0 ? Awaf.Core.Loc.T("所有搜索根目录均不可用。") : null;
         return new LocalGlobalSearchResult(
             rawQuery,
             maxResults,
@@ -616,7 +616,7 @@ public static class LocalTools
         maxResults = Math.Clamp(maxResults, 1, MaxContentMaxResults);
         string rawQuery = query ?? "";
         if (string.IsNullOrWhiteSpace(rawQuery))
-            return ContentSearchError(rawQuery, maxResults, [], "缺少搜索关键字或筛选条件。");
+            return ContentSearchError(rawQuery, maxResults, [], Awaf.Core.Loc.T("缺少搜索关键字或筛选条件。"));
 
         var warnings = new List<string>();
         var rootDisplay = new List<string>();
@@ -626,7 +626,7 @@ public static class LocalTools
         {
             pending.AddRange(ResolveDefaultGlobalRoots());
             if (pending.Count == 0)
-                return ContentSearchError(rawQuery, maxResults, [], "没有可用的固定磁盘作为搜索范围。");
+                return ContentSearchError(rawQuery, maxResults, [], Awaf.Core.Loc.T("没有可用的固定磁盘作为搜索范围。"));
             rootDisplay.AddRange(pending);
         }
         else
@@ -643,7 +643,7 @@ public static class LocalTools
                 if (string.IsNullOrWhiteSpace(rawText))
                 {
                     rootDisplay.Add(rawText);
-                    presetStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "搜索根目录路径为空。"));
+                    presetStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, Awaf.Core.Loc.T("搜索根目录路径为空。")));
                     continue;
                 }
                 string normalized;
@@ -651,17 +651,17 @@ public static class LocalTools
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     rootDisplay.Add(rawText);
-                    presetStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, "路径格式无效：" + ex.Message));
+                    presetStatuses.Add(new LocalGlobalSearchRoot(rawText, false, 0, 0, false, Awaf.Core.Loc.T("路径格式无效：") + ex.Message));
                     continue;
                 }
                 if (pending.Contains(normalized, StringComparer.OrdinalIgnoreCase)) continue;
                 pending.Add(normalized);
                 rootDisplay.Add(normalized);
             }
-            if (capped) warnings.Add($"根目录数量超过上限 {MaxGlobalRoots}，已忽略其余目录。");
+            if (capped) warnings.Add(Awaf.Core.Loc.T($"根目录数量超过上限 {MaxGlobalRoots}，已忽略其余目录。"));
             if (pending.Count == 0)
             {
-                return ContentSearchError(rawQuery, maxResults, rootDisplay, "所有搜索根目录均不可用。", presetStatuses, warnings);
+                return ContentSearchError(rawQuery, maxResults, rootDisplay, Awaf.Core.Loc.T("所有搜索根目录均不可用。"), presetStatuses, warnings);
             }
         }
 
@@ -802,14 +802,14 @@ public static class LocalTools
     {
         string raw = path ?? "";
         if (string.IsNullOrWhiteSpace(raw))
-            return FileInfoError(raw, "缺少路径参数。");
+            return FileInfoError(raw, Awaf.Core.Loc.T("缺少路径参数。"));
         if (!PathUtil.TryNormalize(raw, null, out string full, out string normalizeError))
-            return FileInfoError(raw, "路径格式无效：" + normalizeError);
+            return FileInfoError(raw, Awaf.Core.Loc.T("路径格式无效：") + normalizeError);
 
         bool isDirectory = Directory.Exists(full);
         bool isFile = File.Exists(full);
         if (!isDirectory && !isFile)
-            return FileInfoError(full, $"路径不存在：{full}");
+            return FileInfoError(full, Awaf.Core.Loc.T($"路径不存在：{full}"));
 
         FileAttributes attributes;
         try
@@ -818,7 +818,7 @@ public static class LocalTools
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return FileInfoError(full, "无法访问路径：" + FriendlyIoError(ex));
+            return FileInfoError(full, Awaf.Core.Loc.T("无法访问路径：") + FriendlyIoError(ex));
         }
 
         FileSystemInfo info = isDirectory ? new DirectoryInfo(full) : new FileInfo(full);
@@ -837,15 +837,15 @@ public static class LocalTools
         {
             if (entry.IsDirectory)
             {
-                error = "文件夹不支持计算哈希，请指定文件路径。";
+                error = Awaf.Core.Loc.T("文件夹不支持计算哈希，请指定文件路径。");
             }
             else if (entry.IsReparsePoint)
             {
-                error = "不支持对符号链接或重解析点计算哈希。";
+                error = Awaf.Core.Loc.T("不支持对符号链接或重解析点计算哈希。");
             }
             else if (entry.Size > MaxHashBytes)
             {
-                error = $"文件大小（{entry.Size} 字节）超过哈希计算上限（{MaxHashBytes} 字节），无法计算 SHA-256。";
+                error = Awaf.Core.Loc.T($"文件大小（{entry.Size} 字节）超过哈希计算上限（{MaxHashBytes} 字节），无法计算 SHA-256。");
             }
             else
             {
@@ -857,7 +857,7 @@ public static class LocalTools
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
                 {
-                    error = "计算文件哈希失败：" + FriendlyIoError(ex);
+                    error = Awaf.Core.Loc.T("计算文件哈希失败：") + FriendlyIoError(ex);
                 }
             }
         }
@@ -908,14 +908,14 @@ public static class LocalTools
         maxChars = Math.Clamp(maxChars, 1, MaxReadTextChars);
         string raw = path ?? "";
         if (string.IsNullOrWhiteSpace(raw))
-            return ReadTextError(raw, "缺少路径参数。");
+            return ReadTextError(raw, Awaf.Core.Loc.T("缺少路径参数。"));
         if (!PathUtil.TryNormalize(raw, null, out string full, out string normalizeError))
-            return ReadTextError(raw, "路径格式无效：" + normalizeError);
+            return ReadTextError(raw, Awaf.Core.Loc.T("路径格式无效：") + normalizeError);
 
         if (Directory.Exists(full))
-            return ReadTextError(full, $"路径“{full}”是文件夹，无法作为文本读取。");
+            return ReadTextError(full, Awaf.Core.Loc.T($"路径“{full}”是文件夹，无法作为文本读取。"));
         if (!File.Exists(full))
-            return ReadTextError(full, $"文件不存在：{full}");
+            return ReadTextError(full, Awaf.Core.Loc.T($"文件不存在：{full}"));
 
         FileAttributes attributes;
         try
@@ -924,16 +924,16 @@ public static class LocalTools
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return ReadTextError(full, "无法访问文件：" + FriendlyIoError(ex));
+            return ReadTextError(full, Awaf.Core.Loc.T("无法访问文件：") + FriendlyIoError(ex));
         }
         if ((attributes & FileAttributes.ReparsePoint) != 0)
-            return ReadTextError(full, "不支持读取符号链接或重解析点，请指定实际文件路径。");
+            return ReadTextError(full, Awaf.Core.Loc.T("不支持读取符号链接或重解析点，请指定实际文件路径。"));
         if ((attributes & FileAttributes.Directory) != 0)
-            return ReadTextError(full, "路径是文件夹，无法作为文本读取。");
+            return ReadTextError(full, Awaf.Core.Loc.T("路径是文件夹，无法作为文本读取。"));
 
         string name = Path.GetFileName(full);
         if (FileClassifier.Classify(name, isDirectory: false) == FileKind.Archive || ArchiveService.IsSupportedArchive(full))
-            return ReadTextError(full, "不支持直接读取压缩包内容，请使用 awaf_list_archive 查看条目。");
+            return ReadTextError(full, Awaf.Core.Loc.T("不支持直接读取压缩包内容，请使用 awaf_list_archive 查看条目。"));
 
         long totalBytes;
         try
@@ -942,7 +942,7 @@ public static class LocalTools
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return ReadTextError(full, "无法读取文件信息：" + FriendlyIoError(ex));
+            return ReadTextError(full, Awaf.Core.Loc.T("无法读取文件信息：") + FriendlyIoError(ex));
         }
 
         byte[] buffer = new byte[MaxReadTextBytes];
@@ -961,13 +961,13 @@ public static class LocalTools
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return ReadTextError(full, "读取文件失败：" + FriendlyIoError(ex));
+            return ReadTextError(full, Awaf.Core.Loc.T("读取文件失败：") + FriendlyIoError(ex));
         }
 
         bool bytesTruncated = totalBytes > bytesRead;
         bool textLike = FileClassifier.IsTextLike(name);
         if (!TryDecodeText(buffer, bytesRead, bytesTruncated, textLike, out string text, out string encodingName, out string? decodeError))
-            return ReadTextError(full, decodeError ?? "文件不是可读取的文本文件。");
+            return ReadTextError(full, decodeError ?? Awaf.Core.Loc.T("文件不是可读取的文本文件。"));
 
         bool charsTruncated = text.Length > maxChars;
         if (charsTruncated)
@@ -1059,7 +1059,7 @@ public static class LocalTools
             }
             catch (DecoderFallbackException)
             {
-                error = "文件文本编码无效或已损坏，无法解码。";
+                error = Awaf.Core.Loc.T("文件文本编码无效或已损坏，无法解码。");
                 return false;
             }
             return ValidateDecodedText(text, out error);
@@ -1071,7 +1071,7 @@ public static class LocalTools
             byte b = bytes[i];
             if (b == 0 || (b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0C && b != 0x0D))
             {
-                error = "文件包含二进制数据或控制字符，无法作为文本读取。";
+                error = Awaf.Core.Loc.T("文件包含二进制数据或控制字符，无法作为文本读取。");
                 return false;
             }
         }
@@ -1092,7 +1092,7 @@ public static class LocalTools
         {
             if (!textLike)
             {
-                error = "文件不是有效的 UTF-8 文本或可能是二进制文件。";
+                error = Awaf.Core.Loc.T("文件不是有效的 UTF-8 文本或可能是二进制文件。");
                 return false;
             }
             text = DecodeFallback(payload);
@@ -1108,7 +1108,7 @@ public static class LocalTools
             char c = value[i];
             if (c == '\0' || c == '\u007F' || (c < 0x20 && c != '\t' && c != '\n' && c != '\r' && c != '\f'))
             {
-                error = "文件包含二进制数据或控制字符，无法作为文本读取。";
+                error = Awaf.Core.Loc.T("文件包含二进制数据或控制字符，无法作为文本读取。");
                 return false;
             }
         }
@@ -1165,7 +1165,7 @@ public static class LocalTools
         limit = Math.Clamp(limit, 1, MaxArchiveLimit);
         string raw = path ?? "";
         if (string.IsNullOrWhiteSpace(raw))
-            return ArchiveError(raw, null, "缺少压缩包路径参数。");
+            return ArchiveError(raw, null, Awaf.Core.Loc.T("缺少压缩包路径参数。"));
 
         ArchiveListResult listing = ArchiveService.List(raw, limit, 20000, ct);
         string? format = FormatName(listing.Format);
@@ -1216,10 +1216,10 @@ public static class LocalTools
 
     static string FriendlyIoError(Exception ex) => ex switch
     {
-        UnauthorizedAccessException => "没有权限访问该位置。",
-        DirectoryNotFoundException => "文件夹不存在或已被移动。",
-        FileNotFoundException => "文件不存在或已被移动。",
-        PathTooLongException => "路径过长。",
+        UnauthorizedAccessException => Awaf.Core.Loc.T("没有权限访问该位置。"),
+        DirectoryNotFoundException => Awaf.Core.Loc.T("文件夹不存在或已被移动。"),
+        FileNotFoundException => Awaf.Core.Loc.T("文件不存在或已被移动。"),
+        PathTooLongException => Awaf.Core.Loc.T("路径过长。"),
         IOException => ex.Message,
         NotSupportedException => ex.Message,
         _ => ex.Message,

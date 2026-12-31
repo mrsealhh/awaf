@@ -74,9 +74,9 @@ public sealed class FileOperationService
             try
             {
                 string parent = PathUtil.NormalizeOrThrow(parentDirectory);
-                if (!Directory.Exists(parent)) return FileOperationResult.Failure("目标文件夹不存在。");
+                if (!Directory.Exists(parent)) return FileOperationResult.Failure(Awaf.Core.Loc.T("目标文件夹不存在。"));
                 string dest = Path.Combine(parent, name);
-                if (PathUtil.Exists(dest)) return FileOperationResult.Failure("已存在同名文件或文件夹。");
+                if (PathUtil.Exists(dest)) return FileOperationResult.Failure(Awaf.Core.Loc.T("已存在同名文件或文件夹。"));
                 Directory.CreateDirectory(dest);
                 return FileOperationResult.Success(new FileOperationItem("", dest, true));
             }
@@ -93,9 +93,9 @@ public sealed class FileOperationService
             try
             {
                 string parent = PathUtil.NormalizeOrThrow(parentDirectory);
-                if (!Directory.Exists(parent)) return FileOperationResult.Failure("目标文件夹不存在。");
+                if (!Directory.Exists(parent)) return FileOperationResult.Failure(Awaf.Core.Loc.T("目标文件夹不存在。"));
                 string dest = Path.Combine(parent, name);
-                if (PathUtil.Exists(dest)) return FileOperationResult.Failure("已存在同名文件或文件夹。");
+                if (PathUtil.Exists(dest)) return FileOperationResult.Failure(Awaf.Core.Loc.T("已存在同名文件或文件夹。"));
                 using (File.Create(dest)) { }
                 return FileOperationResult.Success(new FileOperationItem("", dest, false));
             }
@@ -113,13 +113,13 @@ public sealed class FileOperationService
             {
                 string src = PathUtil.NormalizeOrThrow(path);
                 bool isDir = Directory.Exists(src);
-                if (!isDir && !File.Exists(src)) return FileOperationResult.Failure("项目不存在或已被移动。");
+                if (!isDir && !File.Exists(src)) return FileOperationResult.Failure(Awaf.Core.Loc.T("项目不存在或已被移动。"));
                 string? parent = Path.GetDirectoryName(src);
-                if (string.IsNullOrEmpty(parent)) return FileOperationResult.Failure("无法重命名根目录。");
+                if (string.IsNullOrEmpty(parent)) return FileOperationResult.Failure(Awaf.Core.Loc.T("无法重命名根目录。"));
                 string dest = Path.Combine(parent, newName);
                 if (string.Equals(src, dest, StringComparison.Ordinal)) return FileOperationResult.Success();
                 bool sameIgnoringCase = string.Equals(src, dest, StringComparison.OrdinalIgnoreCase);
-                if (!sameIgnoringCase && PathUtil.Exists(dest)) return FileOperationResult.Failure($"已存在名为“{newName}”的项目。");
+                if (!sameIgnoringCase && PathUtil.Exists(dest)) return FileOperationResult.Failure(Awaf.Core.Loc.T($"已存在名为“{newName}”的项目。"));
 
                 if (sameIgnoringCase)
                 {
@@ -157,11 +157,11 @@ public sealed class FileOperationService
     FileOperationResult RenameBatchCore(IReadOnlyList<string> paths, string template, CancellationToken ct)
     {
         template = (template ?? "").Trim();
-        if (template.Length == 0) return FileOperationResult.Failure("请输入命名模板。");
+        if (template.Length == 0) return FileOperationResult.Failure(Awaf.Core.Loc.T("请输入命名模板。"));
         if (!TryValidateTemplate(template, out bool usesName, out bool usesNumber, out bool usesExt, out string templateError))
             return FileOperationResult.Failure(templateError);
         if (!usesName && !usesNumber)
-            return FileOperationResult.Failure("模板至少需要包含 {name} 或 {n} 序号变量。");
+            return FileOperationResult.Failure(Awaf.Core.Loc.T("模板至少需要包含 {name} 或 {n} 序号变量。"));
         if (paths.Count == 0) return FileOperationResult.Success();
 
         var errors = new List<string>();
@@ -176,10 +176,10 @@ public sealed class FileOperationService
             {
                 string source = PathUtil.NormalizeOrThrow(raw);
                 bool isDir = Directory.Exists(source);
-                if (!isDir && !File.Exists(source)) { errors.Add($"找不到“{Path.GetFileName(source)}”。"); continue; }
-                if (PathUtil.IsDriveRoot(source)) { errors.Add("无法重命名驱动器。"); continue; }
+                if (!isDir && !File.Exists(source)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(source)}”。")); continue; }
+                if (PathUtil.IsDriveRoot(source)) { errors.Add(Awaf.Core.Loc.T("无法重命名驱动器。")); continue; }
                 string? parent = Path.GetDirectoryName(source);
-                if (string.IsNullOrEmpty(parent)) { errors.Add("无法重命名根目录。"); continue; }
+                if (string.IsNullOrEmpty(parent)) { errors.Add(Awaf.Core.Loc.T("无法重命名根目录。")); continue; }
                 string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(source));
                 string baseName = isDir ? name : Path.GetFileNameWithoutExtension(name);
                 string extWithDot = isDir ? "" : Path.GetExtension(name);
@@ -188,11 +188,11 @@ public sealed class FileOperationService
                 if (!isDir && extWithDot.Length > 0 && !usesExt) rendered += extWithDot;
                 if (!FileNameValidator.TryValidate(rendered, out string nameError))
                 {
-                    errors.Add($"“{name}”会变成无效名称：{nameError}");
+                    errors.Add(Awaf.Core.Loc.T($"“{name}”会变成无效名称：{nameError}"));
                     continue;
                 }
                 string destination = Path.Combine(parent, rendered);
-                if (!sources.Add(source)) { errors.Add($"重复选择了“{name}”。"); continue; }
+                if (!sources.Add(source)) { errors.Add(Awaf.Core.Loc.T($"重复选择了“{name}”。")); continue; }
                 planned.Add(new BatchItem(source, destination, parent, Path.Combine(parent, ".awaf-batch-" + Guid.NewGuid().ToString("N")), isDir));
             }
             catch (Exception ex)
@@ -205,9 +205,9 @@ public sealed class FileOperationService
         foreach (var item in planned)
         {
             if (!destinations.Add(item.Destination))
-                errors.Add("批量重命名后的名称重复：" + Path.GetFileName(item.Destination));
+                errors.Add(Awaf.Core.Loc.T("批量重命名后的名称重复：") + Path.GetFileName(item.Destination));
             else if (!sources.Contains(item.Destination) && PathUtil.Exists(item.Destination))
-                errors.Add("目标名称已存在：" + Path.GetFileName(item.Destination));
+                errors.Add(Awaf.Core.Loc.T("目标名称已存在：") + Path.GetFileName(item.Destination));
         }
         if (errors.Count > 0) return new FileOperationResult([], errors);
 
@@ -224,7 +224,7 @@ public sealed class FileOperationService
             catch (OperationCanceledException) { RollbackBatch(staged, []); throw; }
             catch (Exception ex)
             {
-                errors.Add($"无法重命名“{Path.GetFileName(item.Source)}”：{DirectoryLister.FriendlyError(ex)}");
+                errors.Add(Awaf.Core.Loc.T($"无法重命名“{Path.GetFileName(item.Source)}”：{DirectoryLister.FriendlyError(ex)}"));
                 break;
             }
         }
@@ -247,7 +247,7 @@ public sealed class FileOperationService
             catch (OperationCanceledException) { RollbackBatch(staged, finalized); throw; }
             catch (Exception ex)
             {
-                errors.Add($"无法完成重命名“{Path.GetFileName(item.Destination)}”：{DirectoryLister.FriendlyError(ex)}");
+                errors.Add(Awaf.Core.Loc.T($"无法完成重命名“{Path.GetFileName(item.Destination)}”：{DirectoryLister.FriendlyError(ex)}"));
                 RollbackBatch(staged, finalized);
                 break;
             }
@@ -280,15 +280,15 @@ public sealed class FileOperationService
         for (int i = 0; i < template.Length; i++)
         {
             char c = template[i];
-            if (c == '}') { error = "模板中存在多余的 }。"; return false; }
+            if (c == '}') { error = Awaf.Core.Loc.T("模板中存在多余的 }。"); return false; }
             if (c != '{') continue;
             int close = template.IndexOf('}', i + 1);
-            if (close < 0) { error = "模板中的 { 缺少对应的 }。"; return false; }
+            if (close < 0) { error = Awaf.Core.Loc.T("模板中的 { 缺少对应的 }。"); return false; }
             string token = template[(i + 1)..close].ToLowerInvariant();
             if (token == "name") usesName = true;
             else if (token == "ext") usesExt = true;
             else if (token.Length is >= 1 and <= 6 && token.All(ch => ch == 'n')) usesNumber = true;
-            else { error = $"未知模板变量：{{{template[(i + 1)..close]}}}。可用变量：{{name}}、{{n}}、{{nn}}、{{ext}}。"; return false; }
+            else { error = Awaf.Core.Loc.T($"未知模板变量：{{{template[(i + 1)..close]}}}。可用变量：{{name}}、{{n}}、{{nn}}、{{ext}}。"); return false; }
             i = close;
         }
         return true;
@@ -436,14 +436,14 @@ public sealed class FileOperationService
                 {
                     string path = PathUtil.NormalizeOrThrow(raw);
                     bool isDir = Directory.Exists(path);
-                    if (!isDir && !File.Exists(path)) { errors.Add($"找不到“{Path.GetFileName(path)}”。"); continue; }
+                    if (!isDir && !File.Exists(path)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(path)}”。")); continue; }
                     DeletePathPermanently(path, gate, ct);
                     items.Add(new FileOperationItem(path, "", isDir));
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { errors.Add(DirectoryLister.FriendlyError(ex)); }
                 completed++;
-                progress?.Report(new FileOperationProgress("删除", Path.GetFileName(raw), completed, paths.Count, completed, paths.Count));
+                progress?.Report(new FileOperationProgress(Awaf.Core.Loc.T("删除"), Path.GetFileName(raw), completed, paths.Count, completed, paths.Count));
             }
             return new FileOperationResult(items, errors);
         }, ct);
@@ -460,7 +460,7 @@ public sealed class FileOperationService
             var items = new List<FileOperationItem>();
             var errors = new List<string>();
             if (!OperatingSystem.IsWindows())
-                return FileOperationResult.Failure("回收站仅受 Windows 支持。");
+                return FileOperationResult.Failure(Awaf.Core.Loc.T("回收站仅受 Windows 支持。"));
             int completed = 0;
             foreach (string raw in paths)
             {
@@ -469,7 +469,7 @@ public sealed class FileOperationService
                 {
                     string path = PathUtil.NormalizeOrThrow(raw);
                     bool isDir = Directory.Exists(path);
-                    if (!isDir && !File.Exists(path)) { errors.Add($"找不到“{Path.GetFileName(path)}”。"); continue; }
+                    if (!isDir && !File.Exists(path)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(path)}”。")); continue; }
                     if (isDir)
                         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path,
                             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
@@ -483,9 +483,9 @@ public sealed class FileOperationService
                     items.Add(new FileOperationItem(path, "", isDir));
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { errors.Add($"无法将“{Path.GetFileName(raw)}”移到回收站：{DirectoryLister.FriendlyError(ex)}"); }
+                catch (Exception ex) { errors.Add(Awaf.Core.Loc.T($"无法将“{Path.GetFileName(raw)}”移到回收站：{DirectoryLister.FriendlyError(ex)}")); }
                 completed++;
-                progress?.Report(new FileOperationProgress("移到回收站", Path.GetFileName(raw), completed, paths.Count, completed, paths.Count));
+                progress?.Report(new FileOperationProgress(Awaf.Core.Loc.T("移到回收站"), Path.GetFileName(raw), completed, paths.Count, completed, paths.Count));
             }
             return new FileOperationResult(items, errors);
         }, ct);
@@ -505,7 +505,7 @@ public sealed class FileOperationService
         try
         {
             destDir = PathUtil.NormalizeOrThrow(destinationDirectory);
-            if (!Directory.Exists(destDir)) return FileOperationResult.Failure("目标文件夹不存在。");
+            if (!Directory.Exists(destDir)) return FileOperationResult.Failure(Awaf.Core.Loc.T("目标文件夹不存在。"));
         }
         catch (Exception ex) { return FileOperationResult.Failure(ex.Message); }
 
@@ -516,10 +516,10 @@ public sealed class FileOperationService
             {
                 string src = PathUtil.NormalizeOrThrow(raw);
                 bool isDir = Directory.Exists(src);
-                if (!isDir && !File.Exists(src)) { errors.Add($"找不到“{Path.GetFileName(src)}”。"); continue; }
+                if (!isDir && !File.Exists(src)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(src)}”。")); continue; }
                 if (isDir && PathUtil.IsSameOrDescendant(destDir, src))
                 {
-                    errors.Add($"不能将“{Path.GetFileName(src)}”复制到它自身或子文件夹中。");
+                    errors.Add(Awaf.Core.Loc.T($"不能将“{Path.GetFileName(src)}”复制到它自身或子文件夹中。"));
                     continue;
                 }
                 string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(src));
@@ -585,7 +585,7 @@ public sealed class FileOperationService
             : null;
         Action<string>? onTempCreated = journal is not null && journalService is not null ? p => journalService.RecordTempFile(journal, p) : null;
         Action<string>? onTempRemoved = journal is not null && journalService is not null ? p => journalService.RemoveTempFile(journal, p) : null;
-        var tracker = new ProgressTracker("复制", total, totalBytes, progress);
+        var tracker = new ProgressTracker(Awaf.Core.Loc.T("复制"), total, totalBytes, progress);
         int completed = 0;
         long bytesDone = 0;
         var items = new List<FileOperationItem>();
@@ -633,7 +633,7 @@ public sealed class FileOperationService
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex)
                     {
-                        errors.Add($"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}");
+                        errors.Add(Awaf.Core.Loc.T($"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}"));
                     }
                     completed++;
                     tracker.Report(Path.GetFileName(work.Source), completed, bytesDone);
@@ -647,14 +647,14 @@ public sealed class FileOperationService
                     else if (PathUtil.Exists(group.Destination))
                         journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Completed);
                     else
-                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Failed, "目标未生成。");
+                        journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Failed, Awaf.Core.Loc.T("目标未生成。"));
                 }
             }
         }
         catch (OperationCanceledException)
         {
             if (journal is not null && journalService is not null)
-                journalService.Finish(journal, OperationJournalStatus.Cancelled, "已取消");
+                journalService.Finish(journal, OperationJournalStatus.Cancelled, Awaf.Core.Loc.T("已取消"));
             throw;
         }
         catch (Exception ex)
@@ -682,7 +682,7 @@ public sealed class FileOperationService
             var info = new DirectoryInfo(source);
             if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
             {
-                errors.Add($"已跳过符号链接文件夹“{info.Name}”。");
+                errors.Add(Awaf.Core.Loc.T($"已跳过符号链接文件夹“{info.Name}”。"));
                 return;
             }
             plan.Add(new WorkItem(source, destination, true, 0));
@@ -714,7 +714,7 @@ public sealed class FileOperationService
         try
         {
             destDir = PathUtil.NormalizeOrThrow(destinationDirectory);
-            if (!Directory.Exists(destDir)) return FileOperationResult.Failure("目标文件夹不存在。");
+            if (!Directory.Exists(destDir)) return FileOperationResult.Failure(Awaf.Core.Loc.T("目标文件夹不存在。"));
         }
         catch (Exception ex) { return FileOperationResult.Failure(ex.Message); }
 
@@ -726,13 +726,13 @@ public sealed class FileOperationService
             {
                 string src = PathUtil.NormalizeOrThrow(raw);
                 bool isDir = Directory.Exists(src);
-                if (!isDir && !File.Exists(src)) { errors.Add($"找不到“{Path.GetFileName(src)}”。"); continue; }
+                if (!isDir && !File.Exists(src)) { errors.Add(Awaf.Core.Loc.T($"找不到“{Path.GetFileName(src)}”。")); continue; }
                 string? parent = Path.GetDirectoryName(src);
                 if (!string.IsNullOrEmpty(parent) && string.Equals(Path.TrimEndingDirectorySeparator(parent), destDir, StringComparison.OrdinalIgnoreCase))
                     continue; // already in the destination folder
                 if (isDir && PathUtil.IsSameOrDescendant(destDir, src))
                 {
-                    errors.Add($"不能将“{Path.GetFileName(src)}”移动到它自身或子文件夹中。");
+                    errors.Add(Awaf.Core.Loc.T($"不能将“{Path.GetFileName(src)}”移动到它自身或子文件夹中。"));
                     continue;
                 }
                 string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(src));
@@ -818,7 +818,7 @@ public sealed class FileOperationService
                         // Cross-volume move (or an overwrite directory merge): copy the tree, then remove the source only when everything copied.
                         fallback = true;
                     }
-                    catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
+                    catch (Exception ex) { errors.Add(Awaf.Core.Loc.T($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}")); }
                 }
                 if (!moved && fallback)
                 {
@@ -831,7 +831,7 @@ public sealed class FileOperationService
                         foreach (var work in plan)
                         {
                             Checkpoint(gate, ct);
-                            if (errors.Count > errorsBefore) throw new IOException("复制阶段出现错误，已保留源文件夹。");
+                            if (errors.Count > errorsBefore) throw new IOException(Awaf.Core.Loc.T("复制阶段出现错误，已保留源文件夹。"));
                             if (work.IsDirectory) Directory.CreateDirectory(work.Destination);
                             else
                             {
@@ -841,19 +841,19 @@ public sealed class FileOperationService
                                 {
                                     long itemBase = bytes;
                                     CopyFilePausable(work.Source, work.Destination, gate,
-                                        copied => progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytesPlan)), ct, overwrite: overwrite,
+                                        copied => progress?.Report(new FileOperationProgress(Awaf.Core.Loc.T("移动"), Path.GetFileName(work.Source), completed, total, itemBase + Math.Min(copied, work.Size), totalBytesPlan)), ct, overwrite: overwrite,
                                         onTempCreated: onTempCreated, onTempRemoved: onTempRemoved);
                                 }
                             }
                             bytes += work.Size;
-                            progress?.Report(new FileOperationProgress("移动", Path.GetFileName(work.Source), completed, total, bytes, totalBytesPlan));
+                            progress?.Report(new FileOperationProgress(Awaf.Core.Loc.T("移动"), Path.GetFileName(work.Source), completed, total, bytes, totalBytesPlan));
                         }
                         Checkpoint(gate, ct);
                         DeletePathPermanently(src, gate, ct);
                         moved = true;
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch (Exception ex) { errors.Add($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
+                    catch (Exception ex) { errors.Add(Awaf.Core.Loc.T($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}")); }
                 }
 
                 if (moved) items.Add(new FileOperationItem(src, dest, isDir, overwrite));
@@ -863,16 +863,16 @@ public sealed class FileOperationService
                         journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Completed);
                     else
                         journalService.RecordItem(journal, journalItem, OperationJournalItemStatus.Failed,
-                            errors.Count > errorsBeforeItem ? errors[^1] : "移动失败。");
+                            errors.Count > errorsBeforeItem ? errors[^1] : Awaf.Core.Loc.T("移动失败。"));
                 }
                 completed++;
-                progress?.Report(new FileOperationProgress("移动", Path.GetFileName(src), completed, total, completed, total));
+                progress?.Report(new FileOperationProgress(Awaf.Core.Loc.T("移动"), Path.GetFileName(src), completed, total, completed, total));
             }
         }
         catch (OperationCanceledException)
         {
             if (journal is not null && journalService is not null)
-                journalService.Finish(journal, OperationJournalStatus.Cancelled, "已取消");
+                journalService.Finish(journal, OperationJournalStatus.Cancelled, Awaf.Core.Loc.T("已取消"));
             throw;
         }
         catch (Exception ex)
@@ -929,7 +929,7 @@ public sealed class FileOperationService
         var errors = new List<string>();
         int skipped = 0;
         bool isMove = journal.Kind == OperationJournalKind.Move;
-        string verb = isMove ? "移动" : "复制";
+        string verb = isMove ? Awaf.Core.Loc.T("移动") : Awaf.Core.Loc.T("复制");
         journal.Status = OperationJournalStatus.InProgress;
         journal.Error = null;
         journal.FinishedAtUtc = null;
@@ -977,7 +977,7 @@ public sealed class FileOperationService
                             resultItems.Add(new FileOperationItem(src, dest, isDir, overwrite));
                             continue;
                         }
-                        itemError = $"找不到“{Path.GetFileName(src)}”。";
+                        itemError = Awaf.Core.Loc.T($"找不到“{Path.GetFileName(src)}”。");
                         journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
                         errors.Add(itemError);
                         completed++;
@@ -1051,7 +1051,7 @@ public sealed class FileOperationService
                             }
                             catch (OperationCanceledException) { throw; }
                             catch (IOException) { fallback = true; }
-                            catch (Exception ex) { itemError = $"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"; }
+                            catch (Exception ex) { itemError = Awaf.Core.Loc.T($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
                         }
                         if (!moved && fallback)
                         {
@@ -1086,11 +1086,11 @@ public sealed class FileOperationService
                                 moved = true;
                             }
                             catch (OperationCanceledException) { throw; }
-                            catch (Exception ex) { itemError = $"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"; }
+                            catch (Exception ex) { itemError = Awaf.Core.Loc.T($"移动“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}"); }
                         }
                         if (!moved)
                         {
-                            itemError ??= $"移动“{Path.GetFileName(src)}”失败。";
+                            itemError ??= Awaf.Core.Loc.T($"移动“{Path.GetFileName(src)}”失败。");
                             journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
                             errors.Add(itemError);
                             completed++;
@@ -1142,7 +1142,7 @@ public sealed class FileOperationService
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex)
                             {
-                                itemError ??= $"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}";
+                                itemError ??= Awaf.Core.Loc.T($"复制“{Path.GetFileName(work.Source)}”失败：{DirectoryLister.FriendlyError(ex)}");
                             }
                             bytes += work.Size;
                             tracker.Report(Path.GetFileName(work.Source), completed, bytesDone + bytes);
@@ -1166,7 +1166,7 @@ public sealed class FileOperationService
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
-                    itemError = $"{verb}“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}";
+                    itemError = Awaf.Core.Loc.T($"{verb}“{Path.GetFileName(src)}”失败：{DirectoryLister.FriendlyError(ex)}");
                     journalService.RecordItem(journal, item, OperationJournalItemStatus.Failed, itemError);
                     errors.Add(itemError);
                     completed++;
@@ -1176,7 +1176,7 @@ public sealed class FileOperationService
         }
         catch (OperationCanceledException)
         {
-            journalService.SetStatus(journal, OperationJournalStatus.Cancelled, "已取消");
+            journalService.SetStatus(journal, OperationJournalStatus.Cancelled, Awaf.Core.Loc.T("已取消"));
             throw;
         }
         catch (Exception ex)

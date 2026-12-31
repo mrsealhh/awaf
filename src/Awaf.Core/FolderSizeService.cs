@@ -50,7 +50,7 @@ public static class FolderSizeService
             return new FolderSizeResult(0, 0, 0, false, [DirectoryLister.FriendlyError(ex)]);
         }
         if (!Directory.Exists(root))
-            return new FolderSizeResult(0, 0, 0, false, ["文件夹不存在或已被移动。"]);
+            return new FolderSizeResult(0, 0, 0, false, [Awaf.Core.Loc.T("文件夹不存在或已被移动。")]);
 
         var stack = new Stack<(string Path, int Depth)>();
         stack.Push((root, 0));

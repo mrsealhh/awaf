@@ -62,7 +62,7 @@ public sealed class DialogOverlay : Component
         };
         var panelChildren = new NodeList();
         Action? primaryAction = null;
-        string primaryLabel = dialog.ConfirmLabel;
+        string primaryLabel = string.IsNullOrEmpty(dialog.ConfirmLabel) ? Awaf.Core.Loc.T("确定") : dialog.ConfirmLabel;
         bool primaryDanger = dialog.Danger;
 
         switch (dialog.Kind)
@@ -152,12 +152,12 @@ public sealed class DialogOverlay : Component
         {
             bool busy = _busy.Value;
             var actions = new Div { Class = (ClassValue)"modal-actions" };
-            actions.Children.Add(Ui.Button("dialog-cancel", "取消", _ => Dismiss(store), "btn", disabled: busy));
+            actions.Children.Add(Ui.Button("dialog-cancel", Awaf.Core.Loc.T("取消"), _ => Dismiss(store), "btn", disabled: busy));
             string cls = "btn " + (primaryDanger ? "danger-solid" : "primary");
             if (dialog.Kind == DialogKind.Prompt)
-                actions.Children.Add(Ui.Button("dialog-confirm", busy ? "处理中…" : primaryLabel, _ => primaryAction?.Invoke(), cls, disabled: busy));
+                actions.Children.Add(Ui.Button("dialog-confirm", busy ? Awaf.Core.Loc.T("处理中…") : primaryLabel, _ => primaryAction?.Invoke(), cls, disabled: busy));
             else
-                actions.Children.Add(Ui.Button("dialog-confirm", busy ? "处理中…" : primaryLabel, _ => primaryAction?.Invoke(), cls, disabled: busy));
+                actions.Children.Add(Ui.Button("dialog-confirm", busy ? Awaf.Core.Loc.T("处理中…") : primaryLabel, _ => primaryAction?.Invoke(), cls, disabled: busy));
             panelChildren.Add(actions);
         }
 
@@ -221,14 +221,14 @@ public sealed class DialogOverlay : Component
                 Class = (ClassValue)"prop-grid",
                 Children =
                 [
-                    PropRow("来源", conflict.SourcePath, "wrap mono"),
-                    PropRow("目标", conflict.DestinationPath, "wrap mono"),
+                    PropRow(Awaf.Core.Loc.T("来源"), conflict.SourcePath, "wrap mono"),
+                    PropRow(Awaf.Core.Loc.T("目标"), conflict.DestinationPath, "wrap mono"),
                 ],
             });
         }
         children.Add(new Text(conflict is { IsDirectory: true }
-            ? "替换：用来源文件夹合并目标并覆盖同名文件；跳过：保留目标不改动；保留两者：自动使用新名称。"
-            : "替换：覆盖目标文件；跳过：保留目标不改动；保留两者：自动使用新名称。") { Class = (ClassValue)"modal-message" });
+            ? Awaf.Core.Loc.T("替换：用来源文件夹合并目标并覆盖同名文件；跳过：保留目标不改动；保留两者：自动使用新名称。")
+            : Awaf.Core.Loc.T("替换：覆盖目标文件；跳过：保留目标不改动；保留两者：自动使用新名称。")) { Class = (ClassValue)"modal-message" });
         var applyRow = new Div
         {
             Id = "conflict-apply-all",
@@ -241,21 +241,21 @@ public sealed class DialogOverlay : Component
                     Class = (ClassValue)("switch" + (applyAll ? " is-on" : "")),
                     Children = [new Div { Class = (ClassValue)"switch-knob" }],
                 },
-                new Text("为本次操作的后续冲突应用相同选择") { Class = (ClassValue)"modal-check-label" },
+                new Text(Awaf.Core.Loc.T("为本次操作的后续冲突应用相同选择")) { Class = (ClassValue)"modal-check-label" },
             ],
         };
         applyRow.Attributes["role"] = "checkbox";
         applyRow.Attributes["aria-checked"] = applyAll ? "true" : "false";
-        applyRow.Attributes["aria-label"] = "为本次操作的后续冲突应用相同选择";
+        applyRow.Attributes["aria-label"] = Awaf.Core.Loc.T("为本次操作的后续冲突应用相同选择");
         children.Add(applyRow);
         children.Add(new Div
         {
             Class = (ClassValue)"modal-actions modal-actions-three",
             Children =
             [
-                Ui.Button("conflict-skip", "跳过", _ => store.ResolveConflictDialog(FileConflictDecision.Skip), "btn"),
-                Ui.Button("conflict-rename", "保留两者", _ => store.ResolveConflictDialog(FileConflictDecision.Rename), "btn"),
-                Ui.Button("conflict-replace", conflict is { IsDirectory: true } ? "替换文件夹" : "替换文件", _ => store.ResolveConflictDialog(FileConflictDecision.Replace), "btn danger-solid"),
+                Ui.Button("conflict-skip", Awaf.Core.Loc.T("跳过"), _ => store.ResolveConflictDialog(FileConflictDecision.Skip), "btn"),
+                Ui.Button("conflict-rename", Awaf.Core.Loc.T("保留两者"), _ => store.ResolveConflictDialog(FileConflictDecision.Rename), "btn"),
+                Ui.Button("conflict-replace", conflict is { IsDirectory: true } ? Awaf.Core.Loc.T("替换文件夹") : Awaf.Core.Loc.T("替换文件"), _ => store.ResolveConflictDialog(FileConflictDecision.Replace), "btn danger-solid"),
             ],
         });
         return new Div { Class = (ClassValue)"modal-inner", Children = children };
@@ -263,8 +263,8 @@ public sealed class DialogOverlay : Component
 
     static string ConflictDetail(FileConflictInfo info)
     {
-        string kind = info.IsDirectory ? "文件夹" : "文件";
-        return $"目标位置已存在名为“{info.Name}”的{kind}，请选择处理方式。";
+        string kind = info.IsDirectory ? Awaf.Core.Loc.T("文件夹") : Awaf.Core.Loc.T("文件");
+        return Awaf.Core.Loc.T($"目标位置已存在名为“{info.Name}”的{kind}，请选择处理方式。");
     }
 
     static Node BuildProperties(AwafStore store, DialogState dialog)
@@ -280,7 +280,7 @@ public sealed class DialogOverlay : Component
         try
         {
             if (path.Length > 0 && PathUtil.Exists(path)) entry = DirectoryLister.FromPath(path);
-            else missing = "项目不存在或已被移动。";
+            else missing = Awaf.Core.Loc.T("项目不存在或已被移动。");
         }
         catch (Exception ex) { missing = ex.Message; }
 
@@ -297,26 +297,26 @@ public sealed class DialogOverlay : Component
                         Class = (ClassValue)"modal-head-text",
                         Children =
                         [
-                            new Text("属性") { Class = (ClassValue)"modal-title" },
-                            new Text(missing ?? "无法读取此项目。") { Class = (ClassValue)"modal-message" },
+                            new Text(Awaf.Core.Loc.T("属性")) { Class = (ClassValue)"modal-title" },
+                            new Text(missing ?? Awaf.Core.Loc.T("无法读取此项目。")) { Class = (ClassValue)"modal-message" },
                         ],
                     },
                 ],
             });
-            children.Add(new Div { Class = (ClassValue)"modal-actions", Children = [Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")] });
+            children.Add(new Div { Class = (ClassValue)"modal-actions", Children = [Ui.Button("dialog-close", Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")] });
             return new Div { Class = (ClassValue)"modal-inner", Children = children };
         }
 
         string displayName = entry.DisplayName(true);
         string attributesText = BuildAttributes(path, entry.IsDirectory);
         var meta = new Div { Class = (ClassValue)"prop-grid" };
-        meta.Children.Add(PropRow("类型", entry.TypeName));
-        meta.Children.Add(PropRow("大小", entry.IsDirectory ? store.FolderSizePropertyText(entry.Path) : $"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）"));
-        meta.Children.Add(PropRow("修改时间", Formatting.FullDate(entry.Modified)));
-        meta.Children.Add(PropRow("创建时间", Formatting.FullDate(entry.Created)));
-        meta.Children.Add(PropRow("属性", attributesText));
-        meta.Children.Add(PropRow("位置", entry.Path, "wrap mono"));
-        if (!string.IsNullOrEmpty(entry.LinkTarget)) meta.Children.Add(PropRow("链接目标", entry.LinkTarget!, "wrap mono"));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("类型"), entry.TypeName));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("大小"), entry.IsDirectory ? store.FolderSizePropertyText(entry.Path) : Awaf.Core.Loc.T($"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）")));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("修改时间"), Formatting.FullDate(entry.Modified)));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("创建时间"), Formatting.FullDate(entry.Created)));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("属性"), attributesText));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("位置"), entry.Path, "wrap mono"));
+        if (!string.IsNullOrEmpty(entry.LinkTarget)) meta.Children.Add(PropRow(Awaf.Core.Loc.T("链接目标"), entry.LinkTarget!, "wrap mono"));
 
         children.Add(new Div
         {
@@ -334,7 +334,7 @@ public sealed class DialogOverlay : Component
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconButton("prop-copy-path", UiIcons.Copy, "复制完整路径", _ => store.CopyPathToClipboard(entry.Path), "icon-btn", size: "15px"),
+                Ui.IconButton("prop-copy-path", UiIcons.Copy, Awaf.Core.Loc.T("复制完整路径"), _ => store.CopyPathToClipboard(entry.Path), "icon-btn", size: "15px"),
             ],
         });
         children.Add(meta);
@@ -345,7 +345,7 @@ public sealed class DialogOverlay : Component
             var hashCard = new Div { Class = (ClassValue)"prop-hash" };
             hashCard.Children.Add(new Text("SHA-256") { Class = (ClassValue)"prop-hash-label" });
             if (hash is null || hash.Computing)
-                hashCard.Children.Add(new Text("正在计算文件哈希…") { Class = (ClassValue)"prop-hash-value muted" });
+                hashCard.Children.Add(new Text(Awaf.Core.Loc.T("正在计算文件哈希…")) { Class = (ClassValue)"prop-hash-value muted" });
             else if (!string.IsNullOrEmpty(hash.Error))
                 hashCard.Children.Add(new Text(hash.Error) { Class = (ClassValue)"prop-hash-value muted" });
             else
@@ -358,8 +358,8 @@ public sealed class DialogOverlay : Component
             Class = (ClassValue)"modal-actions",
             Children =
             [
-                Ui.Button("prop-reveal", "在文件资源管理器中显示", _ => { store.RevealInExplorer(entry.Path); store.CloseDialog(); }, "btn"),
-                Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
+                Ui.Button("prop-reveal", Awaf.Core.Loc.T("在文件资源管理器中显示"), _ => { store.RevealInExplorer(entry.Path); store.CloseDialog(); }, "btn"),
+                Ui.Button("dialog-close", Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
             ],
         });
         return new Div { Class = (ClassValue)"modal-inner", Children = children };
@@ -370,11 +370,11 @@ public sealed class DialogOverlay : Component
         var children = new NodeList();
         string displayName = entry.DisplayName(true);
         var meta = new Div { Class = (ClassValue)"prop-grid" };
-        meta.Children.Add(PropRow("类型", entry.TypeName));
-        meta.Children.Add(PropRow("大小", entry.IsDirectory ? "—（文件夹）" : $"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）"));
-        meta.Children.Add(PropRow("属性", "只读（归档内条目）"));
-        meta.Children.Add(PropRow("位置", entry.Path, "wrap mono"));
-        meta.Children.Add(PropRow("所属压缩包", archivePath, "wrap mono"));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("类型"), entry.TypeName));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("大小"), entry.IsDirectory ? Awaf.Core.Loc.T("—（文件夹）") : Awaf.Core.Loc.T($"{Formatting.Size(entry.Size)}（{entry.Size.ToString("N0", CultureInfo.InvariantCulture)} 字节）")));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("属性"), Awaf.Core.Loc.T("只读（归档内条目）")));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("位置"), entry.Path, "wrap mono"));
+        meta.Children.Add(PropRow(Awaf.Core.Loc.T("所属压缩包"), archivePath, "wrap mono"));
 
         children.Add(new Div
         {
@@ -388,18 +388,18 @@ public sealed class DialogOverlay : Component
                     Children =
                     [
                         new Text(displayName) { Class = (ClassValue)"modal-title prop-name" },
-                        new Text("归档内条目 · 只读") { Class = (ClassValue)"modal-message" },
+                        new Text(Awaf.Core.Loc.T("归档内条目 · 只读")) { Class = (ClassValue)"modal-message" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconButton("prop-copy-path", UiIcons.Copy, "复制完整路径", _ => store.CopyPathToClipboard(entry.Path), "icon-btn", size: "15px"),
+                Ui.IconButton("prop-copy-path", UiIcons.Copy, Awaf.Core.Loc.T("复制完整路径"), _ => store.CopyPathToClipboard(entry.Path), "icon-btn", size: "15px"),
             ],
         });
         children.Add(meta);
 
         var hashCard = new Div { Class = (ClassValue)"prop-hash" };
         hashCard.Children.Add(new Text("SHA-256") { Class = (ClassValue)"prop-hash-label" });
-        hashCard.Children.Add(new Text("归档内条目不计算文件哈希；解压或退出归档后可查看真实文件属性。") { Class = (ClassValue)"prop-hash-value muted" });
+        hashCard.Children.Add(new Text(Awaf.Core.Loc.T("归档内条目不计算文件哈希；解压或退出归档后可查看真实文件属性。")) { Class = (ClassValue)"prop-hash-value muted" });
         children.Add(hashCard);
 
         children.Add(new Div
@@ -407,7 +407,7 @@ public sealed class DialogOverlay : Component
             Class = (ClassValue)"modal-actions",
             Children =
             [
-                Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
+                Ui.Button("dialog-close", Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
             ],
         });
         return new Div { Class = (ClassValue)"modal-inner", Children = children };
@@ -419,15 +419,15 @@ public sealed class DialogOverlay : Component
         {
             var attrs = File.GetAttributes(path);
             var parts = new List<string>();
-            if (isDirectory) parts.Add("文件夹");
-            if ((attrs & FileAttributes.ReadOnly) != 0) parts.Add("只读");
-            if ((attrs & FileAttributes.Hidden) != 0) parts.Add("隐藏");
-            if ((attrs & FileAttributes.System) != 0) parts.Add("系统");
-            if ((attrs & FileAttributes.ReparsePoint) != 0) parts.Add("重解析点");
-            if ((attrs & FileAttributes.Archive) != 0 && !isDirectory) parts.Add("存档");
-            return parts.Count == 0 ? "普通" : string.Join("、", parts);
+            if (isDirectory) parts.Add(Awaf.Core.Loc.T("文件夹"));
+            if ((attrs & FileAttributes.ReadOnly) != 0) parts.Add(Awaf.Core.Loc.T("只读"));
+            if ((attrs & FileAttributes.Hidden) != 0) parts.Add(Awaf.Core.Loc.T("隐藏"));
+            if ((attrs & FileAttributes.System) != 0) parts.Add(Awaf.Core.Loc.T("系统"));
+            if ((attrs & FileAttributes.ReparsePoint) != 0) parts.Add(Awaf.Core.Loc.T("重解析点"));
+            if ((attrs & FileAttributes.Archive) != 0 && !isDirectory) parts.Add(Awaf.Core.Loc.T("存档"));
+            return parts.Count == 0 ? Awaf.Core.Loc.T("普通") : string.Join("、", parts);
         }
-        catch { return "未知"; }
+        catch { return Awaf.Core.Loc.T("未知"); }
     }
 
     static Node PropRow(string key, string value, string valueClass = "")
@@ -468,15 +468,15 @@ public sealed class DialogOverlay : Component
                             Class = (ClassValue)"update-head-line",
                             Children =
                             [
-                                new Text("软件更新") { Class = (ClassValue)"modal-title" },
-                                new Div { Class = (ClassValue)"update-ver-pill", Children = [new Text("当前 v" + AwafStore.CurrentVersionText)] },
+                                new Text(Awaf.Core.Loc.T("软件更新")) { Class = (ClassValue)"modal-title" },
+                                new Div { Class = (ClassValue)"update-ver-pill", Children = [new Text(Awaf.Core.Loc.T("当前 v") + AwafStore.CurrentVersionText)] },
                             ],
                         },
-                        new Text($"更新来源：GitHub Releases · {UpdateService.RepoOwner}/{UpdateService.RepoName}") { Class = (ClassValue)"update-sub" },
+                        new Text(Awaf.Core.Loc.T($"更新来源：GitHub Releases · {UpdateService.RepoOwner}/{UpdateService.RepoName}")) { Class = (ClassValue)"update-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconButton("dialog-x", UiIcons.Close, "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
+                Ui.IconButton("dialog-x", UiIcons.Close, Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
             ],
         };
         children.Add(head);
@@ -485,38 +485,38 @@ public sealed class DialogOverlay : Component
         {
             case UpdatePhase.Checking:
             case UpdatePhase.Idle:
-                children.Add(UpdateStatus("is-loading", UiIcons.Refresh, "正在检查更新…", "正在向 GitHub Releases 查询最新稳定版本，请稍候。"));
+                children.Add(UpdateStatus("is-loading", UiIcons.Refresh, Awaf.Core.Loc.T("正在检查更新…"), Awaf.Core.Loc.T("正在向 GitHub Releases 查询最新稳定版本，请稍候。")));
                 children.Add(UpdateActions(
-                    Ui.Button("update-close", "取消", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn")));
+                    Ui.Button("update-close", Awaf.Core.Loc.T("取消"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn")));
                 break;
 
             case UpdatePhase.UpToDate:
-                children.Add(UpdateStatus("is-ok", UiIcons.CheckCircle, $"已是最新版本 v{AwafStore.CurrentVersionText}", "当前安装的 Awaf 已是最新稳定版。") );
-                children.Add(UpdateFooter($"{UpdateService.RepoOwner}/{UpdateService.RepoName} · 发布于 {FormatPublished(release)}"));
+                children.Add(UpdateStatus("is-ok", UiIcons.CheckCircle, Awaf.Core.Loc.T($"已是最新版本 v{AwafStore.CurrentVersionText}"), Awaf.Core.Loc.T("当前安装的 Awaf 已是最新稳定版。")) );
+                children.Add(UpdateFooter(Awaf.Core.Loc.T($"{UpdateService.RepoOwner}/{UpdateService.RepoName} · 发布于 {FormatPublished(release)}")));
                 children.Add(UpdateActions(
-                    Ui.IconTextButton("update-check", UiIcons.Refresh, "重新检查", __ => _ = store.CheckForUpdatesAsync(true), "btn", iconSize: "14px"),
-                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
-                    Ui.IconTextButton("update-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
-                    Ui.Button("update-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")));
+                    Ui.IconTextButton("update-check", UiIcons.Refresh, Awaf.Core.Loc.T("重新检查"), __ => _ = store.CheckForUpdatesAsync(true), "btn", iconSize: "14px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, Awaf.Core.Loc.T("打开发布页面"), _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
+                    Ui.IconTextButton("update-open-pages", UiIcons.Globe, Awaf.Core.Loc.T("GitHub 主页"), _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
+                    Ui.Button("update-close", Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")));
                 break;
 
             case UpdatePhase.Available when release is not null:
             {
                 children.Add(UpdateReleaseCard(release, snap, showNotes: true));
-                children.Add(UpdateStatus("", UiIcons.Sparkles, $"发现新版本 v{release.VersionText}",
+                children.Add(UpdateStatus("", UiIcons.Sparkles, Awaf.Core.Loc.T($"发现新版本 v{release.VersionText}"),
                     canSelfUpdate
-                        ? "下载后会校验 SHA-256，校验通过即可一键重启并安装；不会覆盖用户设置。"
-                        : "当前为开发/非便携运行方式：下载后需手动运行新文件，或使用安装版 / 便携版以启用一键自动更新。"));
+                        ? Awaf.Core.Loc.T("下载后会校验 SHA-256，校验通过即可一键重启并安装；不会覆盖用户设置。")
+                        : Awaf.Core.Loc.T("当前为开发/非便携运行方式：下载后需手动运行新文件，或使用安装版 / 便携版以启用一键自动更新。")));
                 children.Add(UpdateFooter(null));
                 var actions = new NodeList
                 {
                     Ui.IconTextButton("update-download", UiIcons.Download,
-                        release.PortableAsset is null ? "该版本无便携包" : $"下载并安装 v{release.VersionText}",
+                        release.PortableAsset is null ? Awaf.Core.Loc.T("该版本无便携包") : Awaf.Core.Loc.T($"下载并安装 v{release.VersionText}"),
                         __ => _ = store.StartUpdateDownloadAsync(), "btn primary", disabled: release.PortableAsset is null, iconSize: "14px"),
-                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
-                    Ui.IconTextButton("update-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
-                    Ui.Button("update-skip", skipped ? "恢复版本提示" : "跳过此版本", _ => store.ToggleSkipUpdateVersion(release), "btn"),
-                    Ui.Button("update-close", "稍后", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, Awaf.Core.Loc.T("打开发布页面"), _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
+                    Ui.IconTextButton("update-open-pages", UiIcons.Globe, Awaf.Core.Loc.T("GitHub 主页"), _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
+                    Ui.Button("update-skip", skipped ? Awaf.Core.Loc.T("恢复版本提示") : Awaf.Core.Loc.T("跳过此版本"), _ => store.ToggleSkipUpdateVersion(release), "btn"),
+                    Ui.Button("update-close", Awaf.Core.Loc.T("稍后"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn"),
                 };
                 children.Add(UpdateActions(actions));
                 break;
@@ -536,10 +536,10 @@ public sealed class DialogOverlay : Component
                             Class = (ClassValue)"update-status-text",
                             Children =
                             [
-                                new Text($"正在下载 v{release.VersionText} · Awaf.exe") { Class = (ClassValue)"update-status-title" },
+                                new Text(Awaf.Core.Loc.T($"正在下载 v{release.VersionText} · Awaf.exe")) { Class = (ClassValue)"update-status-title" },
                                 new Text(snap.BytesTotal > 0
                                     ? $"{percent}% · {Formatting.Size(snap.BytesReceived)} / {Formatting.Size(snap.BytesTotal)}"
-                                    : $"{Formatting.Size(snap.BytesReceived)} 已下载") { Class = (ClassValue)"update-status-sub" },
+                                    : Awaf.Core.Loc.T($"{Formatting.Size(snap.BytesReceived)} 已下载")) { Class = (ClassValue)"update-status-sub" },
                             ],
                         },
                         new Text($"{percent}%") { Class = (ClassValue)"update-percent" },
@@ -551,55 +551,55 @@ public sealed class DialogOverlay : Component
                     Class = (ClassValue)"update-progress-track",
                     Children = [new Div { Class = (ClassValue)"update-progress-fill", Style = $"width:{Math.Clamp(percent, 1, 100)}%;" }],
                 });
-                children.Add(new Text($"下载位置：{store.Update.Peek().Latest?.PortableAsset?.Name ?? "Awaf.exe"} · 完成后自动校验 SHA-256；关闭窗口不会中断下载。") { Class = (ClassValue)"update-hint" });
+                children.Add(new Text(Awaf.Core.Loc.T($"下载位置：{store.Update.Peek().Latest?.PortableAsset?.Name ?? "Awaf.exe"} · 完成后自动校验 SHA-256；关闭窗口不会中断下载。")) { Class = (ClassValue)"update-hint" });
                 children.Add(UpdateFooter(null));
                 children.Add(UpdateActions(
-                    Ui.IconTextButton("update-cancel", UiIcons.Close, "取消下载", _ => store.CancelUpdateDownload(), "btn", iconSize: "13px"),
-                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "在 GitHub 查看", _ => store.OpenUpdateReleasePage(release), "btn ghost", iconSize: "13px")));
+                    Ui.IconTextButton("update-cancel", UiIcons.Close, Awaf.Core.Loc.T("取消下载"), _ => store.CancelUpdateDownload(), "btn", iconSize: "13px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, Awaf.Core.Loc.T("在 GitHub 查看"), _ => store.OpenUpdateReleasePage(release), "btn ghost", iconSize: "13px")));
                 break;
             }
 
             case UpdatePhase.Ready when release is not null:
             {
-                children.Add(UpdateStatus("is-ok", UiIcons.Shield, $"v{release.VersionText} 已下载并通过 SHA-256 校验",
-                    snap.DownloadPath is { Length: > 0 } dl ? "更新包已保存到本机更新目录。重启后将替换当前程序，若新版本无法保持运行会自动回滚。" : "更新包已准备好。"));
+                children.Add(UpdateStatus("is-ok", UiIcons.Shield, Awaf.Core.Loc.T($"v{release.VersionText} 已下载并通过 SHA-256 校验"),
+                    snap.DownloadPath is { Length: > 0 } dl ? Awaf.Core.Loc.T("更新包已保存到本机更新目录。重启后将替换当前程序，若新版本无法保持运行会自动回滚。") : Awaf.Core.Loc.T("更新包已准备好。")));
                 if (snap.DownloadPath is { Length: > 0 } path)
                     children.Add(new Div
                     {
                         Class = (ClassValue)"update-path-box",
                         Children =
                         [
-                            new Text("更新包") { Class = (ClassValue)"update-path-label" },
+                            new Text(Awaf.Core.Loc.T("更新包")) { Class = (ClassValue)"update-path-label" },
                             new Text(path) { Class = (ClassValue)"update-path-value" },
                             snap.ExpectedSha256 is { Length: 64 } sha ? new Text("SHA-256  " + sha) { Class = (ClassValue)"update-path-hash" } : null,
                         ],
                     });
                 if (!canSelfUpdate)
-                    children.Add(new Text("当前为开发/非便携运行方式，应用内替换已禁用；请手动运行上面路径中的新版本，或使用发布版便携 / 安装包。") { Class = (ClassValue)"update-warn" });
+                    children.Add(new Text(Awaf.Core.Loc.T("当前为开发/非便携运行方式，应用内替换已禁用；请手动运行上面路径中的新版本，或使用发布版便携 / 安装包。")) { Class = (ClassValue)"update-warn" });
                 children.Add(UpdateFooter(null));
                 children.Add(UpdateActions(
-                    Ui.IconTextButton("update-install", UiIcons.Refresh, "立即重启并安装", _ => store.InstallUpdateAndRestart(), "btn primary", disabled: !canSelfUpdate, iconSize: "14px"),
-                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
-                    Ui.Button("update-close", "稍后", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn")));
+                    Ui.IconTextButton("update-install", UiIcons.Refresh, Awaf.Core.Loc.T("立即重启并安装"), _ => store.InstallUpdateAndRestart(), "btn primary", disabled: !canSelfUpdate, iconSize: "14px"),
+                    Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, Awaf.Core.Loc.T("打开发布页面"), _ => store.OpenUpdateReleasePage(release), "btn", iconSize: "14px"),
+                    Ui.Button("update-close", Awaf.Core.Loc.T("稍后"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn")));
                 break;
             }
 
             default:
             {
-                string error = string.IsNullOrWhiteSpace(snap.Error) ? (string.IsNullOrWhiteSpace(snap.Message) ? "更新未完成。" : snap.Message) : snap.Error!;
-                children.Add(UpdateStatus("is-error", UiIcons.AlertCircle, "更新未完成", error));
+                string error = string.IsNullOrWhiteSpace(snap.Error) ? (string.IsNullOrWhiteSpace(snap.Message) ? Awaf.Core.Loc.T("更新未完成。") : snap.Message) : snap.Error!;
+                children.Add(UpdateStatus("is-error", UiIcons.AlertCircle, Awaf.Core.Loc.T("更新未完成"), error));
                 var newerRelease = release is not null && UpdateService.IsNewer(release, AwafStore.CurrentAppVersion) ? release : null;
                 if (newerRelease is not null)
                     children.Add(UpdateReleaseCard(newerRelease, snap, showNotes: false));
                 children.Add(UpdateFooter(null));
                 var actions = new NodeList();
                 if (newerRelease?.PortableAsset is not null)
-                    actions.Add(Ui.IconTextButton("update-download", UiIcons.Download, "重试下载", __ => _ = store.StartUpdateDownloadAsync(), "btn primary", iconSize: "14px"));
+                    actions.Add(Ui.IconTextButton("update-download", UiIcons.Download, Awaf.Core.Loc.T("重试下载"), __ => _ = store.StartUpdateDownloadAsync(), "btn primary", iconSize: "14px"));
                 else
-                    actions.Add(Ui.IconTextButton("update-check", UiIcons.Refresh, "重新检查", __ => _ = store.CheckForUpdatesAsync(true), "btn primary", iconSize: "14px"));
-                actions.Add(Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, "打开发布页面", _ => store.OpenUpdateReleasePage(newerRelease ?? release), "btn", iconSize: "14px"));
-                actions.Add(Ui.IconTextButton("update-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"));
-                actions.Add(Ui.Button("update-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn"));
+                    actions.Add(Ui.IconTextButton("update-check", UiIcons.Refresh, Awaf.Core.Loc.T("重新检查"), __ => _ = store.CheckForUpdatesAsync(true), "btn primary", iconSize: "14px"));
+                actions.Add(Ui.IconTextButton("update-open-release", UiIcons.ExternalLink, Awaf.Core.Loc.T("打开发布页面"), _ => store.OpenUpdateReleasePage(newerRelease ?? release), "btn", iconSize: "14px"));
+                actions.Add(Ui.IconTextButton("update-open-pages", UiIcons.Globe, Awaf.Core.Loc.T("GitHub 主页"), _ => store.OpenGitHubPage(), "btn", iconSize: "14px"));
+                actions.Add(Ui.Button("update-close", Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn"));
                 children.Add(UpdateActions(actions));
                 break;
             }
@@ -611,7 +611,7 @@ public sealed class DialogOverlay : Component
     static string FormatPublished(ReleaseInfo? release)
     {
         if (release is null || !DateTimeOffset.TryParse(release.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
-            return "未知";
+            return Awaf.Core.Loc.T("未知");
         return when.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
@@ -655,20 +655,20 @@ public sealed class DialogOverlay : Component
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text("发布于 " + FormatPublished(release)) { Class = (ClassValue)"update-release-date" },
+                new Text(Awaf.Core.Loc.T("发布于 ") + FormatPublished(release)) { Class = (ClassValue)"update-release-date" },
             ],
         };
         card.Children.Add(top);
         var meta = new List<string>();
         if (release.PortableAsset is { } asset && asset.Size > 0) meta.Add($"Awaf.exe {Formatting.Size(asset.Size)}");
-        meta.Add("SHA-256 校验");
+        meta.Add(Awaf.Core.Loc.T("SHA-256 校验"));
         meta.Add("GitHub Releases");
         var chips = new Div { Class = (ClassValue)"update-release-chips" };
         foreach (string m in meta) chips.Children.Add(new Div { Class = (ClassValue)"update-chip", Children = [new Text(m)] });
         card.Children.Add(chips);
         if (showNotes)
         {
-            string notes = string.IsNullOrWhiteSpace(release.Body) ? "该版本没有附带更新说明。" : release.Body.Trim();
+            string notes = string.IsNullOrWhiteSpace(release.Body) ? Awaf.Core.Loc.T("该版本没有附带更新说明。") : release.Body.Trim();
             card.Children.Add(new Div
             {
                 Class = (ClassValue)"update-notes",
@@ -686,7 +686,7 @@ public sealed class DialogOverlay : Component
             Children =
             [
                 Ui.Glyph(UiIcons.Shield, "13px", "update-foot-icon"),
-                new Text((string.IsNullOrEmpty(leftNote) ? "" : leftNote + " · ") + "更新包仅从 GitHub Releases 经 HTTPS 下载，应用前校验 SHA-256；不会上传任何本机数据。") { Class = (ClassValue)"update-foot-text" },
+                new Text((string.IsNullOrEmpty(leftNote) ? "" : leftNote + " · ") + Awaf.Core.Loc.T("更新包仅从 GitHub Releases 经 HTTPS 下载，应用前校验 SHA-256；不会上传任何本机数据。")) { Class = (ClassValue)"update-foot-text" },
             ],
         };
     }
@@ -705,7 +705,7 @@ public sealed class DialogOverlay : Component
         _ = store.KeymapVersion.Value;
         var list = new Div { Id = "shortcut-list", Class = (ClassValue)"shortcut-list" };
         list.Attributes["role"] = "list";
-        list.Attributes["aria-label"] = "快捷键列表";
+        list.Attributes["aria-label"] = Awaf.Core.Loc.T("快捷键列表");
         foreach (var item in store.GetShortcutList())
         {
             var row = new Div
@@ -741,14 +741,14 @@ public sealed class DialogOverlay : Component
                             ],
                         },
                         new Div { Class = (ClassValue)"flex-spacer" },
-                        Ui.IconButton("dialog-x", UiIcons.Close, "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
+                        Ui.IconButton("dialog-x", UiIcons.Close, Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
                     ],
                 },
                 list,
                 new Div
                 {
                     Class = (ClassValue)"modal-actions",
-                    Children = [Ui.Button("dialog-close", "知道了", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")],
+                    Children = [Ui.Button("dialog-close", Awaf.Core.Loc.T("知道了"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary")],
                 },
             },
         };
@@ -763,12 +763,12 @@ public sealed class DialogOverlay : Component
         var features = new Div { Class = (ClassValue)"about-features" };
         foreach (var (icon, title, text) in new (AwAUI.Svg.SvgDocument, string, string)[]
         {
-            (UiIcons.Zap, "Everything 级索引、全文内容搜索与 MCP", "Ctrl+Shift+S 文件名 / 内容双模式，有界全文搜索带行号与片段、智能筛选与保存预设；扁平缓存索引 3–8× 提速；只读 MCP / CLI 7 工具。"),
-            (UiIcons.Eye, "Markdown、PDF / Office、嵌套归档与 Quick Look", "PDF 元数据卡片与 DOCX/XLSX/PPTX 摘要 / 文本预览；归档内只读浏览、嵌套归档链与系统 bsdtar 7z/RAR 浏览；Quick Look 查找定位。"),
-            (UiIcons.Layers, "六套主题、虚拟滚动、拖放与标签页", "极简 + 自定义背景图；Details / List 万级目录虚拟滚动；拖拽文件到文件夹移动 / 复制与侧边栏标签页拖拽排序；聚合目录、历史重做与访问性语义。"),
-            (UiIcons.Shield, "Windows Shell、回收站与托盘", "真实 Shell 图标、回收站虚拟视图（还原 / 永久删除 / 清空）、系统托盘菜单、单实例路径转发、窗口位置恢复与可重映射快捷键。"),
-            (UiIcons.Download, "自动更新与 GitHub 引导", "启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。"),
-            (UiIcons.Github, "本机只读 MCP / CLI 与开源协作", "--cli 查询列表 / 搜索 / 信息 / 文本 / 归档；--mcp stdio JSON-RPC 只读工具默认关闭、不监听端口、不修改文件；GitHub 发布与 Issue 一键打开。"),
+            (UiIcons.Zap, Awaf.Core.Loc.T("Everything 级索引、全文内容搜索与 MCP"), Awaf.Core.Loc.T("Ctrl+Shift+S 文件名 / 内容双模式，有界全文搜索带行号与片段、智能筛选与保存预设；扁平缓存索引 3–8× 提速；只读 MCP / CLI 7 工具。")),
+            (UiIcons.Eye, Awaf.Core.Loc.T("Markdown、PDF / Office、嵌套归档与 Quick Look"), Awaf.Core.Loc.T("PDF 元数据卡片与 DOCX/XLSX/PPTX 摘要 / 文本预览；归档内只读浏览、嵌套归档链与系统 bsdtar 7z/RAR 浏览；Quick Look 查找定位。")),
+            (UiIcons.Layers, Awaf.Core.Loc.T("六套主题、虚拟滚动、拖放与标签页"), Awaf.Core.Loc.T("极简 + 自定义背景图；Details / List 万级目录虚拟滚动；拖拽文件到文件夹移动 / 复制与侧边栏标签页拖拽排序；聚合目录、历史重做与访问性语义。")),
+            (UiIcons.Shield, Awaf.Core.Loc.T("Windows Shell、回收站与托盘"), Awaf.Core.Loc.T("真实 Shell 图标、回收站虚拟视图（还原 / 永久删除 / 清空）、系统托盘菜单、单实例路径转发、窗口位置恢复与可重映射快捷键。")),
+            (UiIcons.Download, Awaf.Core.Loc.T("自动更新与 GitHub 引导"), Awaf.Core.Loc.T("启动时查询 GitHub Releases；HTTPS 下载 + SHA-256 校验后一键重启安装，新版本启动失败会自动回滚。")),
+            (UiIcons.Github, Awaf.Core.Loc.T("本机只读 MCP / CLI 与开源协作"), Awaf.Core.Loc.T("--cli 查询列表 / 搜索 / 信息 / 文本 / 归档；--mcp stdio JSON-RPC 只读工具默认关闭、不监听端口、不修改文件；GitHub 发布与 Issue 一键打开。")),
         })
         {
             features.Children.Add(new Div
@@ -800,7 +800,7 @@ public sealed class DialogOverlay : Component
                     Class = (ClassValue)"about-hero",
                     Children =
                     [
-                        new Image { Source = AppIcon.Source, Width = 76, Height = 76, Alt = "Awaf 图标", Class = (ClassValue)"about-logo" },
+                        new Image { Source = AppIcon.Source, Width = 76, Height = 76, Alt = Awaf.Core.Loc.T("Awaf 图标"), Class = (ClassValue)"about-logo" },
                         new Div
                         {
                             Class = (ClassValue)"about-hero-text",
@@ -816,26 +816,26 @@ public sealed class DialogOverlay : Component
                                     ],
                                 },
                                 new Text("Orbit through your files.") { Class = (ClassValue)"about-tagline" },
-                                new Text("用 C# 与 AwAUI 打造的原生 Windows 文件资源管理器。") { Class = (ClassValue)"about-sub" },
+                                new Text(Awaf.Core.Loc.T("用 C# 与 AwAUI 打造的原生 Windows 文件资源管理器。")) { Class = (ClassValue)"about-sub" },
                             ],
                         },
                         new Div { Class = (ClassValue)"flex-spacer" },
-                        Ui.IconButton("dialog-x", UiIcons.Close, "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
+                        Ui.IconButton("dialog-x", UiIcons.Close, Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "icon-btn", size: "15px"),
                     ],
                 },
                 chips,
                 features,
-                new Text("Awaf 是独立项目：参考 Arke 的公开产品形态与 Awam 的 AwAUI 工程实践实现，不包含二者的源码、图标或媒体资源。图标来自项目自定义的“未来玻璃感轨道文件夹”素材。") { Class = (ClassValue)"about-note" },
+                new Text(Awaf.Core.Loc.T("Awaf 是独立项目：参考 Arke 的公开产品形态与 Awam 的 AwAUI 工程实践实现，不包含二者的源码、图标或媒体资源。图标来自项目自定义的“未来玻璃感轨道文件夹”素材。")) { Class = (ClassValue)"about-note" },
                 new Div
                 {
                     Class = (ClassValue)"modal-actions",
                     Children =
                     [
-                        Ui.IconTextButton("about-check-update", UiIcons.Download, "检查更新", _ => store.OpenUpdateDialog(), "btn", iconSize: "14px"),
-                        Ui.IconTextButton("about-github", UiIcons.Github, "GitHub 仓库", _ => store.OpenGitHubRepository(), "btn", iconSize: "14px"),
-                        Ui.IconTextButton("about-pages", UiIcons.Globe, "项目主页", _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
-                        Ui.IconTextButton("about-shortcuts", UiIcons.Keyboard, "键盘快捷键", _ => { store.Dialog.Value = new DialogState(DialogKind.Shortcuts, "键盘快捷键", "所有常用操作都可以脱离鼠标完成。"); }, "btn", iconSize: "14px"),
-                        Ui.Button("dialog-close", "关闭", _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
+                        Ui.IconTextButton("about-check-update", UiIcons.Download, Awaf.Core.Loc.T("检查更新"), _ => store.OpenUpdateDialog(), "btn", iconSize: "14px"),
+                        Ui.IconTextButton("about-github", UiIcons.Github, Awaf.Core.Loc.T("GitHub 仓库"), _ => store.OpenGitHubRepository(), "btn", iconSize: "14px"),
+                        Ui.IconTextButton("about-pages", UiIcons.Globe, Awaf.Core.Loc.T("项目主页"), _ => store.OpenGitHubPage(), "btn", iconSize: "14px"),
+                        Ui.IconTextButton("about-shortcuts", UiIcons.Keyboard, Awaf.Core.Loc.T("键盘快捷键"), _ => { store.Dialog.Value = new DialogState(DialogKind.Shortcuts, Awaf.Core.Loc.T("键盘快捷键"), Awaf.Core.Loc.T("所有常用操作都可以脱离鼠标完成。")); }, "btn", iconSize: "14px"),
+                        Ui.Button("dialog-close", Awaf.Core.Loc.T("关闭"), _ => { store.CloseDialog(); store.FocusListSoon(); }, "btn primary"),
                     ],
                 },
             },
@@ -852,14 +852,14 @@ public sealed partial class SettingsOverlay : Component
 
     sealed record SettingsCategoryDef(string Id, string Label, string Tag, string Description, SvgDocument Icon);
 
-    static readonly SettingsCategoryDef[] SettingsCategories =
+    static SettingsCategoryDef[] SettingsCategories =>
     [
-        new("appearance", "外观与主题", "APPEARANCE", "主题预设、强调色、透明度、密度与背景图", UiIcons.Palette),
-        new("browsing", "浏览与预览", "BROWSING", "默认视图、显示选项、图标、预览窗格与双窗格", UiIcons.Mouse),
-        new("window", "窗口与系统", "WINDOW & SYSTEM", "托盘行为、聚合目录、右键菜单与默认文件管理器", UiIcons.Laptop),
-        new("ai", "AI 与 MCP", "AI & MCP", "AI 工具接入、MCP 权限、审批队列与 Broker 状态", UiIcons.Sparkles),
-        new("index", "索引与诊断", "INDEX", "USN/MFT 引擎、索引统计、搜索回退与性能诊断", UiIcons.Cpu),
-        new("shortcuts", "快捷键与关于", "SHORTCUTS & ABOUT", "快捷键映射、更新渠道、版本与关于 Awaf", UiIcons.Keyboard),
+        new("appearance", Awaf.Core.Loc.T("外观与主题"), "APPEARANCE", Awaf.Core.Loc.T("主题预设、强调色、透明度、密度与背景图"), UiIcons.Palette),
+        new("browsing", Awaf.Core.Loc.T("浏览与预览"), "BROWSING", Awaf.Core.Loc.T("默认视图、显示选项、图标、预览窗格与双窗格"), UiIcons.Mouse),
+        new("window", Awaf.Core.Loc.T("窗口与系统"), "WINDOW & SYSTEM", Awaf.Core.Loc.T("托盘行为、聚合目录、右键菜单与默认文件管理器"), UiIcons.Laptop),
+        new("ai", Awaf.Core.Loc.T("AI 与 MCP"), "AI & MCP", Awaf.Core.Loc.T("AI 工具接入、MCP 权限、审批队列与 Broker 状态"), UiIcons.Sparkles),
+        new("index", Awaf.Core.Loc.T("索引与诊断"), "INDEX", Awaf.Core.Loc.T("USN/MFT 引擎、索引统计、搜索回退与性能诊断"), UiIcons.Cpu),
+        new("shortcuts", Awaf.Core.Loc.T("快捷键与关于"), "SHORTCUTS & ABOUT", Awaf.Core.Loc.T("快捷键映射、更新渠道、版本与关于 Awaf"), UiIcons.Keyboard),
     ];
 
     static bool SettingsMatches(params string?[] texts)
@@ -888,6 +888,8 @@ public sealed partial class SettingsOverlay : Component
         if (!store.SettingsOpen.Value) return new Div();
         _ = store.SettingsQuery.Value;
         _ = store.SettingsCategory.Value;
+        _ = store.Language.Value;
+        _ = store.UiLanguageSetting.Value;
         string settingsFilter = (store.SettingsQuery.Value ?? "").Trim();
         string activeCategory = AwafStore.NormalizeSettingsCategory(store.SettingsCategory.Value);
         s_settingsFilter = settingsFilter;
@@ -928,7 +930,7 @@ public sealed partial class SettingsOverlay : Component
         var accentInfo = ThemeRuntime.AccentInfo(store.Accent.Value);
         var presetInfo = ThemeRuntime.PresetInfo(presetId);
         bool solid = store.SolidMode.Value;
-        string previewState = solid ? "纯色模式 · 无毛玻璃" : $"玻璃 {glassPercent}%";
+        string previewState = solid ? Awaf.Core.Loc.T("纯色模式 · 无毛玻璃") : Awaf.Core.Loc.T($"玻璃 {glassPercent}%");
         string previewChipText = solid ? "SOLID" : hasCustomAccent ? "CUSTOM" : presetInfo.Subtitle;
 
         var body = new Div
@@ -954,8 +956,8 @@ public sealed partial class SettingsOverlay : Component
                 Class = (ClassValue)"theme-preview-text",
                 Children =
                 [
-                    new Text("主题预览") { Class = (ClassValue)"theme-preview-title" },
-                    new Text($"{presetInfo.Label} · {(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label)} · {previewState} · {(density == "compact" ? "紧凑" : "舒适")}")
+                    new Text(Awaf.Core.Loc.T("主题预览")) { Class = (ClassValue)"theme-preview-title" },
+                    new Text($"{presetInfo.Label} · {(hasCustomAccent ? Awaf.Core.Loc.T("自定义 ") + customHex : Awaf.Core.Loc.T("预设 ") + accentInfo.Label)} · {previewState} · {(density == "compact" ? Awaf.Core.Loc.T("紧凑") : Awaf.Core.Loc.T("舒适"))}")
                         { Class = (ClassValue)"theme-preview-sub" },
                 ],
             },
@@ -967,11 +969,11 @@ public sealed partial class SettingsOverlay : Component
                 Id = "theme-preview-backdrop",
                 Class = (ClassValue)"theme-preview-backdrop",
                 Source = previewBackdrop,
-                Alt = "背景图预览",
+        Alt = Awaf.Core.Loc.T("背景图预览"),
             });
         }
         previewChildren.Add(new Div { Class = (ClassValue)"theme-preview-chip", Children = [new Text(previewChipText)] });
-        previewChildren.Add(Ui.Button("theme-reset", "重置", _ => store.ResetAppearance(), "btn sm theme-reset-btn", tooltip: "重置主题工作室设置（含背景图）"));
+        previewChildren.Add(Ui.Button("theme-reset", Awaf.Core.Loc.T("重置"), _ => store.ResetAppearance(), "btn sm theme-reset-btn", tooltip: Awaf.Core.Loc.T("重置主题工作室设置（含背景图）")));
         var preview = new Div
         {
             Id = "theme-preview",
@@ -998,8 +1000,8 @@ public sealed partial class SettingsOverlay : Component
                             Class = (ClassValue)"solid-mode-text",
                             Children =
                             [
-                                new Text("纯色模式 · SOLID") { Class = (ClassValue)"solid-mode-title" },
-                                new Text("经典系统文件管理器风格：纯色不透明表面、无毛玻璃 / 渐变 / 阴影，简洁自然") { Class = (ClassValue)"solid-mode-desc" },
+                                new Text(Awaf.Core.Loc.T("纯色模式 · SOLID")) { Class = (ClassValue)"solid-mode-title" },
+                                new Text(Awaf.Core.Loc.T("经典系统文件管理器风格：纯色不透明表面、无毛玻璃 / 渐变 / 阴影，简洁自然")) { Class = (ClassValue)"solid-mode-desc" },
                             ],
                         },
                     ],
@@ -1013,8 +1015,8 @@ public sealed partial class SettingsOverlay : Component
         };
         solidCard.Attributes["role"] = "switch";
         solidCard.Attributes["aria-checked"] = solid ? "true" : "false";
-        solidCard.Attributes["aria-label"] = "纯色模式 · SOLID";
-        solidCard.Attributes["title"] = "切换纯色模式：经典系统文件管理器风格，纯色不透明、无毛玻璃 / 渐变 / 阴影";
+        solidCard.Attributes["aria-label"] = Awaf.Core.Loc.T("纯色模式 · SOLID");
+        solidCard.Attributes["title"] = Awaf.Core.Loc.T("切换纯色模式：经典系统文件管理器风格，纯色不透明、无毛玻璃 / 渐变 / 阴影");
         var solidRow = new Div
         {
             Id = "theme-solid-mode",
@@ -1024,8 +1026,8 @@ public sealed partial class SettingsOverlay : Component
 
         // Appearance: mode, presets, custom accent, glass opacity, density
         var themeSeg = new Div { Class = (ClassValue)"seg settings-seg" };
-        themeSeg.Children.Add(SegButton("set-theme-dark", UiIcons.Moon, "深色", !store.IsLight.Value, () => store.SetLight(false)));
-        themeSeg.Children.Add(SegButton("set-theme-light", UiIcons.Sun, "浅色", store.IsLight.Value, () => store.SetLight(true)));
+        themeSeg.Children.Add(SegButton("set-theme-dark", UiIcons.Moon, Awaf.Core.Loc.T("深色"), !store.IsLight.Value, () => store.SetLight(false)));
+        themeSeg.Children.Add(SegButton("set-theme-light", UiIcons.Sun, Awaf.Core.Loc.T("浅色"), store.IsLight.Value, () => store.SetLight(true)));
 
         var modeCell = new Div
         {
@@ -1037,8 +1039,8 @@ public sealed partial class SettingsOverlay : Component
                     Class = (ClassValue)"theme-block-head",
                     Children =
                     [
-                        new Text("主题模式") { Class = (ClassValue)"set-title" },
-                        new Text("深色 / 浅色") { Class = (ClassValue)"set-desc" },
+                        new Text(Awaf.Core.Loc.T("主题模式")) { Class = (ClassValue)"set-title" },
+                        new Text(Awaf.Core.Loc.T("深色 / 浅色")) { Class = (ClassValue)"set-desc" },
                     ],
                 },
                 new Div
@@ -1052,7 +1054,7 @@ public sealed partial class SettingsOverlay : Component
                             Class = (ClassValue)"theme-motion",
                             Children =
                             [
-                                new Text("减少动效") { Class = (ClassValue)"theme-mini-label" },
+                                new Text(Awaf.Core.Loc.T("减少动效")) { Class = (ClassValue)"theme-mini-label" },
                                 ReduceMotionSwitch(store),
                             ],
                         },
@@ -1079,8 +1081,8 @@ public sealed partial class SettingsOverlay : Component
                 ],
             };
             card.Attributes["aria-pressed"] = active ? "true" : "false";
-            card.Attributes["aria-label"] = "主题预设：" + preset.Label;
-            card.Attributes["title"] = "主题预设：" + preset.Label + " · " + preset.Subtitle;
+            card.Attributes["aria-label"] = Awaf.Core.Loc.T("主题预设：") + preset.Label;
+            card.Attributes["title"] = Awaf.Core.Loc.T("主题预设：") + preset.Label + " · " + preset.Subtitle;
             presetGrid.Children.Add(card);
         }
 
@@ -1097,10 +1099,10 @@ public sealed partial class SettingsOverlay : Component
                     Children =
                     [
                         new Div { Class = (ClassValue)"theme-accent-dot", Style = $"background-color:{currentAccentColor};" },
-                        new Text(hasCustomAccent ? "自定义 " + customHex : "预设 " + accentInfo.Label),
+                        new Text(hasCustomAccent ? Awaf.Core.Loc.T("自定义 ") + customHex : Awaf.Core.Loc.T("预设 ") + accentInfo.Label),
                     ],
                 },
-                new Text(hasCustomAccent ? "已覆盖预设强调色。" : "输入 #RRGGBB 覆盖预设色。") { Class = (ClassValue)"set-desc" },
+                new Text(hasCustomAccent ? Awaf.Core.Loc.T("已覆盖预设强调色。") : Awaf.Core.Loc.T("输入 #RRGGBB 覆盖预设色。")) { Class = (ClassValue)"set-desc" },
             ],
         };
         var customAccentInput = new Input
@@ -1117,8 +1119,8 @@ public sealed partial class SettingsOverlay : Component
             Class = (ClassValue)"theme-custom-actions",
             Children =
             [
-                Ui.Button("theme-accent-apply", "应用", _ => ApplyCustomAccent(store), "btn sm primary"),
-                Ui.Button("theme-accent-clear", "恢复预设", _ => store.ClearAccentCustom(), "btn sm"),
+                Ui.Button("theme-accent-apply", Awaf.Core.Loc.T("应用"), _ => ApplyCustomAccent(store), "btn sm primary"),
+                Ui.Button("theme-accent-clear", Awaf.Core.Loc.T("恢复预设"), _ => store.ClearAccentCustom(), "btn sm"),
             ],
         };
 
@@ -1138,8 +1140,8 @@ public sealed partial class SettingsOverlay : Component
                     new Text(accent.Label) { Class = (ClassValue)"accent-name" },
                 ],
             };
-            swatch.Attributes["title"] = "强调色：" + accent.Label;
-            swatch.Attributes["aria-label"] = "强调色：" + accent.Label;
+            swatch.Attributes["title"] = Awaf.Core.Loc.T("强调色：") + accent.Label;
+            swatch.Attributes["aria-label"] = Awaf.Core.Loc.T("强调色：") + accent.Label;
             accentRow.Children.Add(swatch);
         }
 
@@ -1148,14 +1150,14 @@ public sealed partial class SettingsOverlay : Component
         {
             int captured = percent;
             bool active = glassPercent == captured;
-            glassSeg.Children.Add(SegLabelButton("theme-glass-" + captured, captured + "%", active, () => store.SetGlassOpacity(captured / 100.0), $"玻璃不透明度 {captured}%"));
+            glassSeg.Children.Add(SegLabelButton("theme-glass-" + captured, captured + "%", active, () => store.SetGlassOpacity(captured / 100.0), Awaf.Core.Loc.T($"玻璃不透明度 {captured}%")));
         }
 
         var densitySeg = new Div { Class = (ClassValue)"theme-seg" };
-        densitySeg.Children.Add(SegLabelButton("theme-density-comfortable", "舒适", density == "comfortable", () => store.SetDensity("comfortable"), "界面密度：舒适"));
-        densitySeg.Children.Add(SegLabelButton("theme-density-compact", "紧凑", density == "compact", () => store.SetDensity("compact"), "界面密度：紧凑"));
+        densitySeg.Children.Add(SegLabelButton("theme-density-comfortable", Awaf.Core.Loc.T("舒适"), density == "comfortable", () => store.SetDensity("comfortable"), Awaf.Core.Loc.T("界面密度：舒适")));
+        densitySeg.Children.Add(SegLabelButton("theme-density-compact", Awaf.Core.Loc.T("紧凑"), density == "compact", () => store.SetDensity("compact"), Awaf.Core.Loc.T("界面密度：紧凑")));
 
-        appearanceNodes.Add(Section("主题工作室", "Theme Studio",
+        appearanceNodes.Add(Section(Awaf.Core.Loc.T("主题工作室"), "Theme Studio",
             new Div
             {
                 Class = (ClassValue)"theme-top-grid",
@@ -1171,8 +1173,8 @@ public sealed partial class SettingsOverlay : Component
                         Class = (ClassValue)"theme-block-head",
                         Children =
                         [
-                            new Text("主题预设") { Class = (ClassValue)"set-title" },
-                            new Text("切换背景、玻璃面板与边框色调") { Class = (ClassValue)"set-desc" },
+                            new Text(Awaf.Core.Loc.T("主题预设")) { Class = (ClassValue)"set-title" },
+                            new Text(Awaf.Core.Loc.T("切换背景、玻璃面板与边框色调")) { Class = (ClassValue)"set-desc" },
                         ],
                     },
                     presetGrid,
@@ -1193,8 +1195,8 @@ public sealed partial class SettingsOverlay : Component
                                 Class = (ClassValue)"theme-block-head",
                                 Children =
                                 [
-                                    new Text("自定义强调色") { Class = (ClassValue)"set-title" },
-                                    new Text("实时推导悬停/选中/描边色") { Class = (ClassValue)"set-desc" },
+                                    new Text(Awaf.Core.Loc.T("自定义强调色")) { Class = (ClassValue)"set-title" },
+                                    new Text(Awaf.Core.Loc.T("实时推导悬停/选中/描边色")) { Class = (ClassValue)"set-desc" },
                                 ],
                             },
                             new Div
@@ -1215,8 +1217,8 @@ public sealed partial class SettingsOverlay : Component
                                 Class = (ClassValue)"theme-block-head",
                                 Children =
                                 [
-                                    new Text("预设强调色") { Class = (ClassValue)"set-title" },
-                                    new Text("选择后退出自定义") { Class = (ClassValue)"set-desc" },
+                                    new Text(Awaf.Core.Loc.T("预设强调色")) { Class = (ClassValue)"set-title" },
+                                    new Text(Awaf.Core.Loc.T("选择后退出自定义")) { Class = (ClassValue)"set-desc" },
                                 ],
                             },
                             accentRow,
@@ -1239,8 +1241,8 @@ public sealed partial class SettingsOverlay : Component
                                 Class = (ClassValue)"theme-block-head",
                                 Children =
                                 [
-                                    new Text("玻璃不透明度") { Class = (ClassValue)"set-title" },
-                                    new Text($"当前 {glassPercent}%") { Class = (ClassValue)"set-desc" },
+                                    new Text(Awaf.Core.Loc.T("玻璃不透明度")) { Class = (ClassValue)"set-title" },
+                                    new Text(Awaf.Core.Loc.T($"当前 {glassPercent}%")) { Class = (ClassValue)"set-desc" },
                                 ],
                             },
                             glassSeg,
@@ -1256,8 +1258,8 @@ public sealed partial class SettingsOverlay : Component
                                 Class = (ClassValue)"theme-block-head",
                                 Children =
                                 [
-                                    new Text("界面密度") { Class = (ClassValue)"set-title" },
-                                    new Text(density == "compact" ? "紧凑" : "舒适") { Class = (ClassValue)"set-desc" },
+                                    new Text(Awaf.Core.Loc.T("界面密度")) { Class = (ClassValue)"set-title" },
+                                    new Text(density == "compact" ? Awaf.Core.Loc.T("紧凑") : Awaf.Core.Loc.T("舒适")) { Class = (ClassValue)"set-desc" },
                                 ],
                             },
                             densitySeg,
@@ -1267,67 +1269,12 @@ public sealed partial class SettingsOverlay : Component
             },
             BuildBackdropBlock(store)));
 
-        // Browsing
-        var viewSeg = new Div { Class = (ClassValue)"seg settings-seg settings-view-seg" };
-        viewSeg.Children.Add(SegButton("set-view-details", UiIcons.List, "详细信息", store.ViewMode.Value == ViewMode.Details, () => store.SetViewMode(ViewMode.Details)));
-        viewSeg.Children.Add(SegButton("set-view-icons", UiIcons.Grid, "图标", store.ViewMode.Value == ViewMode.Icons, () => store.SetViewMode(ViewMode.Icons)));
-        viewSeg.Children.Add(SegButton("set-view-list", UiIcons.PanelLeft, "列表", store.ViewMode.Value == ViewMode.List, () => store.SetViewMode(ViewMode.List)));
-        viewSeg.Children.Add(SegButton("set-view-photos", UiIcons.Image, "照片", store.ViewMode.Value == ViewMode.Photos, () => store.SetViewMode(ViewMode.Photos)));
-        viewSeg.Children.Add(SegButton("set-view-columns", UiIcons.Columns, "分栏", store.ViewMode.Value == ViewMode.Columns, () => store.SetViewMode(ViewMode.Columns)));
-        browsingNodes.Add(Section("浏览", "Browsing",
-            ToggleRow("set-hidden", "显示隐藏文件", "显示具有“隐藏”或“系统”属性的项目。", store.ShowHidden.Value, store.ToggleHidden),
-            ToggleRow("set-ext", "显示文件扩展名", "关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。", store.ShowExtensions.Value, store.ToggleShowExtensions),
-            ToggleRow("set-folders", "文件夹优先", "排序时始终把文件夹放在文件之前。", store.FoldersFirst.Value, store.ToggleFoldersFirst),
-            ToggleRow("set-single-click", "单击打开项目", "无需双击，单击即可打开文件夹与文件。", store.SingleClickOpen.Value, store.ToggleSingleClickOpen),
-            ToggleRow("set-folder-size", "计算文件夹大小", "在大小列、提示与属性中后台递归统计文件夹总大小；遇到大目录或网络驱动器导致 CPU 飙升时可关闭，关闭后文件夹大小显示为“—”。", store.ComputeFolderSizes.Value, store.ToggleComputeFolderSizes),
-            new Div { Class = (ClassValue)"set-row vertical", Children = [new Div { Class = (ClassValue)"set-text", Children = [new Text("默认视图") { Class = (ClassValue)"set-title" }, new Text("切换标签页或未记忆目录时使用的浏览方式。") { Class = (ClassValue)"set-desc" }] }, viewSeg] },
-            Row("文件夹视图记忆", store.FolderViewCount == 0
-                    ? "已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。"
-                    : $"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。",
-                Ui.Button("settings-clear-folder-views", "清除记忆", _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0)),
-            BuildShellIconRow(store)));
-
-        // Window placement, tray and recent history cleanup
-        windowNodes.Add(FilterCustomSection(BuildWindowSection(store),
-            "窗口", "托盘", "关闭到托盘", "记住窗口", "最近记录", "Window", "Tray"));
-        windowNodes.Add(FilterCustomSection(BuildLibrarySection(store),
-            "聚合", "聚合库", "来源目录", "文档", "图片", "音乐", "视频", "下载", "Library"));
-        windowNodes.Add(FilterCustomSection(BuildShellIntegrationSection(store),
-            "系统集成", "Shell", "右键菜单", "默认文件管理器", "资源管理器", "注册"));
-        aiNodes.Add(FilterCustomSection(BuildAgentIntegrationSection(store),
-            "AI 集成", "MCP", "Claude", "Codex", "Cursor", "Gemini", "Skill", "Broker", "审批", "权限", "审计", "客户端"));
-        indexNodes.Add(FilterCustomSection(BuildIndexDiagnosticsSection(store),
-            "索引", "搜索诊断", "USN", "MFT", "扫描", "工作进程", "缓存", "极速", "常驻", "内存", "Index", "Diagnostics"));
-
-        // Remappable keyboard shortcuts
-        shortcutNodes.Add(FilterCustomSection(BuildShortcutsSection(store),
-            "快捷键", "键盘", "按键", "热键", "Shortcut", "Keymap"));
-
-        // Preview
-        browsingNodes.Add(Section("预览窗格", "Preview",
-            ToggleRow("set-preview", "显示预览窗格", "在文件列表右侧显示图片、文本与元数据预览。", store.ShowPreview.Value, store.TogglePreview)));
-
-        // Dual-pane / split view
-        browsingNodes.Add(Section("双窗格", "Dual Pane",
-            ToggleRow("set-dual-pane", "开启双窗格（左右分栏）", "在主区域并排显示两个文件窗格；右侧窗格拥有独立位置、历史、选择与预览，可用 Ctrl + \\ 快速切换。", store.DualPaneEnabled.Value, store.ToggleDualPane)));
-
-        // Updates & GitHub
-        string updateLine = updateSnap.Phase switch
-        {
-            UpdatePhase.Available => $"发现新版本 v{updateSnap.Latest?.VersionText}，可前往更新中心下载。",
-            UpdatePhase.Ready => $"v{updateSnap.Latest?.VersionText} 已下载并通过校验，等待重启安装。",
-            UpdatePhase.UpToDate => $"已是最新版本 v{AwafStore.CurrentVersionText}。",
-            UpdatePhase.Checking => "正在检查更新…",
-            UpdatePhase.Downloading => "正在后台下载更新…",
-            UpdatePhase.Failed => string.IsNullOrEmpty(updateSnap.Error) ? "上次检查未完成，可重试或打开发布页。" : updateSnap.Error!,
-            _ => $"当前版本 v{AwafStore.CurrentVersionText}；启动后自动查询 GitHub Releases，发现新版本会主动弹窗提示。",
-        };
-        var updateActions = new Div { Class = (ClassValue)"settings-update-actions" };
-        updateActions.Children.Add(Ui.IconTextButton("settings-check-update", UiIcons.Refresh, "检查更新", _ => store.OpenUpdateDialog(), "btn sm", iconSize: "13px"));
-        updateActions.Children.Add(Ui.IconTextButton("settings-open-releases", UiIcons.Github, "GitHub Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"));
-        updateActions.Children.Add(Ui.IconTextButton("settings-open-pages", UiIcons.Globe, "GitHub 主页", _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"));
-        shortcutNodes.Add(Section("软件更新与 GitHub", "Updates & GitHub",
-            ToggleRow("set-auto-update", "启动时自动检查更新", "启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本会主动弹窗，由你选择立即更新、稍后或跳过此版本，不会自动安装。", store.AutoCheckUpdates.Value, store.ToggleAutoCheckUpdates),
+        // Language
+        var languageSeg = new Div { Class = (ClassValue)"seg settings-seg" };
+        languageSeg.Children.Add(SegButton("set-lang-auto", UiIcons.Globe, Awaf.Core.Loc.T("跟随系统"), store.UiLanguageSetting.Value == "auto", () => store.SetUiLanguage("auto")));
+        languageSeg.Children.Add(SegButton("set-lang-zh", UiIcons.Globe, Awaf.Core.Loc.T("简体中文"), store.UiLanguageSetting.Value == "zh", () => store.SetUiLanguage("zh")));
+        languageSeg.Children.Add(SegButton("set-lang-en", UiIcons.Globe, "English", store.UiLanguageSetting.Value == "en", () => store.SetUiLanguage("en")));
+        appearanceNodes.Add(Section(Awaf.Core.Loc.T("语言"), "Language",
             new Div
             {
                 Class = (ClassValue)"set-row vertical",
@@ -1336,7 +1283,82 @@ public sealed partial class SettingsOverlay : Component
                     new Div
                     {
                         Class = (ClassValue)"set-text",
-                        Children = [new Text("版本与发布") { Class = (ClassValue)"set-title" }, new Text(updateLine) { Class = (ClassValue)"set-desc" }],
+                        Children = [new Text(Awaf.Core.Loc.T("界面语言")) { Class = (ClassValue)"set-title" }, new Text(Awaf.Core.Loc.T("默认跟随 Windows 显示语言，也可手动选择简体中文或 English。")) { Class = (ClassValue)"set-desc" }],
+                    },
+                    languageSeg,
+                ],
+            }));
+
+        // Browsing
+        var viewSeg = new Div { Class = (ClassValue)"seg settings-seg settings-view-seg" };
+        viewSeg.Children.Add(SegButton("set-view-details", UiIcons.List, Awaf.Core.Loc.T("详细信息"), store.ViewMode.Value == ViewMode.Details, () => store.SetViewMode(ViewMode.Details)));
+        viewSeg.Children.Add(SegButton("set-view-icons", UiIcons.Grid, Awaf.Core.Loc.T("图标"), store.ViewMode.Value == ViewMode.Icons, () => store.SetViewMode(ViewMode.Icons)));
+        viewSeg.Children.Add(SegButton("set-view-list", UiIcons.PanelLeft, Awaf.Core.Loc.T("列表"), store.ViewMode.Value == ViewMode.List, () => store.SetViewMode(ViewMode.List)));
+        viewSeg.Children.Add(SegButton("set-view-photos", UiIcons.Image, Awaf.Core.Loc.T("照片"), store.ViewMode.Value == ViewMode.Photos, () => store.SetViewMode(ViewMode.Photos)));
+        viewSeg.Children.Add(SegButton("set-view-columns", UiIcons.Columns, Awaf.Core.Loc.T("分栏"), store.ViewMode.Value == ViewMode.Columns, () => store.SetViewMode(ViewMode.Columns)));
+        browsingNodes.Add(Section(Awaf.Core.Loc.T("浏览"), "Browsing",
+            ToggleRow("set-hidden", Awaf.Core.Loc.T("显示隐藏文件"), Awaf.Core.Loc.T("显示具有“隐藏”或“系统”属性的项目。"), store.ShowHidden.Value, store.ToggleHidden),
+            ToggleRow("set-ext", Awaf.Core.Loc.T("显示文件扩展名"), Awaf.Core.Loc.T("关闭后，常规文件的扩展名会被隐藏；快捷方式始终显示完整名称。"), store.ShowExtensions.Value, store.ToggleShowExtensions),
+            ToggleRow("set-folders", Awaf.Core.Loc.T("文件夹优先"), Awaf.Core.Loc.T("排序时始终把文件夹放在文件之前。"), store.FoldersFirst.Value, store.ToggleFoldersFirst),
+            ToggleRow("set-single-click", Awaf.Core.Loc.T("单击打开项目"), Awaf.Core.Loc.T("无需双击，单击即可打开文件夹与文件。"), store.SingleClickOpen.Value, store.ToggleSingleClickOpen),
+            ToggleRow("set-folder-size", Awaf.Core.Loc.T("计算文件夹大小"), Awaf.Core.Loc.T("在大小列、提示与属性中后台递归统计文件夹总大小；遇到大目录或网络驱动器导致 CPU 飙升时可关闭，关闭后文件夹大小显示为“—”。"), store.ComputeFolderSizes.Value, store.ToggleComputeFolderSizes),
+            new Div { Class = (ClassValue)"set-row vertical", Children = [new Div { Class = (ClassValue)"set-text", Children = [new Text(Awaf.Core.Loc.T("默认视图")) { Class = (ClassValue)"set-title" }, new Text(Awaf.Core.Loc.T("切换标签页或未记忆目录时使用的浏览方式。")) { Class = (ClassValue)"set-desc" }] }, viewSeg] },
+            Row(Awaf.Core.Loc.T("文件夹视图记忆"), store.FolderViewCount == 0
+                    ? Awaf.Core.Loc.T("已按文件夹记住视图与排序；未单独设置的子文件夹继承最近上级。")
+                    : Awaf.Core.Loc.T($"已记住 {store.FolderViewCount} 个文件夹的视图与排序；未单独设置的子文件夹继承最近上级。"),
+                Ui.Button("settings-clear-folder-views", Awaf.Core.Loc.T("清除记忆"), _ => store.ClearFolderViews(), "btn sm", disabled: store.FolderViewCount == 0)),
+            BuildShellIconRow(store)));
+
+        // Window placement, tray and recent history cleanup
+        windowNodes.Add(FilterCustomSection(BuildWindowSection(store),
+            Awaf.Core.Loc.T("窗口"), Awaf.Core.Loc.T("托盘"), Awaf.Core.Loc.T("关闭到托盘"), Awaf.Core.Loc.T("记住窗口"), Awaf.Core.Loc.T("最近记录"), "Window", "Tray"));
+        windowNodes.Add(FilterCustomSection(BuildLibrarySection(store),
+            Awaf.Core.Loc.T("聚合"), Awaf.Core.Loc.T("聚合库"), Awaf.Core.Loc.T("来源目录"), Awaf.Core.Loc.T("文档"), Awaf.Core.Loc.T("图片"), Awaf.Core.Loc.T("音乐"), Awaf.Core.Loc.T("视频"), Awaf.Core.Loc.T("下载"), "Library"));
+        windowNodes.Add(FilterCustomSection(BuildShellIntegrationSection(store),
+            Awaf.Core.Loc.T("系统集成"), "Shell", Awaf.Core.Loc.T("右键菜单"), Awaf.Core.Loc.T("默认文件管理器"), Awaf.Core.Loc.T("资源管理器"), Awaf.Core.Loc.T("注册")));
+        aiNodes.Add(FilterCustomSection(BuildAgentIntegrationSection(store),
+            Awaf.Core.Loc.T("AI 集成"), "MCP", "Claude", "Codex", "Cursor", "Gemini", "Skill", "Broker", Awaf.Core.Loc.T("审批"), Awaf.Core.Loc.T("权限"), Awaf.Core.Loc.T("审计"), Awaf.Core.Loc.T("客户端")));
+        indexNodes.Add(FilterCustomSection(BuildIndexDiagnosticsSection(store),
+            Awaf.Core.Loc.T("索引"), Awaf.Core.Loc.T("搜索诊断"), "USN", "MFT", Awaf.Core.Loc.T("扫描"), Awaf.Core.Loc.T("工作进程"), Awaf.Core.Loc.T("缓存"), Awaf.Core.Loc.T("极速"), Awaf.Core.Loc.T("常驻"), Awaf.Core.Loc.T("内存"), "Index", "Diagnostics"));
+
+        // Remappable keyboard shortcuts
+        shortcutNodes.Add(FilterCustomSection(BuildShortcutsSection(store),
+            Awaf.Core.Loc.T("快捷键"), Awaf.Core.Loc.T("键盘"), Awaf.Core.Loc.T("按键"), Awaf.Core.Loc.T("热键"), "Shortcut", "Keymap"));
+
+        // Preview
+        browsingNodes.Add(Section(Awaf.Core.Loc.T("预览窗格"), "Preview",
+            ToggleRow("set-preview", Awaf.Core.Loc.T("显示预览窗格"), Awaf.Core.Loc.T("在文件列表右侧显示图片、文本与元数据预览。"), store.ShowPreview.Value, store.TogglePreview)));
+
+        // Dual-pane / split view
+        browsingNodes.Add(Section(Awaf.Core.Loc.T("双窗格"), "Dual Pane",
+            ToggleRow("set-dual-pane", Awaf.Core.Loc.T("开启双窗格（左右分栏）"), Awaf.Core.Loc.T("在主区域并排显示两个文件窗格；右侧窗格拥有独立位置、历史、选择与预览，可用 Ctrl + \\ 快速切换。"), store.DualPaneEnabled.Value, store.ToggleDualPane)));
+
+        // Updates & GitHub
+        string updateLine = updateSnap.Phase switch
+        {
+            UpdatePhase.Available => Awaf.Core.Loc.T($"发现新版本 v{updateSnap.Latest?.VersionText}，可前往更新中心下载。"),
+            UpdatePhase.Ready => Awaf.Core.Loc.T($"v{updateSnap.Latest?.VersionText} 已下载并通过校验，等待重启安装。"),
+            UpdatePhase.UpToDate => Awaf.Core.Loc.T($"已是最新版本 v{AwafStore.CurrentVersionText}。"),
+            UpdatePhase.Checking => Awaf.Core.Loc.T("正在检查更新…"),
+            UpdatePhase.Downloading => Awaf.Core.Loc.T("正在后台下载更新…"),
+            UpdatePhase.Failed => string.IsNullOrEmpty(updateSnap.Error) ? Awaf.Core.Loc.T("上次检查未完成，可重试或打开发布页。") : updateSnap.Error!,
+            _ => Awaf.Core.Loc.T($"当前版本 v{AwafStore.CurrentVersionText}；启动后自动查询 GitHub Releases，发现新版本会主动弹窗提示。"),
+        };
+        var updateActions = new Div { Class = (ClassValue)"settings-update-actions" };
+        updateActions.Children.Add(Ui.IconTextButton("settings-check-update", UiIcons.Refresh, Awaf.Core.Loc.T("检查更新"), _ => store.OpenUpdateDialog(), "btn sm", iconSize: "13px"));
+        updateActions.Children.Add(Ui.IconTextButton("settings-open-releases", UiIcons.Github, "GitHub Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"));
+        updateActions.Children.Add(Ui.IconTextButton("settings-open-pages", UiIcons.Globe, Awaf.Core.Loc.T("GitHub 主页"), _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"));
+        shortcutNodes.Add(Section(Awaf.Core.Loc.T("软件更新与 GitHub"), "Updates & GitHub",
+            ToggleRow("set-auto-update", Awaf.Core.Loc.T("启动时自动检查更新"), Awaf.Core.Loc.T("启动约 3 秒后查询 GitHub Releases 最新稳定版；发现新版本会主动弹窗，由你选择立即更新、稍后或跳过此版本，不会自动安装。"), store.AutoCheckUpdates.Value, store.ToggleAutoCheckUpdates),
+            new Div
+            {
+                Class = (ClassValue)"set-row vertical",
+                Children =
+                [
+                    new Div
+                    {
+                        Class = (ClassValue)"set-text",
+                        Children = [new Text(Awaf.Core.Loc.T("版本与发布")) { Class = (ClassValue)"set-title" }, new Text(updateLine) { Class = (ClassValue)"set-desc" }],
                     },
                     updateActions,
                 ],
@@ -1348,19 +1370,19 @@ public sealed partial class SettingsOverlay : Component
             Class = (ClassValue)"settings-about",
             Children =
             [
-                new Image { Source = AppIcon.Source, Width = 46, Height = 46, Alt = "Awaf 图标", Class = (ClassValue)"settings-about-logo" },
+                new Image { Source = AppIcon.Source, Width = 46, Height = 46, Alt = Awaf.Core.Loc.T("Awaf 图标"), Class = (ClassValue)"settings-about-logo" },
                 new Div
                 {
                     Class = (ClassValue)"settings-about-text",
                     Children =
                     [
                         new Text("Awaf · Orbit") { Class = (ClassValue)"settings-about-title" },
-                        new Text($"版本 {AwafStore.CurrentVersionText} · C# 15 · .NET 10 · AwAUI {AwafStore.CurrentAwAuiVersionText}") { Class = (ClassValue)"settings-about-sub" },
+                        new Text(Awaf.Core.Loc.T($"版本 {AwafStore.CurrentVersionText} · C# 15 · .NET 10 · AwAUI {AwafStore.CurrentAwAuiVersionText}")) { Class = (ClassValue)"settings-about-sub" },
                     ],
                 },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconButton("settings-shortcuts", UiIcons.Keyboard, "键盘快捷键", _ => { store.CloseSettings(); store.OpenShortcutsDialog(); }, "icon-btn", size: "15px"),
-                Ui.IconButton("settings-about", UiIcons.Info, "关于 Awaf", _ => { store.CloseSettings(); store.OpenAboutDialog(); }, "icon-btn", size: "15px"),
+                Ui.IconButton("settings-shortcuts", UiIcons.Keyboard, Awaf.Core.Loc.T("键盘快捷键"), _ => { store.CloseSettings(); store.OpenShortcutsDialog(); }, "icon-btn", size: "15px"),
+                Ui.IconButton("settings-about", UiIcons.Info, Awaf.Core.Loc.T("关于 Awaf"), _ => { store.CloseSettings(); store.OpenAboutDialog(); }, "icon-btn", size: "15px"),
             ],
         });
 
@@ -1395,7 +1417,7 @@ public sealed partial class SettingsOverlay : Component
             {
                 Id = "settings-search-empty",
                 Class = (ClassValue)"settings-search-empty",
-                Children = [new Text($"没有找到匹配“{settingsFilter}”的设置项，请尝试其他关键字。")],
+                Children = [new Text(Awaf.Core.Loc.T($"没有找到匹配“{settingsFilter}”的设置项，请尝试其他关键字。"))],
             });
         }
 
@@ -1407,7 +1429,7 @@ public sealed partial class SettingsOverlay : Component
                 Id = "settings-search-input",
                 Class = (ClassValue)"settings-search-input",
                 Value = store.SettingsQuery.Value,
-                Placeholder = "搜索设置，例如：文件夹大小、主题、托盘…",
+Placeholder = Awaf.Core.Loc.T("搜索设置，例如：文件夹大小、主题、托盘…"),
                 OnInput = e => store.SetSettingsQuery(e.Value),
                 OnKeyDown = e =>
                 {
@@ -1422,7 +1444,7 @@ public sealed partial class SettingsOverlay : Component
         };
         if (settingsFilter.Length > 0)
         {
-            searchChildren.Add(Ui.IconButton("settings-search-clear", UiIcons.Close, "清除设置搜索", _ => store.SetSettingsQuery(""), "icon-btn settings-search-clear", size: "12px"));
+            searchChildren.Add(Ui.IconButton("settings-search-clear", UiIcons.Close, Awaf.Core.Loc.T("清除设置搜索"), _ => store.SetSettingsQuery(""), "icon-btn settings-search-clear", size: "12px"));
         }
         var settingsSearch = new Div
         {
@@ -1459,13 +1481,13 @@ public sealed partial class SettingsOverlay : Component
                             Class = (ClassValue)"settings-head-text",
                             Children =
                             [
-                                new Text("设置") { Class = (ClassValue)"settings-title" },
+                                new Text(Awaf.Core.Loc.T("设置")) { Class = (ClassValue)"settings-title" },
                                 new Text("PREFERENCES") { Class = (ClassValue)"settings-tag" },
                             ],
                         },
                         new Div { Class = (ClassValue)"flex-spacer" },
                         settingsSearch,
-                        Ui.IconButton("settings-close", UiIcons.Close, "关闭设置 (Esc)", _ => { store.CloseSettings(); store.FocusListSoon(); }, "icon-btn settings-close", size: "15px"),
+                        Ui.IconButton("settings-close", UiIcons.Close, Awaf.Core.Loc.T("关闭设置 (Esc)"), _ => { store.CloseSettings(); store.FocusListSoon(); }, "icon-btn settings-close", size: "15px"),
                     ],
                 },
                 new Div
@@ -1479,7 +1501,7 @@ public sealed partial class SettingsOverlay : Component
                     Children =
                     [
                         Ui.Glyph(UiIcons.Shield, "13px"),
-                        new Text("所有设置只保存在本机，不联网、不收集遥测。") { Class = (ClassValue)"settings-foot-text" },
+                        new Text(Awaf.Core.Loc.T("所有设置只保存在本机，不联网、不收集遥测。")) { Class = (ClassValue)"settings-foot-text" },
                     ],
                 },
             ],
@@ -1487,7 +1509,7 @@ public sealed partial class SettingsOverlay : Component
 
         drawer.Attributes["role"] = "dialog";
         drawer.Attributes["aria-modal"] = "true";
-        drawer.Attributes["aria-label"] = "设置";
+        drawer.Attributes["aria-label"] = Awaf.Core.Loc.T("设置");
         return new Div
         {
             Class = (ClassValue)(ThemeRuntime.ScopeClass(store) + " overlay-layer settings-backdrop"),
@@ -1525,8 +1547,8 @@ public sealed partial class SettingsOverlay : Component
             Class = (ClassValue)("settings-nav" + (searching ? " is-searching" : "")),
         };
         var head = new Div { Class = (ClassValue)"settings-nav-head" };
-        head.Children.Add(new Text("设置分类") { Class = (ClassValue)"settings-nav-head-title" });
-        head.Children.Add(new Text(searching ? "正在跨分类搜索" : "CATEGORIES") { Class = (ClassValue)"settings-nav-head-sub" });
+        head.Children.Add(new Text(Awaf.Core.Loc.T("设置分类")) { Class = (ClassValue)"settings-nav-head-title" });
+        head.Children.Add(new Text(searching ? Awaf.Core.Loc.T("正在跨分类搜索") : "CATEGORIES") { Class = (ClassValue)"settings-nav-head-sub" });
         nav.Children.Add(head);
         foreach (var category in SettingsCategories)
         {
@@ -1565,7 +1587,7 @@ public sealed partial class SettingsOverlay : Component
         nav.Children.Add(new Div { Class = (ClassValue)"flex-spacer" });
         var hint = new Div { Class = (ClassValue)"settings-nav-hint" };
         hint.Children.Add(Ui.Glyph(UiIcons.Search, "13px"));
-        hint.Children.Add(new Text("按关键词可跨分类搜索全部设置项"));
+        hint.Children.Add(new Text(Awaf.Core.Loc.T("按关键词可跨分类搜索全部设置项")));
         nav.Children.Add(hint);
         return nav;
     }
@@ -1573,7 +1595,7 @@ public sealed partial class SettingsOverlay : Component
     static void ApplyCustomAccent(AwafStore store)
     {
         if (!store.SetAccentCustom(store.ThemeAccentDraft.Value))
-            store.Notify("自定义强调色格式无效，请使用 #RRGGBB（例如 #4fd1c5）。", NoticeKind.Warning);
+            store.Notify(Awaf.Core.Loc.T("自定义强调色格式无效，请使用 #RRGGBB（例如 #4fd1c5）。"), NoticeKind.Warning);
     }
 
     static Node SegLabelButton(string id, string label, bool active, Action onClick, string tooltip)
@@ -1652,8 +1674,8 @@ public sealed partial class SettingsOverlay : Component
         };
         button.Attributes["role"] = "switch";
         button.Attributes["aria-checked"] = on ? "true" : "false";
-        button.Attributes["aria-label"] = "减少动效";
-        button.Attributes["title"] = "减少动效";
+        button.Attributes["aria-label"] = Awaf.Core.Loc.T("减少动效");
+        button.Attributes["title"] = Awaf.Core.Loc.T("减少动效");
         return button;
     }
 

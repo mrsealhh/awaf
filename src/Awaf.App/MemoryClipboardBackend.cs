@@ -122,13 +122,13 @@ public sealed class MemoryClipboardBackend : ISystemClipboardBackend
             message = "";
             if (FailWrites)
             {
-                message = "模拟系统剪贴板写入失败";
+                message = Awaf.Core.Loc.T("模拟系统剪贴板写入失败");
                 return false;
             }
             string[] normalized = SystemClipboardData.NormalizePaths(paths);
             if (normalized.Length == 0)
             {
-                message = "没有可写入系统剪贴板的本地文件路径";
+                message = Awaf.Core.Loc.T("没有可写入系统剪贴板的本地文件路径");
                 return false;
             }
             _paths = normalized;
@@ -155,7 +155,7 @@ public sealed class MemoryClipboardBackend : ISystemClipboardBackend
             if (FailClears)
             {
                 sequenceAfter = _sequence;
-                message = "模拟系统剪贴板清空失败";
+                message = Awaf.Core.Loc.T("模拟系统剪贴板清空失败");
                 return false;
             }
             ClipboardReadResult current = ReadLocked(SystemClipboardData.MaxPaths);

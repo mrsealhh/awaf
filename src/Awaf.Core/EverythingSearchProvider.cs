@@ -156,7 +156,7 @@ public static class EverythingSearchProvider
         if (query.IsEmpty || query.HasFilters || query.Terms.Count == 0 || roots.Count == 0)
             return new SearchResult(false, null, null, false);
         if (!TryResolveDll(explicitDllPath, out string dllPath))
-            return new SearchResult(false, null, "未找到 Everything64.dll。", false);
+            return new SearchResult(false, null, Awaf.Core.Loc.T("未找到 Everything64.dll。"), false);
         ct.ThrowIfCancellationRequested();
         lock (s_gate)
         {
@@ -184,7 +184,7 @@ public static class EverythingSearchProvider
                 {
                     uint err = 0;
                     try { err = api.GetLastError(); } catch { }
-                    return new SearchResult(false, null, err == ErrorIpc ? "Everything 未运行或 IPC 不可用。" : $"Everything 查询失败（{err}）。", false);
+                    return new SearchResult(false, null, err == ErrorIpc ? Awaf.Core.Loc.T("Everything 未运行或 IPC 不可用。") : Awaf.Core.Loc.T($"Everything 查询失败（{err}）。"), false);
                 }
                 uint count = api.GetNumResults();
                 var hits = new List<SearchHit>((int)Math.Min(count, (uint)maxResults));
@@ -240,7 +240,7 @@ public static class EverythingSearchProvider
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                return new SearchResult(false, null, "Everything 查询不可用：" + ex.Message, false);
+                return new SearchResult(false, null, Awaf.Core.Loc.T("Everything 查询不可用：") + ex.Message, false);
             }
         }
     }

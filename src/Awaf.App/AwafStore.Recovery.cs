@@ -157,7 +157,7 @@ public sealed partial class AwafStore
     {
         if (!_recoveredSession || _recoveryNoticeAnnounced || _disposed) return;
         _recoveryNoticeAnnounced = true;
-        Notify($"已恢复上次未正常关闭的会话（{_recoveredTabCount} 个标签）", NoticeKind.Info);
+        Notify(Awaf.Core.Loc.T($"已恢复上次未正常关闭的会话（{_recoveredTabCount} 个标签）"), NoticeKind.Info);
     }
 
     void StopRecoverySchedulerForExit()

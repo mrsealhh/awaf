@@ -99,14 +99,14 @@ public sealed class ContextMenuWindowRoot : Component
             var tabItems = TabContextMenuOverlay.BuildTabMenuItems(store, tabMenu);
             if (tabItems.Count == 0) return new Div { Class = (ClassValue)"ctx-popup-root" };
             var tabPanel = TabContextMenuOverlay.BuildTabMenuPanel(store, tabMenu, popup: true, tabItems);
-            return BuildPopupRoot(store, tabPanel, "标签页菜单");
+            return BuildPopupRoot(store, tabPanel, Awaf.Core.Loc.T("标签页菜单"));
         }
 
         var menu = store.ContextMenu.Value;
         if (menu is null) return new Div { Class = (ClassValue)"ctx-popup-root" };
         var items = ContextMenuOverlay.BuildMenuItems(store, menu, out _);
         var panel = ContextMenuOverlay.BuildMenuPanel(store, menu, popup: true, items);
-        return BuildPopupRoot(store, panel, menu.OnEmpty ? "背景菜单" : "文件菜单");
+        return BuildPopupRoot(store, panel, menu.OnEmpty ? Awaf.Core.Loc.T("背景菜单") : Awaf.Core.Loc.T("文件菜单"));
     }
 
     Node BuildPopupRoot(AwafStore store, Div panel, string label)

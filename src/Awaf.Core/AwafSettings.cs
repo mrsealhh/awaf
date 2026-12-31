@@ -205,17 +205,17 @@ public sealed class SavedSearch
         {
             if (!IsContentMode) return "";
             var parts = new List<string>();
-            if (ContentFixed && ContentRegex) parts.Add("固定字符串（优先于正则）");
-            else if (ContentFixed) parts.Add("固定字符串");
-            else if (ContentRegex) parts.Add("正则");
-            if (ContentCaseSensitive) parts.Add("区分大小写");
+            if (ContentFixed && ContentRegex) parts.Add(Awaf.Core.Loc.T("固定字符串（优先于正则）"));
+            else if (ContentFixed) parts.Add(Awaf.Core.Loc.T("固定字符串"));
+            else if (ContentRegex) parts.Add(Awaf.Core.Loc.T("正则"));
+            if (ContentCaseSensitive) parts.Add(Awaf.Core.Loc.T("区分大小写"));
             int context = Math.Clamp(ContentContextLines, 0, MaxContentContextLines);
-            if (context > 0) parts.Add($"上下文 {context} 行");
+            if (context > 0) parts.Add(Awaf.Core.Loc.T($"上下文 {context} 行"));
             int globCount = ContentGlobRules.Parse(ContentGlobs).Count;
-            if (globCount > 0) parts.Add($"Glob {globCount} 条");
+            if (globCount > 0) parts.Add(Awaf.Core.Loc.T($"Glob {globCount} 条"));
             int maxHits = Math.Clamp(ContentMaxHitsPerFile <= 0 ? DefaultContentMaxHitsPerFile : ContentMaxHitsPerFile,
                 MinContentMaxHitsPerFile, MaxContentMaxHitsPerFile);
-            if (maxHits > DefaultContentMaxHitsPerFile) parts.Add($"每文件 {maxHits} 条");
+            if (maxHits > DefaultContentMaxHitsPerFile) parts.Add(Awaf.Core.Loc.T($"每文件 {maxHits} 条"));
             return parts.Count == 0 ? "" : string.Join(" · ", parts);
         }
     }
@@ -317,6 +317,8 @@ public sealed partial class AwafSettings
 {
     public int SchemaVersion { get; set; } = 1;
     public int ShortcutConfigVersion { get; set; } = ShortcutCatalog.ConfigVersion;
+    /// <summary>UI language preference: "auto" (follow Windows display language), "zh" or "en".</summary>
+    public string UiLanguage { get; set; } = "auto";
     public Dictionary<string, string> ShortcutOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool IsLight { get; set; }
     public string Accent { get; set; } = "aurora";

@@ -4,31 +4,31 @@ namespace Awaf.App;
 
 public sealed partial class AwafStore
 {
-    const string ExtractCanceledMessage = "解压已取消。";
-    const string CompressCanceledMessage = "压缩已取消。";
+    static string ExtractCanceledMessage => Awaf.Core.Loc.T("解压已取消。");
+    static string CompressCanceledMessage => Awaf.Core.Loc.T("压缩已取消。");
 
     /// <summary>Context-menu / palette entry: extract the single selected archive to a sibling folder or its own folder.</summary>
     public void ExtractSelectedArchive(bool toSubfolder)
     {
         if (IsRecycleView)
         {
-            Notify("回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。"), NoticeKind.Info);
             return;
         }
         if (IsArchiveView)
         {
-            Notify("归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。"), NoticeKind.Info);
             return;
         }
         if (IsLibraryView)
         {
-            Notify("聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。"), NoticeKind.Info);
             return;
         }
         var selected = SelectedEntries();
         if (selected.Count != 1 || !CanExtractArchive(selected[0]))
         {
-            Notify("请先选择一个 ZIP、TAR、TAR.GZ 或 GZ 压缩包。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择一个 ZIP、TAR、TAR.GZ 或 GZ 压缩包。"), NoticeKind.Info);
             return;
         }
         if (toSubfolder) _ = ExtractArchiveToSubfolderAsync(selected[0]);
@@ -54,22 +54,22 @@ public sealed partial class AwafStore
     /// </summary>
     public async Task<ArchiveExtractResult> ExtractArchiveToSubfolderAsync(FileEntry entry)
     {
-        if (_disposed) return FailureResult("", "操作已结束。");
+        if (_disposed) return FailureResult("", Awaf.Core.Loc.T("操作已结束。"));
         if (IsRecycleView)
         {
-            const string blocked = "回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。";
+            string blocked = Awaf.Core.Loc.T("回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult("", blocked);
         }
         if (Locations.IsArchive(entry.Path))
         {
-            const string blocked = "归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。";
+            string blocked = Awaf.Core.Loc.T("归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult("", blocked);
         }
         if (IsLibraryView)
         {
-            const string blocked = "聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。";
+            string blocked = Awaf.Core.Loc.T("聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult("", blocked);
         }
@@ -93,17 +93,17 @@ public sealed partial class AwafStore
             if (canUndo)
             {
                 string undoPath = finalDestination;
-                PushUndo(new UndoEntry("解压 " + entry.Name, () => UndoDeleteCreatedAsync([undoPath]))
+                PushUndo(new UndoEntry(Awaf.Core.Loc.T("解压 ") + entry.Name, () => UndoDeleteCreatedAsync([undoPath]))
                 {
                     Kind = OperationKind.Extract,
                     Detail = entry.Name + " → " + Path.GetFileName(undoPath),
                     Redo = () => RedoExtractAsync(archivePath, undoPath),
                 });
-                Notify($"已解压 {result.FilesExtracted} 个文件到“{Path.GetFileName(finalDestination)}”", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+                Notify(Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件到“{Path.GetFileName(finalDestination)}”"), NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
             }
             else
             {
-                Notify($"已解压 {result.FilesExtracted} 个文件到“{Path.GetFileName(finalDestination)}”", NoticeKind.Success);
+                Notify(Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件到“{Path.GetFileName(finalDestination)}”"), NoticeKind.Success);
             }
             return result;
         }
@@ -116,15 +116,15 @@ public sealed partial class AwafStore
 
         if (IsExtractCanceled(result))
         {
-            Notify(partial ? "解压已取消，已保留已解压的文件。" : "解压已取消。", NoticeKind.Info);
+            Notify(partial ? Awaf.Core.Loc.T("解压已取消，已保留已解压的文件。") : Awaf.Core.Loc.T("解压已取消。"), NoticeKind.Info);
         }
         else if (result.FilesExtracted > 0)
         {
-            Notify($"已解压 {result.FilesExtracted} 个文件，但{FirstError(result)}", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件，但{FirstError(result)}"), NoticeKind.Warning);
         }
         else
         {
-            Notify("解压失败：" + FirstError(result), NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("解压失败：") + FirstError(result), NoticeKind.Error);
         }
         return result;
     }
@@ -135,22 +135,22 @@ public sealed partial class AwafStore
     /// </summary>
     public async Task<ArchiveExtractResult> ExtractArchiveHereAsync(FileEntry entry)
     {
-        if (_disposed) return FailureResult("", "操作已结束。");
+        if (_disposed) return FailureResult("", Awaf.Core.Loc.T("操作已结束。"));
         if (IsRecycleView)
         {
-            const string blocked = "回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。";
+            string blocked = Awaf.Core.Loc.T("回收站是虚拟位置，无法解压条目；请先还原项目到原位置后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult("", blocked);
         }
         if (Locations.IsArchive(entry.Path))
         {
-            const string blocked = "归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。";
+            string blocked = Awaf.Core.Loc.T("归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult("", blocked);
         }
         if (IsLibraryView)
         {
-            const string blocked = "聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。";
+            string blocked = Awaf.Core.Loc.T("聚合视图是只读虚拟列表，无法解压；请打开来源文件夹后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult("", blocked);
         }
@@ -165,13 +165,13 @@ public sealed partial class AwafStore
         string parent = Path.GetDirectoryName(archivePath) ?? "";
         if (parent.Length == 0)
         {
-            const string message = "无法确定压缩包所在的文件夹。";
+            string message = Awaf.Core.Loc.T("无法确定压缩包所在的文件夹。");
             Notify(message, NoticeKind.Error);
             return FailureResult(archivePath, message);
         }
         if (!Directory.Exists(parent))
         {
-            string message = $"找不到文件夹“{Path.GetFileName(parent)}”。";
+            string message = Awaf.Core.Loc.T($"找不到文件夹“{Path.GetFileName(parent)}”。");
             Notify(message, NoticeKind.Error);
             return FailureResult(parent, message);
         }
@@ -185,8 +185,8 @@ public sealed partial class AwafStore
             if (inCurrentFolder) await RefreshSelectingAsync(archivePath).ConfigureAwait(true);
             ClearRedoHistory();
             string message = result.Skipped > 0
-                ? $"已解压 {result.FilesExtracted} 个文件到当前文件夹，跳过 {result.Skipped} 项"
-                : $"已解压 {result.FilesExtracted} 个文件到当前文件夹";
+                ? Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件到当前文件夹，跳过 {result.Skipped} 项")
+                : Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件到当前文件夹");
             Notify(message, NoticeKind.Success);
             return result;
         }
@@ -197,15 +197,15 @@ public sealed partial class AwafStore
 
         if (IsExtractCanceled(result))
         {
-            Notify(result.FilesExtracted > 0 ? "解压已取消，已保留已解压的文件。" : "解压已取消。", NoticeKind.Info);
+            Notify(result.FilesExtracted > 0 ? Awaf.Core.Loc.T("解压已取消，已保留已解压的文件。") : Awaf.Core.Loc.T("解压已取消。"), NoticeKind.Info);
         }
         else if (result.FilesExtracted > 0)
         {
-            Notify($"已解压 {result.FilesExtracted} 个文件，但{FirstError(result)}", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件，但{FirstError(result)}"), NoticeKind.Warning);
         }
         else
         {
-            Notify("解压失败：" + FirstError(result), NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("解压失败：") + FirstError(result), NoticeKind.Error);
         }
         return result;
     }
@@ -221,40 +221,40 @@ public sealed partial class AwafStore
         ArchiveConflictPolicy policy = ArchiveConflictPolicy.Rename)
     {
         string requestedDestination = destinationDirectory ?? "";
-        if (_disposed) return FailureResult(requestedDestination, "操作已结束。");
+        if (_disposed) return FailureResult(requestedDestination, Awaf.Core.Loc.T("操作已结束。"));
         if (Locations.IsArchive(entry.Path))
         {
-            const string blocked = "归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。";
+            string blocked = Awaf.Core.Loc.T("归档视图是只读虚拟位置，归档内条目不能直接解压；请解压整个压缩包或退出归档后再操作。");
             Notify(blocked, NoticeKind.Info);
             return FailureResult(requestedDestination, blocked);
         }
         if (!CanExtractArchive(entry))
         {
-            string message = "只能解压有效的 ZIP、TAR、TAR.GZ 或 GZ 压缩包。";
+            string message = Awaf.Core.Loc.T("只能解压有效的 ZIP、TAR、TAR.GZ 或 GZ 压缩包。");
             Notify(message, NoticeKind.Error);
             return FailureResult(requestedDestination, message);
         }
         if (!PathUtil.TryNormalize(entry.Path, null, out string archivePath, out string pathError))
         {
-            string message = "压缩包路径无效：" + pathError;
+            string message = Awaf.Core.Loc.T("压缩包路径无效：") + pathError;
             Notify(message, NoticeKind.Error);
             return FailureResult(requestedDestination, message);
         }
         if (!PathUtil.TryNormalize(requestedDestination, null, out string destination, out string destinationError))
         {
-            string message = "解压目标路径无效：" + destinationError;
+            string message = Awaf.Core.Loc.T("解压目标路径无效：") + destinationError;
             Notify(message, NoticeKind.Error);
             return FailureResult(requestedDestination, message);
         }
 
         ArchiveExtractResult? published = null;
         await EnqueueOperationAsync(
-            "正在解压",
+            Awaf.Core.Loc.T("正在解压"),
             entry.Name,
-            "解压",
+            Awaf.Core.Loc.T("解压"),
             (task, ct, progress) => RunExtractArchiveAsync(archivePath, destination, policy, task, progress, r => published = r, ct),
             indeterminate: true).ConfigureAwait(true);
-        return published ?? FailureResult(destination, "操作已结束。");
+        return published ?? FailureResult(destination, Awaf.Core.Loc.T("操作已结束。"));
     }
 
     async Task<OperationOutcome> RunExtractArchiveAsync(
@@ -280,7 +280,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            string message = "解压失败：" + ex.Message;
+            string message = Awaf.Core.Loc.T("解压失败：") + ex.Message;
             Notify(message, NoticeKind.Error);
             result = FailureResult(destination, message);
             publish(result);
@@ -294,11 +294,11 @@ public sealed partial class AwafStore
             if (result.Succeeded)
             {
                 if (!IsHome) await RefreshParentSelectingAsync(result.DestinationDirectory);
-                Notify($"已解压 {result.FilesExtracted} 个文件", NoticeKind.Success);
+                Notify(Awaf.Core.Loc.T($"已解压 {result.FilesExtracted} 个文件"), NoticeKind.Success);
             }
             else if (!IsExtractCanceled(result))
             {
-                Notify("解压未完成：" + FirstError(result), NoticeKind.Warning);
+                Notify(Awaf.Core.Loc.T("解压未完成：") + FirstError(result), NoticeKind.Warning);
             }
         }
 
@@ -316,17 +316,17 @@ public sealed partial class AwafStore
         error = "";
         if (entry is null || !CanExtractArchive(entry))
         {
-            error = "只能解压有效的 ZIP、TAR、TAR.GZ 或 GZ 压缩包。";
+            error = Awaf.Core.Loc.T("只能解压有效的 ZIP、TAR、TAR.GZ 或 GZ 压缩包。");
             return FailureResult("", error);
         }
         if (!PathUtil.TryNormalize(entry.Path, null, out archivePath, out string pathError))
         {
-            error = "压缩包路径无效：" + pathError;
+            error = Awaf.Core.Loc.T("压缩包路径无效：") + pathError;
             return FailureResult("", error);
         }
         if (!File.Exists(archivePath))
         {
-            error = $"找不到压缩包“{entry.Name}”。";
+            error = Awaf.Core.Loc.T($"找不到压缩包“{entry.Name}”。");
             return FailureResult("", error);
         }
         return null;
@@ -358,41 +358,41 @@ public sealed partial class AwafStore
     /// <summary>Compresses the current selection into a new unique TAR, TAR.GZ or ZIP in the current folder.</summary>
     public async Task<ArchiveCreateResult> CompressSelectedAsAsync(ArchiveFormat format)
     {
-        if (_disposed) return CompressFailureResult("", "操作已结束。");
+        if (_disposed) return CompressFailureResult("", Awaf.Core.Loc.T("操作已结束。"));
         if (IsRecycleView)
         {
-            const string blocked = "回收站是虚拟位置，无法压缩；请先还原项目到原位置后再操作。";
+            string blocked = Awaf.Core.Loc.T("回收站是虚拟位置，无法压缩；请先还原项目到原位置后再操作。");
             Notify(blocked, NoticeKind.Info);
             return CompressFailureResult("", blocked);
         }
         if (IsArchiveView)
         {
-            const string blocked = "归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。";
+            string blocked = Awaf.Core.Loc.T("归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。");
             Notify(blocked, NoticeKind.Info);
             return CompressFailureResult("", blocked);
         }
         if (IsLibraryView)
         {
-            const string blocked = "聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。";
+            string blocked = Awaf.Core.Loc.T("聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。");
             Notify(blocked, NoticeKind.Info);
             return CompressFailureResult("", blocked);
         }
         if (IsHome)
         {
-            const string message = "主页不支持压缩操作。";
+            string message = Awaf.Core.Loc.T("主页不支持压缩操作。");
             Notify(message, NoticeKind.Info);
             return CompressFailureResult("", message);
         }
         if (format is not (ArchiveFormat.Zip or ArchiveFormat.Tar or ArchiveFormat.TarGz))
         {
-            const string message = "不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。";
+            string message = Awaf.Core.Loc.T("不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。");
             Notify(message, NoticeKind.Error);
             return CompressFailureResult("", message);
         }
         var selected = SelectedEntries();
         if (selected.Count == 0)
         {
-            const string message = "请先选择要压缩的文件或文件夹。";
+            string message = Awaf.Core.Loc.T("请先选择要压缩的文件或文件夹。");
             Notify(message, NoticeKind.Info);
             return CompressFailureResult("", message);
         }
@@ -420,40 +420,40 @@ public sealed partial class AwafStore
     /// </summary>
     public async Task<ArchiveCreateResult> CompressSelectionToAsync(IReadOnlyList<FileEntry> entries, ArchiveFormat format)
     {
-        if (_disposed) return CompressFailureResult("", "操作已结束。");
+        if (_disposed) return CompressFailureResult("", Awaf.Core.Loc.T("操作已结束。"));
         if (IsRecycleView)
         {
-            const string blocked = "回收站是虚拟位置，无法压缩；请先还原项目到原位置后再操作。";
+            string blocked = Awaf.Core.Loc.T("回收站是虚拟位置，无法压缩；请先还原项目到原位置后再操作。");
             Notify(blocked, NoticeKind.Info);
             return CompressFailureResult("", blocked);
         }
         if (IsArchiveView)
         {
-            const string blocked = "归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。";
+            string blocked = Awaf.Core.Loc.T("归档视图是只读虚拟位置，无法压缩；请退出归档后再操作。");
             Notify(blocked, NoticeKind.Info);
             return CompressFailureResult("", blocked);
         }
         if (IsLibraryView)
         {
-            const string blocked = "聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。";
+            string blocked = Awaf.Core.Loc.T("聚合视图是只读虚拟列表，无法压缩；请打开来源文件夹后再操作。");
             Notify(blocked, NoticeKind.Info);
             return CompressFailureResult("", blocked);
         }
         if (IsHome)
         {
-            const string message = "主页不支持压缩操作。";
+            string message = Awaf.Core.Loc.T("主页不支持压缩操作。");
             Notify(message, NoticeKind.Info);
             return CompressFailureResult("", message);
         }
         if (format is not (ArchiveFormat.Zip or ArchiveFormat.Tar or ArchiveFormat.TarGz))
         {
-            const string message = "不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。";
+            string message = Awaf.Core.Loc.T("不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。");
             Notify(message, NoticeKind.Error);
             return CompressFailureResult("", message);
         }
         if (entries is null || entries.Count == 0)
         {
-            const string message = "请先选择要压缩的文件或文件夹。";
+            string message = Awaf.Core.Loc.T("请先选择要压缩的文件或文件夹。");
             Notify(message, NoticeKind.Info);
             return CompressFailureResult("", message);
         }
@@ -473,7 +473,7 @@ public sealed partial class AwafStore
         }
         if (string.IsNullOrWhiteSpace(targetDirectory) || !Directory.Exists(targetDirectory))
         {
-            const string message = "无法确定压缩包保存文件夹。";
+            string message = Awaf.Core.Loc.T("无法确定压缩包保存文件夹。");
             Notify(message, NoticeKind.Error);
             return CompressFailureResult("", message);
         }
@@ -512,23 +512,23 @@ public sealed partial class AwafStore
         {
             await RefreshParentSelectingAsync(finalZip).ConfigureAwait(true);
             string undoZip = finalZip;
-            PushUndo(new UndoEntry("压缩 " + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([undoZip]))
+            PushUndo(new UndoEntry(Awaf.Core.Loc.T("压缩 ") + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([undoZip]))
             {
                 Kind = OperationKind.Compress,
                 Detail = undoZip,
                 Redo = () => RedoCompressAsync(sourcePaths, undoZip, format),
             });
             string message = result.FilesAdded > 0
-                ? $"已压缩 {result.FilesAdded} 个文件到“{Path.GetFileName(finalZip)}”"
-                : $"已创建压缩包“{Path.GetFileName(finalZip)}”";
-            if (result.Skipped > 0) message += $"，跳过 {result.Skipped} 项";
-            Notify(message, NoticeKind.Success, "撤销", () => _ = UndoAsync());
+                ? Awaf.Core.Loc.T($"已压缩 {result.FilesAdded} 个文件到“{Path.GetFileName(finalZip)}”")
+                : Awaf.Core.Loc.T($"已创建压缩包“{Path.GetFileName(finalZip)}”");
+            if (result.Skipped > 0) message += Awaf.Core.Loc.T($"，跳过 {result.Skipped} 项");
+            Notify(message, NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
             return result;
         }
 
         if (IsCompressCanceled(result))
         {
-            Notify("压缩已取消。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("压缩已取消。"), NoticeKind.Info);
             return result;
         }
 
@@ -536,17 +536,17 @@ public sealed partial class AwafStore
         {
             await RefreshParentSelectingAsync(finalZip).ConfigureAwait(true);
             string undoZip = finalZip;
-            PushUndo(new UndoEntry("压缩 " + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([undoZip]))
+            PushUndo(new UndoEntry(Awaf.Core.Loc.T("压缩 ") + Path.GetFileName(finalZip), () => UndoDeleteCreatedAsync([undoZip]))
             {
                 Kind = OperationKind.Compress,
                 Detail = undoZip,
                 Redo = () => RedoCompressAsync(sourcePaths, undoZip, format),
             });
-            Notify($"已压缩 {result.FilesAdded} 个文件到“{Path.GetFileName(finalZip)}”，但{FirstError(result)}", NoticeKind.Warning, "撤销", () => _ = UndoAsync());
+            Notify(Awaf.Core.Loc.T($"已压缩 {result.FilesAdded} 个文件到“{Path.GetFileName(finalZip)}”，但{FirstError(result)}"), NoticeKind.Warning, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
             return result;
         }
 
-        Notify("压缩失败：" + FirstError(result), NoticeKind.Error);
+        Notify(Awaf.Core.Loc.T("压缩失败：") + FirstError(result), NoticeKind.Error);
         return result;
     }
 
@@ -566,16 +566,16 @@ public sealed partial class AwafStore
     public async Task<ArchiveCreateResult> CompressAsync(IReadOnlyList<FileEntry> entries, string destinationPath, ArchiveFormat format)
     {
         string requested = destinationPath ?? "";
-        if (_disposed) return CompressFailureResult(requested, "操作已结束。") with { Format = format };
+        if (_disposed) return CompressFailureResult(requested, Awaf.Core.Loc.T("操作已结束。")) with { Format = format };
         if (format is not (ArchiveFormat.Zip or ArchiveFormat.Tar or ArchiveFormat.TarGz))
         {
-            const string message = "不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。";
+            string message = Awaf.Core.Loc.T("不支持的压缩格式：仅支持创建 ZIP、TAR 和 TAR.GZ 压缩包。");
             Notify(message, NoticeKind.Error);
             return CompressFailureResult(requested, message) with { Format = format };
         }
         if (entries is null || entries.Count == 0)
         {
-            const string message = "请先选择要压缩的文件或文件夹。";
+            string message = Awaf.Core.Loc.T("请先选择要压缩的文件或文件夹。");
             Notify(message, NoticeKind.Info);
             return CompressFailureResult(requested, message) with { Format = format };
         }
@@ -585,13 +585,13 @@ public sealed partial class AwafStore
         {
             if (entry is null || string.IsNullOrWhiteSpace(entry.Path))
             {
-                const string message = "压缩项目路径无效。";
+                string message = Awaf.Core.Loc.T("压缩项目路径无效。");
                 Notify(message, NoticeKind.Error);
                 return CompressFailureResult(requested, message) with { Format = format };
             }
             if (!PathUtil.TryNormalize(entry.Path, null, out string normalized, out string pathError))
             {
-                string message = "压缩项目路径无效：" + pathError;
+                string message = Awaf.Core.Loc.T("压缩项目路径无效：") + pathError;
                 Notify(message, NoticeKind.Error);
                 return CompressFailureResult(requested, message) with { Format = format };
             }
@@ -600,7 +600,7 @@ public sealed partial class AwafStore
 
         if (!PathUtil.TryNormalize(requested, null, out string zipPath, out string destinationError))
         {
-            string message = "压缩包保存路径无效：" + destinationError;
+            string message = Awaf.Core.Loc.T("压缩包保存路径无效：") + destinationError;
             Notify(message, NoticeKind.Error);
             return CompressFailureResult(requested, message) with { Format = format };
         }
@@ -611,9 +611,9 @@ public sealed partial class AwafStore
             ArchiveFormat.TarGz => "TAR.GZ",
             _ => "ZIP",
         };
-        string kindLabel = format == ArchiveFormat.Zip ? "压缩" : "压缩为 " + formatLabel;
-        string label = format == ArchiveFormat.Zip ? "正在压缩" : "正在压缩为 " + formatLabel;
-        string detail = entries.Count == 1 ? entries[0].Name : $"{entries.Count} 个项目";
+        string kindLabel = format == ArchiveFormat.Zip ? Awaf.Core.Loc.T("压缩") : Awaf.Core.Loc.T("压缩为 ") + formatLabel;
+        string label = format == ArchiveFormat.Zip ? Awaf.Core.Loc.T("正在压缩") : Awaf.Core.Loc.T("正在压缩为 ") + formatLabel;
+        string detail = entries.Count == 1 ? entries[0].Name : Awaf.Core.Loc.T($"{entries.Count} 个项目");
         ArchiveCreateResult? published = null;
         await EnqueueOperationAsync(
             label,
@@ -621,7 +621,7 @@ public sealed partial class AwafStore
             kindLabel,
             (task, ct, progress) => RunCompressArchiveAsync(sourcePaths, zipPath, format, task, progress, r => published = r, ct),
             indeterminate: true).ConfigureAwait(true);
-        return published ?? (CompressFailureResult(zipPath, "操作已结束。") with { Format = format });
+        return published ?? (CompressFailureResult(zipPath, Awaf.Core.Loc.T("操作已结束。")) with { Format = format });
     }
 
     async Task<OperationOutcome> RunCompressArchiveAsync(
@@ -647,7 +647,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            string message = "压缩失败：" + ex.Message;
+            string message = Awaf.Core.Loc.T("压缩失败：") + ex.Message;
             result = CompressFailureResult(zipPath, message) with { Format = format };
             publish(result);
             return OperationOutcome.Failure(message, result.Errors);
@@ -658,14 +658,14 @@ public sealed partial class AwafStore
             if (result.Succeeded)
             {
                 if (!IsHome) await RefreshParentSelectingAsync(result.ZipPath).ConfigureAwait(true);
-                Notify($"已压缩 {result.FilesAdded} 个文件", NoticeKind.Success);
+                Notify(Awaf.Core.Loc.T($"已压缩 {result.FilesAdded} 个文件"), NoticeKind.Success);
             }
             else if (!IsCompressCanceled(result))
             {
-                Notify("压缩未完成：" + FirstError(result), NoticeKind.Warning);
+                Notify(Awaf.Core.Loc.T("压缩未完成：") + FirstError(result), NoticeKind.Warning);
             }
         }
-        if (result.Succeeded) return OperationOutcome.Success($"已压缩 {result.FilesAdded} 个文件", result.FilesAdded, result.FilesAdded, result.BytesWritten, result.BytesWritten);
+        if (result.Succeeded) return OperationOutcome.Success(Awaf.Core.Loc.T($"已压缩 {result.FilesAdded} 个文件"), result.FilesAdded, result.FilesAdded, result.BytesWritten, result.BytesWritten);
         if (IsCompressCanceled(result)) return OperationOutcome.Cancel(result.Message);
         return OperationOutcome.Failure(result.Message, result.Errors);
     }
@@ -696,13 +696,13 @@ public sealed partial class AwafStore
     static string FirstError(ArchiveExtractResult result)
     {
         if (result.Errors.Count > 0 && !string.IsNullOrWhiteSpace(result.Errors[0])) return result.Errors[0];
-        return string.IsNullOrWhiteSpace(result.Message) ? "未知错误。" : result.Message;
+        return string.IsNullOrWhiteSpace(result.Message) ? Awaf.Core.Loc.T("未知错误。") : result.Message;
     }
 
     static string FirstError(ArchiveCreateResult result)
     {
         if (result.Errors.Count > 0 && !string.IsNullOrWhiteSpace(result.Errors[0])) return result.Errors[0];
-        return string.IsNullOrWhiteSpace(result.Message) ? "未知错误。" : result.Message;
+        return string.IsNullOrWhiteSpace(result.Message) ? Awaf.Core.Loc.T("未知错误。") : result.Message;
     }
 
     static ArchiveExtractResult FailureResult(string destination, string message) =>

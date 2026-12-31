@@ -23,30 +23,30 @@ public sealed partial class AwafStore
         if (_disposed) return false;
         if (!OperatingSystem.IsWindows())
         {
-            Notify("当前系统不支持创建 Windows 快捷方式。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("当前系统不支持创建 Windows 快捷方式。"), NoticeKind.Info);
             return false;
         }
         var clip = _clipboard;
         if (clip is null || clip.Paths.Count == 0)
         {
-            Notify("剪贴板为空，请先复制或剪切文件。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("剪贴板为空，请先复制或剪切文件。"), NoticeKind.Info);
             return false;
         }
         if (string.IsNullOrWhiteSpace(destinationFolder) || IsVirtualLocation(destinationFolder) || !Directory.Exists(destinationFolder))
         {
-            Notify("目标文件夹不存在或不可用，无法创建快捷方式。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("目标文件夹不存在或不可用，无法创建快捷方式。"), NoticeKind.Info);
             return false;
         }
         string dest;
         try { dest = PathUtil.NormalizeOrThrow(destinationFolder); }
         catch
         {
-            Notify("目标文件夹无效，无法创建快捷方式。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("目标文件夹无效，无法创建快捷方式。"), NoticeKind.Info);
             return false;
         }
         if (!ProbeFolderWritable(dest))
         {
-            Notify("目标文件夹不可写，无法创建快捷方式。", NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("目标文件夹不可写，无法创建快捷方式。"), NoticeKind.Error);
             return false;
         }
 
@@ -91,7 +91,7 @@ public sealed partial class AwafStore
                 }
                 else
                 {
-                    firstError ??= error ?? "未知错误";
+                    firstError ??= error ?? Awaf.Core.Loc.T("未知错误");
                 }
             }
             catch (Exception ex)
@@ -102,19 +102,19 @@ public sealed partial class AwafStore
 
         if (createdCount == 0)
         {
-            if (firstError is not null) Notify("创建快捷方式失败：" + firstError, NoticeKind.Error);
-            else Notify("没有可在当前系统创建快捷方式的真实项目。", NoticeKind.Info);
+            if (firstError is not null) Notify(Awaf.Core.Loc.T("创建快捷方式失败：") + firstError, NoticeKind.Error);
+            else Notify(Awaf.Core.Loc.T("没有可在当前系统创建快捷方式的真实项目。"), NoticeKind.Info);
             return false;
         }
 
         InvalidateListingCacheForFolder(dest);
         await AfterDropRefreshAsync(firstCreated, dest, TabIndexForFolder(dest), copy: true, Array.Empty<string>()).ConfigureAwait(true);
 
-        string extra = skipped > 0 ? $"，已跳过 {skipped} 项" : "";
+        string extra = skipped > 0 ? Awaf.Core.Loc.T($"，已跳过 {skipped} 项") : "";
         if (firstError is not null)
-            Notify($"已创建 {createdCount} 个快捷方式{extra}，部分失败：{firstError}", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T($"已创建 {createdCount} 个快捷方式{extra}，部分失败：{firstError}"), NoticeKind.Warning);
         else
-            Notify($"已创建 {createdCount} 个快捷方式{extra}", NoticeKind.Success);
+            Notify(Awaf.Core.Loc.T($"已创建 {createdCount} 个快捷方式{extra}"), NoticeKind.Success);
         return true;
     }
 
@@ -128,8 +128,8 @@ public sealed partial class AwafStore
         string name = isDirectory
             ? Path.GetFileName(Path.TrimEndingDirectorySeparator(targetPath))
             : Path.GetFileName(targetPath);
-        if (string.IsNullOrWhiteSpace(name)) name = "快捷方式";
-        string stem = name + " - 快捷方式";
+        if (string.IsNullOrWhiteSpace(name)) name = Awaf.Core.Loc.T("快捷方式");
+        string stem = name + Awaf.Core.Loc.T(" - 快捷方式");
         string candidate = Path.Combine(destinationFolder, stem + ".lnk");
         int suffix = 2;
         while (File.Exists(candidate) || Directory.Exists(candidate))

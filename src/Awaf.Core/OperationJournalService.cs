@@ -281,7 +281,7 @@ public sealed class OperationJournalService
     {
         var errors = new List<string>();
         if (!IsValidId(id))
-            return new OperationJournalDiscardResult(false, 0, ["无效的操作日志 ID。"]);
+            return new OperationJournalDiscardResult(false, 0, [Awaf.Core.Loc.T("无效的操作日志 ID。")]);
         var journal = Load(id);
         int removed = journal is null ? 0 : CleanupTempFilesCore(journal, scanDestinations: true, errors);
         bool deleted = Delete(id);

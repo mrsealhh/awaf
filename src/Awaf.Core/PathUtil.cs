@@ -23,7 +23,7 @@ public static partial class PathUtil
         string text = (input ?? "").Trim().Trim('"').Trim();
         if (text.Length == 0)
         {
-            error = "请输入路径。";
+            error = Awaf.Core.Loc.T("请输入路径。");
             return false;
         }
         try
@@ -44,7 +44,7 @@ public static partial class PathUtil
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
         {
-            error = "路径格式无效：" + ex.Message;
+            error = Awaf.Core.Loc.T("路径格式无效：") + ex.Message;
             return false;
         }
     }
@@ -132,8 +132,8 @@ public static partial class PathUtil
             return string.Join(" › ", parts);
         }
         if (Locations.TryGetLibraryId(location, out string libraryId)) return LibraryCatalog.TabTitle(libraryId);
-        if (Locations.IsHome(location)) return "主页";
-        if (string.IsNullOrWhiteSpace(location)) return "主页";
+        if (Locations.IsHome(location)) return Awaf.Core.Loc.T("主页");
+        if (string.IsNullOrWhiteSpace(location)) return Awaf.Core.Loc.T("主页");
         if (UncPath.TryParse(location, out string uncServer, out string uncShare, out string[] uncSegments))
         {
             if (uncSegments.Length > 0) return uncSegments[^1];
@@ -150,7 +150,7 @@ public static partial class PathUtil
                 string letter = full.TrimEnd('\\');
                 string label = "";
                 try { label = drive.IsReady ? drive.VolumeLabel : ""; } catch { }
-                return string.IsNullOrWhiteSpace(label) ? $"本地磁盘 ({letter})" : $"{label} ({letter})";
+                return string.IsNullOrWhiteSpace(label) ? Awaf.Core.Loc.T($"本地磁盘 ({letter})") : $"{label} ({letter})";
             }
             string name = Path.GetFileName(full);
             return string.IsNullOrWhiteSpace(name) ? full : name;
@@ -210,7 +210,7 @@ public static partial class PathUtil
         }
         if (Locations.TryGetLibraryId(path, out string libraryId))
         {
-            result.Add(new PathCrumb("聚合", "awaf://library", true));
+            result.Add(new PathCrumb(Awaf.Core.Loc.T("聚合"), "awaf://library", true));
             result.Add(new PathCrumb(LibraryCatalog.LabelFor(libraryId), path, false));
             return result;
         }

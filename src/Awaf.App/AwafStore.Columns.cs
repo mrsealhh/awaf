@@ -171,7 +171,7 @@ public sealed partial class AwafStore
         {
             if (!listing.Success)
             {
-                pane = new ColumnPane(path, [], Loading: false, Error: listing.Error ?? "无法访问此文件夹。");
+                pane = new ColumnPane(path, [], Loading: false, Error: listing.Error ?? Awaf.Core.Loc.T("无法访问此文件夹。"));
             }
             else
             {
@@ -184,7 +184,7 @@ public sealed partial class AwafStore
         }
         else
         {
-            pane = new ColumnPane(path, [], Loading: false, Error: error ?? "无法访问此文件夹。");
+            pane = new ColumnPane(path, [], Loading: false, Error: error ?? Awaf.Core.Loc.T("无法访问此文件夹。"));
         }
 
         var current = Columns.Peek();

@@ -17,8 +17,8 @@ public sealed record DriveItem(
     public long UsedBytes => Math.Max(0, TotalBytes - FreeBytes);
     public double UsedFraction => TotalBytes > 0 ? Math.Clamp((double)UsedBytes / TotalBytes, 0, 1) : 0;
     public string CapacityText => TotalBytes > 0
-        ? $"{Formatting.Size(FreeBytes)} 可用，共 {Formatting.Size(TotalBytes)}"
-        : "容量未知";
+        ? Awaf.Core.Loc.T($"{Formatting.Size(FreeBytes)} 可用，共 {Formatting.Size(TotalBytes)}")
+        : Awaf.Core.Loc.T("容量未知");
 }
 
 /// <summary>Quick-access user folders and mounted drives.</summary>
@@ -123,12 +123,12 @@ public static partial class ShellPlaces
             string downloadsPath = ResolveDownloadsPath();
             var candidates = new (string Id, string Label, string Path, string IconKey, string AccentKey)[]
             {
-                ("desktop", "桌面", UserFolder(Environment.SpecialFolder.DesktopDirectory, "Desktop"), "desktop", "sky"),
-                ("downloads", "下载", downloadsPath, "download", "mint"),
-                ("documents", "文档", UserFolder(Environment.SpecialFolder.MyDocuments, "Documents"), "document", "amber"),
-                ("pictures", "图片", UserFolder(Environment.SpecialFolder.MyPictures, "Pictures"), "image", "violet"),
-                ("music", "音乐", UserFolder(Environment.SpecialFolder.MyMusic, "Music"), "audio", "rose"),
-                ("videos", "视频", UserFolder(Environment.SpecialFolder.MyVideos, "Videos"), "video", "orange"),
+                ("desktop", Awaf.Core.Loc.T("桌面"), UserFolder(Environment.SpecialFolder.DesktopDirectory, "Desktop"), "desktop", "sky"),
+                ("downloads", Awaf.Core.Loc.T("下载"), downloadsPath, "download", "mint"),
+                ("documents", Awaf.Core.Loc.T("文档"), UserFolder(Environment.SpecialFolder.MyDocuments, "Documents"), "document", "amber"),
+                ("pictures", Awaf.Core.Loc.T("图片"), UserFolder(Environment.SpecialFolder.MyPictures, "Pictures"), "image", "violet"),
+                ("music", Awaf.Core.Loc.T("音乐"), UserFolder(Environment.SpecialFolder.MyMusic, "Music"), "audio", "rose"),
+                ("videos", Awaf.Core.Loc.T("视频"), UserFolder(Environment.SpecialFolder.MyVideos, "Videos"), "video", "orange"),
             };
 
             var defaults = new List<QuickPlace>(candidates.Length);
@@ -204,12 +204,12 @@ public static partial class ShellPlaces
                         string root = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
                         string type = drive.DriveType switch
                         {
-                            DriveType.Fixed => "本地磁盘",
-                            DriveType.Removable => "可移动磁盘",
-                            DriveType.Network => "网络驱动器",
-                            DriveType.CDRom => "光盘驱动器",
-                            DriveType.Ram => "RAM 磁盘",
-                            _ => "驱动器",
+                            DriveType.Fixed => Awaf.Core.Loc.T("本地磁盘"),
+                            DriveType.Removable => Awaf.Core.Loc.T("可移动磁盘"),
+                            DriveType.Network => Awaf.Core.Loc.T("网络驱动器"),
+                            DriveType.CDRom => Awaf.Core.Loc.T("光盘驱动器"),
+                            DriveType.Ram => Awaf.Core.Loc.T("RAM 磁盘"),
+                            _ => Awaf.Core.Loc.T("驱动器"),
                         };
                         string letter = root.EndsWith(':') ? root : drive.Name.TrimEnd('\\');
                         string label = "";

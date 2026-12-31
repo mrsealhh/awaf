@@ -203,7 +203,7 @@ public sealed class FilenameIndex
         {
             string name = entries[i].Name ?? throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
             totalChars += name.Length;
-            if (totalChars > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大，无法建立内存检索缓存。");
+            if (totalChars > int.MaxValue) throw new InvalidOperationException(Awaf.Core.Loc.T("索引文件名数据过大，无法建立内存检索缓存。"));
         }
         var nameChars = GC.AllocateUninitializedArray<char>((int)totalChars);
         var normalized = Array.Empty<char>();
@@ -428,7 +428,7 @@ public sealed class FilenameIndex
         int baseChars = _nameOffsets[_entryCount];
         long extraChars = 0;
         foreach (var slot in upsertOrder) extraChars += slot.Entry.Name.Length;
-        if (baseChars + extraChars > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大。");
+        if (baseChars + extraChars > int.MaxValue) throw new InvalidOperationException(Awaf.Core.Loc.T("索引文件名数据过大。"));
         int nameCapacity = (int)(baseChars + extraChars);
         var outChars = GC.AllocateUninitializedArray<char>(nameCapacity);
         var outOffsets = new int[capacity + 1];
@@ -637,7 +637,7 @@ public sealed class FilenameIndex
         if (maxDirectories < 1) throw new ArgumentOutOfRangeException(nameof(maxDirectories));
         if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
         ct.ThrowIfCancellationRequested();
-        if (!Directory.Exists(Root)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
+        if (!Directory.Exists(Root)) throw new DirectoryNotFoundException(Awaf.Core.Loc.T("搜索位置不存在或已被移动。"));
 
         var requested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in relativeFolders)
@@ -866,7 +866,7 @@ public sealed class FilenameIndex
             string name = entries[i].Name;
             if (name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
             total += name.Length;
-            if (total > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大，无法建立内存检索缓存。");
+            if (total > int.MaxValue) throw new InvalidOperationException(Awaf.Core.Loc.T("索引文件名数据过大，无法建立内存检索缓存。"));
         }
         chars = GC.AllocateUninitializedArray<char>((int)total);
         int position = 0;
@@ -956,7 +956,7 @@ public sealed class FilenameIndex
         if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
 
         string fullRoot = PathUtil.NormalizeOrThrow(root);
-        if (!Directory.Exists(fullRoot)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
+        if (!Directory.Exists(fullRoot)) throw new DirectoryNotFoundException(Awaf.Core.Loc.T("搜索位置不存在或已被移动。"));
 
         var entries = new List<IndexEntry>();
         var queue = new Queue<(string Path, int Depth, bool InHiddenFolder)>();
@@ -1057,7 +1057,7 @@ public sealed class FilenameIndex
         Directory.CreateDirectory(dir);
         string path = FilePathForRoot(Root, dir);
         byte[] payload = SerializePayload();
-        if (payload.Length > MaxPayloadBytes) throw new InvalidOperationException("索引数据过大，无法保存。");
+        if (payload.Length > MaxPayloadBytes) throw new InvalidOperationException(Awaf.Core.Loc.T("索引数据过大，无法保存。"));
         ulong checksum = Fnv1a64(payload);
 
         lock (LockFor(path))
@@ -1109,14 +1109,14 @@ public sealed class FilenameIndex
         {
             if (!File.Exists(path))
             {
-                error = "索引文件不存在。";
+                error = Awaf.Core.Loc.T("索引文件不存在。");
                 return null;
             }
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             long length = fs.Length;
             if (length < HeaderOverhead || length > HeaderOverhead + (long)MaxPayloadBytes)
             {
-                error = "索引文件已损坏或截断。";
+                error = Awaf.Core.Loc.T("索引文件已损坏或截断。");
                 return null;
             }
 
@@ -1124,19 +1124,19 @@ public sealed class FilenameIndex
             fs.ReadExactly(header);
             if (!header[..s_magic.Length].SequenceEqual(s_magic))
             {
-                error = "索引文件格式无效。";
+                error = Awaf.Core.Loc.T("索引文件格式无效。");
                 return null;
             }
             int version = BinaryPrimitives.ReadInt32LittleEndian(header[8..12]);
             if (version != 1 && version != FormatVersion)
             {
-                error = "索引版本不兼容，已忽略。";
+                error = Awaf.Core.Loc.T("索引版本不兼容，已忽略。");
                 return null;
             }
             int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header[12..16]);
             if (payloadLength <= 0 || payloadLength > MaxPayloadBytes || HeaderOverhead + (long)payloadLength != length)
             {
-                error = "索引文件已损坏或截断。";
+                error = Awaf.Core.Loc.T("索引文件已损坏或截断。");
                 return null;
             }
 
@@ -1147,14 +1147,14 @@ public sealed class FilenameIndex
             ulong stored = BinaryPrimitives.ReadUInt64LittleEndian(trailer);
             if (stored != Fnv1a64(payload))
             {
-                error = "索引校验失败，文件可能已损坏。";
+                error = Awaf.Core.Loc.T("索引校验失败，文件可能已损坏。");
                 return null;
             }
             return version == 1 ? ParsePayloadLegacyV1(payload, fullRoot) : ParseCompactPayload(payload, fullRoot);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            error = "索引文件无法读取：" + ex.Message;
+            error = Awaf.Core.Loc.T("索引文件无法读取：") + ex.Message;
             return null;
         }
     }
@@ -1193,37 +1193,37 @@ public sealed class FilenameIndex
         using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
         string root = reader.ReadString();
         if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("索引与当前文件夹不匹配。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("索引与当前文件夹不匹配。"));
         long builtTicks = reader.ReadInt64();
-        if (builtTicks < 0 || builtTicks > DateTime.MaxValue.Ticks) throw new InvalidDataException("索引时间无效。");
+        if (builtTicks < 0 || builtTicks > DateTime.MaxValue.Ticks) throw new InvalidDataException(Awaf.Core.Loc.T("索引时间无效。"));
         DateTime builtAtUtc = new(builtTicks, DateTimeKind.Utc);
         byte flagsByte = reader.ReadByte();
-        if ((flagsByte & ~1) != 0) throw new InvalidDataException("索引标志无效。");
+        if ((flagsByte & ~1) != 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引标志无效。"));
         bool truncated = (flagsByte & 1) != 0;
         int dirsScanned = reader.ReadInt32();
-        if (dirsScanned < 0) throw new InvalidDataException("索引目录计数无效。");
+        if (dirsScanned < 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引目录计数无效。"));
         int folderCount = reader.ReadInt32();
-        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException("索引文件夹表无效。");
+        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引文件夹表无效。"));
         var folders = new string[folderCount];
         for (int i = 0; i < folderCount; i++) folders[i] = reader.ReadString();
         int count = reader.ReadInt32();
-        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException("索引条目计数无效。");
+        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目计数无效。"));
         int charCount = reader.ReadInt32();
-        if (charCount < 0 || charCount > int.MaxValue / 2) throw new InvalidDataException("索引文件名字符表无效。");
+        if (charCount < 0 || charCount > int.MaxValue / 2) throw new InvalidDataException(Awaf.Core.Loc.T("索引文件名字符表无效。"));
         char[] nameChars = reader.ReadChars(charCount);
-        if (nameChars.Length != charCount) throw new InvalidDataException("索引文件名字符表长度无效。");
+        if (nameChars.Length != charCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引文件名字符表长度无效。"));
         int[] offsets = new int[count + 1];
         for (int i = 0; i <= count; i++)
         {
             offsets[i] = reader.ReadInt32();
             if (offsets[i] < 0 || offsets[i] > charCount || (i > 0 && offsets[i] < offsets[i - 1]))
-                throw new InvalidDataException("索引名字偏移无效。");
+                throw new InvalidDataException(Awaf.Core.Loc.T("索引名字偏移无效。"));
         }
         var folderIds = new int[count];
         for (int i = 0; i < count; i++)
         {
             folderIds[i] = reader.ReadInt32();
-            if (folderIds[i] < 0 || folderIds[i] >= folderCount) throw new InvalidDataException("索引条目文件夹无效。");
+            if (folderIds[i] < 0 || folderIds[i] >= folderCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目文件夹无效。"));
         }
         var flags = new byte[count];
         reader.Read(flags, 0, count);
@@ -1231,8 +1231,8 @@ public sealed class FilenameIndex
         reader.Read(kinds, 0, count);
         for (int i = 0; i < count; i++)
         {
-            if ((flags[i] & ~0x1F) != 0) throw new InvalidDataException("索引条目标志无效。");
-            if (kinds[i] > (byte)FileKind.Ebook) throw new InvalidDataException("索引条目类型无效。");
+            if ((flags[i] & ~0x1F) != 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目标志无效。"));
+            if (kinds[i] > (byte)FileKind.Ebook) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目类型无效。"));
         }
         var sizes = new long[count];
         var modified = new long[count];
@@ -1240,19 +1240,19 @@ public sealed class FilenameIndex
         for (int i = 0; i < count; i++)
         {
             sizes[i] = reader.ReadInt64();
-            if (sizes[i] < 0) throw new InvalidDataException("索引条目大小无效。");
+            if (sizes[i] < 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目大小无效。"));
         }
         for (int i = 0; i < count; i++)
         {
             modified[i] = reader.ReadInt64();
-            if (modified[i] < 0 || modified[i] > DateTime.MaxValue.Ticks) throw new InvalidDataException("索引条目修改时间无效。");
+            if (modified[i] < 0 || modified[i] > DateTime.MaxValue.Ticks) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目修改时间无效。"));
         }
         for (int i = 0; i < count; i++)
         {
             created[i] = reader.ReadInt64();
-            if (created[i] < 0 || created[i] > DateTime.MaxValue.Ticks) throw new InvalidDataException("索引条目创建时间无效。");
+            if (created[i] < 0 || created[i] > DateTime.MaxValue.Ticks) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目创建时间无效。"));
         }
-        if (ms.Position != payload.Length) throw new InvalidDataException("索引包含多余数据。");
+        if (ms.Position != payload.Length) throw new InvalidDataException(Awaf.Core.Loc.T("索引包含多余数据。"));
         return new FilenameIndex(root, builtAtUtc, truncated, dirsScanned,
             nameChars, Array.Empty<char>(), offsets, folders, folderIds, flags, kinds, sizes, modified, created);
     }
@@ -1264,50 +1264,50 @@ public sealed class FilenameIndex
 
         string root = reader.ReadString();
         if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("索引与当前文件夹不匹配。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("索引与当前文件夹不匹配。"));
 
         long builtTicks = reader.ReadInt64();
         if (builtTicks < 0 || builtTicks > DateTime.MaxValue.Ticks)
-            throw new InvalidDataException("索引时间无效。");
+            throw new InvalidDataException(Awaf.Core.Loc.T("索引时间无效。"));
         DateTime builtAtUtc = new(builtTicks, DateTimeKind.Utc);
 
         byte flags = reader.ReadByte();
-        if ((flags & ~1) != 0) throw new InvalidDataException("索引标志无效。");
+        if ((flags & ~1) != 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引标志无效。"));
         bool truncated = (flags & 1) != 0;
 
         int dirsScanned = reader.ReadInt32();
-        if (dirsScanned < 0) throw new InvalidDataException("索引目录计数无效。");
+        if (dirsScanned < 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引目录计数无效。"));
 
         int folderCount = reader.ReadInt32();
-        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException("索引文件夹表无效。");
+        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引文件夹表无效。"));
         var folders = new string[folderCount];
         for (int i = 0; i < folderCount; i++) folders[i] = reader.ReadString();
 
         int extCount = reader.ReadInt32();
-        if (extCount < 0 || extCount > MaxTableCount) throw new InvalidDataException("索引扩展名表无效。");
+        if (extCount < 0 || extCount > MaxTableCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引扩展名表无效。"));
         var exts = new string[extCount];
         for (int i = 0; i < extCount; i++) exts[i] = reader.ReadString();
 
         int count = reader.ReadInt32();
-        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException("索引条目计数无效。");
+        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目计数无效。"));
         var entries = new IndexEntry[count];
         for (int i = 0; i < count; i++)
         {
             int folderId = reader.ReadInt32();
-            if (folderId < 0 || folderId >= folderCount) throw new InvalidDataException("索引条目文件夹无效。");
+            if (folderId < 0 || folderId >= folderCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目文件夹无效。"));
             string name = reader.ReadString();
             int extId = reader.ReadInt32();
-            if (extId < -1 || extId >= extCount) throw new InvalidDataException("索引条目扩展名无效。");
+            if (extId < -1 || extId >= extCount) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目扩展名无效。"));
             byte entryFlags = reader.ReadByte();
-            if ((entryFlags & ~0x1F) != 0) throw new InvalidDataException("索引条目标志无效。");
+            if ((entryFlags & ~0x1F) != 0) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目标志无效。"));
             byte kindValue = reader.ReadByte();
-            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException("索引条目类型无效。");
+            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException(Awaf.Core.Loc.T("索引条目类型无效。"));
             long size = reader.ReadInt64();
             long modifiedTicks = reader.ReadInt64();
             long createdTicks = reader.ReadInt64();
             if (size < 0 || modifiedTicks < 0 || modifiedTicks > DateTime.MaxValue.Ticks ||
                 createdTicks < 0 || createdTicks > DateTime.MaxValue.Ticks)
-                throw new InvalidDataException("索引条目数值无效。");
+                throw new InvalidDataException(Awaf.Core.Loc.T("索引条目数值无效。"));
 
             entries[i] = new IndexEntry(
                 name, folders[folderId], extId >= 0 ? exts[extId] : null,
@@ -1316,7 +1316,7 @@ public sealed class FilenameIndex
                 size, modifiedTicks, createdTicks, (FileKind)kindValue);
         }
 
-        if (ms.Position != payload.Length) throw new InvalidDataException("索引包含多余数据。");
+        if (ms.Position != payload.Length) throw new InvalidDataException(Awaf.Core.Loc.T("索引包含多余数据。"));
         return new FilenameIndex(root, builtAtUtc, truncated, dirsScanned, entries);
     }
 

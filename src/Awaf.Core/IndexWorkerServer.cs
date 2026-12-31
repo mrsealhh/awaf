@@ -63,7 +63,7 @@ public static class IndexWorkerServer
                 if (line is null) break;
                 if (tooLong)
                 {
-                    WriteLine(IndexWorkerProtocol.SerializeError(null, "line_too_long", "请求行超过最大长度限制（4 MB）。"));
+                    WriteLine(IndexWorkerProtocol.SerializeError(null, "line_too_long", Awaf.Core.Loc.T("请求行超过最大长度限制（4 MB）。")));
                     continue;
                 }
                 if (string.IsNullOrWhiteSpace(line)) continue;
@@ -131,18 +131,18 @@ public static class IndexWorkerServer
                         }
                         case "shutdown":
                         {
-                            WriteLine(IndexWorkerProtocol.SerializeError(id, "shutdown_disabled", "服务模式不支持关闭引擎。", request.Op));
+                            WriteLine(IndexWorkerProtocol.SerializeError(id, "shutdown_disabled", Awaf.Core.Loc.T("服务模式不支持关闭引擎。"), request.Op));
                             break;
                         }
                         default:
-                            WriteLine(IndexWorkerProtocol.SerializeError(id, "unknown_op", $"未知操作：{request.Op}", request.Op));
+                            WriteLine(IndexWorkerProtocol.SerializeError(id, "unknown_op", Awaf.Core.Loc.T($"未知操作：{request.Op}"), request.Op));
                             break;
                     }
                 }
                 catch (OperationCanceledException)
                 {
                     if (ct.IsCancellationRequested) return 0;
-                    WriteLine(IndexWorkerProtocol.SerializeError(id, "cancelled", "操作已取消。", request.Op));
+                    WriteLine(IndexWorkerProtocol.SerializeError(id, "cancelled", Awaf.Core.Loc.T("操作已取消。"), request.Op));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
