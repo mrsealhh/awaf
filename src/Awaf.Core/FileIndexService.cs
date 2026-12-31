@@ -70,97 +70,124 @@ public static class FileIndexService
         try
         {
             DateTime now = DateTime.UtcNow;
-            if (TryGetCached(fullRoot, directory, window, now, out FilenameIndex? cached))
+            if (TryGetCached(fullRoot, directory, window, now, out FilenameIndex? cachedLease))
             {
                 // Hot path: an already-loaded fresh index answers immediately with no disk reads or deserialization.
-                index = cached;
+                index = cachedLease;
             }
             else
             {
                 FilenameIndex? existing = FilenameIndex.TryLoad(fullRoot, directory, out _);
-                if (existing is not null && existing.IsFresh(now, window))
+                try
                 {
-                    PutCached(fullRoot, directory, existing, hasFile: File.Exists(FilenameIndex.FilePathForRoot(fullRoot, directory)));
-                    index = existing;
-                }
-                else
-                {
-                    ct.ThrowIfCancellationRequested();
-                    FilenameIndex built;
-                    UsnState? usnState = null;
-                    bool usnCandidate = OperatingSystem.IsWindows() && PathUtil.IsDriveRoot(fullRoot) &&
-                        NtfsUsnIndex.IsCandidateRoot(fullRoot, out _);
-                    if (usnCandidate)
+                    if (existing is not null && existing.IsFresh(now, window))
                     {
-                        UsnState? existingState = existing is not null ? UsnState.TryLoad(fullRoot, directory, out _) : null;
-                        UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
-                            fullRoot,
-                            existing,
-                            existingState,
-                            maxEntries,
-                            maxDirectories,
-                            maxDepth,
-                            progress,
-                            allowIncremental: existingState is not null,
-                            ct);
-                        if (usnResult.Success)
-                        {
-                            built = usnResult.Index!;
-                            usnState = usnResult.State;
-                        }
-                        else
-                        {
-                            built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
-                        }
+                        index = existing.Acquire();
+                        PutCached(fullRoot, directory, existing, hasFile: File.Exists(FilenameIndex.FilePathForRoot(fullRoot, directory)));
+                        existing = null;
                     }
                     else
                     {
-                        built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
-                    }
-                    ct.ThrowIfCancellationRequested();
-                    bool saved = false;
-                    try
-                    {
-                        built.Save(directory);
-                        saved = true;
-                        if (usnState is not null)
+                        ct.ThrowIfCancellationRequested();
+                        FilenameIndex? built = null;
+                        try
                         {
+                            UsnState? usnState = null;
+                            bool usnCandidate = OperatingSystem.IsWindows() && PathUtil.IsDriveRoot(fullRoot) &&
+                                NtfsUsnIndex.IsCandidateRoot(fullRoot, out _);
+                            if (usnCandidate)
+                            {
+                                UsnState? existingState = existing is not null ? UsnState.TryLoad(fullRoot, directory, out _) : null;
+                                UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
+                                    fullRoot,
+                                    existing,
+                                    existingState,
+                                    maxEntries,
+                                    maxDirectories,
+                                    maxDepth,
+                                    progress,
+                                    allowIncremental: existingState is not null,
+                                    ct);
+                                if (usnResult.Success)
+                                {
+                                    built = usnResult.Index!;
+                                    usnState = usnResult.State;
+                                }
+                                else
+                                {
+                                    built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
+                                }
+                            }
+                            else
+                            {
+                                built = FilenameIndex.Build(fullRoot, maxEntries, maxDirectories, maxDepth, progress, ct);
+                            }
+                            ct.ThrowIfCancellationRequested();
+                            bool saved = false;
                             try
                             {
-                                usnState.Save(directory);
+                                built.Save(directory);
+                                saved = true;
+                                if (usnState is not null)
+                                {
+                                    try
+                                    {
+                                        usnState.Save(directory);
+                                    }
+                                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                                    {
+                                        UsnState.DeleteSidecar(fullRoot, directory);
+                                    }
+                                }
+                                else
+                                {
+                                    UsnState.DeleteSidecar(fullRoot, directory);
+                                }
                             }
                             catch (Exception ex) when (ex is not OutOfMemoryException)
                             {
-                                UsnState.DeleteSidecar(fullRoot, directory);
+                                // Persisting is best-effort: the freshly built in-memory index is still usable.
                             }
+                            index = built.Acquire();
+                            PutCached(fullRoot, directory, built, hasFile: saved);
+                            built = null;
                         }
-                        else
+                        finally
                         {
-                            UsnState.DeleteSidecar(fullRoot, directory);
+                            built?.Dispose();
                         }
                     }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
-                    {
-                        // Persisting is best-effort: the freshly built in-memory index is still usable.
-                    }
-                    PutCached(fullRoot, directory, built, hasFile: saved);
-                    index = built;
+                }
+                finally
+                {
+                    existing?.Dispose();
                 }
             }
         }
         catch (OperationCanceledException)
         {
+            index?.Dispose();
             throw;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Any index problem (unreadable/invalid index, failed build, unexpected metadata error) must never
             // break search: fall back to a direct scan below.
+            index?.Dispose();
             index = null;
         }
 
         if (index is not null)
-            return FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+        {
+            try
+            {
+                return FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+            }
+            finally
+            {
+                index.Dispose();
+            }
+        }
 
         return FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
     }
@@ -198,6 +225,21 @@ public static class FileIndexService
     /// <summary>Number of filename index snapshots currently retained in the process-wide hot cache.</summary>
     public static int CachedIndexCount { get { lock (s_cacheGate) return s_cache.Count; } }
 
+    /// <summary>Test hook exposing the owning cached wrapper without taking a lease.</summary>
+    internal static FilenameIndex? GetCachedIndexForTests(string root, string directory)
+    {
+        lock (s_cacheGate)
+        {
+            foreach (var item in s_cache)
+            {
+                if (string.Equals(item.Root, root, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(item.Directory, directory, StringComparison.OrdinalIgnoreCase))
+                    return item.Index;
+            }
+            return null;
+        }
+    }
+
     /// <summary>Estimated managed bytes retained by the filename index hot cache.</summary>
     public static long CachedIndexBytes
     {
@@ -226,18 +268,22 @@ public static class FileIndexService
 
     internal static void ResetCacheLimitsForTests()
     {
+        List<FilenameIndex> removed;
         lock (s_cacheGate)
         {
             s_maxCachedIndexes = DefaultMaxCachedIndexes;
             s_maxCachedIndexBytes = DefaultMaxCachedIndexBytes;
+            removed = s_cache.Select(item => item.Index).ToList();
             s_cache.Clear();
         }
+        foreach (FilenameIndex index in removed) index.Dispose();
     }
 
     static bool TryGetCached(string root, string directory, TimeSpan window, DateTime utcNow, out FilenameIndex? index)
     {
         index = null;
         long nowTick = Environment.TickCount64;
+        FilenameIndex? removed = null;
         lock (s_cacheGate)
         {
             for (int i = 0; i < s_cache.Count; i++)
@@ -248,8 +294,9 @@ public static class FileIndexService
                     continue;
                 if (!item.Index.IsFresh(utcNow, window))
                 {
+                    removed = item.Index;
                     s_cache.RemoveAt(i);
-                    return false;
+                    break;
                 }
                 if (item.HasFile)
                 {
@@ -286,15 +333,17 @@ public static class FileIndexService
                     }
                     if (!valid)
                     {
+                        removed = item.Index;
                         s_cache.RemoveAt(i);
-                        return false;
+                        break;
                     }
                 }
                 item.LastUsedTicks = nowTick;
-                index = item.Index;
+                index = item.Index.Acquire();
                 return true;
             }
         }
+        removed?.Dispose();
         return false;
     }
 
@@ -332,11 +381,19 @@ public static class FileIndexService
         }
         long nowTick = Environment.TickCount64;
         long estimatedBytes = index.EstimatedMemoryBytes;
+        List<FilenameIndex>? removedIndexes = null;
+        bool stored = false;
         lock (s_cacheGate)
         {
-            s_cache.RemoveAll(item =>
-                string.Equals(item.Root, root, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(item.Directory, directory, StringComparison.OrdinalIgnoreCase));
+            for (int i = s_cache.Count - 1; i >= 0; i--)
+            {
+                var item = s_cache[i];
+                if (!string.Equals(item.Root, root, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(item.Directory, directory, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                (removedIndexes ??= []).Add(item.Index);
+                s_cache.RemoveAt(i);
+            }
             long total = 0;
             for (int i = 0; i < s_cache.Count; i++) total += s_cache[i].EstimatedBytes;
             while (s_cache.Count > 0 && (s_cache.Count >= s_maxCachedIndexes || total + estimatedBytes > s_maxCachedIndexBytes))
@@ -345,6 +402,7 @@ public static class FileIndexService
                 for (int i = 1; i < s_cache.Count; i++)
                     if (s_cache[i].LastUsedTicks < s_cache[oldest].LastUsedTicks) oldest = i;
                 total -= s_cache[oldest].EstimatedBytes;
+                (removedIndexes ??= []).Add(s_cache[oldest].Index);
                 s_cache.RemoveAt(oldest);
             }
             if (estimatedBytes <= s_maxCachedIndexBytes)
@@ -363,20 +421,31 @@ public static class FileIndexService
                     Prefix = prefix,
                     Trailer = trailer,
                 });
+                stored = true;
             }
         }
+        if (!stored) index.Dispose();
+        if (removedIndexes is not null)
+            foreach (FilenameIndex removed in removedIndexes) removed.Dispose();
     }
 
     /// <summary>Drops all in-memory cached indexes (useful for tests and explicit refresh).</summary>
     public static void ClearIndexCache()
     {
-        lock (s_cacheGate) s_cache.Clear();
+        List<FilenameIndex> removed;
+        lock (s_cacheGate)
+        {
+            removed = s_cache.Select(item => item.Index).ToList();
+            s_cache.Clear();
+        }
+        foreach (FilenameIndex index in removed) index.Dispose();
     }
 
     /// <summary>Drops only the most-recently-used cached indexes whose total exceeds <paramref name="maxBytes"/>.</summary>
     public static void TrimIndexCache(long maxBytes)
     {
         if (maxBytes < 0) maxBytes = 0;
+        List<FilenameIndex> removed = [];
         lock (s_cacheGate)
         {
             long total = 0;
@@ -387,8 +456,10 @@ public static class FileIndexService
                 for (int i = 1; i < s_cache.Count; i++)
                     if (s_cache[i].LastUsedTicks < s_cache[oldest].LastUsedTicks) oldest = i;
                 total -= s_cache[oldest].EstimatedBytes;
+                removed.Add(s_cache[oldest].Index);
                 s_cache.RemoveAt(oldest);
             }
         }
+        foreach (FilenameIndex index in removed) index.Dispose();
     }
 }

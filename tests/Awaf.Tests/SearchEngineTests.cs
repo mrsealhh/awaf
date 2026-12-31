@@ -695,7 +695,7 @@ public sealed class SearchEngineTests
         string indexDir = ws.Dir("index");
 
         var built = FilenameIndex.Build(root);
-        Assert.Equal(2, FilenameIndex.FormatVersion); // compact columnar v2 on-disk payload
+        Assert.Equal(3, FilenameIndex.FormatVersion); // memory-mapped columnar v3 on-disk payload
         int expectedCache = built.EntryCount; // sanity for branch below
         Assert.True(expectedCache > 0);
         long nameChars = built.Entries.Sum(e => (long)e.Name.Length);
@@ -721,8 +721,9 @@ public sealed class SearchEngineTests
         }
 
         // A newer format version is still ignored cleanly, while the rebuilt/live index remains usable.
+        // Replace atomically: Windows refuses in-place writes while a snapshot directly maps the index file.
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8, 4), FilenameIndex.FormatVersion + 1);
-        File.WriteAllBytes(FilenameIndex.FilePathForRoot(root, indexDir), bytes);
+        IndexFileTestHelper.ReplaceFile(FilenameIndex.FilePathForRoot(root, indexDir), bytes);
         Assert.Null(FilenameIndex.TryLoad(root, indexDir, out string versionError));
         Assert.Contains("版本", versionError);
         Assert.NotEmpty(FileSearchService.SearchIndex(built, "photo").Hits);

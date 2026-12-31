@@ -364,7 +364,9 @@ public static class NtfsUsnIndex
             }
         }
 
+        IndexPruneRules rules = IndexPruneRules.FromEnvironment();
         var resolved = new Dictionary<ulong, IndexEntry?>(records.Count);
+        var prunedContents = new HashSet<ulong>();
         var visiting = new HashSet<ulong>();
 
         bool TryFindParent(ulong parentFrn, out UsnRecord parentRecord)
@@ -377,12 +379,17 @@ public static class NtfsUsnIndex
             return false;
         }
 
-        bool Resolve(ulong frn, int depth, out IndexEntry entry)
+        bool Resolve(ulong frn, int depth, out IndexEntry entry, out bool contentsPruned)
         {
             entry = default;
+            contentsPruned = false;
             if (resolved.TryGetValue(frn, out IndexEntry? cached))
             {
-                if (cached.HasValue) entry = cached.Value;
+                if (cached.HasValue)
+                {
+                    entry = cached.Value;
+                    contentsPruned = prunedContents.Contains(frn);
+                }
                 return cached.HasValue;
             }
             if (depth > maxDepth || !visiting.Add(frn)) return false;
@@ -413,7 +420,8 @@ public static class NtfsUsnIndex
                         resolved[frn] = null;
                         return false;
                     }
-                    if (!Resolve(parentRecord.FileReferenceNumber, depth + 1, out IndexEntry parentEntry))
+                    if (!Resolve(parentRecord.FileReferenceNumber, depth + 1, out IndexEntry parentEntry, out bool parentPruned) ||
+                        parentPruned)
                     {
                         resolved[frn] = null;
                         return false;
@@ -429,6 +437,17 @@ public static class NtfsUsnIndex
                 long ticks = FileTimeToLocalTicks(record.TimeStamp);
                 entry = CreateIndexEntry(record.FileName, parentFolder, record.FileAttributes, ticks, ticks, inheritedHidden);
                 resolved[frn] = entry;
+                if (entry.IsDirectory)
+                {
+                    string fullPath = entry.RelativeFolder.Length == 0
+                        ? Path.Combine(root, entry.Name)
+                        : Path.Combine(root, entry.RelativeFolder, entry.Name);
+                    if (rules.ShouldSkipDirectoryContents(entry.Name, fullPath, isRoot: false, (FileAttributes)record.FileAttributes))
+                    {
+                        prunedContents.Add(frn);
+                        contentsPruned = true;
+                    }
+                }
                 return true;
             }
             finally
@@ -450,13 +469,14 @@ public static class NtfsUsnIndex
                 truncated = true;
                 break;
             }
-            if (!Resolve(frn, 0, out IndexEntry entry)) continue;
+            if (!Resolve(frn, 0, out IndexEntry entry, out _)) continue;
             entries.Add(entry);
             map[frn] = entry;
             if (entry.IsDirectory) directories++;
         }
 
         var index = FilenameIndex.FromEntries(root, entries, truncated: truncated, directoriesScanned: Math.Min(maxEntries, directories + 1));
+        entries.Clear();
         return new PathBuildResult(index, map, truncated, index.DirectoriesScanned);
     }
 
@@ -469,12 +489,25 @@ public static class NtfsUsnIndex
     /// </summary>
     public sealed class UsnDeltaApplier
     {
+        static readonly HashSet<string> s_projectExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".csproj", ".sln", ".slnx", ".fsproj", ".vbproj", ".vcxproj", ".proj",
+        };
+
         readonly Dictionary<ulong, IndexEntry> _entries;
         readonly char _sep = Path.DirectorySeparatorChar;
+        readonly IndexPruneRules _rules = IndexPruneRules.FromEnvironment();
+        readonly string? _root;
+        readonly Dictionary<string, bool> _prunedFolders = new(StringComparer.OrdinalIgnoreCase);
 
-        public UsnDeltaApplier(Dictionary<ulong, IndexEntry> entries)
+        public UsnDeltaApplier(Dictionary<ulong, IndexEntry> entries) : this(entries, null)
+        {
+        }
+
+        public UsnDeltaApplier(Dictionary<ulong, IndexEntry> entries, string? root)
         {
             _entries = entries ?? throw new ArgumentNullException(nameof(entries));
+            _root = string.IsNullOrEmpty(root) ? null : root;
         }
 
         public FilenameIndexDelta Delta { get; } = new();
@@ -489,6 +522,61 @@ public static class NtfsUsnIndex
         {
             NeedsFullRebuild = true;
             RebuildReason = reason;
+            return false;
+        }
+
+        bool IsPathSegmentPruned(string relative, string leaf)
+        {
+            string? full = _root is null ? null : Path.Combine(_root, relative);
+            return _rules.ShouldSkipDirectoryContents(leaf, full, isRoot: false);
+        }
+
+        bool IsFolderUnderPruned(string relativeFolder)
+        {
+            if (relativeFolder.Length == 0) return false;
+            if (_prunedFolders.TryGetValue(relativeFolder, out bool cached)) return cached;
+            int slash = relativeFolder.LastIndexOf(_sep);
+            string parent = slash < 0 ? "" : relativeFolder[..slash];
+            string leaf = slash < 0 ? relativeFolder : relativeFolder[(slash + 1)..];
+            bool result = IsFolderUnderPruned(parent) || IsPathSegmentPruned(relativeFolder, leaf);
+            _prunedFolders[relativeFolder] = result;
+            return result;
+        }
+
+        string? FullPathOf(string relativeFolder, string name) =>
+            _root is null
+                ? null
+                : relativeFolder.Length == 0 ? Path.Combine(_root, name) : Path.Combine(_root, relativeFolder, name);
+
+        bool IsSelfPruned(string name, bool isDirectory, FileAttributes attributes, string relativeFolder)
+        {
+            if (!isDirectory) return false;
+            return _rules.ShouldSkipDirectoryContents(name, FullPathOf(relativeFolder, name), isRoot: false, attributes);
+        }
+
+        bool IsEntrySelfPruned(in IndexEntry entry)
+        {
+            if (!entry.IsDirectory) return false;
+            FileAttributes attributes = FileAttributes.Directory;
+            if (entry.IsHidden) attributes |= FileAttributes.Hidden;
+            if (entry.IsSystem) attributes |= FileAttributes.System;
+            return _rules.ShouldSkipDirectoryContents(entry.Name, FullPathOf(entry.RelativeFolder, entry.Name), isRoot: false, attributes);
+        }
+
+        static bool IsProjectFileName(string name) =>
+            name.Length > 0 && s_projectExtensions.Contains(Path.GetExtension(name));
+
+        bool FolderHasTrackedBinOrObj(string relativeFolder)
+        {
+            foreach (var pair in _entries)
+            {
+                IndexEntry entry = pair.Value;
+                if (!entry.IsDirectory) continue;
+                if (!string.Equals(entry.RelativeFolder, relativeFolder, StringComparison.OrdinalIgnoreCase)) continue;
+                if (entry.Name.Equals("bin", StringComparison.OrdinalIgnoreCase) ||
+                    entry.Name.Equals("obj", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
             return false;
         }
 
@@ -507,6 +595,9 @@ public static class NtfsUsnIndex
             bool isRenameNew = (reason & UsnReason.RenameNewName) != 0;
             if (isDelete && !isRenameNew)
             {
+                if (_entries.TryGetValue(frn, out IndexEntry doomed) && !doomed.IsDirectory &&
+                    IsProjectFileName(doomed.Name) && FolderHasTrackedBinOrObj(doomed.RelativeFolder))
+                    return Fail("项目文件变更影响 bin/obj 剪枝规则，需要重建索引。");
                 RemoveEntry(frn);
                 return true;
             }
@@ -585,10 +676,42 @@ public static class NtfsUsnIndex
             if (!ResolveParent(record.ParentFileReferenceNumber, out string folder, out bool inheritedHidden))
                 return Fail("USN 记录引用了无法解析的父目录。");
 
+            if (IsFolderUnderPruned(folder))
+            {
+                if (!old.HasValue) return true; // New content inside a pruned directory stays unindexed.
+                IndexEntry previous = old.Value;
+                if (previous.IsDirectory) return Fail("目录已移动到剪枝范围，需要重建索引。");
+                _entries.Remove(frn);
+                Delta.Remove(previous.RelativeFolder, previous.Name);
+                return true;
+            }
+
             long ticks = FileTimeToLocalTicks(record.TimeStamp);
             long created = old?.CreatedTicks ?? ticks;
             long size = old?.Size ?? 0;
             IndexEntry newEntry = CreateIndexEntry(record.FileName, folder, record.FileAttributes, ticks, created, inheritedHidden, size);
+            bool newSelfPruned = IsSelfPruned(newEntry.Name, newEntry.IsDirectory, (FileAttributes)record.FileAttributes, folder);
+
+            if (old.HasValue)
+            {
+                IndexEntry previous = old.Value;
+                if (previous.IsDirectory)
+                {
+                    bool oldSelfPruned = IsEntrySelfPruned(previous);
+                    if (oldSelfPruned != newSelfPruned)
+                        return Fail("目录剪枝状态发生变化，需要重建索引。");
+                }
+                if ((!previous.IsDirectory && IsProjectFileName(previous.Name) &&
+                        FolderHasTrackedBinOrObj(previous.RelativeFolder)) ||
+                    (!newEntry.IsDirectory && IsProjectFileName(newEntry.Name) &&
+                        FolderHasTrackedBinOrObj(newEntry.RelativeFolder)))
+                    return Fail("项目文件变更影响 bin/obj 剪枝规则，需要重建索引。");
+            }
+            else if (!newEntry.IsDirectory && IsProjectFileName(newEntry.Name) &&
+                     FolderHasTrackedBinOrObj(newEntry.RelativeFolder))
+            {
+                return Fail("项目文件变更影响 bin/obj 剪枝规则，需要重建索引。");
+            }
 
             if (old.HasValue)
             {
@@ -767,6 +890,10 @@ public static class NtfsUsnIndex
 
             if (records.Count >= MaxEnumRecords) records.Clear();
             PathBuildResult built = BuildFromRecords(fullRoot, records, maxEntries, maxDepth);
+            // Drop the potentially multi-million-element MFT record list before copying/saving so its LOH array
+            // and strings can be reclaimed during this build instead of staying live through Save.
+            records.Clear();
+            records = null!;
             var state = new UsnState(fullRoot)
             {
                 JournalId = journal.JournalId,
@@ -834,7 +961,7 @@ public static class NtfsUsnIndex
             }
 
             var nextState = new UsnState(state);
-            var applier = new UsnDeltaApplier(nextState.Entries);
+            var applier = new UsnDeltaApplier(nextState.Entries, fullRoot);
             byte[] input = new byte[40];
             BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(8, 4), 0xFFFFFFFF);
             BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(32, 8), state.JournalId);
@@ -957,7 +1084,7 @@ public static class NtfsUsnIndex
                 return new UsnDeltaReadResult(UsnOpenStatus.Ok, null, new FilenameIndexDelta());
             }
 
-            var applier = new UsnDeltaApplier(state.Entries);
+            var applier = new UsnDeltaApplier(state.Entries, fullRoot);
             byte[] input = new byte[40];
             BinaryPrimitives.WriteUInt32LittleEndian(input.AsSpan(8, 4), 0xFFFFFFFF);
             BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(32, 8), state.JournalId);

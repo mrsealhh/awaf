@@ -592,7 +592,7 @@ public class InteropTests
 
         // Corrupt index falls back to direct scan and is left untouched (never repaired by search).
         byte[] corrupt = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-        File.WriteAllBytes(indexPath, corrupt);
+        IndexFileTestHelper.ReplaceFile(indexPath, corrupt);
         var afterCorrupt = LocalTools.SearchGlobal("doc", [root], indexDirectory: indexDir);
         Assert.True(afterCorrupt.Succeeded, afterCorrupt.Error);
         Assert.Empty(afterCorrupt.IndexedRoots);
