@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -84,15 +85,16 @@ public sealed class FilenameIndexDelta
 }
 
 /// <summary>
-/// Persistent filename index for one root folder. The index is an immutable snapshot built off the UI thread,
-/// stored under <c>%LOCALAPPDATA%\Awaf\index</c> (or an injected directory) in a versioned, checksummed binary
-/// format. Reparse points are recorded but never followed. Refresh policy lives in <see cref="FileIndexService"/>:
-/// a fresh index (within TTL) answers queries without touching the file system; a stale index is rebuilt by a
-/// full rescan and atomically replaced.
+/// Persistent filename index for one root folder. The index is an immutable memory-mapped columnar snapshot built
+/// off the UI thread, stored under <c>%LOCALAPPDATA%\Awaf\index</c> (or an injected directory) in a versioned,
+/// checksummed binary format (v3: 8-byte aligned mapped columns, distinct UTF-8 name pool with character masks,
+/// compact folder pool, 20-byte entry columns plus exact timestamp fraction bytes). Reparse points are recorded
+/// but never followed. Refresh policy lives in <see cref="FileIndexService"/>: a fresh index (within TTL) answers
+/// queries without touching the file system; a stale index is rebuilt by a full rescan and atomically replaced.
 /// </summary>
-public sealed class FilenameIndex
+public sealed class FilenameIndex : IDisposable
 {
-    public const int FormatVersion = 2;
+    public const int FormatVersion = IndexV3Format.Version;
     // Sized to cover whole normal local NTFS drives without truncation (measured: C:\ ~1.44M entries /
     // ~368k dirs, F:\ ~1.83M entries) while still bounding worst-case memory and on-disk payloads.
     public const int DefaultMaxEntries = 2_500_000;
@@ -100,11 +102,8 @@ public sealed class FilenameIndex
     public const int DefaultMaxDepth = 64;
     public static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(10);
 
-    const int MaxPayloadBytes = 512 * 1024 * 1024;
-    const int HeaderOverhead = 16 + 8; // magic + version + payload length + checksum
     const int MaxTableCount = 1_000_000;
-    const int MaxEntryCount = 5_000_000;
-    static readonly byte[] s_magic = "AWAFIDX\u0000"u8.ToArray();
+    const int MaxEntryCount = IndexV3Format.MaxEntryCount;
     static readonly ConcurrentDictionary<string, object> s_fileLocks = new(StringComparer.OrdinalIgnoreCase);
     static readonly EnumerationOptions s_enumeration = new()
     {
@@ -114,19 +113,12 @@ public sealed class FilenameIndex
         ReturnSpecialDirectories = false,
     };
 
-    readonly char[] _nameChars;
-    readonly char[] _normalizedNames;
-    readonly int[] _nameOffsets;
-    readonly string[] _folders;
-    readonly int[] _folderIds;
-    readonly int _entryCount;
-    readonly byte[] _flags;
-    readonly byte[] _kinds;
-    readonly long[] _sizes;
-    readonly long[] _modifiedTicks;
-    readonly long[] _createdTicks;
+    readonly IndexImage _image;
+    readonly IndexEntryView _view;
+    readonly ulong _totalEntryNameChars;
     readonly long _estimatedMemoryBytes;
     readonly EntryListView _entriesView;
+    int _disposed;
 
     sealed class EntryListView(FilenameIndex owner) : IReadOnlyList<IndexEntry>
     {
@@ -139,163 +131,76 @@ public sealed class FilenameIndex
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    FilenameIndex(
-        string root, DateTime builtAtUtc, bool truncated, int directoriesScanned,
-        char[] nameChars, char[] normalizedNames, int[] nameOffsets, string[] folders,
-        int[] folderIds, byte[] flags, byte[] kinds, long[] sizes, long[] modifiedTicks, long[] createdTicks, int? entryCount = null)
+    unsafe FilenameIndex(IndexImage image)
     {
-        Root = root;
-        BuiltAtUtc = builtAtUtc;
-        Truncated = truncated;
-        DirectoriesScanned = directoriesScanned;
-        _nameChars = nameChars;
-        _normalizedNames = normalizedNames;
-        _nameOffsets = nameOffsets;
-        _folders = folders;
-        _folderIds = folderIds;
-        _entryCount = entryCount ?? folderIds.Length;
-        _flags = flags;
-        _kinds = kinds;
-        _sizes = sizes;
-        _modifiedTicks = modifiedTicks;
-        _createdTicks = createdTicks;
-        _entriesView = new EntryListView(this);
-        long folderBytes = 0;
-        for (int i = 0; i < folders.Length; i++) folderBytes += 24 + (long)folders[i].Length * 2;
-        int count = folderIds.Length;
-        _estimatedMemoryBytes = (long)_nameChars.Length * sizeof(char) + (long)_normalizedNames.Length * sizeof(char) +
-            (long)_nameOffsets.Length * sizeof(int) + folderBytes +
-            (long)count * (sizeof(int) + sizeof(byte) + sizeof(byte) + sizeof(long) * 3);
-    }
-
-    FilenameIndex(string root, DateTime builtAtUtc, bool truncated, int directoriesScanned, IndexEntry[] entries)
-        : this(root, builtAtUtc, truncated, directoriesScanned, BuildCompact(entries))
-    {
-    }
-
-    FilenameIndex(string root, DateTime builtAtUtc, bool truncated, int directoriesScanned, CompactColumns columns)
-        : this(root, builtAtUtc, truncated, directoriesScanned,
-            columns.NameChars, columns.NormalizedNames, columns.NameOffsets, columns.Folders,
-            columns.FolderIds, columns.Flags, columns.Kinds, columns.Sizes, columns.ModifiedTicks, columns.CreatedTicks)
-    {
-    }
-
-    sealed class CompactColumns
-    {
-        public required char[] NameChars;
-        public required char[] NormalizedNames;
-        public required int[] NameOffsets;
-        public required string[] Folders;
-        public required int[] FolderIds;
-        public required byte[] Flags;
-        public required byte[] Kinds;
-        public required long[] Sizes;
-        public required long[] ModifiedTicks;
-        public required long[] CreatedTicks;
-    }
-
-    static CompactColumns BuildCompact(IReadOnlyList<IndexEntry> entries)
-    {
-        int count = entries.Count;
-        var offsets = new int[count + 1];
-        long totalChars = 0;
-        for (int i = 0; i < count; i++)
+        _image = image;
+        try
         {
-            string name = entries[i].Name ?? throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
-            totalChars += name.Length;
-            if (totalChars > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大，无法建立内存检索缓存。");
+            _view = new IndexEntryView(image);
+            byte* p = image.Pointer;
+            int rootOff = (int)IndexV3Format.U32(p + IndexV3Format.HRootOffset);
+            int rootLen = (int)IndexV3Format.U32(p + IndexV3Format.HRootLength);
+            Root = Encoding.UTF8.GetString(new ReadOnlySpan<byte>(p + rootOff, rootLen));
+            long builtTicks = IndexV3Format.I64(p + IndexV3Format.HBuiltAt);
+            BuiltAtUtc = new DateTime(builtTicks, DateTimeKind.Utc);
+            Truncated = (IndexV3Format.U32(p + IndexV3Format.HFlags) & 1) != 0;
+            DirectoriesScanned = (int)IndexV3Format.U32(p + IndexV3Format.HDirs);
+            _totalEntryNameChars = IndexV3Format.U64(p + IndexV3Format.HTotalNameChars);
+            _estimatedMemoryBytes = image.Length;
+            _entriesView = new EntryListView(this);
         }
-        var nameChars = GC.AllocateUninitializedArray<char>((int)totalChars);
-        var normalized = Array.Empty<char>();
-        var folderList = new List<string>();
-        var folderMap = new Dictionary<string, int>(StringComparer.Ordinal);
-        var folderIds = new int[count];
-        var flags = new byte[count];
-        var kinds = new byte[count];
-        var sizes = new long[count];
-        var modified = new long[count];
-        var created = new long[count];
-        int pos = 0;
-        for (int i = 0; i < count; i++)
+        catch
         {
-            IndexEntry e = entries[i];
-            offsets[i] = pos;
-            string name = e.Name;
-            for (int c = 0; c < name.Length; c++)
-            {
-                nameChars[pos++] = name[c];
-            }
-            string folder = e.RelativeFolder ?? "";
-            if (!folderMap.TryGetValue(folder, out int fid))
-            {
-                fid = folderList.Count;
-                folderMap[folder] = fid;
-                folderList.Add(folder);
-            }
-            folderIds[i] = fid;
-            byte fl = 0;
-            if (e.IsDirectory) fl |= 1 << 0;
-            if (e.IsHidden) fl |= 1 << 1;
-            if (e.IsSystem) fl |= 1 << 2;
-            if (e.IsReparsePoint) fl |= 1 << 3;
-            if (e.InHiddenFolder) fl |= 1 << 4;
-            flags[i] = fl;
-            kinds[i] = (byte)e.Kind;
-            sizes[i] = e.Size;
-            modified[i] = e.ModifiedTicks;
-            created[i] = e.CreatedTicks;
+            Interlocked.Exchange(ref _disposed, 1);
+            image.Release();
+            throw;
         }
-        offsets[count] = pos;
-        return new CompactColumns
-        {
-            NameChars = nameChars,
-            NormalizedNames = normalized,
-            NameOffsets = offsets,
-            Folders = [.. folderList],
-            FolderIds = folderIds,
-            Flags = flags,
-            Kinds = kinds,
-            Sizes = sizes,
-            ModifiedTicks = modified,
-            CreatedTicks = created,
-        };
     }
 
-    // O(1) freshness bump: shares all immutable column buffers.
+    // O(1) freshness bump: shares all immutable mapped/native column buffers.
     FilenameIndex(FilenameIndex source, DateTime builtAtUtc)
     {
+        source._image.AddRef();
+        _image = source._image;
+        _view = source._view;
         Root = source.Root;
         BuiltAtUtc = builtAtUtc;
         Truncated = source.Truncated;
         DirectoriesScanned = source.DirectoriesScanned;
-        _nameChars = source._nameChars;
-        _normalizedNames = source._normalizedNames;
-        _nameOffsets = source._nameOffsets;
-        _folders = source._folders;
-        _folderIds = source._folderIds;
-        _entryCount = source._entryCount;
-        _flags = source._flags;
-        _kinds = source._kinds;
-        _sizes = source._sizes;
-        _modifiedTicks = source._modifiedTicks;
-        _createdTicks = source._createdTicks;
+        _totalEntryNameChars = source._totalEntryNameChars;
         _estimatedMemoryBytes = source._estimatedMemoryBytes;
         _entriesView = new EntryListView(this);
+    }
+
+    ~FilenameIndex()
+    {
+        ReleaseImage();
+    }
+
+    void ReleaseImage()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            _image.Release();
+    }
+
+    public void Dispose()
+    {
+        ReleaseImage();
+        GC.SuppressFinalize(this);
     }
 
     internal IndexEntry GetEntry(int index)
     {
         if ((uint)index >= (uint)EntryCount) throw new ArgumentOutOfRangeException(nameof(index));
-        int start = _nameOffsets[index];
-        int length = _nameOffsets[index + 1] - start;
-        string name = new string(_nameChars, start, length);
-        string folder = _folders[_folderIds[index]];
-        byte flags = _flags[index];
+        uint nameRef = _view.NameRef(index);
+        string name = _view.GetNameString(nameRef);
+        string folder = _view.GetFolderString(_view.FolderId(index));
+        byte flags = _view.Flags(index);
         bool isDir = (flags & 1) != 0;
         return new IndexEntry(
             name, folder, isDir ? null : Path.GetExtension(name).ToLowerInvariant(),
             isDir, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0,
-            _sizes[index], _modifiedTicks[index], _createdTicks[index], (FileKind)_kinds[index]);
+            _view.Size(index), _view.ModifiedTicks(index), _view.CreatedTicks(index), _view.Kind(index));
     }
 
     IndexEntry[] MaterializeEntries()
@@ -309,7 +214,7 @@ public sealed class FilenameIndex
 
     /// <summary>
     /// Creates an immutable in-memory index snapshot directly from entries (for tests, tools and synthetic benchmarks).
-    /// The input list is copied; <paramref name="root"/> is stored as given.
+    /// The input list is copied into compact native columns; <paramref name="root"/> is stored as given.
     /// </summary>
     public static FilenameIndex FromEntries(
         string root,
@@ -322,13 +227,15 @@ public sealed class FilenameIndex
         ArgumentNullException.ThrowIfNull(entries);
         if (directoriesScanned < 0) throw new ArgumentOutOfRangeException(nameof(directoriesScanned));
         if (entries.Count > MaxEntryCount) throw new ArgumentOutOfRangeException(nameof(entries));
-        var copy = new IndexEntry[entries.Count];
-        for (int i = 0; i < copy.Length; i++)
+        using var builder = new FilenameIndexBuilder();
+        for (int i = 0; i < entries.Count; i++)
         {
-            copy[i] = entries[i];
-            if (copy[i].Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
+            IndexEntry entry = entries[i];
+            if (entry.Name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
+            builder.AppendEntry(entry);
         }
-        return new FilenameIndex(root, builtAtUtc ?? DateTime.UtcNow, truncated, directoriesScanned, copy);
+        IndexImage image = builder.Freeze(root, builtAtUtc ?? DateTime.UtcNow, truncated, directoriesScanned);
+        return new FilenameIndex(image);
     }
 
     sealed class IndexEntryKeyComparer : IEqualityComparer<IndexEntryKey>
@@ -360,6 +267,11 @@ public sealed class FilenameIndex
             h ^= char.ToUpperInvariant(folder[i]);
             h *= 16777619;
         }
+        return (int)ContinueKeyHash(h, name);
+    }
+
+    static uint ContinueKeyHash(uint h, ReadOnlySpan<char> name)
+    {
         h ^= 0xFFFF;
         h *= 16777619;
         for (int i = 0; i < name.Length; i++)
@@ -367,7 +279,55 @@ public sealed class FilenameIndex
             h ^= char.ToUpperInvariant(name[i]);
             h *= 16777619;
         }
-        return (int)h;
+        return h;
+    }
+
+    static uint FolderPrefixHash(ReadOnlySpan<char> folder)
+    {
+        uint h = 2166136261;
+        for (int i = 0; i < folder.Length; i++)
+        {
+            h ^= char.ToUpperInvariant(folder[i]);
+            h *= 16777619;
+        }
+        return h;
+    }
+
+    static int FolderHash(in IndexEntryView view, uint folderId)
+    {
+        ReadOnlySpan<byte> utf8 = view.FolderUtf8(folderId);
+        if (utf8.Length <= 1024)
+        {
+            Span<char> buffer = stackalloc char[1024];
+            int n = Encoding.UTF8.GetChars(utf8, buffer);
+            return (int)FolderPrefixHash(buffer[..n]);
+        }
+        return (int)FolderPrefixHash(view.GetFolderString(folderId));
+    }
+
+    static bool FolderEquals(in IndexEntryView view, uint folderId, string folder)
+    {
+        ReadOnlySpan<byte> utf8 = view.FolderUtf8(folderId);
+        if (utf8.Length <= 1024)
+        {
+            Span<char> buffer = stackalloc char[1024];
+            int n = Encoding.UTF8.GetChars(utf8, buffer);
+            return buffer[..n].Equals(folder.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        }
+        return string.Equals(view.GetFolderString(folderId), folder, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static ReadOnlySpan<char> DecodeNameChars(in IndexEntryView view, uint nameRef, Span<char> buffer, out string? longName)
+    {
+        longName = null;
+        ReadOnlySpan<byte> utf8 = view.NameUtf8(nameRef);
+        if (utf8.Length <= buffer.Length)
+        {
+            int length = Encoding.UTF8.GetChars(utf8, buffer);
+            return buffer[..length];
+        }
+        longName = view.GetNameString(nameRef);
+        return longName.AsSpan();
     }
 
     static void ValidateEntry(in IndexEntry entry)
@@ -379,6 +339,7 @@ public sealed class FilenameIndex
     /// <summary>
     /// Applies an incremental change set (add, update, remove, rename via remove + upsert) without touching the file
     /// system. Existing entries keep their relative order; replacements stay in place and new entries are appended.
+    /// Columns are merged directly without materializing strings for unchanged entries.
     /// The result is a new immutable snapshot bounded by <paramref name="maxEntries"/>.
     /// </summary>
     public FilenameIndex ApplyDelta(
@@ -424,69 +385,31 @@ public sealed class FilenameIndex
             upsertOrder.Add(slot);
         }
 
-        int capacity = Math.Min(maxEntries, EntryCount + upsertOrder.Count);
-        int baseChars = _nameOffsets[_entryCount];
-        long extraChars = 0;
-        foreach (var slot in upsertOrder) extraChars += slot.Entry.Name.Length;
-        if (baseChars + extraChars > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大。");
-        int nameCapacity = (int)(baseChars + extraChars);
-        var outChars = GC.AllocateUninitializedArray<char>(nameCapacity);
-        var outOffsets = new int[capacity + 1];
-        var outFolderIds = new int[capacity];
-        var outFlags = new byte[capacity];
-        var outKinds = new byte[capacity];
-        var outSizes = new long[capacity];
-        var outModified = new long[capacity];
-        var outCreated = new long[capacity];
-        var folders = new List<string>(_folders);
-        var folderMap = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < folders.Count; i++) folderMap[folders[i]] = i;
+        IndexEntryView oldView = _view;
+        using var builder = new FilenameIndexBuilder();
+        builder.ImportPools(oldView);
+
+        int[] folderHashes = new int[oldView.FolderCount];
+        for (int fid = 0; fid < folderHashes.Length; fid++)
+            folderHashes[fid] = FolderHash(oldView, (uint)fid);
+
         int outCount = 0;
-        int namePos = 0;
         bool wasTruncated = truncated ?? Truncated;
+        Span<char> nameScratch = stackalloc char[1024];
 
-        int Append(in IndexEntry e)
+        for (int i = 0; i < oldView.EntryCount; i++)
         {
-            int fid;
-            string folder = e.RelativeFolder ?? "";
-            if (!folderMap.TryGetValue(folder, out fid))
-            {
-                fid = folders.Count;
-                folders.Add(folder);
-                folderMap[folder] = fid;
-            }
-            outOffsets[outCount] = namePos;
-            string name = e.Name;
-            name.AsSpan().CopyTo(outChars.AsSpan(namePos));
-            namePos += name.Length;
-            outFolderIds[outCount] = fid;
-            byte fl = 0;
-            if (e.IsDirectory) fl |= 1;
-            if (e.IsHidden) fl |= 2;
-            if (e.IsSystem) fl |= 4;
-            if (e.IsReparsePoint) fl |= 8;
-            if (e.InHiddenFolder) fl |= 16;
-            outFlags[outCount] = fl;
-            outKinds[outCount] = (byte)e.Kind;
-            outSizes[outCount] = e.Size;
-            outModified[outCount] = e.ModifiedTicks;
-            outCreated[outCount] = e.CreatedTicks;
-            outCount++;
-            return outCount - 1;
-        }
-
-        for (int i = 0; i < _entryCount; i++)
-        {
-            string folder = _folders[_folderIds[i]];
-            ReadOnlySpan<char> name = new(_nameChars, _nameOffsets[i], _nameOffsets[i + 1] - _nameOffsets[i]);
-            int h = KeyHash(folder, name);
+            uint nameRef = oldView.NameRef(i);
+            uint folderId = oldView.FolderId(i);
+            ReadOnlySpan<char> name = DecodeNameChars(oldView, nameRef, nameScratch, out _);
+            int h = (int)ContinueKeyHash((uint)folderHashes[folderId], name);
             bool isRemoved = false;
             if (removedBuckets.TryGetValue(h, out var rlist))
             {
                 foreach (var key in rlist)
                 {
-                    if (string.Equals(folder, key.RelativeFolder, StringComparison.OrdinalIgnoreCase) &&
-                        name.Equals(key.Name.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                    if (name.Equals(key.Name.AsSpan(), StringComparison.OrdinalIgnoreCase) &&
+                        FolderEquals(oldView, folderId, key.RelativeFolder))
                     {
                         isRemoved = true;
                         break;
@@ -501,8 +424,8 @@ public sealed class FilenameIndex
                 {
                     if (slot.Applied) continue;
                     string f = slot.Entry.RelativeFolder ?? "";
-                    if (string.Equals(folder, f, StringComparison.OrdinalIgnoreCase) &&
-                        name.Equals(slot.Entry.Name.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                    if (name.Equals(slot.Entry.Name.AsSpan(), StringComparison.OrdinalIgnoreCase) &&
+                        FolderEquals(oldView, folderId, f))
                     {
                         match = slot;
                         break;
@@ -513,34 +436,26 @@ public sealed class FilenameIndex
             if (match is not null)
             {
                 match.Applied = true;
-                Append(match.Entry);
+                builder.AppendEntry(match.Entry);
+                outCount++;
                 continue;
             }
-            outOffsets[outCount] = namePos;
-            name.CopyTo(outChars.AsSpan(namePos));
-            namePos += name.Length;
-            outFolderIds[outCount] = _folderIds[i];
-            outFlags[outCount] = _flags[i];
-            outKinds[outCount] = _kinds[i];
-            outSizes[outCount] = _sizes[i];
-            outModified[outCount] = _modifiedTicks[i];
-            outCreated[outCount] = _createdTicks[i];
+            builder.AppendCopied(i, oldView);
             outCount++;
         }
         foreach (var slot in upsertOrder)
         {
             if (slot.Applied) continue;
             if (outCount >= maxEntries) { wasTruncated = true; break; }
-            Append(slot.Entry);
+            builder.AppendEntry(slot.Entry);
+            outCount++;
         }
-        outOffsets[outCount] = namePos;
-        return new FilenameIndex(
+        IndexImage image = builder.Freeze(
             Root,
             builtAtUtc ?? DateTime.UtcNow,
             wasTruncated,
-            directoriesScanned ?? DirectoriesScanned,
-            outChars, Array.Empty<char>(), outOffsets, [.. folders],
-            outFolderIds, outFlags, outKinds, outSizes, outModified, outCreated, outCount);
+            directoriesScanned ?? DirectoriesScanned);
+        return new FilenameIndex(image);
     }
     /// <summary>Convenience wrapper over <see cref="ApplyDelta"/> for explicit add/update/remove lists.</summary>
     public FilenameIndex ApplyChanges(
@@ -833,61 +748,32 @@ public sealed class FilenameIndex
         retained.CopyTo(result, 0);
         added.CopyTo(result, retained.Count);
         int directoriesScanned = Math.Min(maxDirectories, 1 + result.Count(e => e.IsDirectory && !e.IsReparsePoint));
-        var updated = new FilenameIndex(Root, DateTime.UtcNow, wasTruncated, Math.Max(1, directoriesScanned), result);
+        var updated = FromEntries(Root, result, DateTime.UtcNow, wasTruncated, Math.Max(1, directoriesScanned));
         ReportProgress(progress, new IndexBuildProgress(updated.DirectoriesScanned, updated.EntryCount, Root));
         return updated;
     }
 
-    internal char[] NameChars => _nameChars;
-    /// <summary>Ordinal-uppercase names concatenated into one flat buffer; entry <c>i</c> occupies <c>[offsets[i], offsets[i+1])</c>.</summary>
-    internal char[] NormalizedNames => _normalizedNames;
-
-    internal int[] NameOffsets => _nameOffsets;
-    internal string[] Folders => _folders;
-    internal int[] FolderIds => _folderIds;
-    internal byte[] Flags => _flags;
-    internal byte[] Kinds => _kinds;
-    internal long[] Sizes => _sizes;
-    internal long[] ModifiedTicks => _modifiedTicks;
-    internal long[] CreatedTicks => _createdTicks;
+    internal IndexEntryView View => _view;
+    internal bool ImageReleasedForTests => _image.IsDisposed;
+    internal int DistinctNameCount => _view.DistinctNameCount;
+    internal int DistinctFolderCount => _view.FolderCount;
+    internal uint NameRefForEntry(int entryIndex) => _view.NameRef(entryIndex);
+    internal uint FolderIdForEntry(int entryIndex) => _view.FolderId(entryIndex);
+    internal string NameForNameRef(uint nameRef) => _view.GetNameString(nameRef);
+    internal ulong CharMaskForNameRef(uint nameRef) => _view.NameMask(nameRef);
 
     /// <summary>Bytes retained for the precomputed flat name buffer and offsets used by in-memory matching.</summary>
-    public long SearchCacheBytes => (long)Math.Max(0, _nameOffsets[EntryCount]) * sizeof(char) + (long)_nameOffsets.Length * sizeof(int);
+    public long SearchCacheBytes => (long)_totalEntryNameChars * sizeof(char) + (long)(EntryCount + 1) * sizeof(int);
 
-    /// <summary>Conservative estimate of all managed memory retained by this snapshot (used to bound the service cache).</summary>
+    /// <summary>Bytes retained by this snapshot (native image size or mapped file size).</summary>
     public long EstimatedMemoryBytes => _estimatedMemoryBytes;
-
-    static void BuildNormalizedNames(IndexEntry[] entries, out char[] chars, out int[] offsets)
-    {
-        offsets = new int[entries.Length + 1];
-        long total = 0;
-        for (int i = 0; i < entries.Length; i++)
-        {
-            string name = entries[i].Name;
-            if (name is null) throw new ArgumentException("Index entry names cannot be null.", nameof(entries));
-            total += name.Length;
-            if (total > int.MaxValue) throw new InvalidOperationException("索引文件名数据过大，无法建立内存检索缓存。");
-        }
-        chars = GC.AllocateUninitializedArray<char>((int)total);
-        int position = 0;
-        for (int i = 0; i < entries.Length; i++)
-        {
-            offsets[i] = position;
-            string name = entries[i].Name;
-            for (int c = 0; c < name.Length; c++)
-                chars[position++] = char.IsAscii(name[c])
-                    ? (name[c] >= 'a' && name[c] <= 'z' ? (char)(name[c] - 32) : name[c])
-                    : char.ToUpperInvariant(name[c]);
-        }
-        offsets[entries.Length] = position;
-    }
 
     public string Root { get; }
     public DateTime BuiltAtUtc { get; }
     public bool Truncated { get; }
     public int DirectoriesScanned { get; }
     public IReadOnlyList<IndexEntry> Entries => _entriesView;
-    public int EntryCount => _entryCount;
+    public int EntryCount => _view.EntryCount;
 
     /// <summary>Default index directory: <c>%LOCALAPPDATA%\Awaf\index</c>.</summary>
     public static string DefaultDirectory =>
@@ -958,7 +844,7 @@ public sealed class FilenameIndex
         string fullRoot = PathUtil.NormalizeOrThrow(root);
         if (!Directory.Exists(fullRoot)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
 
-        var entries = new List<IndexEntry>();
+        using var builder = new FilenameIndexBuilder();
         var queue = new Queue<(string Path, int Depth, bool InHiddenFolder)>();
         queue.Enqueue((fullRoot, 0, false));
         int dirs = 0;
@@ -986,14 +872,14 @@ public sealed class FilenameIndex
                 foreach (var entry in DirectoryLister.EnumerateChildren(dir, ct))
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (entries.Count >= maxEntries)
+                    if (builder.EntryCount >= maxEntries)
                     {
                         truncated = true;
                         break;
                     }
 
                     bool isDir = entry.IsDirectory;
-                    entries.Add(new IndexEntry(
+                    builder.AppendEntry(new IndexEntry(
                         entry.Name,
                         relative,
                         isDir ? null : entry.Extension?.ToLowerInvariant(),
@@ -1021,17 +907,18 @@ public sealed class FilenameIndex
             }
 
             if (truncated) break;
-            if (progress is not null && (dirs == 1 || dirs - lastReportDirs >= 32 || entries.Count - lastReportEntries >= 4096))
+            if (progress is not null && (dirs == 1 || dirs - lastReportDirs >= 32 || builder.EntryCount - lastReportEntries >= 4096))
             {
                 lastReportDirs = dirs;
-                lastReportEntries = entries.Count;
-                ReportProgress(progress, new IndexBuildProgress(dirs, entries.Count, dir));
+                lastReportEntries = builder.EntryCount;
+                ReportProgress(progress, new IndexBuildProgress(dirs, builder.EntryCount, dir));
             }
         }
 
         ct.ThrowIfCancellationRequested();
-        ReportProgress(progress, new IndexBuildProgress(dirs, entries.Count, fullRoot));
-        return new FilenameIndex(fullRoot, DateTime.UtcNow, truncated, dirs, [.. entries]);
+        ReportProgress(progress, new IndexBuildProgress(dirs, builder.EntryCount, fullRoot));
+        IndexImage image = builder.Freeze(fullRoot, DateTime.UtcNow, truncated, dirs);
+        return new FilenameIndex(image);
     }
 
     /// <summary>Builds an index on a background thread.</summary>
@@ -1049,16 +936,17 @@ public sealed class FilenameIndex
     /// <summary>
     /// Atomically writes the snapshot into <paramref name="directory"/> (default <see cref="DefaultDirectory"/>).
     /// Writes a temporary <c>.tmp</c> file first and replaces the final file under a per-file lock; on failure
-    /// the temporary file is removed.
+    /// the temporary file is removed. Existing memory-mapped snapshots stay valid because the file is opened with
+    /// delete sharing and replaced by rename.
     /// </summary>
-    public void Save(string? directory = null)
+    public unsafe void Save(string? directory = null)
     {
         string dir = string.IsNullOrWhiteSpace(directory) ? DefaultDirectory : directory!;
         Directory.CreateDirectory(dir);
         string path = FilePathForRoot(Root, dir);
-        byte[] payload = SerializePayload();
-        if (payload.Length > MaxPayloadBytes) throw new InvalidOperationException("索引数据过大，无法保存。");
-        ulong checksum = Fnv1a64(payload);
+        int length = _image.Length;
+        if (length < IndexV3Format.HeaderSize || length > IndexV3Format.MaxFileBytes)
+            throw new InvalidOperationException("索引数据过大，无法保存。");
 
         lock (LockFor(path))
         {
@@ -1066,17 +954,29 @@ public sealed class FilenameIndex
             try
             {
                 using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
-                using (var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: true))
                 {
-                    writer.Write(s_magic);
-                    writer.Write(FormatVersion);
-                    writer.Write(payload.Length);
-                    writer.Write(payload);
-                    writer.Write(checksum);
-                    writer.Flush();
+                    Span<byte> header = stackalloc byte[IndexV3Format.HeaderSize];
+                    new ReadOnlySpan<byte>(_image.Pointer, IndexV3Format.HeaderSize).CopyTo(header);
+                    BinaryPrimitives.WriteInt64LittleEndian(header.Slice(IndexV3Format.HBuiltAt, 8), BuiltAtUtc.Ticks);
+                    BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(IndexV3Format.HFlags, 4), (uint)(Truncated ? 1 : 0));
+                    BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(IndexV3Format.HDirs, 4), (uint)DirectoriesScanned);
+                    fs.Write(header);
+                    fs.Write(new ReadOnlySpan<byte>(_image.Pointer + IndexV3Format.HeaderSize, length - IndexV3Format.HeaderSize));
                     fs.Flush(flushToDisk: false);
                 }
-                File.Move(tmp, path, overwrite: true);
+                try
+                {
+                    File.Move(tmp, path, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Windows refuses MoveFileEx replacement while another snapshot has the target memory-mapped.
+                    // The file was opened with FileShare.Delete, so removing its directory entry succeeds and old
+                    // mappings keep reading the deleted backing file until they are released.
+                    if (!File.Exists(path)) throw;
+                    File.Delete(path);
+                    File.Move(tmp, path);
+                }
             }
             catch
             {
@@ -1090,7 +990,7 @@ public sealed class FilenameIndex
     public static FilenameIndex? TryLoad(string root, out string error) => TryLoad(root, null, out error);
 
     /// <summary>
-    /// Loads and validates the index for <paramref name="root"/> from <paramref name="directory"/>.
+    /// Memory-maps and validates the index for <paramref name="root"/> from <paramref name="directory"/>.
     /// Returns null for missing, corrupt, truncated, mismatched or incompatible-version files; never throws.
     /// </summary>
     public static FilenameIndex? TryLoad(string root, string? directory, out string error)
@@ -1105,219 +1005,17 @@ public sealed class FilenameIndex
         }
 
         string path = FilePathForRoot(fullRoot, directory);
+        IndexImage? image = IndexV3Loader.TryOpenMapped(path, fullRoot, out error);
+        if (image is null) return null;
         try
         {
-            if (!File.Exists(path))
-            {
-                error = "索引文件不存在。";
-                return null;
-            }
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            long length = fs.Length;
-            if (length < HeaderOverhead || length > HeaderOverhead + (long)MaxPayloadBytes)
-            {
-                error = "索引文件已损坏或截断。";
-                return null;
-            }
-
-            Span<byte> header = stackalloc byte[16];
-            fs.ReadExactly(header);
-            if (!header[..s_magic.Length].SequenceEqual(s_magic))
-            {
-                error = "索引文件格式无效。";
-                return null;
-            }
-            int version = BinaryPrimitives.ReadInt32LittleEndian(header[8..12]);
-            if (version != 1 && version != FormatVersion)
-            {
-                error = "索引版本不兼容，已忽略。";
-                return null;
-            }
-            int payloadLength = BinaryPrimitives.ReadInt32LittleEndian(header[12..16]);
-            if (payloadLength <= 0 || payloadLength > MaxPayloadBytes || HeaderOverhead + (long)payloadLength != length)
-            {
-                error = "索引文件已损坏或截断。";
-                return null;
-            }
-
-            byte[] payload = new byte[payloadLength];
-            fs.ReadExactly(payload);
-            Span<byte> trailer = stackalloc byte[8];
-            fs.ReadExactly(trailer);
-            ulong stored = BinaryPrimitives.ReadUInt64LittleEndian(trailer);
-            if (stored != Fnv1a64(payload))
-            {
-                error = "索引校验失败，文件可能已损坏。";
-                return null;
-            }
-            return version == 1 ? ParsePayloadLegacyV1(payload, fullRoot) : ParseCompactPayload(payload, fullRoot);
+            return new FilenameIndex(image);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             error = "索引文件无法读取：" + ex.Message;
             return null;
         }
-    }
-
-    byte[] SerializePayload()
-    {
-        int count = EntryCount;
-        using var ms = new MemoryStream(Math.Max(256, count * 48));
-        using (var writer = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
-        {
-            writer.Write(Root);
-            writer.Write(BuiltAtUtc.Ticks);
-            writer.Write((byte)(Truncated ? 1 : 0));
-            writer.Write(DirectoriesScanned);
-            writer.Write(_folders.Length);
-            foreach (string folder in _folders) writer.Write(folder);
-            writer.Write(count);
-            int usedChars = _nameOffsets[count];
-            writer.Write(usedChars);
-            writer.Write(_nameChars, 0, usedChars);
-            for (int i = 0; i <= count; i++) writer.Write(_nameOffsets[i]);
-            for (int i = 0; i < count; i++) writer.Write(_folderIds[i]);
-            writer.Write(_flags, 0, count);
-            writer.Write(_kinds, 0, count);
-            for (int i = 0; i < count; i++) writer.Write(_sizes[i]);
-            for (int i = 0; i < count; i++) writer.Write(_modifiedTicks[i]);
-            for (int i = 0; i < count; i++) writer.Write(_createdTicks[i]);
-            writer.Flush();
-        }
-        return ms.ToArray();
-    }
-
-    static FilenameIndex ParseCompactPayload(byte[] payload, string expectedRoot)
-    {
-        using var ms = new MemoryStream(payload, writable: false);
-        using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
-        string root = reader.ReadString();
-        if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("索引与当前文件夹不匹配。");
-        long builtTicks = reader.ReadInt64();
-        if (builtTicks < 0 || builtTicks > DateTime.MaxValue.Ticks) throw new InvalidDataException("索引时间无效。");
-        DateTime builtAtUtc = new(builtTicks, DateTimeKind.Utc);
-        byte flagsByte = reader.ReadByte();
-        if ((flagsByte & ~1) != 0) throw new InvalidDataException("索引标志无效。");
-        bool truncated = (flagsByte & 1) != 0;
-        int dirsScanned = reader.ReadInt32();
-        if (dirsScanned < 0) throw new InvalidDataException("索引目录计数无效。");
-        int folderCount = reader.ReadInt32();
-        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException("索引文件夹表无效。");
-        var folders = new string[folderCount];
-        for (int i = 0; i < folderCount; i++) folders[i] = reader.ReadString();
-        int count = reader.ReadInt32();
-        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException("索引条目计数无效。");
-        int charCount = reader.ReadInt32();
-        if (charCount < 0 || charCount > int.MaxValue / 2) throw new InvalidDataException("索引文件名字符表无效。");
-        char[] nameChars = reader.ReadChars(charCount);
-        if (nameChars.Length != charCount) throw new InvalidDataException("索引文件名字符表长度无效。");
-        int[] offsets = new int[count + 1];
-        for (int i = 0; i <= count; i++)
-        {
-            offsets[i] = reader.ReadInt32();
-            if (offsets[i] < 0 || offsets[i] > charCount || (i > 0 && offsets[i] < offsets[i - 1]))
-                throw new InvalidDataException("索引名字偏移无效。");
-        }
-        var folderIds = new int[count];
-        for (int i = 0; i < count; i++)
-        {
-            folderIds[i] = reader.ReadInt32();
-            if (folderIds[i] < 0 || folderIds[i] >= folderCount) throw new InvalidDataException("索引条目文件夹无效。");
-        }
-        var flags = new byte[count];
-        reader.Read(flags, 0, count);
-        var kinds = new byte[count];
-        reader.Read(kinds, 0, count);
-        for (int i = 0; i < count; i++)
-        {
-            if ((flags[i] & ~0x1F) != 0) throw new InvalidDataException("索引条目标志无效。");
-            if (kinds[i] > (byte)FileKind.Ebook) throw new InvalidDataException("索引条目类型无效。");
-        }
-        var sizes = new long[count];
-        var modified = new long[count];
-        var created = new long[count];
-        for (int i = 0; i < count; i++)
-        {
-            sizes[i] = reader.ReadInt64();
-            if (sizes[i] < 0) throw new InvalidDataException("索引条目大小无效。");
-        }
-        for (int i = 0; i < count; i++)
-        {
-            modified[i] = reader.ReadInt64();
-            if (modified[i] < 0 || modified[i] > DateTime.MaxValue.Ticks) throw new InvalidDataException("索引条目修改时间无效。");
-        }
-        for (int i = 0; i < count; i++)
-        {
-            created[i] = reader.ReadInt64();
-            if (created[i] < 0 || created[i] > DateTime.MaxValue.Ticks) throw new InvalidDataException("索引条目创建时间无效。");
-        }
-        if (ms.Position != payload.Length) throw new InvalidDataException("索引包含多余数据。");
-        return new FilenameIndex(root, builtAtUtc, truncated, dirsScanned,
-            nameChars, Array.Empty<char>(), offsets, folders, folderIds, flags, kinds, sizes, modified, created);
-    }
-
-    static FilenameIndex ParsePayloadLegacyV1(byte[] payload, string expectedRoot)
-    {
-        using var ms = new MemoryStream(payload, writable: false);
-        using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
-
-        string root = reader.ReadString();
-        if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("索引与当前文件夹不匹配。");
-
-        long builtTicks = reader.ReadInt64();
-        if (builtTicks < 0 || builtTicks > DateTime.MaxValue.Ticks)
-            throw new InvalidDataException("索引时间无效。");
-        DateTime builtAtUtc = new(builtTicks, DateTimeKind.Utc);
-
-        byte flags = reader.ReadByte();
-        if ((flags & ~1) != 0) throw new InvalidDataException("索引标志无效。");
-        bool truncated = (flags & 1) != 0;
-
-        int dirsScanned = reader.ReadInt32();
-        if (dirsScanned < 0) throw new InvalidDataException("索引目录计数无效。");
-
-        int folderCount = reader.ReadInt32();
-        if (folderCount < 0 || folderCount > MaxTableCount) throw new InvalidDataException("索引文件夹表无效。");
-        var folders = new string[folderCount];
-        for (int i = 0; i < folderCount; i++) folders[i] = reader.ReadString();
-
-        int extCount = reader.ReadInt32();
-        if (extCount < 0 || extCount > MaxTableCount) throw new InvalidDataException("索引扩展名表无效。");
-        var exts = new string[extCount];
-        for (int i = 0; i < extCount; i++) exts[i] = reader.ReadString();
-
-        int count = reader.ReadInt32();
-        if (count < 0 || count > MaxEntryCount) throw new InvalidDataException("索引条目计数无效。");
-        var entries = new IndexEntry[count];
-        for (int i = 0; i < count; i++)
-        {
-            int folderId = reader.ReadInt32();
-            if (folderId < 0 || folderId >= folderCount) throw new InvalidDataException("索引条目文件夹无效。");
-            string name = reader.ReadString();
-            int extId = reader.ReadInt32();
-            if (extId < -1 || extId >= extCount) throw new InvalidDataException("索引条目扩展名无效。");
-            byte entryFlags = reader.ReadByte();
-            if ((entryFlags & ~0x1F) != 0) throw new InvalidDataException("索引条目标志无效。");
-            byte kindValue = reader.ReadByte();
-            if (kindValue > (byte)FileKind.Ebook) throw new InvalidDataException("索引条目类型无效。");
-            long size = reader.ReadInt64();
-            long modifiedTicks = reader.ReadInt64();
-            long createdTicks = reader.ReadInt64();
-            if (size < 0 || modifiedTicks < 0 || modifiedTicks > DateTime.MaxValue.Ticks ||
-                createdTicks < 0 || createdTicks > DateTime.MaxValue.Ticks)
-                throw new InvalidDataException("索引条目数值无效。");
-
-            entries[i] = new IndexEntry(
-                name, folders[folderId], extId >= 0 ? exts[extId] : null,
-                (entryFlags & 1) != 0, (entryFlags & 2) != 0, (entryFlags & 4) != 0,
-                (entryFlags & 8) != 0, (entryFlags & 16) != 0,
-                size, modifiedTicks, createdTicks, (FileKind)kindValue);
-        }
-
-        if (ms.Position != payload.Length) throw new InvalidDataException("索引包含多余数据。");
-        return new FilenameIndex(root, builtAtUtc, truncated, dirsScanned, entries);
     }
 
     static void ReportProgress(IProgress<IndexBuildProgress>? progress, IndexBuildProgress value)
@@ -1339,16 +1037,5 @@ public sealed class FilenameIndex
         {
             // Best-effort cleanup of temporary index files.
         }
-    }
-
-    static ulong Fnv1a64(ReadOnlySpan<byte> data)
-    {
-        ulong hash = 14695981039346656037UL;
-        foreach (byte b in data)
-        {
-            hash ^= b;
-            hash *= 1099511628211UL;
-        }
-        return hash;
     }
 }

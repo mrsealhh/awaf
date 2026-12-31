@@ -695,7 +695,7 @@ public sealed class SearchEngineTests
         string indexDir = ws.Dir("index");
 
         var built = FilenameIndex.Build(root);
-        Assert.Equal(2, FilenameIndex.FormatVersion); // compact columnar v2 on-disk payload
+        Assert.Equal(3, FilenameIndex.FormatVersion); // memory-mapped columnar v3 on-disk payload
         int expectedCache = built.EntryCount; // sanity for branch below
         Assert.True(expectedCache > 0);
         long nameChars = built.Entries.Sum(e => (long)e.Name.Length);
