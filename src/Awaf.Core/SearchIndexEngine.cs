@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Awaf.Core;
@@ -9,6 +10,25 @@ namespace Awaf.Core;
 internal static class SearchIndexEngine
 {
     const int CancellationCheckMask = 0x3FF;
+    const int HiddenFlags = 2 | 4 | 16;
+    const int NameChunkSize = 32768;
+    const int EntryChunkSize = 32768;
+
+    // Tunable thresholds exposed to tests; production defaults favor parallel scans for large indexes.
+    internal static int ParallelNameThreshold = 131072;
+    internal static int ParallelEntryThreshold = 500000;
+
+    readonly struct BaseCandidate
+    {
+        public readonly int Index;
+        public readonly int Score;
+
+        public BaseCandidate(int index, int score)
+        {
+            Index = index;
+            Score = score;
+        }
+    }
 
     sealed class BestFirstComparer : IComparer<SearchHit>
     {
@@ -54,6 +74,105 @@ internal static class SearchIndexEngine
         public int Compare(SearchHit? x, SearchHit? y) => -BestFirstComparer.Instance.Compare(x, y);
     }
 
+    sealed class BaseCandidateComparer : IComparer<BaseCandidate>
+    {
+        readonly IndexEntryView _view;
+
+        public BaseCandidateComparer(in IndexEntryView view) => _view = view;
+
+        public int Compare(BaseCandidate x, BaseCandidate y)
+        {
+            if (x.Index == y.Index) return 0;
+            int c = x.Score.CompareTo(y.Score);
+            if (c != 0) return c;
+
+            uint folderXId = _view.FolderId(x.Index);
+            uint folderYId = _view.FolderId(y.Index);
+            ReadOnlySpan<byte> folderXUtf8 = _view.FolderUtf8(folderXId);
+            ReadOnlySpan<byte> folderYUtf8 = _view.FolderUtf8(folderYId);
+            c = FolderDepthUtf8(folderXUtf8).CompareTo(FolderDepthUtf8(folderYUtf8));
+            if (c != 0) return c;
+
+            uint nameXRef = _view.NameRef(x.Index);
+            uint nameYRef = _view.NameRef(y.Index);
+            ReadOnlySpan<byte> nameXUtf8 = _view.NameUtf8(nameXRef);
+            ReadOnlySpan<byte> nameYUtf8 = _view.NameUtf8(nameYRef);
+            if (!TryCompareNaturalUtf8(nameXUtf8, nameYUtf8, out c))
+                c = CompareNaturalFallback(_view, nameXRef, nameYRef);
+            if (c != 0) return c;
+
+            if (!TryCompareOrdinalIgnoreCaseUtf8(folderXUtf8, folderYUtf8, out c))
+                c = CompareFolderFallback(_view, folderXId, folderYId);
+            if (c != 0) return c;
+            if (!TryCompareOrdinalUtf8(nameXUtf8, nameYUtf8, out c))
+                c = CompareNameOrdinalFallback(_view, nameXRef, nameYRef);
+            if (c != 0) return c;
+            c = _view.Size(x.Index).CompareTo(_view.Size(y.Index));
+            if (c != 0) return c;
+            c = _view.ModifiedTicks(x.Index).CompareTo(_view.ModifiedTicks(y.Index));
+            if (c != 0) return c;
+            c = _view.CreatedTicks(x.Index).CompareTo(_view.CreatedTicks(y.Index));
+            if (c != 0) return c;
+            return ((int)_view.Kind(x.Index)).CompareTo((int)_view.Kind(y.Index));
+        }
+    }
+
+    readonly struct BaseScanner : ITopKScanner<BaseCandidate>
+    {
+        readonly FilenameIndex _index;
+        readonly IndexEntryView _view;
+        readonly sbyte[]? _nameScores;
+        readonly CompiledSearchFilter _filter;
+        readonly FilenameIndexOverlay? _overlay;
+        readonly bool _hasTerms;
+        readonly bool _includeHidden;
+        readonly bool _hasFilters;
+
+        public BaseScanner(
+            FilenameIndex index,
+            in IndexEntryView view,
+            sbyte[]? nameScores,
+            in CompiledSearchFilter filter,
+            bool hasTerms,
+            bool includeHidden,
+            bool hasFilters,
+            FilenameIndexOverlay? overlay)
+        {
+            _index = index;
+            _view = view;
+            _nameScores = nameScores;
+            _filter = filter;
+            _hasTerms = hasTerms;
+            _includeHidden = includeHidden;
+            _hasFilters = hasFilters;
+            _overlay = overlay;
+        }
+
+        public bool TryGet(int i, out BaseCandidate candidate)
+        {
+            candidate = default;
+            int score = 0;
+            if (_hasTerms)
+            {
+                int mapped = _nameScores![_view.NameRef(i)];
+                if (mapped < 0) return false;
+                score = mapped;
+            }
+            if (!_includeHidden && (_view.Flags(i) & HiddenFlags) != 0) return false;
+            if (_hasFilters && !_filter.Matches(_index.GetEntry(i))) return false;
+            if (_overlay is not null && OverridesBase(i)) return false;
+            candidate = new BaseCandidate(i, score);
+            return true;
+        }
+
+        bool OverridesBase(int i)
+        {
+            string name = _view.GetNameString(_view.NameRef(i));
+            string folder = _view.GetFolderString(_view.FolderId(i));
+            return _overlay!.OverridesBase(folder, name);
+        }
+    }
+
     public static SearchOutcome Search(
         FilenameIndex index,
         SearchQuery query,
@@ -72,153 +191,142 @@ internal static class SearchIndexEngine
         bool truncated = index.Truncated;
         int termCount = query.Terms.Count;
         bool hasFilters = query.HasFilters;
-        string[] upperTerms = termCount == 0 ? [] : new string[termCount];
-        for (int i = 0; i < termCount; i++) upperTerms[i] = NormalizeUpper(query.Terms[i]);
-        string firstTerm = termCount > 0 ? upperTerms[0] : "";
-        string joined = termCount switch
-        {
-            0 => "",
-            1 => upperTerms[0],
-            _ => string.Join(' ', upperTerms),
-        };
         CompiledSearchFilter filter = hasFilters ? CompiledSearchFilter.Compile(query) : default;
 
         int limit = maxResults > 0 ? maxResults : 1;
         bool legacyZeroLimit = maxResults <= 0;
         bool hasOverlay = overlay is { IsEmpty: false };
-        var best = new PriorityQueue<SearchHit, SearchHit>(WorstFirstComparer.Instance);
-        long matched = 0;
         int count = view.EntryCount;
 
-        bool Hidden(int i) => (view.Flags(i) & (2 | 4 | 16)) != 0;
-        bool FilterMatches(int i) => filter.Matches(index.GetEntry(i));
+        sbyte[]? nameScores = null;
+        int matchedNames = 0;
+        int matchedNameCount = 0;
+        BaseCandidate[] baseCandidates;
+        long matched;
 
-        void ConsiderBase(int i, int score)
+        try
         {
-            matched++;
-            if (best.Count < limit)
+            if (termCount > 0)
             {
-                SearchHit hit = ToHitBase(i, score);
-                best.Enqueue(hit, hit);
-                return;
-            }
-            best.TryPeek(out SearchHit? worst, out _);
-            if (worst is null) return;
-            if (CompareBase(i, score, worst) < 0)
-            {
-                _ = best.Dequeue();
-                SearchHit hit = ToHitBase(i, score);
-                best.Enqueue(hit, hit);
-            }
-        }
-
-        SearchHit ToHitBase(int i, int score)
-        {
-            uint nameRef = view.NameRef(i);
-            string name = view.GetNameString(nameRef);
-            string folder = view.GetFolderString(view.FolderId(i));
-            byte f = view.Flags(i);
-            bool isDir = (f & 1) != 0;
-            string fullFolder = folder.Length == 0 ? root : Path.Combine(root, folder);
-            string path = Path.Combine(fullFolder, name);
-            string? extension = isDir ? null : Path.GetExtension(name);
-            FileEntry entry = new(path, name, extension, isDir, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0,
-                view.Size(i), new DateTime(view.ModifiedTicks(i)), new DateTime(view.CreatedTicks(i)), view.Kind(i), null);
-            return new SearchHit(entry, folder, score);
-        }
-
-        int CompareBase(int i, int score, SearchHit worst)
-        {
-            int c = score.CompareTo(worst.Score);
-            if (c != 0) return c;
-            string folder = view.GetFolderString(view.FolderId(i));
-            c = Depth(folder).CompareTo(Depth(worst.RelativeFolder));
-            if (c != 0) return c;
-            Span<char> compareBuffer = stackalloc char[1024];
-            ReadOnlySpan<char> name = DecodeName(view, view.NameRef(i), compareBuffer, out string? longName);
-            c = NaturalStringComparer.Instance.Compare(name, worst.Entry.Name);
-            if (c != 0) return c;
-            c = string.Compare(folder, worst.RelativeFolder, StringComparison.OrdinalIgnoreCase);
-            if (c != 0) return c;
-            c = name.SequenceCompareTo(worst.Entry.Name.AsSpan());
-            if (c != 0) return c;
-            _ = longName;
-            c = view.Size(i).CompareTo(worst.Entry.Size);
-            if (c != 0) return c;
-            c = view.ModifiedTicks(i).CompareTo(worst.Entry.Modified.Ticks);
-            if (c != 0) return c;
-            c = view.CreatedTicks(i).CompareTo(worst.Entry.Created.Ticks);
-            if (c != 0) return c;
-            return ((int)view.Kind(i)).CompareTo((int)worst.Entry.Kind);
-        }
-
-        bool Overrides(int i)
-        {
-            if (overlay is null) return false;
-            string name = view.GetNameString(view.NameRef(i));
-            return overlay.OverridesBase(view.GetFolderString(view.FolderId(i)), name);
-        }
-
-        if (termCount == 0)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                if ((i & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
-                if (!includeHidden && Hidden(i)) continue;
-                if (hasFilters && !FilterMatches(i)) continue;
-                if (hasOverlay && Overrides(i)) continue;
-                ConsiderBase(i, 0);
-                if (legacyZeroLimit && best.Count >= 1) break;
-            }
-        }
-        else if (termCount == 1)
-        {
-            ReadOnlySpan<char> term = query.Terms[0].AsSpan();
-            int termLength = term.Length;
-            Span<char> nameBuffer = stackalloc char[1024];
-            string? longName = null;
-            for (int i = 0; i < count; i++)
-            {
-                if ((i & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
-                ReadOnlySpan<char> name = DecodeName(view, view.NameRef(i), nameBuffer, out longName);
-                int found = name.IndexOf(term, StringComparison.OrdinalIgnoreCase);
-                if (found < 0) continue;
-                int score = found == 0 ? (name.Length == termLength ? 0 : 1) : 2;
-                if (!includeHidden && Hidden(i)) continue;
-                if (hasFilters && !FilterMatches(i)) continue;
-                if (hasOverlay && Overrides(i)) continue;
-                ConsiderBase(i, score);
-                if (legacyZeroLimit && best.Count >= 1) break;
-            }
-        }
-        else
-        {
-            ReadOnlySpan<char> first = query.Terms[0].AsSpan();
-            ReadOnlySpan<char> joinedSpan = joined.AsSpan();
-            Span<char> nameBuffer = stackalloc char[1024];
-            string? longName = null;
-            for (int i = 0; i < count; i++)
-            {
-                if ((i & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
-                ReadOnlySpan<char> name = DecodeName(view, view.NameRef(i), nameBuffer, out longName);
-                bool allFound = true;
-                for (int t = 0; t < termCount; t++)
+                int distinctCount = view.DistinctNameCount;
+                if (distinctCount > 0)
                 {
-                    if (name.IndexOf(query.Terms[t].AsSpan(), StringComparison.OrdinalIgnoreCase) < 0) { allFound = false; break; }
+                    string[] terms = new string[termCount];
+                    ulong queryMask = 0;
+                    for (int t = 0; t < termCount; t++)
+                    {
+                        string term = query.Terms[t];
+                        terms[t] = term;
+                        queryMask |= NameMask.ComputeQuery(term.AsSpan());
+                    }
+                    nameScores = ArrayPool<sbyte>.Shared.Rent(distinctCount);
+                    Array.Fill(nameScores, (sbyte)-1, 0, distinctCount);
+
+                    if (distinctCount >= ParallelNameThreshold)
+                    {
+                        ParallelRanges.ForEachChunk(distinctCount, NameChunkSize, (start, end) =>
+                        {
+                            int localMatches = 0;
+                            for (int r = start; r < end; r++)
+                            {
+                                if ((r & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
+                                int score = ScoreNameRef(in view, (uint)r, queryMask, termCount, terms);
+                                if (score < 0) continue;
+                                nameScores[r] = (sbyte)score;
+                                localMatches++;
+                            }
+                            if (localMatches > 0) Interlocked.Add(ref matchedNameCount, localMatches);
+                        }, ct);
+                        matchedNames = matchedNameCount > 0 ? 1 : 0;
+                    }
+                    else
+                    {
+                        int localMatches = 0;
+                        for (int r = 0; r < distinctCount; r++)
+                        {
+                            if ((r & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
+                            int score = ScoreNameRef(in view, (uint)r, queryMask, termCount, terms);
+                            if (score < 0) continue;
+                            nameScores[r] = (sbyte)score;
+                            localMatches++;
+                        }
+                        matchedNameCount = localMatches;
+                        matchedNames = localMatches > 0 ? 1 : 0;
+                    }
                 }
-                if (!allFound) continue;
-                int score = name.Equals(joinedSpan, StringComparison.OrdinalIgnoreCase) ? 0 : name.StartsWith(first, StringComparison.OrdinalIgnoreCase) ? 1 : 2;
-                if (!includeHidden && Hidden(i)) continue;
-                if (hasFilters && !FilterMatches(i)) continue;
-                if (hasOverlay && Overrides(i)) continue;
-                ConsiderBase(i, score);
-                if (legacyZeroLimit && best.Count >= 1) break;
             }
+
+            if (legacyZeroLimit)
+            {
+                var scanner = new BaseScanner(index, view, nameScores, filter, termCount > 0, includeHidden, hasFilters, overlay);
+                bool found = false;
+                BaseCandidate first = default;
+                if (termCount == 0 || matchedNames != 0)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        if ((i & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
+                        if (scanner.TryGet(i, out BaseCandidate candidate))
+                        {
+                            first = candidate;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    ct.ThrowIfCancellationRequested();
+                }
+                baseCandidates = found ? [first] : [];
+                matched = found ? 1 : 0;
+            }
+            else if (termCount > 0 && matchedNames == 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                baseCandidates = [];
+                matched = 0;
+            }
+            else if (count <= 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                baseCandidates = [];
+                matched = 0;
+            }
+            else
+            {
+                var scanner = new BaseScanner(index, view, nameScores, filter, termCount > 0, includeHidden, hasFilters, overlay);
+                var comparer = new BaseCandidateComparer(view);
+                int baseLimit = Math.Min(limit, count);
+                TopKResult<BaseCandidate> result;
+                bool matchesEnoughNames = termCount == 0 || matchedNameCount >= (count + 15) / 16;
+                if (count >= ParallelEntryThreshold && baseLimit > 1 && matchesEnoughNames)
+                {
+                    int chunkSize = Math.Max(EntryChunkSize, count / 4);
+                    result = ParallelTopK.Scan<BaseCandidate, BaseScanner>(count, baseLimit, comparer, scanner, chunkSize, ct);
+                }
+                else
+                    result = SequentialTopK.Scan<BaseCandidate, BaseScanner>(count, baseLimit, comparer, scanner, ct);
+                baseCandidates = result.Items;
+                matched = result.MatchedCount;
+            }
+        }
+        finally
+        {
+            if (nameScores is not null) ArrayPool<sbyte>.Shared.Return(nameScores);
+        }
+
+        var best = new PriorityQueue<SearchHit, SearchHit>(WorstFirstComparer.Instance);
+        for (int i = 0; i < baseCandidates.Length; i++)
+        {
+            BaseCandidate candidate = baseCandidates[i];
+            SearchHit hit = ToHitBase(view, root, candidate.Index, candidate.Score);
+            best.Enqueue(hit, hit);
         }
 
         var cachedRelative = (string?)null;
         var cachedFolder = (string?)null;
-        if (hasOverlay && !(legacyZeroLimit && best.Count >= 1))
+        if (hasOverlay && !(legacyZeroLimit && baseCandidates.Length > 0))
         {
             foreach (IndexEntry entry in overlay!.Upserts.Values)
             {
@@ -265,36 +373,227 @@ internal static class SearchIndexEngine
             FilterSummary: hasFilters ? query.FilterSummary : null,
             FilterLabels: hasFilters ? query.FilterLabels : null,
             Warnings: query.Warnings.Count > 0 ? query.Warnings : null);
+    }
 
-        static int Depth(string relativeFolder)
-        {
-            if (relativeFolder.Length == 0) return 0;
-            int depth = 1;
-            for (int i = 0; i < relativeFolder.Length; i++)
-                if (relativeFolder[i] == Path.DirectorySeparatorChar) depth++;
-            return depth;
-        }
+    static int ScoreNameRef(in IndexEntryView view, uint nameRef, ulong queryMask, int termCount, string[] terms)
+    {
+        if (!NameMask.CouldMatch(queryMask, view.NameMask(nameRef))) return -1;
+        ReadOnlySpan<byte> utf8 = view.NameUtf8(nameRef);
+        if (termCount == 1) return NameMatcher.ScoreSingleUtf8(utf8, terms[0].AsSpan());
+        return NameMatcher.ScoreMultipleUtf8(utf8, terms.AsSpan());
+    }
 
-        static int CompareOverlay(in IndexEntry item, string relativeFolder, int score, SearchHit worst)
+    static SearchHit ToHitBase(in IndexEntryView view, string root, int i, int score)
+    {
+        uint nameRef = view.NameRef(i);
+        string name = view.GetNameString(nameRef);
+        string folder = view.GetFolderString(view.FolderId(i));
+        byte f = view.Flags(i);
+        bool isDir = (f & 1) != 0;
+        string fullFolder = folder.Length == 0 ? root : Path.Combine(root, folder);
+        string path = Path.Combine(fullFolder, name);
+        string? extension = isDir ? null : Path.GetExtension(name);
+        FileEntry entry = new(path, name, extension, isDir, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0,
+            view.Size(i), new DateTime(view.ModifiedTicks(i)), new DateTime(view.CreatedTicks(i)), view.Kind(i), null);
+        return new SearchHit(entry, folder, score);
+    }
+
+    static int FolderDepthUtf8(ReadOnlySpan<byte> relativeFolder)
+    {
+        if (relativeFolder.IsEmpty) return 0;
+        byte separator = (byte)Path.DirectorySeparatorChar;
+        int depth = 1;
+        for (int i = 0; i < relativeFolder.Length; i++)
+            if (relativeFolder[i] == separator) depth++;
+        return depth;
+    }
+
+    static bool TryCompareNaturalUtf8(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y, out int result)
+    {
+        int i = 0, j = 0;
+        while (i < x.Length && j < y.Length)
         {
-            int c = score.CompareTo(worst.Score);
-            if (c != 0) return c;
-            c = Depth(relativeFolder).CompareTo(Depth(worst.RelativeFolder));
-            if (c != 0) return c;
-            c = NaturalStringComparer.Instance.Compare(item.Name, worst.Entry.Name);
-            if (c != 0) return c;
-            c = string.Compare(relativeFolder, worst.RelativeFolder, StringComparison.OrdinalIgnoreCase);
-            if (c != 0) return c;
-            c = string.Compare(item.Name, worst.Entry.Name, StringComparison.Ordinal);
-            if (c != 0) return c;
-            c = item.Size.CompareTo(worst.Entry.Size);
-            if (c != 0) return c;
-            c = item.ModifiedTicks.CompareTo(worst.Entry.Modified.Ticks);
-            if (c != 0) return c;
-            c = item.CreatedTicks.CompareTo(worst.Entry.Created.Ticks);
-            if (c != 0) return c;
-            return ((int)item.Kind).CompareTo((int)worst.Entry.Kind);
+            byte a = x[i], b = y[j];
+            if (a >= 0x80 || b >= 0x80)
+            {
+                result = 0;
+                return false;
+            }
+            if (IsAsciiDigit(a) && IsAsciiDigit(b))
+            {
+                int ai = i, bj = j;
+                while (ai < x.Length && x[ai] == (byte)'0') ai++;
+                while (bj < y.Length && y[bj] == (byte)'0') bj++;
+                int ae = ai;
+                while (ae < x.Length && IsAsciiDigit(x[ae])) ae++;
+                int be = bj;
+                while (be < y.Length && IsAsciiDigit(y[be])) be++;
+                int alen = ae - ai, blen = be - bj;
+                if (alen != blen)
+                {
+                    result = alen.CompareTo(blen);
+                    return true;
+                }
+                for (int k = 0; k < alen; k++)
+                {
+                    if (x[ai + k] != y[bj + k])
+                    {
+                        result = x[ai + k].CompareTo(y[bj + k]);
+                        return true;
+                    }
+                }
+                int zeroA = ai - i, zeroB = bj - j;
+                if (zeroA != zeroB)
+                {
+                    result = zeroA.CompareTo(zeroB);
+                    return true;
+                }
+                i = ae;
+                j = be;
+                continue;
+            }
+            byte ua = FoldAsciiByte(a), ub = FoldAsciiByte(b);
+            if (ua != ub)
+            {
+                result = ua.CompareTo(ub);
+                return true;
+            }
+            i++;
+            j++;
         }
+        result = (x.Length - i).CompareTo(y.Length - j);
+        return true;
+    }
+
+    static bool TryCompareOrdinalIgnoreCaseUtf8(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y, out int result)
+    {
+        int length = Math.Min(x.Length, y.Length);
+        for (int i = 0; i < length; i++)
+        {
+            byte a = x[i], b = y[i];
+            if (a >= 0x80 || b >= 0x80)
+            {
+                result = 0;
+                return false;
+            }
+            byte ua = FoldAsciiByte(a), ub = FoldAsciiByte(b);
+            if (ua != ub)
+            {
+                result = ua.CompareTo(ub);
+                return true;
+            }
+        }
+        result = x.Length.CompareTo(y.Length);
+        return true;
+    }
+
+    static bool TryCompareOrdinalUtf8(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y, out int result)
+    {
+        int length = Math.Min(x.Length, y.Length);
+        for (int i = 0; i < length; i++)
+        {
+            byte a = x[i], b = y[i];
+            if (a >= 0x80 || b >= 0x80)
+            {
+                result = 0;
+                return false;
+            }
+            if (a != b)
+            {
+                result = a.CompareTo(b);
+                return true;
+            }
+        }
+        result = x.Length.CompareTo(y.Length);
+        return true;
+    }
+
+    static bool IsAsciiDigit(byte value) => (uint)(value - (byte)'0') <= 9u;
+
+    static byte FoldAsciiByte(byte value) =>
+        (uint)(value - (byte)'a') <= (uint)('z' - 'a') ? (byte)(value - 32) : value;
+
+    static int CompareNaturalFallback(in IndexEntryView view, uint nameRefX, uint nameRefY)
+    {
+        Span<char> nameBufferX = stackalloc char[1024];
+        Span<char> nameBufferY = stackalloc char[1024];
+        ReadOnlySpan<char> nameX = DecodeName(view, nameRefX, nameBufferX, out _);
+        ReadOnlySpan<char> nameY = DecodeName(view, nameRefY, nameBufferY, out _);
+        return NaturalStringComparer.Instance.Compare(nameX, nameY);
+    }
+
+    static int CompareFolderFallback(in IndexEntryView view, uint folderXId, uint folderYId)
+    {
+        Span<char> folderBufferX = stackalloc char[1024];
+        Span<char> folderBufferY = stackalloc char[1024];
+        ReadOnlySpan<char> folderX = DecodeFolder(view, folderXId, folderBufferX, out _);
+        ReadOnlySpan<char> folderY = DecodeFolder(view, folderYId, folderBufferY, out _);
+        return folderX.CompareTo(folderY, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static int CompareNameOrdinalFallback(in IndexEntryView view, uint nameRefX, uint nameRefY)
+    {
+        Span<char> nameBufferX = stackalloc char[1024];
+        Span<char> nameBufferY = stackalloc char[1024];
+        ReadOnlySpan<char> nameX = DecodeName(view, nameRefX, nameBufferX, out _);
+        ReadOnlySpan<char> nameY = DecodeName(view, nameRefY, nameBufferY, out _);
+        return nameX.SequenceCompareTo(nameY);
+    }
+
+    static ReadOnlySpan<char> DecodeName(in IndexEntryView view, uint nameRef, Span<char> buffer, out string? longName)
+    {
+        longName = null;
+        ReadOnlySpan<byte> utf8 = view.NameUtf8(nameRef);
+        if (utf8.Length <= buffer.Length)
+        {
+            int length = Encoding.UTF8.GetChars(utf8, buffer);
+            return buffer[..length];
+        }
+        longName = view.GetNameString(nameRef);
+        return longName.AsSpan();
+    }
+
+    static ReadOnlySpan<char> DecodeFolder(in IndexEntryView view, uint folderId, Span<char> buffer, out string? longFolder)
+    {
+        longFolder = null;
+        ReadOnlySpan<byte> utf8 = view.FolderUtf8(folderId);
+        if (utf8.Length <= buffer.Length)
+        {
+            int length = Encoding.UTF8.GetChars(utf8, buffer);
+            return buffer[..length];
+        }
+        longFolder = view.GetFolderString(folderId);
+        return longFolder.AsSpan();
+    }
+
+    static int CompareOverlay(in IndexEntry item, string relativeFolder, int score, SearchHit worst)
+    {
+        int c = score.CompareTo(worst.Score);
+        if (c != 0) return c;
+        c = Depth(relativeFolder).CompareTo(Depth(worst.RelativeFolder));
+        if (c != 0) return c;
+        c = NaturalStringComparer.Instance.Compare(item.Name, worst.Entry.Name);
+        if (c != 0) return c;
+        c = string.Compare(relativeFolder, worst.RelativeFolder, StringComparison.OrdinalIgnoreCase);
+        if (c != 0) return c;
+        c = string.Compare(item.Name, worst.Entry.Name, StringComparison.Ordinal);
+        if (c != 0) return c;
+        c = item.Size.CompareTo(worst.Entry.Size);
+        if (c != 0) return c;
+        c = item.ModifiedTicks.CompareTo(worst.Entry.Modified.Ticks);
+        if (c != 0) return c;
+        c = item.CreatedTicks.CompareTo(worst.Entry.Created.Ticks);
+        if (c != 0) return c;
+        return ((int)item.Kind).CompareTo((int)worst.Entry.Kind);
+    }
+
+    static int Depth(string relativeFolder)
+    {
+        if (relativeFolder.Length == 0) return 0;
+        int depth = 1;
+        for (int i = 0; i < relativeFolder.Length; i++)
+            if (relativeFolder[i] == Path.DirectorySeparatorChar) depth++;
+        return depth;
     }
 
     static FileEntry ToFileEntry(in IndexEntry item, string root, ref string? cachedRelative, ref string? cachedFolder)
@@ -361,31 +660,5 @@ internal static class SearchIndexEngine
             if (_modified is not null && !_modified.Matches(item.Modified)) return false;
             return true;
         }
-    }
-
-    static ReadOnlySpan<char> DecodeName(in IndexEntryView view, uint nameRef, Span<char> buffer, out string? longName)
-    {
-        longName = null;
-        ReadOnlySpan<byte> utf8 = view.NameUtf8(nameRef);
-        if (utf8.Length <= buffer.Length)
-        {
-            int length = Encoding.UTF8.GetChars(utf8, buffer);
-            return buffer[..length];
-        }
-        longName = view.GetNameString(nameRef);
-        return longName.AsSpan();
-    }
-
-    static string NormalizeUpper(string value)
-    {
-        if (value.Length == 0) return value;
-        return string.Create(value.Length, value, static (destination, source) =>
-        {
-            for (int i = 0; i < source.Length; i++)
-            {
-                char c = source[i];
-                destination[i] = char.IsAscii(c) ? (c >= 'a' && c <= 'z' ? (char)(c - 32) : c) : char.ToUpperInvariant(c);
-            }
-        });
     }
 }

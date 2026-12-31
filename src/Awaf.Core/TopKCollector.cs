@@ -182,11 +182,16 @@ public sealed class TopKCollector<TCandidate> : IDisposable
         int count = _count;
         if (destination.Length < count)
             throw new ArgumentException("Destination is smaller than the number of retained candidates.", nameof(destination));
-        for (int i = count - 1; i >= 0; i--)
+        if (count == 0)
         {
-            destination[i] = heap[0].Candidate;
-            RemoveRoot(heap);
+            _nextSequence = 0;
+            return 0;
         }
+        Array.Sort(heap, 0, count, _entryComparer);
+        for (int i = 0; i < count; i++)
+            destination[i] = heap[i].Candidate;
+        Array.Clear(heap, 0, count);
+        _count = 0;
         _nextSequence = 0;
         return count;
     }
@@ -203,19 +208,6 @@ public sealed class TopKCollector<TCandidate> : IDisposable
 
     // Note: capacity 0 keeps a non-null empty heap so Consider can be called safely
     // (it returns false); Dispose nulls the heap to detect use-after-dispose.
-
-    void RemoveRoot(Entry[] heap)
-    {
-        int last = _count - 1;
-        Entry moved = heap[last];
-        heap[last] = default;
-        _count = last;
-        if (last > 0)
-        {
-            heap[0] = moved;
-            SiftDown(heap, 0, last);
-        }
-    }
 
     void SiftUp(Entry[] heap, int index)
     {

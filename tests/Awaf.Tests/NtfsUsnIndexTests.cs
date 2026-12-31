@@ -153,7 +153,7 @@ public sealed class NtfsUsnIndexTests
             Rec(6, 5, "$MFT", attrs: (uint)FileAttributes.Hidden | (uint)FileAttributes.System),
             Rec(100, 5, "Docs", attrs: (uint)FileAttributes.Directory),
             Rec(101, 100, "报告.txt", attrs: 0),
-            Rec(102, 5, ".cache", attrs: (uint)FileAttributes.Directory | (uint)FileAttributes.Hidden),
+            Rec(102, 5, ".hidden_cache", attrs: (uint)FileAttributes.Directory | (uint)FileAttributes.Hidden),
             Rec(103, 102, "secret.txt", attrs: 0),
             Rec(104, 5, "sys.dll", attrs: (uint)FileAttributes.System),
             Rec(105, 5, "link", attrs: (uint)FileAttributes.ReparsePoint | (uint)FileAttributes.Directory),
@@ -183,13 +183,13 @@ public sealed class NtfsUsnIndexTests
         Assert.Equal(LocalTicks(fileTime), report.ModifiedTicks);
         Assert.Equal(LocalTicks(fileTime), report.CreatedTicks);
 
-        IndexEntry cache = index.Entries.Single(e => e.Name == ".cache");
+        IndexEntry cache = index.Entries.Single(e => e.Name == ".hidden_cache");
         Assert.True(cache.IsDirectory);
         Assert.True(cache.IsHidden);
         Assert.False(cache.InHiddenFolder);
 
         IndexEntry secret = index.Entries.Single(e => e.Name == "secret.txt");
-        Assert.Equal(".cache", secret.RelativeFolder);
+        Assert.Equal(".hidden_cache", secret.RelativeFolder);
         Assert.True(secret.InHiddenFolder);
         Assert.True(secret.IsEffectivelyHidden);
 
@@ -204,7 +204,7 @@ public sealed class NtfsUsnIndexTests
 
         string sep = Path.DirectorySeparatorChar.ToString();
         IndexEntry deep = index.Entries.Single(e => e.Name == "deep.md");
-        Assert.Equal($".cache{sep}nested", deep.RelativeFolder);
+        Assert.Equal($".hidden_cache{sep}nested", deep.RelativeFolder);
         Assert.Equal(FileKind.Markdown, deep.Kind);
         Assert.True(deep.InHiddenFolder);
 

@@ -553,6 +553,7 @@ public sealed class FilenameIndex : IDisposable
         if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
         ct.ThrowIfCancellationRequested();
         if (!Directory.Exists(Root)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
+        IndexPruneRules rules = IndexPruneRules.FromEnvironment();
 
         var requested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in relativeFolders)
@@ -654,9 +655,23 @@ public sealed class FilenameIndex : IDisposable
 
         bool HasCapacity() => retained.Count + added.Count < maxEntries;
 
+        bool IsUnderPrunedFolder(string relativeFolder)
+        {
+            if (relativeFolder.Length == 0) return false;
+            string current = "";
+            foreach (string segment in relativeFolder.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = current.Length == 0 ? segment : current + Path.DirectorySeparatorChar + segment;
+                string full = Path.Combine(Root, current);
+                if (rules.ShouldSkipDirectoryContents(segment, full, isRoot: false)) return true;
+            }
+            return false;
+        }
+
         void EnumerateDirect(string relativeFolder)
         {
             ct.ThrowIfCancellationRequested();
+            if (IsUnderPrunedFolder(relativeFolder)) return;
             int depth = FolderDepth(relativeFolder);
             if (depth > maxDepth) return;
             string full = relativeFolder.Length == 0 ? Root : Path.Combine(Root, relativeFolder);
@@ -694,6 +709,7 @@ public sealed class FilenameIndex : IDisposable
         void EnumerateSubtree(string relativeFolder)
         {
             ct.ThrowIfCancellationRequested();
+            if (IsUnderPrunedFolder(relativeFolder)) return;
             int startDepth = FolderDepth(relativeFolder);
             if (startDepth > maxDepth) return;
             string full = relativeFolder.Length == 0 ? Root : Path.Combine(Root, relativeFolder);
@@ -721,7 +737,8 @@ public sealed class FilenameIndex : IDisposable
                             break;
                         }
                         added.Add(CreateEntry(entry, currentRelative, inheritedHidden));
-                        if (entry.IsDirectory && !entry.IsReparsePoint && depth < maxDepth)
+                        if (entry.IsDirectory && !entry.IsReparsePoint && depth < maxDepth &&
+                            !rules.ShouldSkipDirectoryContents(entry.Name, entry.Path, isRoot: false))
                         {
                             string childRelative = currentRelative.Length == 0 ? entry.Name : currentRelative + Path.DirectorySeparatorChar + entry.Name;
                             queue.Enqueue((entry.Path, childRelative, depth + 1, inheritedHidden || entry.IsHidden || entry.IsSystem));
@@ -840,6 +857,7 @@ public sealed class FilenameIndex : IDisposable
         if (maxEntries < 1) throw new ArgumentOutOfRangeException(nameof(maxEntries));
         if (maxDirectories < 1) throw new ArgumentOutOfRangeException(nameof(maxDirectories));
         if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
+        IndexPruneRules rules = IndexPruneRules.FromEnvironment();
 
         string fullRoot = PathUtil.NormalizeOrThrow(root);
         if (!Directory.Exists(fullRoot)) throw new DirectoryNotFoundException("搜索位置不存在或已被移动。");
@@ -893,7 +911,8 @@ public sealed class FilenameIndex : IDisposable
                         entry.Created.Ticks,
                         entry.Kind));
 
-                    if (isDir && !entry.IsReparsePoint && depth < maxDepth)
+                    if (isDir && !entry.IsReparsePoint && depth < maxDepth &&
+                        !rules.ShouldSkipDirectoryContents(entry.Name, entry.Path, isRoot: false))
                         queue.Enqueue((entry.Path, depth + 1, inheritedHidden || entry.IsHidden || entry.IsSystem));
                 }
             }

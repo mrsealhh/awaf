@@ -133,47 +133,73 @@ public sealed class IndexV3Tests
             Assert.NotEqual(index.FolderIdForEntry(5), index.FolderIdForEntry(6));
             Assert.Equal("财务\\子目录", index.Entries[6].RelativeFolder);
 
+            // Stored masks use the unified 42-bit NameMask layout.
             ulong reportMask = index.CharMaskForNameRef(index.NameRefForEntry(0));
-            Assert.NotEqual(0UL, reportMask & IndexNameMask.AsciiLetter);
-            Assert.NotEqual(0UL, reportMask & IndexNameMask.AsciiLower);
-            Assert.Equal(0UL, reportMask & IndexNameMask.AsciiUpper);
-            Assert.NotEqual(0UL, reportMask & IndexNameMask.Digit);
-            Assert.NotEqual(0UL, reportMask & IndexNameMask.Dot);
-            Assert.NotEqual(0UL, reportMask & IndexNameMask.DashUnderscore);
-            Assert.Equal(0UL, reportMask & IndexNameMask.NonAscii);
+            Assert.Equal(NameMask.Compute("report-2026.txt".AsSpan()), reportMask);
+            Assert.NotEqual(0UL, reportMask & NameMask.LetterBit('r'));
+            Assert.NotEqual(0UL, reportMask & NameMask.LetterBit('t'));
+            Assert.Equal(0UL, reportMask & NameMask.LetterBit('a'));
+            Assert.NotEqual(0UL, reportMask & NameMask.DigitBit('2'));
+            Assert.NotEqual(0UL, reportMask & NameMask.DigitBit('6'));
+            Assert.NotEqual(0UL, reportMask & NameMask.DotMask);
+            Assert.NotEqual(0UL, reportMask & NameMask.DashMask);
+            Assert.Equal(0UL, reportMask & NameMask.UnderscoreMask);
+            Assert.Equal(0UL, reportMask & NameMask.NonAsciiMask);
 
             ulong chineseMask = index.CharMaskForNameRef(index.NameRefForEntry(5));
-            Assert.NotEqual(0UL, chineseMask & IndexNameMask.NonAscii);
-            Assert.NotEqual(0UL, chineseMask & IndexNameMask.AsciiLower);
-            Assert.NotEqual(0UL, chineseMask & IndexNameMask.Dot);
+            Assert.Equal(NameMask.Compute("报告.docx".AsSpan()), chineseMask);
+            Assert.NotEqual(0UL, chineseMask & NameMask.NonAsciiMask);
+            Assert.NotEqual(0UL, chineseMask & NameMask.LetterBit('d'));
+            Assert.NotEqual(0UL, chineseMask & NameMask.LetterBit('o'));
+            Assert.NotEqual(0UL, chineseMask & NameMask.DotMask);
+            Assert.Equal(0UL, chineseMask & NameMask.LetterBit('z'));
 
             ulong mixedMask = index.CharMaskForNameRef(index.NameRefForEntry(7));
-            Assert.NotEqual(0UL, mixedMask & IndexNameMask.AsciiUpper);
-            Assert.NotEqual(0UL, mixedMask & IndexNameMask.AsciiLower);
-            Assert.NotEqual(0UL, mixedMask & IndexNameMask.Digit);
-            Assert.NotEqual(0UL, mixedMask & IndexNameMask.Space);
-            Assert.NotEqual(0UL, mixedMask & IndexNameMask.OtherPunctuation);
-            Assert.NotEqual(0UL, mixedMask & IndexNameMask.DashUnderscore);
-            Assert.Equal(0UL, mixedMask & IndexNameMask.NonAscii);
+            Assert.Equal(NameMask.Compute("A_z 9!.BIN".AsSpan()), mixedMask);
+            Assert.NotEqual(0UL, mixedMask & NameMask.LetterBit('a'));
+            Assert.NotEqual(0UL, mixedMask & NameMask.LetterBit('z'));
+            Assert.NotEqual(0UL, mixedMask & NameMask.LetterBit('b'));
+            Assert.NotEqual(0UL, mixedMask & NameMask.LetterBit('n'));
+            Assert.NotEqual(0UL, mixedMask & NameMask.DigitBit('9'));
+            Assert.NotEqual(0UL, mixedMask & NameMask.SpaceMask);
+            Assert.NotEqual(0UL, mixedMask & NameMask.OtherAsciiMask);
+            Assert.NotEqual(0UL, mixedMask & NameMask.UnderscoreMask);
+            Assert.NotEqual(0UL, mixedMask & NameMask.DotMask);
+            Assert.Equal(0UL, mixedMask & NameMask.DashMask);
+            Assert.Equal(0UL, mixedMask & NameMask.NonAsciiMask);
 
             Assert.Equal(0UL, index.CharMaskForNameRef(index.NameRefForEntry(8)));
 
-            // Every character class of every name must be present in its stored mask (no false negatives).
-            foreach (IndexEntry entry in entries)
+            // Every stored mask equals the unified NameMask of its name and never rejects any substring query
+            // that actually matches (no false negatives, including Unicode case folding).
+            for (int i = 0; i < entries.Length; i++)
             {
-                uint nameRef = index.NameRefForEntry(Array.IndexOf(entries, entry));
+                IndexEntry entry = entries[i];
+                uint nameRef = index.NameRefForEntry(i);
                 ulong mask = index.CharMaskForNameRef(nameRef);
+                Assert.Equal(0UL, mask & ~NameMask.AllDefinedBitsMask);
+                Assert.Equal(NameMask.Compute(entry.Name.AsSpan()), mask);
+                Assert.Equal(NameMask.Compute(System.Text.Encoding.UTF8.GetBytes(entry.Name)), mask);
+                for (int start = 0; start < entry.Name.Length; start++)
+                {
+                    for (int length = 1; start + length <= entry.Name.Length && length <= 4; length++)
+                    {
+                        string query = entry.Name.Substring(start, length);
+                        Assert.True(
+                            NameMask.CouldMatch(NameMask.ComputeQuery(query.AsSpan()), mask),
+                            $"mask false negative for name '{entry.Name}' query '{query}'");
+                    }
+                }
                 foreach (char c in entry.Name)
                 {
-                    if (c >= 0x80) Assert.NotEqual(0UL, mask & IndexNameMask.NonAscii);
-                    else if (char.IsAsciiLetterLower(c)) Assert.NotEqual(0UL, mask & (IndexNameMask.AsciiLetter | IndexNameMask.AsciiLower));
-                    else if (char.IsAsciiLetterUpper(c)) Assert.NotEqual(0UL, mask & (IndexNameMask.AsciiLetter | IndexNameMask.AsciiUpper));
-                    else if (char.IsAsciiDigit(c)) Assert.NotEqual(0UL, mask & IndexNameMask.Digit);
-                    else if (c == ' ') Assert.NotEqual(0UL, mask & IndexNameMask.Space);
-                    else if (c == '.') Assert.NotEqual(0UL, mask & IndexNameMask.Dot);
-                    else if (c is '-' or '_') Assert.NotEqual(0UL, mask & IndexNameMask.DashUnderscore);
-                    else if (c < 0x20 || c == 0x7F) Assert.NotEqual(0UL, mask & IndexNameMask.Control);
-                    else Assert.NotEqual(0UL, mask & IndexNameMask.OtherPunctuation);
+                    if (c >= 0x80) Assert.NotEqual(0UL, mask & NameMask.NonAsciiMask);
+                    else if (char.IsAsciiLetter(c)) Assert.NotEqual(0UL, mask & NameMask.LetterBit(char.ToUpperInvariant(c)));
+                    else if (char.IsAsciiDigit(c)) Assert.NotEqual(0UL, mask & NameMask.DigitBit(c));
+                    else if (c == ' ') Assert.NotEqual(0UL, mask & NameMask.SpaceMask);
+                    else if (c == '.') Assert.NotEqual(0UL, mask & NameMask.DotMask);
+                    else if (c == '-') Assert.NotEqual(0UL, mask & NameMask.DashMask);
+                    else if (c == '_') Assert.NotEqual(0UL, mask & NameMask.UnderscoreMask);
+                    else Assert.NotEqual(0UL, mask & NameMask.OtherAsciiMask);
                 }
             }
         }
@@ -416,7 +442,7 @@ public sealed class IndexV3Tests
             for (int i = 0; i < loaded.EntryCount; i++)
             {
                 if (loaded.Entries[i].Name.Any(c => c >= 0x80))
-                    Assert.NotEqual(0UL, loaded.CharMaskForNameRef(loaded.NameRefForEntry(i)) & IndexNameMask.NonAscii);
+                    Assert.NotEqual(0UL, loaded.CharMaskForNameRef(loaded.NameRefForEntry(i)) & NameMask.NonAsciiMask);
             }
             Assert.NotEmpty(FileSearchService.SearchIndex(loaded, "报告").Hits);
             Assert.NotEmpty(FileSearchService.SearchIndex(loaded, "预算").Hits);

@@ -6,39 +6,6 @@ using System.Text;
 
 namespace Awaf.Core;
 
-/// <summary>Bit classes stored in the per-distinct-name character mask (zero false negatives).</summary>
-internal static class IndexNameMask
-{
-    public const ulong AsciiLetter = 1UL << 0;
-    public const ulong AsciiLower = 1UL << 1;
-    public const ulong AsciiUpper = 1UL << 2;
-    public const ulong Digit = 1UL << 3;
-    public const ulong NonAscii = 1UL << 4;
-    public const ulong Space = 1UL << 5;
-    public const ulong Dot = 1UL << 6;
-    public const ulong DashUnderscore = 1UL << 7;
-    public const ulong OtherPunctuation = 1UL << 8;
-    public const ulong Control = 1UL << 9;
-
-    public static ulong Compute(ReadOnlySpan<byte> utf8)
-    {
-        ulong mask = 0;
-        foreach (byte b in utf8)
-        {
-            if (b >= 0x80) mask |= NonAscii;
-            else if (b >= (byte)'a' && b <= (byte)'z') mask |= AsciiLetter | AsciiLower;
-            else if (b >= (byte)'A' && b <= (byte)'Z') mask |= AsciiLetter | AsciiUpper;
-            else if (b >= (byte)'0' && b <= (byte)'9') mask |= Digit;
-            else if (b == (byte)' ') mask |= Space;
-            else if (b == (byte)'.') mask |= Dot;
-            else if (b == (byte)'-' || b == (byte)'_') mask |= DashUnderscore;
-            else if (b < 0x20 || b == 0x7F) mask |= Control;
-            else mask |= OtherPunctuation;
-        }
-        return mask;
-    }
-}
-
 /// <summary>Constants and helpers shared by the v3 memory-mapped columnar filename index format.</summary>
 internal static unsafe class IndexV3Format
 {
@@ -806,14 +773,14 @@ internal sealed unsafe class FilenameIndexBuilder : IDisposable
         {
             Span<byte> utf8 = stackalloc byte[byteCount];
             Encoding.UTF8.GetBytes(name, utf8);
-            return _names.Intern(utf8, IndexNameMask.Compute(utf8), name.Length);
+            return _names.Intern(utf8, NameMask.Compute(utf8), name.Length);
         }
         byte[] rented = ArrayPool<byte>.Shared.Rent(byteCount);
         try
         {
             Span<byte> utf8 = rented.AsSpan(0, byteCount);
             Encoding.UTF8.GetBytes(name, utf8);
-            return _names.Intern(utf8, IndexNameMask.Compute(utf8), name.Length);
+            return _names.Intern(utf8, NameMask.Compute(utf8), name.Length);
         }
         finally
         {
