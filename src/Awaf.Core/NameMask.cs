@@ -4,10 +4,15 @@ using System.Text;
 namespace Awaf.Core;
 
 /// <summary>
-/// Computes a compact 42-bit prefilter mask for names and query terms.
+/// Computes a compact 64-bit prefilter mask for names and query terms.
 /// </summary>
 /// <remarks>
-/// Layout of the <see cref="ulong"/> mask (all other bits are reserved and always zero):
+/// Layout of the <see cref="ulong"/> mask:
+/// <list type="bullet">
+/// <item><description>bits 0..41: character-class bits (see below)</description></item>
+/// <item><description>bits 42..63: 22-bit Bloom signature of lowercased UTF-8 byte bigrams</description></item>
+/// </list>
+/// Character-class layout (bits 0..41):
 /// <list type="bullet">
 /// <item><description>bits 0..25: ASCII letters a-z after invariant case folding (A and a share a bit)</description></item>
 /// <item><description>bits 26..35: ASCII digits 0-9</description></item>
@@ -24,6 +29,13 @@ namespace Awaf.Core;
 /// skipped cheaply. Classification folds through invariant case mappings; characters whose
 /// mappings land in ASCII (such as U+017F LATIN SMALL LETTER LONG S or U+212A KELVIN SIGN) use the
 /// ASCII class bit, which may produce a harmless false positive but never a false negative.
+/// <para>
+/// The signature bits hash every adjacent pair of bytes of the name after folding ASCII A-Z to a-z
+/// (non-ASCII UTF-8 bytes are left unchanged). Query signatures are only populated for pure-ASCII
+/// queries of at least two bytes so that a case-insensitive ASCII substring match always implies
+/// that every query bigram appears in the name. Non-ASCII queries leave the signature bits zero and
+/// rely on the class bits, avoiding case-folding false negatives.
+/// </para>
 /// </remarks>
 public static class NameMask
 {
@@ -50,9 +62,18 @@ public static class NameMask
     public const ulong UnderscoreMask = 1UL << UnderscoreBit;
     public const ulong OtherAsciiMask = 1UL << OtherAsciiBit;
 
-    /// <summary>Union of every defined bit (42 bits).</summary>
-    public const ulong AllDefinedBitsMask =
+    public const int SignatureBitOffset = 42;
+    public const int SignatureBitCount = 22;
+
+    /// <summary>Mask covering all 22 Bloom signature bits (bits 42..63).</summary>
+    public const ulong SignatureMask = ((1UL << SignatureBitCount) - 1) << SignatureBitOffset;
+
+    /// <summary>Mask covering the 42 character-class bits (bits 0..41).</summary>
+    public const ulong ClassMask =
         LetterMask | DigitMask | NonAsciiMask | SpaceMask | DotMask | DashMask | UnderscoreMask | OtherAsciiMask;
+
+    /// <summary>Union of every defined bit (all 64 bits).</summary>
+    public const ulong AllDefinedBitsMask = ClassMask | SignatureMask;
 
     /// <summary>Returns the single letter bit for an ASCII letter ('a'..'z' or 'A'..'Z').</summary>
     public static ulong LetterBit(char letter)
@@ -77,8 +98,17 @@ public static class NameMask
         if (Ascii.IsValid(utf8))
         {
             ulong asciiMask = 0;
-            for (int i = 0; i < utf8.Length; i++)
-                asciiMask |= ClassifyAscii(utf8[i]);
+            byte firstByte = utf8[0];
+            asciiMask |= ClassifyAscii(firstByte);
+            byte previousFolded = FoldAscii(firstByte);
+            for (int i = 1; i < utf8.Length; i++)
+            {
+                byte current = utf8[i];
+                asciiMask |= ClassifyAscii(current);
+                byte currentFolded = FoldAscii(current);
+                asciiMask |= BigramBit(previousFolded, currentFolded);
+                previousFolded = currentFolded;
+            }
             return asciiMask;
         }
 
@@ -111,6 +141,17 @@ public static class NameMask
 
             rest = rest[consumed..];
         }
+
+        if (utf8.Length >= 2)
+        {
+            byte previousFolded = FoldAscii(utf8[0]);
+            for (int i = 1; i < utf8.Length; i++)
+            {
+                byte currentFolded = FoldAscii(utf8[i]);
+                mask |= BigramBit(previousFolded, currentFolded);
+                previousFolded = currentFolded;
+            }
+        }
         return mask;
     }
 
@@ -119,35 +160,52 @@ public static class NameMask
     {
         if (chars.IsEmpty) return 0;
 
-        ulong mask = 0;
-        for (int i = 0; i < chars.Length; i++)
+        // Encode to UTF-8 so UTF-16 and UTF-8 inputs produce identical masks, including the
+        // bigram signature, which is defined over normalized UTF-8 bytes. Invalid surrogates are
+        // replaced exactly as Encoding.UTF8 does, matching the bytes stored in the index.
+        int maxBytes = Encoding.UTF8.GetMaxByteCount(chars.Length);
+        if (maxBytes <= 512)
         {
-            char c = chars[i];
-            if (c < 0x80)
-            {
-                mask |= ClassifyAscii((byte)c);
-            }
-            else
-            {
-                mask |= ClassifyNonAscii(c);
-            }
+            Span<byte> utf8 = stackalloc byte[maxBytes];
+            int length = Encoding.UTF8.GetBytes(chars, utf8);
+            return Compute(utf8[..length]);
         }
-        return mask;
+
+        byte[] rented = ArrayPool<byte>.Shared.Rent(maxBytes);
+        try
+        {
+            int length = Encoding.UTF8.GetBytes(chars, rented);
+            return Compute(rented.AsSpan(0, length));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     /// <summary>
     /// Builds the required-character mask for a query. Every character of a substring query must
     /// appear in the name, so the query mask is simply the union of all query character classes.
     /// </summary>
-    public static ulong ComputeQuery(ReadOnlySpan<char> query) => Compute(query);
+    public static ulong ComputeQuery(ReadOnlySpan<char> query)
+    {
+        ulong mask = Compute(query);
+        if (query.Length < 2 || !Ascii.IsValid(query)) mask &= ~SignatureMask;
+        return mask;
+    }
 
     /// <summary>UTF-8 overload of <see cref="ComputeQuery(ReadOnlySpan{char})"/>.</summary>
-    public static ulong ComputeQuery(ReadOnlySpan<byte> utf8Query) => Compute(utf8Query);
+    public static ulong ComputeQuery(ReadOnlySpan<byte> utf8Query)
+    {
+        ulong mask = Compute(utf8Query);
+        if (utf8Query.Length < 2 || !Ascii.IsValid(utf8Query)) mask &= ~SignatureMask;
+        return mask;
+    }
 
     /// <summary>
-    /// Returns true when <paramref name="nameMask"/> has every class bit present in
-    /// <paramref name="queryMask"/>. A false result proves no OrdinalIgnoreCase substring match exists;
-    /// a true result still requires the real matcher.
+    /// Returns true when <paramref name="nameMask"/> has every prefilter bit (class and Bloom
+    /// signature) present in <paramref name="queryMask"/>. A false result proves no
+    /// OrdinalIgnoreCase substring match exists; a true result still requires the real matcher.
     /// </summary>
     public static bool CouldMatch(ulong queryMask, ulong nameMask) => (queryMask & ~nameMask) == 0;
 
@@ -161,6 +219,21 @@ public static class NameMask
         char lower = char.ToLowerInvariant(c);
         if (lower < 0x80) return ClassifyAscii((byte)lower);
         return NonAsciiMask;
+    }
+
+    static byte FoldAscii(byte b)
+    {
+        if (b >= (byte)'A' && b <= (byte)'Z') return (byte)(b + 32);
+        return b;
+    }
+
+    static ulong BigramBit(byte first, byte second)
+    {
+        uint pair = ((uint)first << 8) | second;
+        uint h = pair * 2654435761u;
+        h ^= h >> 16;
+        int index = (int)(((ulong)h * SignatureBitCount) >> 32);
+        return 1UL << (SignatureBitOffset + index);
     }
 
     static ulong ClassifyAscii(byte b)
