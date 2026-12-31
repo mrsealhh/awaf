@@ -343,7 +343,16 @@ internal sealed unsafe class IndexImage
     public int Length => _length;
     public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-    public void AddRef() => Interlocked.Increment(ref _refs);
+    public bool TryAddRef()
+    {
+        while (true)
+        {
+            if (Volatile.Read(ref _disposed) != 0) return false;
+            int refs = Volatile.Read(ref _refs);
+            if (refs <= 0) return false;
+            if (Interlocked.CompareExchange(ref _refs, refs + 1, refs) == refs) return true;
+        }
+    }
 
     public void Release()
     {

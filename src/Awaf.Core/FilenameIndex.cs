@@ -162,7 +162,6 @@ public sealed class FilenameIndex : IDisposable
     // O(1) freshness bump: shares all immutable mapped/native column buffers.
     FilenameIndex(FilenameIndex source, DateTime builtAtUtc)
     {
-        source._image.AddRef();
         _image = source._image;
         _view = source._view;
         Root = source.Root;
@@ -212,7 +211,25 @@ public sealed class FilenameIndex : IDisposable
         return result;
     }
 
-    public FilenameIndex Touch(DateTime builtAtUtc) => new(this, builtAtUtc);
+    public FilenameIndex Touch(DateTime builtAtUtc)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || !_image.TryAddRef(), nameof(FilenameIndex));
+        return new FilenameIndex(this, builtAtUtc);
+    }
+
+    /// <summary>
+    /// Takes a cheap reference-counted lease on the same immutable image without changing snapshot metadata.
+    /// The caller must dispose the returned wrapper; the underlying native/mapped image stays alive until every
+    /// owner and lease has been released. Throws <see cref="ObjectDisposedException"/> if this snapshot was released.
+    /// </summary>
+    internal FilenameIndex Acquire()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || !_image.TryAddRef(), nameof(FilenameIndex));
+        return new FilenameIndex(this, BuiltAtUtc);
+    }
+
+    /// <summary>True when both wrappers share the same underlying immutable image (reference-counted lease).</summary>
+    internal bool SharesImageWith(FilenameIndex other) => ReferenceEquals(_image, other._image);
 
     /// <summary>
     /// Creates an immutable in-memory index snapshot directly from entries (for tests, tools and synthetic benchmarks).

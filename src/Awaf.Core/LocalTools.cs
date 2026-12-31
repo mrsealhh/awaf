@@ -375,8 +375,18 @@ public static class LocalTools
         {
             index = null;
         }
-        if (index is not null && index.IsFresh(DateTime.UtcNow, indexTtl))
-            return FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+        if (index is not null)
+        {
+            try
+            {
+                if (index.IsFresh(DateTime.UtcNow, indexTtl))
+                    return FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+            }
+            finally
+            {
+                index.Dispose();
+            }
+        }
         return FileSearchService.Search(fullRoot, rawQuery, includeHidden, maxResults, ct: ct);
     }
 
@@ -471,14 +481,21 @@ public static class LocalTools
                         FilenameIndex? index = null;
                         try { index = FilenameIndex.TryLoad(root, indexDirectory, out _); }
                         catch (Exception ex) when (ex is not OutOfMemoryException) { index = null; }
-                        if (index is not null && index.IsFresh(DateTime.UtcNow, indexTtl))
+                        try
                         {
-                            outcome = FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
-                            indexed = outcome.Error is null;
+                            if (index is not null && index.IsFresh(DateTime.UtcNow, indexTtl))
+                            {
+                                outcome = FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, ct);
+                                indexed = outcome.Error is null;
+                            }
+                            else
+                            {
+                                outcome = FileSearchService.Search(root, rawQuery, includeHidden, maxResults, ct: ct);
+                            }
                         }
-                        else
+                        finally
                         {
-                            outcome = FileSearchService.Search(root, rawQuery, includeHidden, maxResults, ct: ct);
+                            index?.Dispose();
                         }
                     }
                     else

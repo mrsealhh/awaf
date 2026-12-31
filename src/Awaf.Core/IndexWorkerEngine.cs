@@ -34,6 +34,7 @@ public sealed class IndexWorkerEngine : IDisposable
     int _activeOperations;
     int _disposed;
     int _compactScheduled;
+    int _compactForceRequested;
     long _lastCompactTick;
 
     public IndexWorkerEngine(IndexWorkerOptions? options = null)
@@ -210,308 +211,350 @@ public sealed class IndexWorkerEngine : IDisposable
         FilenameIndex? index = null;
         bool builtInThisCall = false;
         bool requiresInitialValidation = false;
-        lock (_gate)
+        try
         {
-            if (_roots.TryGetValue(fullRoot, out var existing) && existing.Index is not null)
+            lock (_gate)
             {
-                existing.LastUsedTick = Environment.TickCount64;
-                index = existing.Index;
-            }
-        }
-
-        if (index is null)
-        {
-            SemaphoreSlim gate = _rootGates.GetOrAdd(fullRoot, static _ => new SemaphoreSlim(1, 1));
-            gate.Wait(ct);
-            try
-            {
-                ct.ThrowIfCancellationRequested();
-                lock (_gate)
+                if (_roots.TryGetValue(fullRoot, out var existing) && existing.Index is not null)
                 {
-                    if (_roots.TryGetValue(fullRoot, out var existing) && existing.Index is not null)
-                    {
-                        existing.LastUsedTick = Environment.TickCount64;
-                        index = existing.Index;
-                    }
+                    existing.LastUsedTick = Environment.TickCount64;
+                    index = existing.Index.Acquire();
                 }
-                if (index is null)
-                {
-                    FilenameIndex? loaded = null;
-                    try { loaded = FilenameIndex.TryLoad(fullRoot, _options.IndexDirectory, out _); }
-                    catch { loaded = null; }
+            }
 
-                    if (loaded is not null)
+            if (index is null)
+            {
+                SemaphoreSlim gate = _rootGates.GetOrAdd(fullRoot, static _ => new SemaphoreSlim(1, 1));
+                gate.Wait(ct);
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    lock (_gate)
                     {
-                        string? usnReason;
-                        bool usnCapable = false;
-                        if (!_options.EnableUsn)
+                        if (_roots.TryGetValue(fullRoot, out var existing) && existing.Index is not null)
                         {
-                            usnReason = "已通过 --no-usn 禁用。";
+                            existing.LastUsedTick = Environment.TickCount64;
+                            index = existing.Index.Acquire();
                         }
-                        else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
-                        {
-                            usnCapable = File.Exists(UsnState.SidecarPathForRoot(fullRoot, _options.IndexDirectory));
-                            usnReason = usnCapable ? null : "USN 状态文件不存在。";
-                        }
-                        else
-                        {
-                            usnReason = candidateReason;
-                        }
-                        lock (_gate)
-                        {
-                            var runtime = GetOrCreateRuntimeLocked(fullRoot);
-                            runtime.Index = loaded;
-                            runtime.Persisted = true;
-                            runtime.LastError = null;
-                            runtime.CacheWarning = null;
-                            // Lazy: do not deserialize the large USN map at startup; load it on first change/validation.
-                            runtime.Usn = null;
-                            runtime.UsnCapable = usnCapable;
-                            runtime.UsnAvailable = usnCapable;
-                            runtime.UsnUnavailableReason = usnReason;
-                            runtime.UsnStateDirty = false;
-                            runtime.UnloadUsnAfterPersist = false;
-                            runtime.LastUsnSyncTicks = 0;
-                            runtime.LastUsedTick = Environment.TickCount64;
-                            runtime.LastValidatedTicks = 0;
-                            runtime.PendingUsnRefresh = false;
-                            runtime.LastUsnRefreshTick = Environment.TickCount64;
-                            runtime.Overlay = FilenameIndexOverlay.Empty;
-                            runtime.LastOverlayCompactTick = Environment.TickCount64;
-                            StartWatcherLocked(runtime);
-                            EnforceCacheLimitsLocked();
-                        }
-                        index = loaded;
-                        requiresInitialValidation = true;
                     }
-                    else
+                    if (index is null)
                     {
-                        FilenameIndex? built = null;
-                        UsnState? builtUsn = null;
-                        string? usnUnavailableReason;
-                        bool usnCandidate;
-                        if (!_options.EnableUsn)
+                        FilenameIndex? loaded = null;
+                        try { loaded = FilenameIndex.TryLoad(fullRoot, _options.IndexDirectory, out _); }
+                        catch { loaded = null; }
+
+                        if (loaded is not null)
                         {
-                            usnCandidate = false;
-                            usnUnavailableReason = "已通过 --no-usn 禁用。";
-                        }
-                        else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
-                        {
-                            usnCandidate = true;
-                            usnUnavailableReason = null;
-                        }
-                        else
-                        {
-                            usnCandidate = false;
-                            usnUnavailableReason = candidateReason;
-                        }
-                        try
-                        {
-                            if (usnCandidate)
+                            string? usnReason;
+                            bool usnCapable = false;
+                            if (!_options.EnableUsn)
                             {
-                                UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
-                                    fullRoot,
-                                    snapshot: null,
-                                    state: null,
-                                    _options.MaxEntries,
-                                    _options.MaxDirectories,
-                                    _options.MaxDepth,
-                                    WrapProgress(fullRoot, progress),
-                                    allowIncremental: true,
-                                    ct);
-                                if (usnResult.Success)
-                                {
-                                    built = usnResult.Index;
-                                    builtUsn = usnResult.State;
-                                }
-                                else
-                                {
-                                    usnUnavailableReason = usnResult.Reason ?? "USN 索引不可用。";
-                                }
+                                usnReason = "已通过 --no-usn 禁用。";
                             }
-                            if (built is null)
+                            else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
                             {
-                                built = FilenameIndex.Build(
-                                    fullRoot,
-                                    _options.MaxEntries,
-                                    _options.MaxDirectories,
-                                    _options.MaxDepth,
-                                    WrapProgress(fullRoot, progress),
-                                    ct);
-                                builtUsn = null;
+                                usnCapable = File.Exists(UsnState.SidecarPathForRoot(fullRoot, _options.IndexDirectory));
+                                usnReason = usnCapable ? null : "USN 状态文件不存在。";
                             }
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            throw;
-                        }
-                        catch (Exception ex) when (ex is not OutOfMemoryException)
-                        {
-                            string message = DirectoryLister.FriendlyError(ex);
+                            else
+                            {
+                                usnReason = candidateReason;
+                            }
                             lock (_gate)
                             {
-                                var failed = GetOrCreateRuntimeLocked(fullRoot);
-                                failed.LastError = message;
+                                var runtime = GetOrCreateRuntimeLocked(fullRoot);
+                                var previousIndex = runtime.Index;
+                                runtime.Index = loaded;
+                                previousIndex?.Dispose();
+                                index = loaded.Acquire();
+                                loaded = null;
+                                runtime.Persisted = true;
+                                runtime.LastError = null;
+                                runtime.CacheWarning = null;
+                                // Lazy: do not deserialize the large USN map at startup; load it on first change/validation.
+                                runtime.Usn = null;
+                                runtime.UsnCapable = usnCapable;
+                                runtime.UsnAvailable = usnCapable;
+                                runtime.UsnUnavailableReason = usnReason;
+                                runtime.UsnStateDirty = false;
+                                runtime.UnloadUsnAfterPersist = false;
+                                runtime.LastUsnSyncTicks = 0;
+                                runtime.LastUsedTick = Environment.TickCount64;
+                                runtime.LastValidatedTicks = 0;
+                                runtime.PendingUsnRefresh = false;
+                                runtime.LastUsnRefreshTick = Environment.TickCount64;
+                                runtime.Overlay = FilenameIndexOverlay.Empty;
+                                runtime.LastOverlayCompactTick = Environment.TickCount64;
+                                StartWatcherLocked(runtime);
+                                EnforceCacheLimitsLocked();
                             }
-                            var direct = FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
-                            return new IndexWorkerSearchResult(direct, GetState(fullRoot));
+                            requiresInitialValidation = true;
                         }
-                        ct.ThrowIfCancellationRequested();
-                        bool saved = false;
-                        string? saveError = null;
-                        lock (_persistGate)
+                        else
                         {
+                            FilenameIndex? built = null;
+                            int builtEntryCount = 0;
+                            UsnState? builtUsn = null;
+                            string? usnUnavailableReason;
+                            bool usnCandidate;
+                            if (!_options.EnableUsn)
+                            {
+                                usnCandidate = false;
+                                usnUnavailableReason = "已通过 --no-usn 禁用。";
+                            }
+                            else if (NtfsUsnIndex.IsCandidateRoot(fullRoot, out string candidateReason))
+                            {
+                                usnCandidate = true;
+                                usnUnavailableReason = null;
+                            }
+                            else
+                            {
+                                usnCandidate = false;
+                                usnUnavailableReason = candidateReason;
+                            }
                             try
                             {
-                                built.Save(_options.IndexDirectory);
-                                saved = true;
-                                if (builtUsn is not null)
+                                if (usnCandidate)
                                 {
-                                    try
+                                    UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
+                                        fullRoot,
+                                        snapshot: null,
+                                        state: null,
+                                        _options.MaxEntries,
+                                        _options.MaxDirectories,
+                                        _options.MaxDepth,
+                                        WrapProgress(fullRoot, progress),
+                                        allowIncremental: true,
+                                        ct);
+                                    if (usnResult.Success)
                                     {
-                                        builtUsn.Save(_options.IndexDirectory);
+                                        built = usnResult.Index;
+                                        builtUsn = usnResult.State;
                                     }
-                                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                                    else
                                     {
-                                        UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
-                                        saveError = "USN 状态保存失败：" + ex.Message;
+                                        usnUnavailableReason = usnResult.Reason ?? "USN 索引不可用。";
                                     }
                                 }
-                                else
+                                if (built is null)
                                 {
-                                    UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
+                                    built = FilenameIndex.Build(
+                                        fullRoot,
+                                        _options.MaxEntries,
+                                        _options.MaxDirectories,
+                                        _options.MaxDepth,
+                                        WrapProgress(fullRoot, progress),
+                                        ct);
+                                    builtUsn = null;
                                 }
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                throw;
                             }
                             catch (Exception ex) when (ex is not OutOfMemoryException)
                             {
-                                saveError = "索引保存失败：" + ex.Message;
+                                string message = DirectoryLister.FriendlyError(ex);
+                                lock (_gate)
+                                {
+                                    var failed = GetOrCreateRuntimeLocked(fullRoot);
+                                    failed.LastError = message;
+                                }
+                                var direct = FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
+                                return new IndexWorkerSearchResult(direct, GetState(fullRoot));
                             }
+                            try
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                bool saved = false;
+                                string? saveError = null;
+                                lock (_persistGate)
+                                {
+                                    try
+                                    {
+                                        built.Save(_options.IndexDirectory);
+                                        saved = true;
+                                        if (builtUsn is not null)
+                                        {
+                                            try
+                                            {
+                                                builtUsn.Save(_options.IndexDirectory);
+                                            }
+                                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                                            {
+                                                UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
+                                                saveError = "USN 状态保存失败：" + ex.Message;
+                                            }
+                                        }
+                                        else
+                                        {
+                                            UsnState.DeleteSidecar(fullRoot, _options.IndexDirectory);
+                                        }
+                                    }
+                                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                                    {
+                                        saveError = "索引保存失败：" + ex.Message;
+                                    }
+                                }
+                                lock (_gate)
+                                {
+                                    var runtime = GetOrCreateRuntimeLocked(fullRoot);
+                                    var previousIndex = runtime.Index;
+                                    var created = built!;
+                                    builtEntryCount = created.EntryCount;
+                                    runtime.Index = created;
+                                    built = null;
+                                    previousIndex?.Dispose();
+                                    index = created.Acquire();
+                                    runtime.Persisted = saved;
+                                    if (saved) runtime.LastPersistTicks = Environment.TickCount64;
+                                    runtime.LastError = saveError;
+                                    runtime.CacheWarning = null;
+                                    runtime.Usn = builtUsn;
+                                    runtime.UsnAvailable = builtUsn is not null;
+                                    runtime.UsnUnavailableReason = builtUsn is not null ? null : usnUnavailableReason;
+                                    runtime.LastUsnSyncTicks = builtUsn?.SyncedAtUtcTicks ?? 0;
+                                    runtime.LastUsedTick = Environment.TickCount64;
+                                    runtime.LastValidatedTicks = 0;
+                                    runtime.PendingUsnRefresh = false;
+                                    runtime.LastUsnRefreshTick = 0;
+                                    runtime.Overlay = FilenameIndexOverlay.Empty;
+                                    runtime.LastOverlayCompactTick = Environment.TickCount64;
+                                    StartWatcherLocked(runtime);
+                                    runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
+                                    EnforceCacheLimitsLocked();
+                                }
+                                builtInThisCall = true;
+                            }
+                            finally
+                            {
+                                built?.Dispose();
+                            }
+                            if (builtEntryCount > 0) ScheduleMemoryCompactIfLarge(builtEntryCount);
                         }
-                        lock (_gate)
-                        {
-                            var runtime = GetOrCreateRuntimeLocked(fullRoot);
-                            runtime.Index = built;
-                            runtime.Persisted = saved;
-                            if (saved) runtime.LastPersistTicks = Environment.TickCount64;
-                            runtime.LastError = saveError;
-                            runtime.CacheWarning = null;
-                            runtime.Usn = builtUsn;
-                            runtime.UsnAvailable = builtUsn is not null;
-                            runtime.UsnUnavailableReason = builtUsn is not null ? null : usnUnavailableReason;
-                            runtime.LastUsnSyncTicks = builtUsn?.SyncedAtUtcTicks ?? 0;
-                            runtime.LastUsedTick = Environment.TickCount64;
-                            runtime.LastValidatedTicks = 0;
-                            runtime.PendingUsnRefresh = false;
-                            runtime.LastUsnRefreshTick = 0;
-                            runtime.Overlay = FilenameIndexOverlay.Empty;
-                            runtime.LastOverlayCompactTick = Environment.TickCount64;
-                            StartWatcherLocked(runtime);
-                            runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
-                            EnforceCacheLimitsLocked();
-                        }
-                        index = built;
-                        builtInThisCall = true;
                     }
                 }
+                finally
+                {
+                    gate.Release();
+                }
             }
-            finally
-            {
-                gate.Release();
-            }
-        }
 
-        ct.ThrowIfCancellationRequested();
-        bool watcherFresh = false;
-        bool watcherUnvalidated = false;
-        bool dirtyOnly = false;
-        bool usnOverlayEligible = false;
-        lock (_gate)
-        {
-            if (_roots.TryGetValue(fullRoot, out var runtime) && runtime.Index is not null)
+            ct.ThrowIfCancellationRequested();
+            bool watcherFresh = false;
+            bool watcherUnvalidated = false;
+            bool dirtyOnly = false;
+            bool usnOverlayEligible = false;
+            lock (_gate)
             {
-                dirtyOnly = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count > 0;
-                watcherUnvalidated = runtime.Watcher is not null && runtime.LastValidatedTicks == 0;
-                watcherFresh = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count == 0 &&
-                    runtime.LastValidatedTicks > 0 && runtime.LastValidatedTicks >= runtime.WatcherStartedTicks &&
-                    ReferenceEquals(runtime.Index, index);
-                usnOverlayEligible = (runtime.Usn is not null || runtime.UsnCapable) && !index.Truncated && !dirtyOnly;
+                if (_roots.TryGetValue(fullRoot, out var runtime) && runtime.Index is not null)
+                {
+                    dirtyOnly = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count > 0;
+                    watcherUnvalidated = runtime.Watcher is not null && runtime.LastValidatedTicks == 0;
+                    watcherFresh = runtime.Watcher is not null && !runtime.DirtyFull && runtime.DirtyFolders.Count == 0 &&
+                        runtime.LastValidatedTicks > 0 && runtime.LastValidatedTicks >= runtime.WatcherStartedTicks &&
+                        index is not null && runtime.Index.SharesImageWith(index);
+                    usnOverlayEligible = (runtime.Usn is not null || runtime.UsnCapable) && !index!.Truncated && !dirtyOnly;
+                }
             }
-        }
-        bool stale = !builtInThisCall && (requiresInitialValidation || watcherUnvalidated || dirtyOnly || index.Truncated ||
-            !(index.IsFresh(DateTime.UtcNow, _options.Ttl) || watcherFresh));
-        if (stale)
-        {
-            // Correctness before answering for initial/truncated/stale cases. USN roots with a complete snapshot use
-            // the O(delta) overlay catch-up (no 2M snapshot rebuild); only rejected/truncated scanners fall back to
-            // a full refresh. Once validated, watcher dirtiness is handled asynchronously below.
+            bool stale = !builtInThisCall && (requiresInitialValidation || watcherUnvalidated || dirtyOnly || index!.Truncated ||
+                !(index.IsFresh(DateTime.UtcNow, _options.Ttl) || watcherFresh));
+            if (stale)
+            {
+                // Correctness before answering for initial/truncated/stale cases. USN roots with a complete snapshot use
+                // the O(delta) overlay catch-up (no 2M snapshot rebuild); only rejected/truncated scanners fall back to
+                // a full refresh. Once validated, watcher dirtiness is handled asynchronously below.
+                try
+                {
+                    if (usnOverlayEligible)
+                        CatchUpUsnAsync(fullRoot, ct).GetAwaiter().GetResult();
+                    else
+                        RefreshForSearchAsync(fullRoot, full: !dirtyOnly, progress, ct).GetAwaiter().GetResult();
+                    FilenameIndex? refreshedLease = null;
+                    lock (_gate)
+                    {
+                        if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
+                        {
+                            refreshed.LastUsedTick = Environment.TickCount64;
+                            refreshedLease = refreshed.Index.Acquire();
+                        }
+                    }
+                    if (refreshedLease is not null)
+                    {
+                        index?.Dispose();
+                        index = refreshedLease;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch
+                {
+                    // Keep the loaded snapshot as a last-resort fallback; the refresh failure is recorded on the root.
+                }
+            }
+
+            FilenameIndexOverlay overlay = GetOverlay(fullRoot);
+            SearchOutcome outcome;
             try
             {
-                if (usnOverlayEligible)
+                outcome = FileSearchService.SearchIndex(index!, parsed, includeHidden, maxResults, sw.Elapsed, overlay, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                outcome = FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
+            }
+
+            bool pendingUsn = false;
+            lock (_gate)
+            {
+                if (_roots.TryGetValue(fullRoot, out var runtime) && (runtime.Usn is not null || runtime.UsnCapable) && runtime.PendingUsnRefresh)
+                    pendingUsn = true;
+            }
+            if (!builtInThisCall && pendingUsn && outcome.Hits.Count == 0)
+            {
+                // A new/renamed file may not be in the overlay yet. Zero hits are the only case where a stale answer
+                // is likely to be a visible false negative, so replay the tiny journal delta synchronously just then.
+                try
+                {
                     CatchUpUsnAsync(fullRoot, ct).GetAwaiter().GetResult();
-                else
-                    RefreshForSearchAsync(fullRoot, full: !dirtyOnly, progress, ct).GetAwaiter().GetResult();
-                lock (_gate)
+                    FilenameIndex? refreshedLease = null;
+                    lock (_gate)
+                    {
+                        if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
+                        {
+                            refreshed.LastUsedTick = Environment.TickCount64;
+                            refreshedLease = refreshed.Index.Acquire();
+                        }
+                    }
+                    if (refreshedLease is not null)
+                    {
+                        index?.Dispose();
+                        index = refreshedLease;
+                    }
+                    overlay = GetOverlay(fullRoot);
+                    outcome = FileSearchService.SearchIndex(index!, parsed, includeHidden, maxResults, sw.Elapsed, overlay, ct);
+                }
+                catch (OperationCanceledException)
                 {
-                    if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
-                        index = refreshed.Index;
+                    throw;
+                }
+                catch
+                {
+                    // Keep the previous complete snapshot result.
                 }
             }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch
-            {
-                // Keep the loaded snapshot as a last-resort fallback; the refresh failure is recorded on the root.
-            }
+            return new IndexWorkerSearchResult(outcome, GetState(fullRoot));
         }
-
-        FilenameIndexOverlay overlay = GetOverlay(fullRoot);
-        SearchOutcome outcome;
-        try
+        finally
         {
-            outcome = FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, overlay, ct);
+            index?.Dispose();
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            outcome = FileSearchService.Search(fullRoot, parsed, includeHidden, maxResults, ct: ct);
-        }
-
-        bool pendingUsn = false;
-        lock (_gate)
-        {
-            if (_roots.TryGetValue(fullRoot, out var runtime) && (runtime.Usn is not null || runtime.UsnCapable) && runtime.PendingUsnRefresh)
-                pendingUsn = true;
-        }
-        if (!builtInThisCall && pendingUsn && outcome.Hits.Count == 0)
-        {
-            // A new/renamed file may not be in the overlay yet. Zero hits are the only case where a stale answer
-            // is likely to be a visible false negative, so replay the tiny journal delta synchronously just then.
-            try
-            {
-                CatchUpUsnAsync(fullRoot, ct).GetAwaiter().GetResult();
-                lock (_gate)
-                {
-                    if (_roots.TryGetValue(fullRoot, out var refreshed) && refreshed.Index is not null)
-                        index = refreshed.Index;
-                }
-                overlay = GetOverlay(fullRoot);
-                outcome = FileSearchService.SearchIndex(index, parsed, includeHidden, maxResults, sw.Elapsed, overlay, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch
-            {
-                // Keep the previous complete snapshot result.
-            }
-        }
-        return new IndexWorkerSearchResult(outcome, GetState(fullRoot));
     }
 
     FilenameIndexOverlay GetOverlay(string fullRoot)
@@ -707,6 +750,7 @@ public sealed class IndexWorkerEngine : IDisposable
         bool noop = false;
         bool trimSkipped = false;
         string[] dirtyFolders = [];
+        FilenameIndex? snapshot = null;
         CancellationToken jobToken = job.Cancellation.Token;
         try
         {
@@ -715,7 +759,6 @@ public sealed class IndexWorkerEngine : IDisposable
                 job.Completion.TrySetCanceled(jobToken);
                 return;
             }
-            FilenameIndex? snapshot;
             UsnState? usnState = null;
             lock (_gate)
             {
@@ -724,7 +767,7 @@ public sealed class IndexWorkerEngine : IDisposable
                 snapshot = null;
                 if (_roots.TryGetValue(job.Root, out var runtime))
                 {
-                    snapshot = runtime.Index;
+                    snapshot = runtime.Index?.Acquire();
                     usnState = runtime.Usn;
                     if (doFull || runtime.DirtyFull || runtime.Index is null)
                     {
@@ -736,7 +779,6 @@ public sealed class IndexWorkerEngine : IDisposable
                     {
                         dirtyFolders = [.. runtime.DirtyFolders];
                         runtime.DirtyFolders.Clear();
-                        snapshot = runtime.Index;
                     }
                     else
                     {
@@ -831,6 +873,7 @@ public sealed class IndexWorkerEngine : IDisposable
         }
         finally
         {
+            snapshot?.Dispose();
             FinishRefreshJob(job);
         }
     }
@@ -846,48 +889,55 @@ public sealed class IndexWorkerEngine : IDisposable
         CancellationToken ct = job.Cancellation.Token;
         lock (_usnGate)
         {
-            FilenameIndex? snapshot;
-            UsnState? usn;
-            FilenameIndexOverlay overlay;
-            bool dirty;
-            bool persisted;
-            lock (_gate)
+            FilenameIndex? snapshot = null;
+            try
             {
-                if (!_roots.TryGetValue(job.Root, out var runtime) || runtime.Index is null)
-                    return GetStateLocked(job.Root, DateTime.UtcNow);
-                if (runtime.Usn is null || !runtime.UsnCapable)
+                UsnState? usn;
+                FilenameIndexOverlay overlay;
+                bool dirty;
+                bool persisted;
+                lock (_gate)
                 {
-                    runtime.UnloadUsnAfterPersist = false;
+                    if (!_roots.TryGetValue(job.Root, out var runtime) || runtime.Index is null)
+                        return GetStateLocked(job.Root, DateTime.UtcNow);
+                    if (runtime.Usn is null || !runtime.UsnCapable)
+                    {
+                        runtime.UnloadUsnAfterPersist = false;
+                        return GetStateLocked(job.Root, DateTime.UtcNow);
+                    }
+                    snapshot = runtime.Index.Acquire();
+                    usn = runtime.Usn;
+                    overlay = runtime.Overlay;
+                    dirty = runtime.UsnStateDirty || !overlay.IsEmpty;
+                    persisted = runtime.Persisted;
+                }
+                if (!overlay.IsEmpty)
+                {
+                    FilenameIndex compacted = snapshot.ApplyDelta(overlay.ToDelta(), DateTime.UtcNow, _options.MaxEntries);
+                    return CommitRefreshedIndex(job, compacted, usn, null);
+                }
+                if (dirty || !persisted)
+                {
+                    // Background persist will clear Usn only after the snapshot+sidecar pair is safely on disk.
+                    ScheduleBackgroundPersist(job.Root);
+                    return GetState(job.Root);
+                }
+                lock (_gate)
+                {
+                    if (_roots.TryGetValue(job.Root, out var runtime) && ReferenceEquals(runtime.Usn, usn))
+                    {
+                        runtime.Usn = null;
+                        runtime.UsnAvailable = false;
+                        runtime.UsnUnavailableReason = "USN 状态已按需卸载，下次文件变动时自动从边车加载。";
+                        runtime.UsnStateDirty = false;
+                        runtime.UnloadUsnAfterPersist = false;
+                    }
                     return GetStateLocked(job.Root, DateTime.UtcNow);
                 }
-                snapshot = runtime.Index;
-                usn = runtime.Usn;
-                overlay = runtime.Overlay;
-                dirty = runtime.UsnStateDirty || !overlay.IsEmpty;
-                persisted = runtime.Persisted;
             }
-            if (!overlay.IsEmpty)
+            finally
             {
-                FilenameIndex compacted = snapshot.ApplyDelta(overlay.ToDelta(), DateTime.UtcNow, _options.MaxEntries);
-                return CommitRefreshedIndex(job, compacted, usn, null);
-            }
-            if (dirty || !persisted)
-            {
-                // Background persist will clear Usn only after the snapshot+sidecar pair is safely on disk.
-                ScheduleBackgroundPersist(job.Root);
-                return GetState(job.Root);
-            }
-            lock (_gate)
-            {
-                if (_roots.TryGetValue(job.Root, out var runtime) && ReferenceEquals(runtime.Usn, usn))
-                {
-                    runtime.Usn = null;
-                    runtime.UsnAvailable = false;
-                    runtime.UsnUnavailableReason = "USN 状态已按需卸载，下次文件变动时自动从边车加载。";
-                    runtime.UsnStateDirty = false;
-                    runtime.UnloadUsnAfterPersist = false;
-                }
-                return GetStateLocked(job.Root, DateTime.UtcNow);
+                snapshot?.Dispose();
             }
         }
     }
@@ -1028,45 +1078,54 @@ public sealed class IndexWorkerEngine : IDisposable
             try { loaded = FilenameIndex.TryLoad(root, _options.IndexDirectory, out _); }
             catch { loaded = null; }
             if (loaded is null) return;
-            string? usnReason = null;
-            bool usnCapable = false;
-            if (!_options.EnableUsn)
+            bool transferred = false;
+            try
             {
-                usnReason = "已通过 --no-usn 禁用。";
+                string? usnReason = null;
+                bool usnCapable = false;
+                if (!_options.EnableUsn)
+                {
+                    usnReason = "已通过 --no-usn 禁用。";
+                }
+                else if (NtfsUsnIndex.IsCandidateRoot(root, out string candidateReason))
+                {
+                    usnCapable = File.Exists(UsnState.SidecarPathForRoot(root, _options.IndexDirectory));
+                    usnReason = usnCapable ? null : "USN 状态文件不存在。";
+                }
+                else
+                {
+                    usnReason = candidateReason;
+                }
+                lock (_gate)
+                {
+                    if (_disposed != 0) return;
+                    var runtime = GetOrCreateRuntimeLocked(root);
+                    if (runtime.Index is not null) return;
+                    runtime.Index = loaded;
+                    transferred = true;
+                    runtime.Persisted = true;
+                    runtime.LastError = null;
+                    runtime.CacheWarning = null;
+                    runtime.Usn = null;
+                    runtime.UsnCapable = usnCapable;
+                    runtime.UsnAvailable = usnCapable;
+                    runtime.UsnUnavailableReason = usnReason;
+                    runtime.UsnStateDirty = false;
+                    runtime.UnloadUsnAfterPersist = false;
+                    runtime.LastUsnSyncTicks = 0;
+                    runtime.LastUsedTick = Environment.TickCount64;
+                    runtime.LastValidatedTicks = 0;
+                    runtime.PendingUsnRefresh = false;
+                    runtime.LastUsnRefreshTick = Environment.TickCount64;
+                    runtime.Overlay = FilenameIndexOverlay.Empty;
+                    runtime.LastOverlayCompactTick = Environment.TickCount64;
+                    StartWatcherLocked(runtime);
+                    EnforceCacheLimitsLocked();
+                }
             }
-            else if (NtfsUsnIndex.IsCandidateRoot(root, out string candidateReason))
+            finally
             {
-                usnCapable = File.Exists(UsnState.SidecarPathForRoot(root, _options.IndexDirectory));
-                usnReason = usnCapable ? null : "USN 状态文件不存在。";
-            }
-            else
-            {
-                usnReason = candidateReason;
-            }
-            lock (_gate)
-            {
-                if (_disposed != 0) return;
-                var runtime = GetOrCreateRuntimeLocked(root);
-                if (runtime.Index is not null) return;
-                runtime.Index = loaded;
-                runtime.Persisted = true;
-                runtime.LastError = null;
-                runtime.CacheWarning = null;
-                runtime.Usn = null;
-                runtime.UsnCapable = usnCapable;
-                runtime.UsnAvailable = usnCapable;
-                runtime.UsnUnavailableReason = usnReason;
-                runtime.UsnStateDirty = false;
-                runtime.UnloadUsnAfterPersist = false;
-                runtime.LastUsnSyncTicks = 0;
-                runtime.LastUsedTick = Environment.TickCount64;
-                runtime.LastValidatedTicks = 0;
-                runtime.PendingUsnRefresh = false;
-                runtime.LastUsnRefreshTick = Environment.TickCount64;
-                runtime.Overlay = FilenameIndexOverlay.Empty;
-                runtime.LastOverlayCompactTick = Environment.TickCount64;
-                StartWatcherLocked(runtime);
-                EnforceCacheLimitsLocked();
+                if (!transferred) loaded?.Dispose();
             }
         }
         finally
@@ -1092,43 +1151,58 @@ public sealed class IndexWorkerEngine : IDisposable
     {
         var progress = WrapProgress(job.Root, job.Progress);
         CancellationToken ct = job.Cancellation.Token;
-        FilenameIndex built;
-        UsnState? newUsn = null;
-        string? usnUnavailableReason;
-        bool usnAttempted = false;
-        if (!_options.EnableUsn)
+        FilenameIndex? built = null;
+        bool committed = false;
+        try
         {
-            usnUnavailableReason = "已通过 --no-usn 禁用。";
-        }
-        else if (NtfsUsnIndex.IsCandidateRoot(job.Root, out string candidateReason))
-        {
-            usnAttempted = true;
-            usnUnavailableReason = null;
-        }
-        else
-        {
-            usnUnavailableReason = candidateReason;
-        }
-        if (usnAttempted)
-        {
-            UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
-                job.Root,
-                allowIncremental ? previousIndex : null,
-                allowIncremental ? previousUsn : null,
-                _options.MaxEntries,
-                _options.MaxDirectories,
-                _options.MaxDepth,
-                progress,
-                allowIncremental,
-                ct);
-            if (usnResult.Success)
+            UsnState? newUsn = null;
+            string? usnUnavailableReason;
+            bool usnAttempted = false;
+            if (!_options.EnableUsn)
             {
-                built = usnResult.Index!;
-                newUsn = usnResult.State;
+                usnUnavailableReason = "已通过 --no-usn 禁用。";
+            }
+            else if (NtfsUsnIndex.IsCandidateRoot(job.Root, out string candidateReason))
+            {
+                usnAttempted = true;
+                usnUnavailableReason = null;
             }
             else
             {
-                usnUnavailableReason = usnResult.Reason ?? "USN 索引不可用。";
+                usnUnavailableReason = candidateReason;
+            }
+            if (usnAttempted)
+            {
+                UsnIndexUpdate usnResult = NtfsUsnIndex.TryBuildOrSync(
+                    job.Root,
+                    allowIncremental ? previousIndex : null,
+                    allowIncremental ? previousUsn : null,
+                    _options.MaxEntries,
+                    _options.MaxDirectories,
+                    _options.MaxDepth,
+                    progress,
+                    allowIncremental,
+                    ct);
+                if (usnResult.Success)
+                {
+                    built = usnResult.Index!;
+                    newUsn = usnResult.State;
+                }
+                else
+                {
+                    usnUnavailableReason = usnResult.Reason ?? "USN 索引不可用。";
+                    built = FilenameIndex.Build(
+                        job.Root,
+                        _options.MaxEntries,
+                        _options.MaxDirectories,
+                        _options.MaxDepth,
+                        progress,
+                        ct);
+                    newUsn = null;
+                }
+            }
+            else
+            {
                 built = FilenameIndex.Build(
                     job.Root,
                     _options.MaxEntries,
@@ -1136,96 +1210,92 @@ public sealed class IndexWorkerEngine : IDisposable
                     _options.MaxDepth,
                     progress,
                     ct);
-                newUsn = null;
             }
-        }
-        else
-        {
-            built = FilenameIndex.Build(
-                job.Root,
-                _options.MaxEntries,
-                _options.MaxDirectories,
-                _options.MaxDepth,
-                progress,
-                ct);
-        }
-        ct.ThrowIfCancellationRequested();
-        bool saved = false;
-        string? saveError = null;
-        // First-time or truncated rebuilds persist synchronously so a follow-up launch does not rebuild again.
-        // Query-time incremental catch-up persists off the query path in the background instead of stalling search
-        // for the ~2 s it takes to serialize a 150 MB index + USN sidecar.
-        bool saveNow = persist || previousIndex is null || previousIndex.Truncated;
-        if (saveNow && job.Generation == Volatile.Read(ref _trimGeneration))
-        {
-            lock (_persistGate)
+            ct.ThrowIfCancellationRequested();
+            bool saved = false;
+            string? saveError = null;
+            // First-time or truncated rebuilds persist synchronously so a follow-up launch does not rebuild again.
+            // Query-time incremental catch-up persists off the query path in the background instead of stalling search
+            // for the ~2 s it takes to serialize a 150 MB index + USN sidecar.
+            bool saveNow = persist || previousIndex is null || previousIndex.Truncated;
+            if (saveNow && job.Generation == Volatile.Read(ref _trimGeneration))
             {
-                try
+                lock (_persistGate)
                 {
-                    built.Save(_options.IndexDirectory);
-                    saved = true;
-                    if (newUsn is not null)
+                    try
                     {
-                        try
+                        built.Save(_options.IndexDirectory);
+                        saved = true;
+                        if (newUsn is not null)
                         {
-                            newUsn.Save(_options.IndexDirectory);
+                            try
+                            {
+                                newUsn.Save(_options.IndexDirectory);
+                            }
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                            {
+                                UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                                saveError = "USN 状态保存失败：" + ex.Message;
+                            }
                         }
-                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        else
                         {
                             UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
-                            saveError = "USN 状态保存失败：" + ex.Message;
                         }
                     }
-                    else
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
-                        UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                        saveError = "索引保存失败：" + ex.Message;
                     }
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+            }
+            IndexRootState state;
+            lock (_gate)
+            {
+                if (job.Generation != _trimGeneration && job.Background)
                 {
-                    saveError = "索引保存失败：" + ex.Message;
+                    state = GetStateLocked(job.Root, DateTime.UtcNow);
+                    return state;
                 }
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    state = GetStateLocked(job.Root, DateTime.UtcNow);
+                    return state;
+                }
+                var runtime = GetOrCreateRuntimeLocked(job.Root);
+                var previous = runtime.Index;
+                runtime.Index = built;
+                committed = true;
+                previous?.Dispose();
+                runtime.Persisted = saved || (!saveNow && runtime.Persisted);
+                runtime.UsnCapable = newUsn is not null;
+                runtime.UsnStateDirty = newUsn is not null && !saved;
+                runtime.UnloadUsnAfterPersist = false;
+                if (saved) runtime.LastPersistTicks = Environment.TickCount64;
+                runtime.LastError = saveError;
+                runtime.CacheWarning = null;
+                runtime.Usn = newUsn;
+                runtime.UsnAvailable = newUsn is not null;
+                runtime.UsnUnavailableReason = newUsn is not null ? null : usnUnavailableReason;
+                runtime.LastUsnSyncTicks = newUsn?.SyncedAtUtcTicks ?? 0;
+                runtime.LastUsedTick = Environment.TickCount64;
+                StartWatcherLocked(runtime);
+                runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
+                runtime.PendingUsnRefresh = false;
+                runtime.LastUsnRefreshTick = Environment.TickCount64;
+                runtime.Overlay = FilenameIndexOverlay.Empty;
+                runtime.LastOverlayCompactTick = Environment.TickCount64;
+                state = GetStateLocked(job.Root, DateTime.UtcNow);
+                EnforceCacheLimitsLocked();
             }
+            if (!saveNow) ScheduleBackgroundPersist(job.Root);
+            ScheduleMemoryCompactIfLarge(state.EntryCount);
+            return state;
         }
-        IndexRootState state;
-        lock (_gate)
+        finally
         {
-            if (job.Generation != _trimGeneration && job.Background)
-            {
-                state = GetStateLocked(job.Root, DateTime.UtcNow);
-                return state;
-            }
-            if (Volatile.Read(ref _disposed) != 0)
-            {
-                state = GetStateLocked(job.Root, DateTime.UtcNow);
-                return state;
-            }
-            var runtime = GetOrCreateRuntimeLocked(job.Root);
-            runtime.Index = built;
-            runtime.Persisted = saved || (!saveNow && runtime.Persisted);
-            runtime.UsnCapable = newUsn is not null;
-            runtime.UsnStateDirty = newUsn is not null && !saved;
-            runtime.UnloadUsnAfterPersist = false;
-            if (saved) runtime.LastPersistTicks = Environment.TickCount64;
-            runtime.LastError = saveError;
-            runtime.CacheWarning = null;
-            runtime.Usn = newUsn;
-            runtime.UsnAvailable = newUsn is not null;
-            runtime.UsnUnavailableReason = newUsn is not null ? null : usnUnavailableReason;
-            runtime.LastUsnSyncTicks = newUsn?.SyncedAtUtcTicks ?? 0;
-            runtime.LastUsedTick = Environment.TickCount64;
-            StartWatcherLocked(runtime);
-            runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
-            runtime.PendingUsnRefresh = false;
-            runtime.LastUsnRefreshTick = Environment.TickCount64;
-            runtime.Overlay = FilenameIndexOverlay.Empty;
-            runtime.LastOverlayCompactTick = Environment.TickCount64;
-            state = GetStateLocked(job.Root, DateTime.UtcNow);
-            EnforceCacheLimitsLocked();
+            if (!committed) built?.Dispose();
         }
-        if (!saveNow) ScheduleBackgroundPersist(job.Root);
-        ScheduleMemoryCompactIfLarge();
-        return state;
     }
 
     IndexRootState RefreshIncremental(RefreshJob job, FilenameIndex snapshot, string[] dirtyFolders, UsnState? usnState = null)
@@ -1263,79 +1333,90 @@ public sealed class IndexWorkerEngine : IDisposable
 
     IndexRootState CommitRefreshedIndex(RefreshJob job, FilenameIndex updated, UsnState? newUsn, string? usnAvailableReason)
     {
-        job.Cancellation.Token.ThrowIfCancellationRequested();
-        bool saved = false;
-        string? saveError = null;
-        bool saveNow = job.Persist;
-        if (saveNow && job.Generation == Volatile.Read(ref _trimGeneration))
+        bool committed = false;
+        try
         {
-            lock (_persistGate)
+            job.Cancellation.Token.ThrowIfCancellationRequested();
+            bool saved = false;
+            string? saveError = null;
+            bool saveNow = job.Persist;
+            if (saveNow && job.Generation == Volatile.Read(ref _trimGeneration))
             {
-                try
+                lock (_persistGate)
                 {
-                    updated.Save(_options.IndexDirectory);
-                    saved = true;
-                    if (newUsn is not null)
+                    try
                     {
-                        try
+                        updated.Save(_options.IndexDirectory);
+                        saved = true;
+                        if (newUsn is not null)
                         {
-                            newUsn.Save(_options.IndexDirectory);
+                            try
+                            {
+                                newUsn.Save(_options.IndexDirectory);
+                            }
+                            catch (Exception ex) when (ex is not OutOfMemoryException)
+                            {
+                                UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                                saveError = "USN 状态保存失败：" + ex.Message;
+                            }
                         }
-                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        else
                         {
                             UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
-                            saveError = "USN 状态保存失败：" + ex.Message;
                         }
                     }
-                    else
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
-                        UsnState.DeleteSidecar(job.Root, _options.IndexDirectory);
+                        saveError = "索引保存失败：" + ex.Message;
                     }
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+            }
+            IndexRootState state;
+            lock (_gate)
+            {
+                if (job.Generation != _trimGeneration && job.Background)
                 {
-                    saveError = "索引保存失败：" + ex.Message;
+                    state = GetStateLocked(job.Root, DateTime.UtcNow);
+                    return state;
                 }
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    state = GetStateLocked(job.Root, DateTime.UtcNow);
+                    return state;
+                }
+                var runtime = GetOrCreateRuntimeLocked(job.Root);
+                var previous = runtime.Index;
+                runtime.Index = updated;
+                committed = true;
+                previous?.Dispose();
+                runtime.Persisted = saved || (!saveNow && runtime.Persisted);
+                runtime.UsnCapable = newUsn is not null || runtime.UsnCapable;
+                runtime.UsnStateDirty = newUsn is not null && !saved;
+                if (saved) runtime.LastPersistTicks = Environment.TickCount64;
+                runtime.LastError = saveError;
+                runtime.CacheWarning = null;
+                runtime.Usn = newUsn;
+                runtime.UsnAvailable = newUsn is not null;
+                runtime.UsnUnavailableReason = newUsn is not null ? null : usnAvailableReason;
+                runtime.LastUsnSyncTicks = newUsn?.SyncedAtUtcTicks ?? 0;
+                runtime.LastUsedTick = Environment.TickCount64;
+                StartWatcherLocked(runtime);
+                runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
+                runtime.PendingUsnRefresh = false;
+                runtime.LastUsnRefreshTick = Environment.TickCount64;
+                runtime.Overlay = FilenameIndexOverlay.Empty;
+                runtime.LastOverlayCompactTick = Environment.TickCount64;
+                state = GetStateLocked(job.Root, DateTime.UtcNow);
+                EnforceCacheLimitsLocked();
             }
+            if (!saveNow) ScheduleBackgroundPersist(job.Root);
+            ScheduleMemoryCompactIfLarge();
+            return state;
         }
-        IndexRootState state;
-        lock (_gate)
+        finally
         {
-            if (job.Generation != _trimGeneration && job.Background)
-            {
-                state = GetStateLocked(job.Root, DateTime.UtcNow);
-                return state;
-            }
-            if (Volatile.Read(ref _disposed) != 0)
-            {
-                state = GetStateLocked(job.Root, DateTime.UtcNow);
-                return state;
-            }
-            var runtime = GetOrCreateRuntimeLocked(job.Root);
-            runtime.Index = updated;
-            runtime.Persisted = saved || (!saveNow && runtime.Persisted);
-            runtime.UsnCapable = newUsn is not null || runtime.UsnCapable;
-            runtime.UsnStateDirty = newUsn is not null && !saved;
-            if (saved) runtime.LastPersistTicks = Environment.TickCount64;
-            runtime.LastError = saveError;
-            runtime.CacheWarning = null;
-            runtime.Usn = newUsn;
-            runtime.UsnAvailable = newUsn is not null;
-            runtime.UsnUnavailableReason = newUsn is not null ? null : usnAvailableReason;
-            runtime.LastUsnSyncTicks = newUsn?.SyncedAtUtcTicks ?? 0;
-            runtime.LastUsedTick = Environment.TickCount64;
-            StartWatcherLocked(runtime);
-            runtime.LastValidatedTicks = DateTime.UtcNow.Ticks;
-            runtime.PendingUsnRefresh = false;
-            runtime.LastUsnRefreshTick = Environment.TickCount64;
-            runtime.Overlay = FilenameIndexOverlay.Empty;
-            runtime.LastOverlayCompactTick = Environment.TickCount64;
-            state = GetStateLocked(job.Root, DateTime.UtcNow);
-            EnforceCacheLimitsLocked();
+            if (!committed) updated.Dispose();
         }
-        if (!saveNow) ScheduleBackgroundPersist(job.Root);
-        ScheduleMemoryCompactIfLarge();
-        return state;
     }
 
     /// <summary>
@@ -1346,6 +1427,7 @@ public sealed class IndexWorkerEngine : IDisposable
         if (_disposed != 0 || !_persistQueued.TryAdd(root, 0)) return;
         _ = Task.Run(async () =>
         {
+            FilenameIndex? persistLease = null;
             try
             {
                 await Task.Delay(250).ConfigureAwait(false);
@@ -1369,7 +1451,6 @@ public sealed class IndexWorkerEngine : IDisposable
                 {
                     lock (_usnGate)
                     {
-                        FilenameIndex? index;
                         UsnState? usn;
                         lock (_gate)
                         {
@@ -1379,9 +1460,10 @@ public sealed class IndexWorkerEngine : IDisposable
                             // overlay deltas are pending the sidecar is ahead of the base snapshot, so defer until
                             // compaction materializes the overlay into a new snapshot.
                             if (!runtime.Overlay.IsEmpty) return;
-                            index = runtime.Index;
+                            persistLease = runtime.Index.Acquire();
                             usn = runtime.Usn;
                         }
+                        FilenameIndex index = persistLease!;
                         bool persistOk = true;
                         try
                         {
@@ -1395,7 +1477,8 @@ public sealed class IndexWorkerEngine : IDisposable
                                     UsnState.DeleteSidecar(root, _options.IndexDirectory);
                                     lock (_gate)
                                     {
-                                        if (_roots.TryGetValue(root, out var runtime) && ReferenceEquals(runtime.Index, index))
+                                        if (_roots.TryGetValue(root, out var runtime) &&
+                                            runtime.Index is not null && runtime.Index.SharesImageWith(index))
                                         {
                                             runtime.LastError = "USN 状态保存失败：" + ex.Message;
                                             runtime.Persisted = false;
@@ -1424,7 +1507,8 @@ public sealed class IndexWorkerEngine : IDisposable
                         {
                             lock (_gate)
                             {
-                                if (_roots.TryGetValue(root, out var runtime) && ReferenceEquals(runtime.Index, index))
+                                if (_roots.TryGetValue(root, out var runtime) &&
+                                    runtime.Index is not null && runtime.Index.SharesImageWith(index))
                                 {
                                     runtime.Persisted = true;
                                     runtime.LastPersistTicks = Environment.TickCount64;
@@ -1448,6 +1532,7 @@ public sealed class IndexWorkerEngine : IDisposable
             }
             finally
             {
+                persistLease?.Dispose();
                 _persistQueued.TryRemove(root, out _);
                 ScheduleMemoryCompactIfLarge();
             }
@@ -1460,10 +1545,12 @@ public sealed class IndexWorkerEngine : IDisposable
     /// can climb toward 3 GB even though only ~2 GB is live. Compact only when the heap is actually large and at most
     /// once per ~45 s, off the query/refresh threads.
     /// </summary>
-    void ScheduleMemoryCompactIfLarge()
+    void ScheduleMemoryCompactIfLarge(int fullBuildEntries = 0)
     {
         if (_disposed != 0) return;
-        if (GC.GetTotalMemory(false) < 384L * 1024 * 1024) return;
+        bool largeBuild = fullBuildEntries >= 100_000;
+        if (largeBuild) Interlocked.Exchange(ref _compactForceRequested, 1);
+        if (!largeBuild && GC.GetTotalMemory(false) < 384L * 1024 * 1024) return;
         if (Interlocked.Exchange(ref _compactScheduled, 1) != 0) return;
         _ = Task.Run(async () =>
         {
@@ -1471,8 +1558,9 @@ public sealed class IndexWorkerEngine : IDisposable
             {
                 await Task.Delay(2000).ConfigureAwait(false);
                 if (_disposed != 0) return;
-                if (Environment.TickCount64 - Interlocked.Read(ref _lastCompactTick) < 45_000) return;
-                if (GC.GetTotalMemory(false) < 384L * 1024 * 1024) return;
+                bool force = Interlocked.Exchange(ref _compactForceRequested, 0) != 0;
+                if (!force && Environment.TickCount64 - Interlocked.Read(ref _lastCompactTick) < 45_000) return;
+                if (!force && GC.GetTotalMemory(false) < 384L * 1024 * 1024) return;
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                 GC.WaitForPendingFinalizers();
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -1524,6 +1612,13 @@ public sealed class IndexWorkerEngine : IDisposable
     public IndexRootState GetState(string root)
     {
         lock (_gate) return GetStateLocked(root, DateTime.UtcNow);
+    }
+
+    /// <summary>Test hook exposing the current owning snapshot wrapper without taking a lease.</summary>
+    internal FilenameIndex? GetRootSnapshotForTests(string root)
+    {
+        lock (_gate)
+            return _roots.TryGetValue(root, out var runtime) ? runtime.Index : null;
     }
 
     public IndexWorkerStatus GetStatus()
@@ -1642,7 +1737,9 @@ public sealed class IndexWorkerEngine : IDisposable
             foreach (var runtime in _roots.Values)
             {
                 if (runtime.Index is not null) clearedRoots++;
+                var ownedIndex = runtime.Index;
                 runtime.Index = null;
+                ownedIndex?.Dispose();
                 runtime.Persisted = false;
                 runtime.LastError = null;
                 runtime.CacheWarning = null;
@@ -1880,7 +1977,9 @@ public sealed class IndexWorkerEngine : IDisposable
                 }
             }
             if (victim is null) break;
+            var victimIndex = victim.Index;
             victim.Index = null;
+            victimIndex?.Dispose();
             victim.Persisted = false;
             victim.CacheWarning = null;
             victim.Usn = null;
@@ -2017,7 +2116,9 @@ public sealed class IndexWorkerEngine : IDisposable
             foreach (var runtime in _roots.Values)
             {
                 DisposeWatcherLocked(runtime, ref ignored);
+                var ownedIndex = runtime.Index;
                 runtime.Index = null;
+                ownedIndex?.Dispose();
                 runtime.Usn = null;
             }
             _roots.Clear();
