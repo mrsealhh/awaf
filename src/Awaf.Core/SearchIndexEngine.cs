@@ -1,8 +1,10 @@
+using System.Text;
+
 namespace Awaf.Core;
 
 /// <summary>
-/// In-memory matching over compact columnar <see cref="FilenameIndex"/> snapshots (pooled name chars + metadata
-/// arrays), plus optional small overlay upserts. Results are the globally best <c>maxResults</c> matches.
+/// In-memory matching over compact columnar <see cref="FilenameIndex"/> snapshots (mapped typed columns + distinct
+/// UTF-8 name pool), plus optional small overlay upserts. Results are the globally best <c>maxResults</c> matches.
 /// </summary>
 internal static class SearchIndexEngine
 {
@@ -65,16 +67,7 @@ internal static class SearchIndexEngine
         if (query.IsEmpty)
             return new SearchOutcome(index.Root, query.Raw, [], index.DirectoriesScanned, false, elapsed, null, FromIndex: true);
 
-        char[] chars = index.NameChars;
-        char[] normalizedChars = chars;
-        int[] offsets = index.NameOffsets;
-        string[] folders = index.Folders;
-        int[] folderIds = index.FolderIds;
-        byte[] flags = index.Flags;
-        byte[] kinds = index.Kinds;
-        long[] sizes = index.Sizes;
-        long[] modifiedTicks = index.ModifiedTicks;
-        long[] createdTicks = index.CreatedTicks;
+        IndexEntryView view = index.View;
         string root = index.Root;
         bool truncated = index.Truncated;
         int termCount = query.Terms.Count;
@@ -95,9 +88,9 @@ internal static class SearchIndexEngine
         bool hasOverlay = overlay is { IsEmpty: false };
         var best = new PriorityQueue<SearchHit, SearchHit>(WorstFirstComparer.Instance);
         long matched = 0;
-        int count = index.EntryCount;
+        int count = view.EntryCount;
 
-        bool Hidden(int i) => (flags[i] & (2 | 4 | 16)) != 0;
+        bool Hidden(int i) => (view.Flags(i) & (2 | 4 | 16)) != 0;
         bool FilterMatches(int i) => filter.Matches(index.GetEntry(i));
 
         void ConsiderBase(int i, int score)
@@ -121,17 +114,16 @@ internal static class SearchIndexEngine
 
         SearchHit ToHitBase(int i, int score)
         {
-            int start = offsets[i];
-            int length = offsets[i + 1] - start;
-            string name = new string(chars, start, length);
-            string folder = folders[folderIds[i]];
-            byte f = flags[i];
+            uint nameRef = view.NameRef(i);
+            string name = view.GetNameString(nameRef);
+            string folder = view.GetFolderString(view.FolderId(i));
+            byte f = view.Flags(i);
             bool isDir = (f & 1) != 0;
             string fullFolder = folder.Length == 0 ? root : Path.Combine(root, folder);
             string path = Path.Combine(fullFolder, name);
             string? extension = isDir ? null : Path.GetExtension(name);
             FileEntry entry = new(path, name, extension, isDir, (f & 2) != 0, (f & 4) != 0, (f & 8) != 0,
-                sizes[i], new DateTime(modifiedTicks[i]), new DateTime(createdTicks[i]), (FileKind)kinds[i], null);
+                view.Size(i), new DateTime(view.ModifiedTicks(i)), new DateTime(view.CreatedTicks(i)), view.Kind(i), null);
             return new SearchHit(entry, folder, score);
         }
 
@@ -139,30 +131,32 @@ internal static class SearchIndexEngine
         {
             int c = score.CompareTo(worst.Score);
             if (c != 0) return c;
-            string folder = folders[folderIds[i]];
+            string folder = view.GetFolderString(view.FolderId(i));
             c = Depth(folder).CompareTo(Depth(worst.RelativeFolder));
             if (c != 0) return c;
-            ReadOnlySpan<char> name = new(chars, offsets[i], offsets[i + 1] - offsets[i]);
+            Span<char> compareBuffer = stackalloc char[1024];
+            ReadOnlySpan<char> name = DecodeName(view, view.NameRef(i), compareBuffer, out string? longName);
             c = NaturalStringComparer.Instance.Compare(name, worst.Entry.Name);
             if (c != 0) return c;
             c = string.Compare(folder, worst.RelativeFolder, StringComparison.OrdinalIgnoreCase);
             if (c != 0) return c;
             c = name.SequenceCompareTo(worst.Entry.Name.AsSpan());
             if (c != 0) return c;
-            c = sizes[i].CompareTo(worst.Entry.Size);
+            _ = longName;
+            c = view.Size(i).CompareTo(worst.Entry.Size);
             if (c != 0) return c;
-            c = modifiedTicks[i].CompareTo(worst.Entry.Modified.Ticks);
+            c = view.ModifiedTicks(i).CompareTo(worst.Entry.Modified.Ticks);
             if (c != 0) return c;
-            c = createdTicks[i].CompareTo(worst.Entry.Created.Ticks);
+            c = view.CreatedTicks(i).CompareTo(worst.Entry.Created.Ticks);
             if (c != 0) return c;
-            return kinds[i].CompareTo((int)worst.Entry.Kind);
+            return ((int)view.Kind(i)).CompareTo((int)worst.Entry.Kind);
         }
 
         bool Overrides(int i)
         {
             if (overlay is null) return false;
-            string name = new string(chars, offsets[i], offsets[i + 1] - offsets[i]);
-            return overlay.OverridesBase(folders[folderIds[i]], name);
+            string name = view.GetNameString(view.NameRef(i));
+            return overlay.OverridesBase(view.GetFolderString(view.FolderId(i)), name);
         }
 
         if (termCount == 0)
@@ -181,10 +175,12 @@ internal static class SearchIndexEngine
         {
             ReadOnlySpan<char> term = query.Terms[0].AsSpan();
             int termLength = term.Length;
+            Span<char> nameBuffer = stackalloc char[1024];
+            string? longName = null;
             for (int i = 0; i < count; i++)
             {
                 if ((i & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
-                ReadOnlySpan<char> name = new(normalizedChars, offsets[i], offsets[i + 1] - offsets[i]);
+                ReadOnlySpan<char> name = DecodeName(view, view.NameRef(i), nameBuffer, out longName);
                 int found = name.IndexOf(term, StringComparison.OrdinalIgnoreCase);
                 if (found < 0) continue;
                 int score = found == 0 ? (name.Length == termLength ? 0 : 1) : 2;
@@ -199,10 +195,12 @@ internal static class SearchIndexEngine
         {
             ReadOnlySpan<char> first = query.Terms[0].AsSpan();
             ReadOnlySpan<char> joinedSpan = joined.AsSpan();
+            Span<char> nameBuffer = stackalloc char[1024];
+            string? longName = null;
             for (int i = 0; i < count; i++)
             {
                 if ((i & CancellationCheckMask) == 0) ct.ThrowIfCancellationRequested();
-                ReadOnlySpan<char> name = new(normalizedChars, offsets[i], offsets[i + 1] - offsets[i]);
+                ReadOnlySpan<char> name = DecodeName(view, view.NameRef(i), nameBuffer, out longName);
                 bool allFound = true;
                 for (int t = 0; t < termCount; t++)
                 {
@@ -363,6 +361,19 @@ internal static class SearchIndexEngine
             if (_modified is not null && !_modified.Matches(item.Modified)) return false;
             return true;
         }
+    }
+
+    static ReadOnlySpan<char> DecodeName(in IndexEntryView view, uint nameRef, Span<char> buffer, out string? longName)
+    {
+        longName = null;
+        ReadOnlySpan<byte> utf8 = view.NameUtf8(nameRef);
+        if (utf8.Length <= buffer.Length)
+        {
+            int length = Encoding.UTF8.GetChars(utf8, buffer);
+            return buffer[..length];
+        }
+        longName = view.GetNameString(nameRef);
+        return longName.AsSpan();
     }
 
     static string NormalizeUpper(string value)
