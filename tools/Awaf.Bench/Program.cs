@@ -12,6 +12,8 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--index-bench")
+            return IndexBench.Run(args[1..]);
         string root = args.Length > 0 ? Path.GetFullPath(args[0]) : Path.GetFullPath("artifacts/bench-data");
         string output = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.GetFullPath("artifacts/bench-core.json");
         int files = args.Length > 2 && int.TryParse(args[2], out int f) ? f : 12000;
