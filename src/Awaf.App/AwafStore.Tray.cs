@@ -251,7 +251,7 @@ public sealed partial class AwafStore
                 break;
             case TrayCommand.ReleaseMemory:
                 var summary = ReleaseMemoryNow();
-                Notify(summary.Trimmed ? "已释放缓存内存" : "缓存已清理", NoticeKind.Success);
+                Notify(summary.Trimmed ? Awaf.Core.Loc.T("已释放缓存内存") : Awaf.Core.Loc.T("缓存已清理"), NoticeKind.Success);
                 RefreshTrayTooltip();
                 break;
             case TrayCommand.CheckUpdates:
@@ -463,8 +463,8 @@ public sealed partial class AwafStore
         SidebarVersion.Value++;
         TabsVersion.Value++;
         Persist();
-        if (hadAny) Notify("已清除最近位置与最近文件。", NoticeKind.Success);
-        else Notify("没有可清除的最近记录。", NoticeKind.Info);
+        if (hadAny) Notify(Awaf.Core.Loc.T("已清除最近位置与最近文件。"), NoticeKind.Success);
+        else Notify(Awaf.Core.Loc.T("没有可清除的最近记录。"), NoticeKind.Info);
     }
 
     // ---- UI dispatcher & second-instance activation ----------------------------------------------------
@@ -522,7 +522,7 @@ public sealed partial class AwafStore
         if (text.Length == 0) return true;
         if (!PathUtil.TryNormalize(text, null, out string path, out string error))
         {
-            Notify("无法打开路径：" + error, NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("无法打开路径：") + error, NoticeKind.Warning);
             return false;
         }
         string? selectPath = null;
@@ -534,7 +534,7 @@ public sealed partial class AwafStore
         }
         if (location.Length == 0 || (!Locations.IsHome(location) && !Directory.Exists(location)))
         {
-            Notify($"找不到路径“{path}”。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T($"找不到路径“{path}”。"), NoticeKind.Warning);
             return false;
         }
         if (newTab)

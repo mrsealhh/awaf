@@ -46,10 +46,10 @@ public sealed class TitleBarView : Component
             Class = (ClassValue)"title-nav",
             Children =
             [
-                Ui.IconButton("nav-back", UiIcons.ArrowLeft, $"后退 ({store.EffectiveShortcutDisplay("back")})", __ => _ = store.GoBackAsync(), "icon-btn title-icon", !store.CanGoBack),
-                Ui.IconButton("nav-forward", UiIcons.ArrowRight, $"前进 ({store.EffectiveShortcutDisplay("forward")})", __ => _ = store.GoForwardAsync(), "icon-btn title-icon", !store.CanGoForward),
-                Ui.IconButton("nav-up", UiIcons.ArrowUp, $"上一级 ({store.EffectiveShortcutDisplay("up")})", __ => _ = store.NavigateUpAsync(), "icon-btn title-icon", !store.CanGoUp),
-                Ui.IconButton("nav-refresh", UiIcons.Refresh, $"刷新 ({store.EffectiveShortcutDisplay("refresh")})", __ => _ = store.RefreshAsync(), "icon-btn title-icon"),
+                Ui.IconButton("nav-back", UiIcons.ArrowLeft, Awaf.Core.Loc.T($"后退 ({store.EffectiveShortcutDisplay("back")})"), __ => _ = store.GoBackAsync(), "icon-btn title-icon", !store.CanGoBack),
+                Ui.IconButton("nav-forward", UiIcons.ArrowRight, Awaf.Core.Loc.T($"前进 ({store.EffectiveShortcutDisplay("forward")})"), __ => _ = store.GoForwardAsync(), "icon-btn title-icon", !store.CanGoForward),
+                Ui.IconButton("nav-up", UiIcons.ArrowUp, Awaf.Core.Loc.T($"上一级 ({store.EffectiveShortcutDisplay("up")})"), __ => _ = store.NavigateUpAsync(), "icon-btn title-icon", !store.CanGoUp),
+                Ui.IconButton("nav-refresh", UiIcons.Refresh, Awaf.Core.Loc.T($"刷新 ({store.EffectiveShortcutDisplay("refresh")})"), __ => _ = store.RefreshAsync(), "icon-btn title-icon"),
             ],
         };
 
@@ -63,7 +63,7 @@ public sealed class TitleBarView : Component
             Ref = store.SearchInputRef,
             Class = (ClassValue)"search-input",
             Value = query,
-            Placeholder = isHome ? "搜索个人文件夹…" : $"在 {title} 中搜索…",
+            Placeholder = isHome ? Awaf.Core.Loc.T("搜索个人文件夹…") : Awaf.Core.Loc.T($"在 {title} 中搜索…"),
             OnInput = e => store.SetFilter(e.Value),
             OnSubmit = _ => store.CommitSearch(),
             OnKeyDown = e =>
@@ -78,12 +78,12 @@ public sealed class TitleBarView : Component
             },
         };
         searchInput.Attributes["role"] = "searchbox";
-        searchInput.Attributes["aria-label"] = $"搜索当前文件夹（{store.EffectiveShortcutDisplay("focus-search")}），Enter 递归搜索";
-        searchInput.Attributes["title"] = $"输入即筛选当前文件夹（{store.EffectiveShortcutDisplay("focus-search")}）；按 Enter 递归搜索子文件夹并加速索引。支持过滤：type:image / ext:png / size:>10mb / modified:<7d";
+        searchInput.Attributes["aria-label"] = Awaf.Core.Loc.T($"搜索当前文件夹（{store.EffectiveShortcutDisplay("focus-search")}），Enter 递归搜索");
+        searchInput.Attributes["title"] = Awaf.Core.Loc.T($"输入即筛选当前文件夹（{store.EffectiveShortcutDisplay("focus-search")}）；按 Enter 递归搜索子文件夹并加速索引。支持过滤：type:image / ext:png / size:>10mb / modified:<7d");
         searchChildren.Add(searchInput);
         if (query.Length > 0)
         {
-            searchChildren.Add(Ui.IconButton("search-clear", UiIcons.Close, "清除搜索 (Esc)", _ =>
+            searchChildren.Add(Ui.IconButton("search-clear", UiIcons.Close, Awaf.Core.Loc.T("清除搜索 (Esc)"), _ =>
             {
                 store.ClearFilter();
                 store.FocusListSoon();
@@ -99,7 +99,7 @@ public sealed class TitleBarView : Component
             Children = searchChildren,
         };
 
-        var paletteButton = Ui.IconTextButton("open-command", UiIcons.Command, store.EffectiveShortcutCompact("palette"), _ => store.OpenCommandPalette(), "cmdk-trigger", tooltip: $"命令面板 ({store.EffectiveShortcutDisplay("palette")})", iconSize: "14px");
+        var paletteButton = Ui.IconTextButton("open-command", UiIcons.Command, store.EffectiveShortcutCompact("palette"), _ => store.OpenCommandPalette(), "cmdk-trigger", tooltip: Awaf.Core.Loc.T($"命令面板 ({store.EffectiveShortcutDisplay("palette")})"), iconSize: "14px");
 
         var center = new Div
         {
@@ -115,18 +115,18 @@ public sealed class TitleBarView : Component
         if (updateSnap.Phase is UpdatePhase.Available or UpdatePhase.Ready)
         {
             string version = updateSnap.Latest?.VersionText ?? "";
-            actionChildren.Add(Ui.IconButton("title-update", UiIcons.Download, $"发现新版本 v{version}，点击查看更新", _ => store.OpenUpdateDialog(), "icon-btn title-icon has-update"));
+            actionChildren.Add(Ui.IconButton("title-update", UiIcons.Download, Awaf.Core.Loc.T($"发现新版本 v{version}，点击查看更新"), _ => store.OpenUpdateDialog(), "icon-btn title-icon has-update"));
         }
         actionChildren.Add(Ui.IconButton("title-theme", store.IsLight.Value ? UiIcons.Moon : UiIcons.Sun,
-            store.IsLight.Value ? "切换到深色主题" : "切换到浅色主题", _ => store.ToggleTheme(), "icon-btn title-icon"));
-        actionChildren.Add(Ui.IconButton("title-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "icon-btn title-icon"));
+            store.IsLight.Value ? Awaf.Core.Loc.T("切换到深色主题") : Awaf.Core.Loc.T("切换到浅色主题"), _ => store.ToggleTheme(), "icon-btn title-icon"));
+        actionChildren.Add(Ui.IconButton("title-settings", UiIcons.Settings, Awaf.Core.Loc.T("设置"), _ => store.OpenSettings(), "icon-btn title-icon"));
         var actions = new Div { Id = "title-actions", Class = (ClassValue)"title-actions", Children = actionChildren };
 
         var captionChildren = new NodeList
         {
-            Ui.IconButton("win-min", UiIcons.Minus, "最小化", _ => store.MinimizeWindow(), "caption-btn", size: "14px"),
-            Ui.IconButton("win-max", maximized ? UiIcons.Restore : UiIcons.Maximize, maximized ? "还原" : "最大化", _ => store.ToggleMaximizeWindow(), "caption-btn", size: "13px"),
-            Ui.IconButton("win-close", UiIcons.Close, "关闭", _ => store.RequestWindowClose(), "caption-btn close", size: "14px"),
+            Ui.IconButton("win-min", UiIcons.Minus, Awaf.Core.Loc.T("最小化"), _ => store.MinimizeWindow(), "caption-btn", size: "14px"),
+            Ui.IconButton("win-max", maximized ? UiIcons.Restore : UiIcons.Maximize, maximized ? Awaf.Core.Loc.T("还原") : Awaf.Core.Loc.T("最大化"), _ => store.ToggleMaximizeWindow(), "caption-btn", size: "13px"),
+            Ui.IconButton("win-close", UiIcons.Close, Awaf.Core.Loc.T("关闭"), _ => store.RequestWindowClose(), "caption-btn close", size: "14px"),
         };
         var captions = new Div { Id = "title-captions", Class = (ClassValue)"title-captions", Children = captionChildren };
 
@@ -198,7 +198,7 @@ public sealed class SidebarView : Component
             toggleChildren.Add(new Text(count!) { Class = (ClassValue)"side-heading-count" });
         else if (!string.IsNullOrEmpty(tag))
             toggleChildren.Add(new Text(tag!) { Class = (ClassValue)"side-heading-tag" });
-        string action = (collapsed ? "展开" : "收起") + title;
+        string action = (collapsed ? Awaf.Core.Loc.T("展开") : Awaf.Core.Loc.T("收起")) + title;
         var toggle = new AwAUI.UI.Button
         {
             Id = "side-toggle-" + sectionId,
@@ -252,15 +252,15 @@ public sealed class SidebarView : Component
                     Class = (ClassValue)"side-home-text",
                     Children =
                     [
-                        new Text("主页") { Class = (ClassValue)"side-home-title" },
-                        new Text("快速访问与最近位置") { Class = (ClassValue)"side-home-sub" },
+                        new Text(Awaf.Core.Loc.T("主页")) { Class = (ClassValue)"side-home-title" },
+                        new Text(Awaf.Core.Loc.T("快速访问与最近位置")) { Class = (ClassValue)"side-home-sub" },
                     ],
                 },
                 Ui.Glyph(UiIcons.ChevronRight, "14px", "side-home-arrow"),
             ],
         };
-        home.Attributes["title"] = "主页";
-        home.Attributes["aria-label"] = "主页";
+        home.Attributes["title"] = Awaf.Core.Loc.T("主页");
+        home.Attributes["aria-label"] = Awaf.Core.Loc.T("主页");
         home.Attributes["aria-current"] = isHome ? "page" : "false";
         scroll.Children.Add(home);
 
@@ -273,8 +273,8 @@ public sealed class SidebarView : Component
                 Class = (ClassValue)"side-home-text",
                 Children =
                 [
-                    new Text("回收站") { Class = (ClassValue)"side-home-title" },
-                    new Text(recycleCount > 0 ? $"{recycleCount} 个项目 · 可还原到原位置" : "还原已删除的项目") { Class = (ClassValue)"side-home-sub", Id = "recycle-nav-meta" },
+                    new Text(Awaf.Core.Loc.T("回收站")) { Class = (ClassValue)"side-home-title" },
+                    new Text(recycleCount > 0 ? Awaf.Core.Loc.T($"{recycleCount} 个项目 · 可还原到原位置") : Awaf.Core.Loc.T("还原已删除的项目")) { Class = (ClassValue)"side-home-sub", Id = "recycle-nav-meta" },
                 ],
             },
         };
@@ -295,8 +295,8 @@ public sealed class SidebarView : Component
             OnClick = __ => _ = store.NavigateAsync(Locations.Recycle),
             Children = recycleChildren,
         };
-        recycle.Attributes["title"] = "回收站 · 直接读取 Windows $Recycle.Bin，可还原到原位置或永久删除";
-        recycle.Attributes["aria-label"] = "回收站";
+        recycle.Attributes["title"] = Awaf.Core.Loc.T("回收站 · 直接读取 Windows $Recycle.Bin，可还原到原位置或永久删除");
+        recycle.Attributes["aria-label"] = Awaf.Core.Loc.T("回收站");
         scroll.Children.Add(recycle);
 
         // Favorites
@@ -306,7 +306,7 @@ public sealed class SidebarView : Component
             Id = "side-section-favorites",
             Class = (ClassValue)("side-section side-favorites" + (favoritesCollapsed ? " is-collapsed" : "")),
         };
-        favoritesSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarFavoritesSection, "快速访问", tag: "QUICK ACCESS"));
+        favoritesSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarFavoritesSection, Awaf.Core.Loc.T("快速访问"), tag: "QUICK ACCESS"));
         if (!favoritesCollapsed)
         {
             var favGrid = new Div { Class = (ClassValue)"fav-grid" };
@@ -354,7 +354,7 @@ public sealed class SidebarView : Component
                     Id = "side-fav-more",
                     Class = (ClassValue)"side-show-more",
                     OnClick = __ => _ = store.NavigateAsync(Locations.Home),
-                    Children = [new Text($"还有 {quickPlaces.Count - 8} 个快速访问位置 · 在主页查看")],
+                    Children = [new Text(Awaf.Core.Loc.T($"还有 {quickPlaces.Count - 8} 个快速访问位置 · 在主页查看"))],
                 });
             }
         }
@@ -368,12 +368,12 @@ public sealed class SidebarView : Component
             Id = "side-section-recent",
             Class = (ClassValue)("side-section side-recent" + (recentCollapsed ? " is-collapsed" : "")),
         };
-        var clearRecent = Ui.IconButton("side-recent-clear", UiIcons.Trash, "清除最近访问记录", e =>
+        var clearRecent = Ui.IconButton("side-recent-clear", UiIcons.Trash, Awaf.Core.Loc.T("清除最近访问记录"), e =>
         {
             e.StopPropagation();
             store.ClearRecentPlacesAndFiles();
         }, "icon-btn side-heading-action", disabled: recentItems.Count == 0, size: "12px");
-        recentSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarRecentSection, "最近访问", count: recentItems.Count.ToString(CultureInfo.InvariantCulture), trailing: clearRecent));
+        recentSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarRecentSection, Awaf.Core.Loc.T("最近访问"), count: recentItems.Count.ToString(CultureInfo.InvariantCulture), trailing: clearRecent));
         if (!recentCollapsed)
         {
             if (recentItems.Count == 0)
@@ -382,7 +382,7 @@ public sealed class SidebarView : Component
                 {
                     Id = "side-recent-empty",
                     Class = (ClassValue)"side-recent-empty",
-                    Children = [Ui.Glyph(UiIcons.Clock, "13px"), new Text("打开文件或文件夹后，这里会显示最近访问记录")],
+                    Children = [Ui.Glyph(UiIcons.Clock, "13px"), new Text(Awaf.Core.Loc.T("打开文件或文件夹后，这里会显示最近访问记录"))],
                 });
             }
             else
@@ -430,7 +430,7 @@ public sealed class SidebarView : Component
                             Ui.Glyph(capturedIsFile ? UiIcons.ExternalLink : UiIcons.ChevronRight, "12px", "side-recent-arrow"),
                         ],
                     };
-                    row.Attributes["title"] = capturedPath + (capturedIsFile ? "\n最近打开的文件" : "\n最近访问的文件夹");
+                    row.Attributes["title"] = capturedPath + (capturedIsFile ? Awaf.Core.Loc.T("\n最近打开的文件") : Awaf.Core.Loc.T("\n最近访问的文件夹"));
                     row.Attributes["role"] = "button";
                     row.Attributes["aria-label"] = item.Name;
                     if (!capturedIsFile) row.Attributes["data-drop-path"] = capturedPath;
@@ -451,7 +451,7 @@ public sealed class SidebarView : Component
                 Id = "side-section-libraries",
                 Class = (ClassValue)("side-section side-libraries" + (librariesCollapsed ? " is-collapsed" : "")),
             };
-            librarySection.Children.Add(BuildSideHeading(store, AwafStore.SidebarLibrariesSection, "聚合", tag: "LIBRARIES"));
+            librarySection.Children.Add(BuildSideHeading(store, AwafStore.SidebarLibrariesSection, Awaf.Core.Loc.T("聚合"), tag: "LIBRARIES"));
             var libraryList = new Div { Class = (ClassValue)"library-nav-list" };
             foreach (var library in enabledLibraries)
             {
@@ -474,15 +474,16 @@ public sealed class SidebarView : Component
                             Class = (ClassValue)"library-nav-text",
                             Children =
                             [
-                                new Text(library.Name) { Class = (ClassValue)"library-nav-name" },
-                                new Text($"{library.Directories.Count} 个来源") { Class = (ClassValue)"library-nav-meta" },
+                                new Text(Awaf.Core.LibraryCatalog.DisplayName(library)) { Class = (ClassValue)"library-nav-name" },
+                                new Text(Awaf.Core.Loc.T($"{library.Directories.Count} 个来源")) { Class = (ClassValue)"library-nav-meta" },
                             ],
                         },
                         Ui.Glyph(UiIcons.ChevronRight, "12px", "library-nav-arrow"),
                     ],
                 };
-                libraryRow.Attributes["title"] = $"{library.Name} · 聚合视图（{library.Directories.Count} 个来源）\n" + string.Join("\n", library.Directories);
-                libraryRow.Attributes["aria-label"] = library.Name + " 聚合视图";
+                string libraryName = Awaf.Core.LibraryCatalog.DisplayName(library);
+                libraryRow.Attributes["title"] = Awaf.Core.Loc.T($"{libraryName} · 聚合视图（{library.Directories.Count} 个来源）\n") + string.Join("\n", library.Directories);
+                libraryRow.Attributes["aria-label"] = libraryName + Awaf.Core.Loc.T(" 聚合视图");
                 libraryRow.Attributes["aria-pressed"] = activeLibrary ? "true" : "false";
                 libraryList.Children.Add(libraryRow);
             }
@@ -498,13 +499,13 @@ public sealed class SidebarView : Component
                 Id = "side-section-pinned",
                 Class = (ClassValue)("side-section side-pinned" + (pinnedCollapsed ? " is-collapsed" : "")),
             };
-            pinned.Children.Add(BuildSideHeading(store, AwafStore.SidebarPinnedSection, "已固定", count: store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture)));
+            pinned.Children.Add(BuildSideHeading(store, AwafStore.SidebarPinnedSection, Awaf.Core.Loc.T("已固定"), count: store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture)));
             if (!pinnedCollapsed)
             {
                 foreach (string path in store.PinnedFavorites.ToArray())
                 {
                     bool active = !isHome && SamePath(current, path);
-                    var unpin = Ui.IconButton("unpin:" + path, UiIcons.Close, "取消固定", e =>
+                    var unpin = Ui.IconButton("unpin:" + path, UiIcons.Close, Awaf.Core.Loc.T("取消固定"), e =>
                     {
                         e.StopPropagation();
                         store.UnpinFavorite(path);
@@ -547,12 +548,12 @@ public sealed class SidebarView : Component
             Class = (ClassValue)("side-section side-drives" + (drivesCollapsed ? " is-collapsed" : "")),
         };
         var driveList = ShellPlaces.GetDrives();
-        drives.Children.Add(BuildSideHeading(store, AwafStore.SidebarDrivesSection, "驱动器", count: driveList.Count.ToString(CultureInfo.InvariantCulture)));
+        drives.Children.Add(BuildSideHeading(store, AwafStore.SidebarDrivesSection, Awaf.Core.Loc.T("驱动器"), count: driveList.Count.ToString(CultureInfo.InvariantCulture)));
         if (!drivesCollapsed)
         {
             if (driveList.Count == 0)
             {
-                drives.Children.Add(new Text("未检测到就绪的驱动器") { Class = (ClassValue)"side-empty" });
+                drives.Children.Add(new Text(Awaf.Core.Loc.T("未检测到就绪的驱动器")) { Class = (ClassValue)"side-empty" });
             }
             foreach (var drive in driveList)
             {
@@ -600,7 +601,7 @@ public sealed class SidebarView : Component
                         },
                     ],
                 };
-                row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
+                row.Attributes["title"] = drive.DisplayName + " · " + drive.CapacityText + Awaf.Core.Loc.T("\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制");
                 row.Attributes["role"] = "button";
                 row.Attributes["aria-label"] = drive.DisplayName + "，" + drive.CapacityText;
                 row.Attributes["data-drop-path"] = drive.RootPath;
@@ -617,11 +618,11 @@ public sealed class SidebarView : Component
             Id = "side-section-tabs",
             Class = (ClassValue)("side-section side-tabs" + (tabsCollapsed ? " is-collapsed" : "")),
         };
-        var tabAddButton = Ui.IconButton("tab-add", UiIcons.Plus, $"新建标签页 ({store.EffectiveShortcutDisplay("new-tab")})", __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px");
-        tabsSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarTabsSection, "标签页", count: store.Tabs.Count.ToString(CultureInfo.InvariantCulture), trailing: tabAddButton));
+        var tabAddButton = Ui.IconButton("tab-add", UiIcons.Plus, Awaf.Core.Loc.T($"新建标签页 ({store.EffectiveShortcutDisplay("new-tab")})"), __ => _ = store.NewTabAsync(), "icon-btn side-add", size: "14px");
+        tabsSection.Children.Add(BuildSideHeading(store, AwafStore.SidebarTabsSection, Awaf.Core.Loc.T("标签页"), count: store.Tabs.Count.ToString(CultureInfo.InvariantCulture), trailing: tabAddButton));
         var tabList = new Div { Class = (ClassValue)"tabs-list" };
         tabList.Attributes["role"] = "tablist";
-        tabList.Attributes["aria-label"] = "标签页";
+        tabList.Attributes["aria-label"] = Awaf.Core.Loc.T("标签页");
         tabList.Attributes["aria-orientation"] = "vertical";
         int tabIndex = 0;
         foreach (var tab in store.Tabs.ToArray())
@@ -648,7 +649,7 @@ public sealed class SidebarView : Component
             if (tab.Pinned)
                 rowChildren.Add(Ui.Glyph(UiIcons.PinFilled, "12px", "tab-pin"));
             else
-                rowChildren.Add(Ui.IconButton("tab-close-" + captured, UiIcons.Close, "关闭标签页", e =>
+                rowChildren.Add(Ui.IconButton("tab-close-" + captured, UiIcons.Close, Awaf.Core.Loc.T("关闭标签页"), e =>
                 {
                     e.StopPropagation();
                     _ = store.CloseTabAsync(captured);
@@ -676,7 +677,7 @@ public sealed class SidebarView : Component
                 },
                 Children = rowChildren,
             };
-            row.Attributes["title"] = tab.PathHint + "\n左键拖动调整顺序 · 拖入文件到该文件夹 · 右键：重命名 / 复制 / 固定 / 关闭";
+            row.Attributes["title"] = tab.PathHint + Awaf.Core.Loc.T("\n左键拖动调整顺序 · 拖入文件到该文件夹 · 右键：重命名 / 复制 / 固定 / 关闭");
             row.Attributes["role"] = "tab";
             row.Attributes["aria-selected"] = active ? "true" : "false";
             row.Attributes["aria-label"] = tab.Title;
@@ -692,8 +693,8 @@ public sealed class SidebarView : Component
             Class = (ClassValue)"sidebar-foot",
             Children =
             [
-                Ui.IconTextButton("side-settings", UiIcons.Settings, "设置", _ => store.OpenSettings(), "btn ghost side-settings", tooltip: $"设置 ({store.EffectiveShortcutDisplay("settings")})", iconSize: "15px"),
-                Ui.IconButton("side-agent-activity", UiIcons.Sparkles, "AI 活动", _ => store.OpenAgentActivity(), "icon-btn side-agent-activity", size: "15px"),
+                Ui.IconTextButton("side-settings", UiIcons.Settings, Awaf.Core.Loc.T("设置"), _ => store.OpenSettings(), "btn ghost side-settings", tooltip: Awaf.Core.Loc.T($"设置 ({store.EffectiveShortcutDisplay("settings")})"), iconSize: "15px"),
+                Ui.IconButton("side-agent-activity", UiIcons.Sparkles, Awaf.Core.Loc.T("AI 活动"), _ => store.OpenAgentActivity(), "icon-btn side-agent-activity", size: "15px"),
                 new Div { Class = (ClassValue)"flex-spacer" },
                 new Text("v" + AwafStore.CurrentVersionText) { Class = (ClassValue)"side-version" },
             ],

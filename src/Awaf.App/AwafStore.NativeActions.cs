@@ -27,7 +27,7 @@ public sealed partial class AwafStore
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
-            Notify("找不到要打开的文件。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("找不到要打开的文件。"), NoticeKind.Warning);
             return;
         }
         IntPtr owner = IntPtr.Zero;
@@ -48,7 +48,7 @@ public sealed partial class AwafStore
             if (!string.IsNullOrEmpty(failure))
             {
                 AppPaths.Log("open-with", failure);
-                Notify("无法打开“打开方式”对话框，请稍后重试。", NoticeKind.Error);
+                Notify(Awaf.Core.Loc.T("无法打开“打开方式”对话框，请稍后重试。"), NoticeKind.Error);
             }
             return;
         }
@@ -62,7 +62,7 @@ public sealed partial class AwafStore
     public void CopyQuotedPathToClipboard(string path)
     {
         if (string.IsNullOrEmpty(path)) return;
-        _ = CopyTextAsync("\"" + path + "\"", "路径已复制到剪贴板（带引号）");
+        _ = CopyTextAsync("\"" + path + "\"", Awaf.Core.Loc.T("路径已复制到剪贴板（带引号）"));
     }
 
     public void CopySelectedPathsToClipboard(bool quoted = false)
@@ -70,18 +70,18 @@ public sealed partial class AwafStore
         var selected = SelectedEntries();
         if (selected.Count == 0)
         {
-            Notify("请先选择要复制路径的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择要复制路径的项目。"), NoticeKind.Info);
             return;
         }
         string text = string.Join(Environment.NewLine, selected.Select(e => quoted ? "\"" + e.Path + "\"" : e.Path));
-        _ = CopyTextAsync(text, selected.Count == 1 ? "路径已复制到剪贴板" : $"已复制 {selected.Count} 个项目的路径");
+        _ = CopyTextAsync(text, selected.Count == 1 ? Awaf.Core.Loc.T("路径已复制到剪贴板") : Awaf.Core.Loc.T($"已复制 {selected.Count} 个项目的路径"));
     }
 
     public void ShowPathProperties(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !PathUtil.Exists(path))
         {
-            Notify("项目不存在或已被移动。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("项目不存在或已被移动。"), NoticeKind.Warning);
             return;
         }
         try
@@ -90,7 +90,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            Notify("无法读取属性：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法读取属性：") + ex.Message, NoticeKind.Error);
         }
     }
 
@@ -99,7 +99,7 @@ public sealed partial class AwafStore
         string folder = CurrentFolder;
         if (IsHome || IsLibraryView || IsArchiveView || IsRecycleView || string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
         {
-            Notify("当前视图是虚拟位置，没有可显示的真实文件夹属性。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("当前视图是虚拟位置，没有可显示的真实文件夹属性。"), NoticeKind.Info);
             return;
         }
         ShowPathProperties(folder);
@@ -118,23 +118,23 @@ public sealed partial class AwafStore
     {
         if (IsArchiveView)
         {
-            Notify("归档视图只读，无法发送项目；请退出归档后再操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("归档视图只读，无法发送项目；请退出归档后再操作。"), NoticeKind.Info);
             return false;
         }
         if (IsRecycleView)
         {
-            Notify("回收站视图无法发送项目；请先还原到原位置。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("回收站视图无法发送项目；请先还原到原位置。"), NoticeKind.Info);
             return false;
         }
         var targets = SelectedEntries();
         if (targets.Count == 0)
         {
-            Notify("请先选择要发送的项目。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请先选择要发送的项目。"), NoticeKind.Info);
             return false;
         }
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
-            Notify("目标文件夹不存在，无法发送。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("目标文件夹不存在，无法发送。"), NoticeKind.Warning);
             return false;
         }
         return await DropEntriesOnFolderAsync(targets, folder, copy: true).ConfigureAwait(true);

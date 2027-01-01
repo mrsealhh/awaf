@@ -58,6 +58,8 @@ public sealed partial class AwafStore : IDisposable
 
     // ---- Reactive state --------------------------------------------------------------------------------
 
+    public State<AppLanguage> Language { get; } = new(AppLanguage.ZhHans);
+    public State<string> UiLanguageSetting { get; } = new("auto");
     public State<bool> IsLight { get; } = new(false);
     public State<string> Accent { get; } = new("aurora");
     public State<string> ThemePreset { get; } = new("classic");
@@ -157,6 +159,7 @@ public sealed partial class AwafStore : IDisposable
         HttpClient? updateDirectHttp = null)
     {
         _persist = persist;
+        AppLoc.Initialize();
         _indexWorkerOptions = indexWorkerOptions;
         _operationJournals = CreateOperationJournalService(persist, settingsPath, operationsDirectory);
         _ops = new FileOperationService(_operationJournals);
@@ -261,6 +264,11 @@ public sealed partial class AwafStore : IDisposable
 
     void ApplySettings(AwafSettings s)
     {
+        string uiLanguage = Awaf.Core.Loc.NormalizeLanguageSetting(s.UiLanguage);
+        UiLanguageSetting.Value = uiLanguage;
+        AppLanguage resolvedLanguage = Awaf.Core.Loc.ResolveLanguage(uiLanguage);
+        AppLoc.Set(resolvedLanguage);
+        Language.Value = resolvedLanguage;
         IsLight.Value = s.IsLight;
         Accent.Value = ThemeRuntime.NormalizeAccent(s.Accent);
         ThemePreset.Value = ThemeRuntime.NormalizePreset(s.ThemePreset);
@@ -345,6 +353,7 @@ public sealed partial class AwafStore : IDisposable
         if (!_persist || _disposed) return;
         var s = new AwafSettings
         {
+            UiLanguage = UiLanguageSetting.Peek(),
             IsLight = IsLight.Peek(),
             Accent = Accent.Peek(),
             ThemePreset = ThemePreset.Peek(),
@@ -593,7 +602,7 @@ public sealed partial class AwafStore : IDisposable
         if (outcome is null) return "";
         foreach (var hit in outcome.Hits)
             if (string.Equals(hit.Entry.Path, path, StringComparison.OrdinalIgnoreCase))
-                return string.IsNullOrEmpty(hit.RelativeFolder) ? "当前文件夹" : hit.RelativeFolder;
+                return string.IsNullOrEmpty(hit.RelativeFolder) ? Awaf.Core.Loc.T("当前文件夹") : hit.RelativeFolder;
         return "";
     }
 
@@ -620,7 +629,7 @@ public sealed partial class AwafStore : IDisposable
             if (library is null || !library.Enabled)
             {
                 if (notifyOnError)
-                    Notify(library is null ? "未知的聚合分类。" : $"聚合分类「{library.Name}」已关闭，可在 设置 → 聚合目录 中重新启用。", NoticeKind.Info);
+                    Notify(library is null ? Awaf.Core.Loc.T("未知的聚合分类。") : Awaf.Core.Loc.T($"聚合分类「{Awaf.Core.LibraryCatalog.DisplayName(library)}」已关闭，可在 设置 → 聚合目录 中重新启用。"), NoticeKind.Info);
                 return false;
             }
             loc = Locations.LibraryLocation(libraryId);
@@ -646,7 +655,7 @@ public sealed partial class AwafStore : IDisposable
                 loc = Path.GetDirectoryName(loc) ?? "";
                 if (loc.Length == 0 || !Directory.Exists(loc))
                 {
-                    if (notifyOnError) Notify($"找不到文件夹“{Path.GetFileName(location)}”。", NoticeKind.Error);
+                    if (notifyOnError) Notify(Awaf.Core.Loc.T($"找不到文件夹“{Path.GetFileName(location)}”。"), NoticeKind.Error);
                     return false;
                 }
                 selectPath = null;
@@ -977,7 +986,7 @@ public sealed partial class AwafStore : IDisposable
         Persist();
     }
 
-    public string TogglePinTabLabel() => ActiveTabModel.Pinned ? "取消固定当前标签页" : "固定当前标签页";
+    public string TogglePinTabLabel() => ActiveTabModel.Pinned ? Awaf.Core.Loc.T("取消固定当前标签页") : Awaf.Core.Loc.T("固定当前标签页");
 
     public void OpenTabMenu(int index, double x, double y)
     {
@@ -1005,13 +1014,13 @@ public sealed partial class AwafStore : IDisposable
         CloseTabMenu();
         var tab = _tabs[index];
         string current = tab.Title;
-        OpenPrompt("重命名标签页", "设置自定义名称；留空或使用默认名称可恢复自动标题。", current, "保存", async value =>
+        OpenPrompt(Awaf.Core.Loc.T("重命名标签页"), Awaf.Core.Loc.T("设置自定义名称；留空或使用默认名称可恢复自动标题。"), current, Awaf.Core.Loc.T("保存"), async value =>
         {
             if (index >= _tabs.Count) { CloseDialog(); return; }
             var target = _tabs[index];
             string name = (value ?? "").Trim();
             if (name.Length > 48) name = name[..48].TrimEnd();
-            string autoTitle = target.IsHome ? "主页" : PathUtil.GetDisplayName(target.Location);
+            string autoTitle = target.IsHome ? Awaf.Core.Loc.T("主页") : PathUtil.GetDisplayName(target.Location);
             string? custom = name.Length == 0 || string.Equals(name, autoTitle, StringComparison.Ordinal) ? null : name;
             if (target.CustomTitle is null && custom is null) { CloseDialog(); return; }
             target.CustomTitle = custom;
@@ -1019,9 +1028,9 @@ public sealed partial class AwafStore : IDisposable
             SidebarVersion.Value++;
             Persist();
             CloseDialog();
-            Notify(custom is null ? "已恢复自动标签页名称" : $"标签页已重命名为“{custom}”", NoticeKind.Success);
+            Notify(custom is null ? Awaf.Core.Loc.T("已恢复自动标签页名称") : Awaf.Core.Loc.T($"标签页已重命名为“{custom}”"), NoticeKind.Success);
             await Task.CompletedTask;
-        }, "例如：项目资料");
+        }, Awaf.Core.Loc.T("例如：项目资料"));
     }
 
     public async Task DuplicateTabAsync(int index)
@@ -1036,7 +1045,7 @@ public sealed partial class AwafStore : IDisposable
         TabsVersion.Value++;
         await LoadActiveTabAsync().ConfigureAwait(true);
         Persist();
-        Notify($"已复制标签页“{copy.Title}”", NoticeKind.Info);
+        Notify(Awaf.Core.Loc.T($"已复制标签页“{copy.Title}”"), NoticeKind.Info);
     }
 
     public async Task CloseOtherTabsAsync(int keepIndex)
@@ -1052,7 +1061,7 @@ public sealed partial class AwafStore : IDisposable
         TabsVersion.Value++;
         await LoadActiveTabAsync().ConfigureAwait(true);
         Persist();
-        Notify("已关闭其他标签页", NoticeKind.Info);
+        Notify(Awaf.Core.Loc.T("已关闭其他标签页"), NoticeKind.Info);
     }
 
     public async Task CycleTabAsync(int delta)
@@ -1067,23 +1076,23 @@ public sealed partial class AwafStore : IDisposable
         if (IsRecycleView)
         {
             AddressEditing.Value = false;
-            Notify("回收站是虚拟位置，不能直接跳转；可用“还原所选”把项目移回原位置。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("回收站是虚拟位置，不能直接跳转；可用“还原所选”把项目移回原位置。"), NoticeKind.Info);
             return;
         }
         if (IsArchiveView)
         {
             AddressEditing.Value = false;
-            Notify("归档视图的位置是虚拟路径，不能直接跳转；请退出归档后在真实文件夹中输入路径。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("归档视图的位置是虚拟路径，不能直接跳转；请退出归档后在真实文件夹中输入路径。"), NoticeKind.Info);
             return;
         }
         if (IsLibraryView)
         {
             AddressEditing.Value = false;
-            Notify("聚合视图的位置是虚拟路径，不能直接跳转；请输入来源文件夹路径或先切换到真实文件夹。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("聚合视图的位置是虚拟路径，不能直接跳转；请输入来源文件夹路径或先切换到真实文件夹。"), NoticeKind.Info);
             return;
         }
         string input = AddressDraft.Peek().Trim();
-        if (input.Length == 0 || input.Equals("home", StringComparison.OrdinalIgnoreCase) || input == "主页")
+        if (input.Length == 0 || input.Equals("home", StringComparison.OrdinalIgnoreCase) || input == Awaf.Core.Loc.T("主页"))
         {
             AddressEditing.Value = false;
             await NavigateAsync(Locations.Home).ConfigureAwait(true);
@@ -1107,7 +1116,7 @@ public sealed partial class AwafStore : IDisposable
         }
         else
         {
-            Notify($"找不到“{input}”。请检查名称后重试。", NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T($"找不到“{input}”。请检查名称后重试。"), NoticeKind.Error);
         }
     }
 
@@ -1115,17 +1124,17 @@ public sealed partial class AwafStore : IDisposable
     {
         if (IsRecycleView)
         {
-            Notify("回收站是虚拟位置，不能直接编辑；可用“还原所选”把项目移回原位置。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("回收站是虚拟位置，不能直接编辑；可用“还原所选”把项目移回原位置。"), NoticeKind.Info);
             return;
         }
         if (IsArchiveView)
         {
-            Notify("归档视图的位置是虚拟路径，不能直接编辑；请先退出归档。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("归档视图的位置是虚拟路径，不能直接编辑；请先退出归档。"), NoticeKind.Info);
             return;
         }
         if (IsLibraryView)
         {
-            Notify("聚合视图的位置是虚拟路径，不能直接编辑；请使用“管理来源”调整聚合目录。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("聚合视图的位置是虚拟路径，不能直接编辑；请使用“管理来源”调整聚合目录。"), NoticeKind.Info);
             return;
         }
         AddressDraft.Value = IsHome ? "" : ActiveTabModel.Location;
@@ -1175,7 +1184,7 @@ public sealed partial class AwafStore : IDisposable
             _pinnedFavorites.Add(path);
             SidebarVersion.Value++;
             TabsVersion.Value++;
-            Notify("已固定到收藏", NoticeKind.Success);
+            Notify(Awaf.Core.Loc.T("已固定到收藏"), NoticeKind.Success);
             Persist();
         }
     }
@@ -1187,17 +1196,17 @@ public sealed partial class AwafStore : IDisposable
         {
             SidebarVersion.Value++;
             TabsVersion.Value++;
-            Notify("已从收藏移除", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("已从收藏移除"), NoticeKind.Info);
             Persist();
         }
     }
 
     public void TogglePinCurrentFolder()
     {
-        if (IsRecycleView) { Notify("回收站是虚拟位置，不能固定到收藏；请还原项目后固定其所在文件夹。", NoticeKind.Info); return; }
-        if (IsArchiveView) { Notify("归档视图为虚拟位置，不能固定到收藏；请退出归档后再固定真实文件夹。", NoticeKind.Info); return; }
-        if (IsLibraryView) { Notify("聚合视图为虚拟位置，不能固定到收藏；请打开来源文件夹后再固定。", NoticeKind.Info); return; }
-        if (IsHome) { Notify("主页不需要固定。", NoticeKind.Info); return; }
+        if (IsRecycleView) { Notify(Awaf.Core.Loc.T("回收站是虚拟位置，不能固定到收藏；请还原项目后固定其所在文件夹。"), NoticeKind.Info); return; }
+        if (IsArchiveView) { Notify(Awaf.Core.Loc.T("归档视图为虚拟位置，不能固定到收藏；请退出归档后再固定真实文件夹。"), NoticeKind.Info); return; }
+        if (IsLibraryView) { Notify(Awaf.Core.Loc.T("聚合视图为虚拟位置，不能固定到收藏；请打开来源文件夹后再固定。"), NoticeKind.Info); return; }
+        if (IsHome) { Notify(Awaf.Core.Loc.T("主页不需要固定。"), NoticeKind.Info); return; }
         string path = ActiveTabModel.Location;
         if (IsPinnedFavorite(path)) UnpinFavorite(path); else PinFavorite(path);
     }
@@ -1248,7 +1257,7 @@ public sealed partial class AwafStore : IDisposable
         }
         catch (Exception ex)
         {
-            Notify("无法打开此文件：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法打开此文件：") + ex.Message, NoticeKind.Error);
         }
         await Task.CompletedTask;
     }
@@ -1291,7 +1300,7 @@ public sealed partial class AwafStore : IDisposable
             else psi.Arguments = $"/select,\"{path}\"";
             Process.Start(psi);
         }
-        catch (Exception ex) { Notify("无法打开文件资源管理器：" + ex.Message, NoticeKind.Error); }
+        catch (Exception ex) { Notify(Awaf.Core.Loc.T("无法打开文件资源管理器：") + ex.Message, NoticeKind.Error); }
     }
 
     public void OpenInTerminal(string? folder = null)
@@ -1299,16 +1308,16 @@ public sealed partial class AwafStore : IDisposable
         if ((IsLibraryView || IsArchiveView || IsRecycleView) && folder is null)
         {
             Notify(IsRecycleView
-                ? "回收站是虚拟位置，无法直接打开终端；请先还原项目到原位置。"
+                ? Awaf.Core.Loc.T("回收站是虚拟位置，无法直接打开终端；请先还原项目到原位置。")
                 : IsArchiveView
-                    ? "归档视图是只读虚拟位置，无法直接打开终端；请退出归档后在真实文件夹中操作。"
-                    : "聚合视图是只读虚拟位置，无法直接打开终端；请打开来源文件夹后再操作。", NoticeKind.Info);
+                    ? Awaf.Core.Loc.T("归档视图是只读虚拟位置，无法直接打开终端；请退出归档后在真实文件夹中操作。")
+                    : Awaf.Core.Loc.T("聚合视图是只读虚拟位置，无法直接打开终端；请打开来源文件夹后再操作。"), NoticeKind.Info);
             return;
         }
         folder = folder ?? CurrentFolder;
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {
-            Notify("当前没有可用的文件夹。请先打开一个文件夹。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("当前没有可用的文件夹。请先打开一个文件夹。"), NoticeKind.Info);
             return;
         }
         try
@@ -1321,10 +1330,10 @@ public sealed partial class AwafStore : IDisposable
             };
             Process.Start(psi);
         }
-        catch (Exception ex) { Notify("无法打开终端：" + ex.Message, NoticeKind.Error); }
+        catch (Exception ex) { Notify(Awaf.Core.Loc.T("无法打开终端：") + ex.Message, NoticeKind.Error); }
     }
 
-    public void CopyPathToClipboard(string path) => _ = CopyTextAsync(path, "路径已复制到剪贴板");
+    public void CopyPathToClipboard(string path) => _ = CopyTextAsync(path, Awaf.Core.Loc.T("路径已复制到剪贴板"));
 
     public async Task CopyTextAsync(string text, string? successMessage = null)
     {
@@ -1344,7 +1353,7 @@ public sealed partial class AwafStore : IDisposable
             Process.Start(psi);
             if (successMessage is not null) Notify(successMessage, NoticeKind.Success);
         }
-        catch (Exception ex) { Notify("复制失败：" + ex.Message, NoticeKind.Error); }
+        catch (Exception ex) { Notify(Awaf.Core.Loc.T("复制失败：") + ex.Message, NoticeKind.Error); }
     }
 
     // ---- Selection -------------------------------------------------------------------------------------
@@ -1544,7 +1553,7 @@ public sealed partial class AwafStore : IDisposable
         }
         if (selected.Count != 1)
         {
-            Notify("请选择一个项目进行快速预览。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("请选择一个项目进行快速预览。"), NoticeKind.Info);
             return;
         }
         QuickLookOpen.Value = true;
@@ -1692,7 +1701,7 @@ public sealed partial class AwafStore : IDisposable
         _folderViews.Clear();
         FolderViewsVersion.Value++;
         Persist();
-        Notify("已清除文件夹视图记忆；当前视图保持不变。", NoticeKind.Info);
+        Notify(Awaf.Core.Loc.T("已清除文件夹视图记忆；当前视图保持不变。"), NoticeKind.Info);
     }
 
     public void SetSort(SortColumn column, bool? descending = null)
@@ -1714,10 +1723,10 @@ public sealed partial class AwafStore : IDisposable
         if ((IsLibraryView || IsArchiveView || IsRecycleView) && mode == Awaf.App.ViewMode.Columns)
         {
             Notify(IsRecycleView
-                ? "回收站视图不支持分栏（Columns）视图，已改用详细信息视图。"
+                ? Awaf.Core.Loc.T("回收站视图不支持分栏（Columns）视图，已改用详细信息视图。")
                 : IsArchiveView
-                    ? "归档视图不支持分栏（Columns）视图，已改用详细信息视图。"
-                    : "聚合视图不支持分栏（Columns）视图，已改用详细信息视图。", NoticeKind.Info);
+                    ? Awaf.Core.Loc.T("归档视图不支持分栏（Columns）视图，已改用详细信息视图。")
+                    : Awaf.Core.Loc.T("聚合视图不支持分栏（Columns）视图，已改用详细信息视图。"), NoticeKind.Info);
             mode = Awaf.App.ViewMode.Details;
         }
         if (ViewMode.Peek() == mode) return;
@@ -1834,6 +1843,17 @@ public sealed partial class AwafStore : IDisposable
     {
         string key = (category ?? "").Trim().ToLowerInvariant();
         return Array.IndexOf(SettingsCategoryIds, key) >= 0 ? key : "appearance";
+    }
+
+    public void SetUiLanguage(string? setting)
+    {
+        string normalized = Awaf.Core.Loc.NormalizeLanguageSetting(setting);
+        UiLanguageSetting.Value = normalized;
+        AppLanguage resolved = Awaf.Core.Loc.ResolveLanguage(normalized);
+        AppLoc.Set(resolved);
+        Language.Value = resolved;
+        Persist();
+        RefreshTrayTooltip();
     }
 
     public void SetSettingsCategory(string? category)
@@ -1962,12 +1982,12 @@ public sealed partial class AwafStore : IDisposable
     {
         if (IsArchiveView)
         {
-            Notify("归档视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或解压/退出归档后搜索。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("归档视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或解压/退出归档后搜索。"), NoticeKind.Info);
             return;
         }
         if (IsLibraryView)
         {
-            Notify("聚合视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或打开来源文件夹后搜索。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("聚合视图支持实时筛选，但不支持递归搜索；请直接输入关键词筛选，或打开来源文件夹后搜索。"), NoticeKind.Info);
             return;
         }
         string query = Filter.Peek().Trim();
@@ -1980,7 +2000,7 @@ public sealed partial class AwafStore : IDisposable
         string root = IsHome ? PathUtil.HomeDirectory : ActiveTabModel.Location;
         if (!Directory.Exists(root))
         {
-            Notify("当前位置不存在，无法搜索。", NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("当前位置不存在，无法搜索。"), NoticeKind.Error);
             return;
         }
         CancelSearchCts();
@@ -2033,7 +2053,7 @@ public sealed partial class AwafStore : IDisposable
         Search.Value = null; // force State change notification
         Search.Value = state;
         ResetFileScrollWindow();
-        if (outcome.Error is not null) Notify("搜索未完成：" + outcome.Error, NoticeKind.Error);
+        if (outcome.Error is not null) Notify(Awaf.Core.Loc.T("搜索未完成：") + outcome.Error, NoticeKind.Error);
         SchedulePostUseMemoryTrim();
     }
 

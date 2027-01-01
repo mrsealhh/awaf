@@ -63,22 +63,22 @@ public sealed class BackdropImageService : IDisposable
         string text = (rawPath ?? "").Trim().Trim('"').Trim();
         if (text.Length == 0)
         {
-            error = "请输入背景图文件路径。";
+            error = Awaf.Core.Loc.T("请输入背景图文件路径。");
             return false;
         }
         if (text.IndexOf('\0') >= 0)
         {
-            error = "背景图路径格式无效。";
+            error = Awaf.Core.Loc.T("背景图路径格式无效。");
             return false;
         }
         if (!PathUtil.TryNormalize(text, null, out string fullPath, out string pathError))
         {
-            error = string.IsNullOrWhiteSpace(pathError) ? "背景图路径格式无效。" : pathError;
+            error = string.IsNullOrWhiteSpace(pathError) ? Awaf.Core.Loc.T("背景图路径格式无效。") : pathError;
             return false;
         }
         if (!IsSupportedExtension(fullPath))
         {
-            error = "不支持的背景图格式，请选择 PNG、JPG、JPEG、WebP 或 BMP 图片。";
+            error = Awaf.Core.Loc.T("不支持的背景图格式，请选择 PNG、JPG、JPEG、WebP 或 BMP 图片。");
             return false;
         }
 
@@ -89,33 +89,33 @@ public sealed class BackdropImageService : IDisposable
         }
         catch (FileNotFoundException)
         {
-            error = "背景图文件不存在。";
+            error = Awaf.Core.Loc.T("背景图文件不存在。");
             return false;
         }
         catch (DirectoryNotFoundException)
         {
-            error = "背景图文件不存在。";
+            error = Awaf.Core.Loc.T("背景图文件不存在。");
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException or ArgumentException)
         {
-            error = "无法访问背景图文件，请检查路径与访问权限。";
+            error = Awaf.Core.Loc.T("无法访问背景图文件，请检查路径与访问权限。");
             return false;
         }
 
         if ((attributes & FileAttributes.Directory) != 0 || Directory.Exists(fullPath))
         {
-            error = "请选择图片文件，而不是文件夹。";
+            error = Awaf.Core.Loc.T("请选择图片文件，而不是文件夹。");
             return false;
         }
         if ((attributes & FileAttributes.ReparsePoint) != 0)
         {
-            error = "不支持符号链接或重解析点文件，请选择本机普通图片文件。";
+            error = Awaf.Core.Loc.T("不支持符号链接或重解析点文件，请选择本机普通图片文件。");
             return false;
         }
         if ((attributes & FileAttributes.Device) != 0)
         {
-            error = "请选择普通图片文件。";
+            error = Awaf.Core.Loc.T("请选择普通图片文件。");
             return false;
         }
 
@@ -126,7 +126,7 @@ public sealed class BackdropImageService : IDisposable
             var fileInfo = new FileInfo(fullPath);
             if (!fileInfo.Exists)
             {
-                error = "背景图文件不存在。";
+                error = Awaf.Core.Loc.T("背景图文件不存在。");
                 return false;
             }
             length = fileInfo.Length;
@@ -134,18 +134,18 @@ public sealed class BackdropImageService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException or ArgumentException)
         {
-            error = "无法读取背景图文件信息，请检查访问权限。";
+            error = Awaf.Core.Loc.T("无法读取背景图文件信息，请检查访问权限。");
             return false;
         }
 
         if (length <= 0)
         {
-            error = "背景图文件为空。";
+            error = Awaf.Core.Loc.T("背景图文件为空。");
             return false;
         }
         if (length > MaxFileBytes)
         {
-            error = $"背景图文件过大（{Formatting.Size(length)}），最大支持 16 MB。";
+            error = Awaf.Core.Loc.T($"背景图文件过大（{Formatting.Size(length)}），最大支持 16 MB。");
             return false;
         }
 
@@ -153,7 +153,7 @@ public sealed class BackdropImageService : IDisposable
         {
             if (_disposed)
             {
-                error = "背景图服务已释放。";
+                error = Awaf.Core.Loc.T("背景图服务已释放。");
                 return false;
             }
             if (_entry is { } cached &&
@@ -178,29 +178,29 @@ public sealed class BackdropImageService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException or ArgumentException)
         {
-            error = "无法读取背景图文件，请检查访问权限。";
+            error = Awaf.Core.Loc.T("无法读取背景图文件，请检查访问权限。");
             return false;
         }
 
         if (length <= 0 || bytes.Length == 0)
         {
-            error = "背景图文件为空。";
+            error = Awaf.Core.Loc.T("背景图文件为空。");
             return false;
         }
         if (bytes.Length > MaxFileBytes)
         {
-            error = "背景图文件过大，最大支持 16 MB。";
+            error = Awaf.Core.Loc.T("背景图文件过大，最大支持 16 MB。");
             return false;
         }
 
         if (!ImageDimensions.TryRead(bytes, out int width, out int height) || width <= 0 || height <= 0)
         {
-            error = "无法识别图片格式或文件已损坏。";
+            error = Awaf.Core.Loc.T("无法识别图片格式或文件已损坏。");
             return false;
         }
         if (width > MaxPixelDimension || height > MaxPixelDimension || (long)width * height > MaxPixelCount)
         {
-            error = $"图片尺寸过大（{width} × {height}），超出安全解码上限。";
+            error = Awaf.Core.Loc.T($"图片尺寸过大（{width} × {height}），超出安全解码上限。");
             return false;
         }
 
@@ -213,7 +213,7 @@ public sealed class BackdropImageService : IDisposable
             else if (BmpCodec.CanDecode(bytes)) bitmap = BmpCodec.Decode(bytes);
             if (bitmap is null)
             {
-                error = "无法识别图片格式或文件已损坏。";
+                error = Awaf.Core.Loc.T("无法识别图片格式或文件已损坏。");
                 return false;
             }
             width = bitmap.Width;
@@ -222,13 +222,13 @@ public sealed class BackdropImageService : IDisposable
         catch (Exception)
         {
             try { bitmap?.Dispose(); } catch { }
-            error = "图片解码失败，文件可能已损坏。";
+            error = Awaf.Core.Loc.T("图片解码失败，文件可能已损坏。");
             return false;
         }
         if (width <= 0 || height <= 0 || width > MaxPixelDimension || height > MaxPixelDimension || (long)width * height > MaxPixelCount)
         {
             try { bitmap.Dispose(); } catch { }
-            error = $"图片尺寸过大（{width} × {height}），超出安全解码上限。";
+            error = Awaf.Core.Loc.T($"图片尺寸过大（{width} × {height}），超出安全解码上限。");
             return false;
         }
 
@@ -240,7 +240,7 @@ public sealed class BackdropImageService : IDisposable
         catch (Exception)
         {
             try { bitmap.Dispose(); } catch { }
-            error = "图片解码失败，文件可能已损坏。";
+            error = Awaf.Core.Loc.T("图片解码失败，文件可能已损坏。");
             return false;
         }
 
@@ -250,7 +250,7 @@ public sealed class BackdropImageService : IDisposable
             if (_disposed)
             {
                 ReleaseEntry(loaded);
-                error = "背景图服务已释放。";
+                error = Awaf.Core.Loc.T("背景图服务已释放。");
                 return false;
             }
             _readCount++;
@@ -267,8 +267,8 @@ public sealed class BackdropImageService : IDisposable
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.SequentialScan);
         long streamLength = stream.Length;
-        if (streamLength <= 0) throw new BackdropReadException("背景图文件为空。");
-        if (streamLength > MaxFileBytes) throw new BackdropReadException($"背景图文件过大（{Formatting.Size(streamLength)}），最大支持 16 MB。");
+        if (streamLength <= 0) throw new BackdropReadException(Awaf.Core.Loc.T("背景图文件为空。"));
+        if (streamLength > MaxFileBytes) throw new BackdropReadException(Awaf.Core.Loc.T($"背景图文件过大（{Formatting.Size(streamLength)}），最大支持 16 MB。"));
         byte[] buffer = new byte[(int)streamLength];
         int total = 0;
         while (total < buffer.Length)
@@ -277,8 +277,8 @@ public sealed class BackdropImageService : IDisposable
             if (read <= 0) break;
             total += read;
         }
-        if (total == 0) throw new BackdropReadException("背景图文件为空。");
-        if (total > MaxFileBytes) throw new BackdropReadException("背景图文件过大，最大支持 16 MB。");
+        if (total == 0) throw new BackdropReadException(Awaf.Core.Loc.T("背景图文件为空。"));
+        if (total > MaxFileBytes) throw new BackdropReadException(Awaf.Core.Loc.T("背景图文件过大，最大支持 16 MB。"));
         if (total != buffer.Length) Array.Resize(ref buffer, total);
         return buffer;
     }

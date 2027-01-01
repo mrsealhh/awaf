@@ -32,9 +32,9 @@ public static class NetworkShareService
     {
         string server = NormalizeServer(serverOrPath);
         if (server.Length == 0)
-            return new NetworkShareEnumeration([], "网络路径格式无效：缺少服务器名称。", 87);
+            return new NetworkShareEnumeration([], Awaf.Core.Loc.T("网络路径格式无效：缺少服务器名称。"), 87);
         if (!OperatingSystem.IsWindows())
-            return new NetworkShareEnumeration([], "仅 Windows 支持浏览网络共享。", 50);
+            return new NetworkShareEnumeration([], Awaf.Core.Loc.T("仅 Windows 支持浏览网络共享。"), 50);
         return EnumerateWindows(server);
     }
 
@@ -90,12 +90,12 @@ public static class NetworkShareService
 
     static string FriendlyError(int code, string server) => code switch
     {
-        5 => $"无法访问 \\\\{server}：没有权限查看网络共享（拒绝访问）。",
-        53 or 67 or 1231 or 1232 => $"找不到网络路径 \\\\{server}。请检查服务器名称、网络连接或 VPN。",
-        1219 or 1326 => $"无法连接 \\\\{server}：网络凭据冲突或用户名密码不被接受。",
-        1222 or 1722 or 1723 => $"无法连接 \\\\{server}：RPC 服务不可用或无法访问。",
-        123 or 87 or 124 => $"服务器名称 \\\\{server} 格式无效。",
-        _ => $"无法连接网络共享 \\\\{server}（错误 {code.ToString(System.Globalization.CultureInfo.InvariantCulture)}）。",
+        5 => Awaf.Core.Loc.T($"无法访问 \\\\{server}：没有权限查看网络共享（拒绝访问）。"),
+        53 or 67 or 1231 or 1232 => Awaf.Core.Loc.T($"找不到网络路径 \\\\{server}。请检查服务器名称、网络连接或 VPN。"),
+        1219 or 1326 => Awaf.Core.Loc.T($"无法连接 \\\\{server}：网络凭据冲突或用户名密码不被接受。"),
+        1222 or 1722 or 1723 => Awaf.Core.Loc.T($"无法连接 \\\\{server}：RPC 服务不可用或无法访问。"),
+        123 or 87 or 124 => Awaf.Core.Loc.T($"服务器名称 \\\\{server} 格式无效。"),
+        _ => Awaf.Core.Loc.T($"无法连接网络共享 \\\\{server}（错误 {code.ToString(System.Globalization.CultureInfo.InvariantCulture)}）。"),
     };
 
     [StructLayout(LayoutKind.Sequential)]

@@ -198,8 +198,8 @@ public sealed partial class AwafStore
     {
         bool loaded = fromIndex && outcome.Error is null;
         string reason = loaded
-            ? "未启用独立索引工作进程，使用目录扫描索引。"
-            : (string.IsNullOrWhiteSpace(outcome.Error) ? "索引不可用，已直接扫描目录。" : "索引不可用：" + outcome.Error);
+            ? Awaf.Core.Loc.T("未启用独立索引工作进程，使用目录扫描索引。")
+            : (string.IsNullOrWhiteSpace(outcome.Error) ? Awaf.Core.Loc.T("索引不可用，已直接扫描目录。") : Awaf.Core.Loc.T("索引不可用：") + outcome.Error);
         PublishIndexRootState(new IndexRootState(
             Root: outcome.Root,
             State: outcome.Error is null ? (loaded ? "fresh" : "stale") : "stale",
@@ -506,9 +506,9 @@ public static class IndexDiagnosticsFormatter
         bool hasEntries = entries > 0;
         bool hasDirs = directories > 0;
         if (hasEntries && hasDirs)
-            return $"{FormatCompactCount(entries)} 条 / {FormatCompactCount(directories)} 目录";
-        if (hasEntries) return $"{FormatCompactCount(entries)} 条";
-        if (hasDirs) return $"{FormatCompactCount(directories)} 目录";
+            return Awaf.Core.Loc.T($"{FormatCompactCount(entries)} 条 / {FormatCompactCount(directories)} 目录");
+        if (hasEntries) return Awaf.Core.Loc.T($"{FormatCompactCount(entries)} 条");
+        if (hasDirs) return Awaf.Core.Loc.T($"{FormatCompactCount(directories)} 目录");
         return "";
     }
 
@@ -524,22 +524,22 @@ public static class IndexDiagnosticsFormatter
     {
         if (!state.Loaded || string.Equals(state.State, "missing", StringComparison.OrdinalIgnoreCase))
         {
-            string reason = FirstNonEmpty(state.LastError, state.UsnUnavailableReason, "索引未建立");
-            return "扫描回退：" + reason;
+            string reason = FirstNonEmpty(state.LastError, state.UsnUnavailableReason, Awaf.Core.Loc.T("索引未建立"));
+            return Awaf.Core.Loc.T("扫描回退：") + reason;
         }
         bool usn = IsUsn(state);
         string fallback = usn ? "" : CleanLine(state.UsnUnavailableReason);
         var sb = new StringBuilder(128);
-        if (usn) sb.Append("索引：USN");
-        else if (fallback.Length > 0) sb.Append("扫描回退：").Append(fallback);
-        else sb.Append("索引：扫描");
+        if (usn) sb.Append(Awaf.Core.Loc.T("索引：USN"));
+        else if (fallback.Length > 0) sb.Append(Awaf.Core.Loc.T("扫描回退：")).Append(fallback);
+        else sb.Append(Awaf.Core.Loc.T("索引：扫描"));
         string counts = FormatCounts(state.EntryCount, state.DirectoriesScanned);
         if (counts.Length > 0) sb.Append(" · ").Append(counts);
-        if (state.Truncated) sb.Append(" · 索引已截断");
-        if (state.Refreshing) sb.Append(" · 更新中");
+        if (state.Truncated) sb.Append(Awaf.Core.Loc.T(" · 索引已截断"));
+        if (state.Refreshing) sb.Append(Awaf.Core.Loc.T(" · 更新中"));
         string error = CleanLine(state.LastError);
         if (error.Length > 0 && !string.Equals(error, fallback, StringComparison.Ordinal))
-            sb.Append(" · 错误：").Append(error);
+            sb.Append(Awaf.Core.Loc.T(" · 错误：")).Append(error);
         return sb.ToString();
     }
 
@@ -548,19 +548,19 @@ public static class IndexDiagnosticsFormatter
     {
         var parts = new List<string>
         {
-            "状态 " + (string.IsNullOrWhiteSpace(state.State) ? "unknown" : state.State),
-            state.Refreshing ? "刷新中" : state.Loaded ? "已加载" : "未加载",
-            state.Persisted ? "已持久化" : "未持久化",
+            Awaf.Core.Loc.T("状态 ") + (string.IsNullOrWhiteSpace(state.State) ? "unknown" : state.State),
+            state.Refreshing ? Awaf.Core.Loc.T("刷新中") : state.Loaded ? Awaf.Core.Loc.T("已加载") : Awaf.Core.Loc.T("未加载"),
+            state.Persisted ? Awaf.Core.Loc.T("已持久化") : Awaf.Core.Loc.T("未持久化"),
         };
-        if (state.WatcherActive) parts.Add("监视中");
-        parts.Add(IsUsn(state) ? "引擎 USN" : "引擎 扫描");
-        if (state.UsnAvailable) parts.Add("USN 可用");
-        else if (!string.IsNullOrWhiteSpace(state.UsnUnavailableReason)) parts.Add("USN 不可用：" + CleanLine(state.UsnUnavailableReason));
+        if (state.WatcherActive) parts.Add(Awaf.Core.Loc.T("监视中"));
+        parts.Add(IsUsn(state) ? Awaf.Core.Loc.T("引擎 USN") : Awaf.Core.Loc.T("引擎 扫描"));
+        if (state.UsnAvailable) parts.Add(Awaf.Core.Loc.T("USN 可用"));
+        else if (!string.IsNullOrWhiteSpace(state.UsnUnavailableReason)) parts.Add(Awaf.Core.Loc.T("USN 不可用：") + CleanLine(state.UsnUnavailableReason));
         if (state.LastUsn > 0) parts.Add("USN " + state.LastUsn.ToString(CultureInfo.InvariantCulture));
         if (state.JournalId != 0) parts.Add("Journal " + state.JournalId.ToString(CultureInfo.InvariantCulture));
-        if (state.BuiltAtUtc is { } built) parts.Add("构建 " + built.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
-        if (state.LastSyncUtc is { } sync) parts.Add("同步 " + sync.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
-        if (!string.IsNullOrWhiteSpace(state.LastError)) parts.Add("错误：" + CleanLine(state.LastError));
+        if (state.BuiltAtUtc is { } built) parts.Add(Awaf.Core.Loc.T("构建 ") + built.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        if (state.LastSyncUtc is { } sync) parts.Add(Awaf.Core.Loc.T("同步 ") + sync.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(state.LastError)) parts.Add(Awaf.Core.Loc.T("错误：") + CleanLine(state.LastError));
         return string.Join(" · ", parts);
     }
 
@@ -571,26 +571,26 @@ public static class IndexDiagnosticsFormatter
         string pidText = pid is > 0 ? " · PID " + pid.Value.ToString(CultureInfo.InvariantCulture) : "";
         return snapshot.Transport switch
         {
-            IndexDiagnosticsTransport.WorkerProcess => "独立索引工作进程" + pidText,
-            IndexDiagnosticsTransport.WorkerIdle => "独立索引工作进程（未运行，按需启动）",
-            IndexDiagnosticsTransport.InProcessWorker => "进程内索引引擎（InProcess）" + pidText,
-            IndexDiagnosticsTransport.InProcessFallback => "进程内回退（独立工作进程不可用）",
-            _ => "进程内直接索引（未启用独立索引工作进程）",
+            IndexDiagnosticsTransport.WorkerProcess => Awaf.Core.Loc.T("独立索引工作进程") + pidText,
+            IndexDiagnosticsTransport.WorkerIdle => Awaf.Core.Loc.T("独立索引工作进程（未运行，按需启动）"),
+            IndexDiagnosticsTransport.InProcessWorker => Awaf.Core.Loc.T("进程内索引引擎（InProcess）") + pidText,
+            IndexDiagnosticsTransport.InProcessFallback => Awaf.Core.Loc.T("进程内回退（独立工作进程不可用）"),
+            _ => Awaf.Core.Loc.T("进程内直接索引（未启用独立索引工作进程）"),
         };
     }
 
     static string FormatAggregate(int indexedCount, int totalCount, int usnCount, int entries, int directories, string fallback, string error, bool truncated)
     {
         string prefix;
-        if (usnCount == indexedCount) prefix = "索引：USN";
-        else if (usnCount == 0) prefix = fallback.Length > 0 ? "扫描回退：" + fallback : "索引：扫描";
-        else prefix = "索引：USN + 扫描" + (fallback.Length > 0 ? "（" + fallback + "）" : "");
+        if (usnCount == indexedCount) prefix = Awaf.Core.Loc.T("索引：USN");
+        else if (usnCount == 0) prefix = fallback.Length > 0 ? Awaf.Core.Loc.T("扫描回退：") + fallback : Awaf.Core.Loc.T("索引：扫描");
+        else prefix = Awaf.Core.Loc.T("索引：USN + 扫描") + (fallback.Length > 0 ? "（" + fallback + "）" : "");
         var sb = new StringBuilder(prefix);
         string counts = FormatCounts(entries, directories);
         if (counts.Length > 0) sb.Append(" · ").Append(counts);
-        if (totalCount > 1) sb.Append(" · ").Append(indexedCount).Append('/').Append(totalCount).Append(" 根");
-        if (truncated) sb.Append(" · 索引已截断");
-        if (error.Length > 0) sb.Append(" · 错误：").Append(error);
+        if (totalCount > 1) sb.Append(" · ").Append(indexedCount).Append('/').Append(totalCount).Append(Awaf.Core.Loc.T(" 根"));
+        if (truncated) sb.Append(Awaf.Core.Loc.T(" · 索引已截断"));
+        if (error.Length > 0) sb.Append(Awaf.Core.Loc.T(" · 错误：")).Append(error);
         return sb.ToString();
     }
 
@@ -610,12 +610,12 @@ public static class IndexDiagnosticsFormatter
         if (loading && (indexing || progressDirectories > 0 || progressEntries > 0))
         {
             string counts = FormatCounts(progressEntries, progressDirectories);
-            return counts.Length > 0 ? "索引：建立中 · " + counts : "索引：建立中";
+            return counts.Length > 0 ? Awaf.Core.Loc.T("索引：建立中 · ") + counts : Awaf.Core.Loc.T("索引：建立中");
         }
-        if (loading && statuses.Count == 0) return "索引：搜索中…";
+        if (loading && statuses.Count == 0) return Awaf.Core.Loc.T("索引：搜索中…");
         if (statuses.Count == 0)
         {
-            if (!string.IsNullOrWhiteSpace(error)) return "索引不可用：" + CleanLine(error);
+            if (!string.IsNullOrWhiteSpace(error)) return Awaf.Core.Loc.T("索引不可用：") + CleanLine(error);
             var loaded = new List<IndexRootState>();
             foreach (IndexRootState state in rootStates)
                 if (state.Loaded) loaded.Add(state);
@@ -635,7 +635,7 @@ public static class IndexDiagnosticsFormatter
                 }
                 return FormatAggregate(loaded.Count, loaded.Count, usn, entries, dirs, fallback, loadedError, truncated);
             }
-            return "索引：尚未建立（输入关键字后按需加载）";
+            return Awaf.Core.Loc.T("索引：尚未建立（输入关键字后按需加载）");
         }
 
         int indexedCount = 0, totalEntries = 0, totalDirs = 0, usnCount = 0;
@@ -669,7 +669,7 @@ public static class IndexDiagnosticsFormatter
                     status.Error,
                     state?.LastError,
                     state?.UsnUnavailableReason,
-                    "索引不可用，已直接扫描目录。");
+                    Awaf.Core.Loc.T("索引不可用，已直接扫描目录。"));
                 if (firstDirectReason.Length == 0) firstDirectReason = reason;
             }
         }
@@ -681,21 +681,21 @@ public static class IndexDiagnosticsFormatter
         {
             string reason = firstDirectReason.Length > 0
                 ? firstDirectReason
-                : FirstNonEmpty(error, "索引不可用，已直接扫描目录。");
-            var sb = new StringBuilder("扫描回退：").Append(reason);
-            if (anyTruncated) sb.Append(" · 索引已截断");
+                : FirstNonEmpty(error, Awaf.Core.Loc.T("索引不可用，已直接扫描目录。"));
+            var sb = new StringBuilder(Awaf.Core.Loc.T("扫描回退：")).Append(reason);
+            if (anyTruncated) sb.Append(Awaf.Core.Loc.T(" · 索引已截断"));
             return sb.ToString();
         }
 
         {
             string reason = firstDirectReason.Length > 0
                 ? firstDirectReason
-                : FirstNonEmpty(error, "部分根目录索引不可用。");
-            var sb = new StringBuilder("部分扫描回退：").Append(reason);
+                : FirstNonEmpty(error, Awaf.Core.Loc.T("部分根目录索引不可用。"));
+            var sb = new StringBuilder(Awaf.Core.Loc.T("部分扫描回退：")).Append(reason);
             string counts = FormatCounts(totalEntries, totalDirs);
             if (counts.Length > 0) sb.Append(" · ").Append(counts);
-            sb.Append(" · 索引命中 ").Append(indexedCount).Append('/').Append(statuses.Count).Append(" 根");
-            if (anyTruncated) sb.Append(" · 索引已截断");
+            sb.Append(Awaf.Core.Loc.T(" · 索引命中 ")).Append(indexedCount).Append('/').Append(statuses.Count).Append(Awaf.Core.Loc.T(" 根"));
+            if (anyTruncated) sb.Append(Awaf.Core.Loc.T(" · 索引已截断"));
             return sb.ToString();
         }
     }
@@ -704,11 +704,11 @@ public static class IndexDiagnosticsFormatter
     public static string FormatQuickSearchDetail(IndexDiagnosticsSnapshot snapshot, IReadOnlyList<QuickSearchRootStatus> statuses)
     {
         var sb = new StringBuilder(256);
-        sb.Append("当前引擎：").Append(FormatTransport(snapshot));
+        sb.Append(Awaf.Core.Loc.T("当前引擎：")).Append(FormatTransport(snapshot));
         if (snapshot.Status is { UsnEnabled: var usnEnabled })
-            sb.Append(usnEnabled ? " · USN 已启用" : " · USN 已禁用");
+            sb.Append(usnEnabled ? Awaf.Core.Loc.T(" · USN 已启用") : Awaf.Core.Loc.T(" · USN 已禁用"));
         if (!string.IsNullOrWhiteSpace(snapshot.Error))
-            sb.Append('\n').Append("刷新诊断失败：").Append(CleanLine(snapshot.Error));
+            sb.Append('\n').Append(Awaf.Core.Loc.T("刷新诊断失败：")).Append(CleanLine(snapshot.Error));
 
         if (statuses.Count > 0)
         {
@@ -717,9 +717,9 @@ public static class IndexDiagnosticsFormatter
                 IndexRootState? state = FindRoot(snapshot.Roots, status.Root);
                 sb.Append('\n').Append(status.Root).Append('：');
                 if (state is not null) sb.Append(FormatRootSummary(state));
-                else if (!string.IsNullOrWhiteSpace(status.Error)) sb.Append("扫描回退：").Append(CleanLine(status.Error));
-                else if (status.Indexed) sb.Append("索引命中（").Append(FormatCompactCount(status.DirectoriesScanned)).Append(" 目录）");
-                else sb.Append("直接扫描");
+                else if (!string.IsNullOrWhiteSpace(status.Error)) sb.Append(Awaf.Core.Loc.T("扫描回退：")).Append(CleanLine(status.Error));
+                else if (status.Indexed) sb.Append(Awaf.Core.Loc.T("索引命中（")).Append(FormatCompactCount(status.DirectoriesScanned)).Append(Awaf.Core.Loc.T(" 目录）"));
+                else sb.Append(Awaf.Core.Loc.T("直接扫描"));
             }
         }
         else if (snapshot.Roots.Count > 0)
@@ -729,7 +729,7 @@ public static class IndexDiagnosticsFormatter
         }
         else
         {
-            sb.Append('\n').Append("尚无索引根诊断。");
+            sb.Append('\n').Append(Awaf.Core.Loc.T("尚无索引根诊断。"));
         }
         return sb.ToString();
     }
@@ -737,15 +737,15 @@ public static class IndexDiagnosticsFormatter
     /// <summary>Short engine badge for the Quick Search diagnostic line.</summary>
     public static string EngineBadge(IReadOnlyList<QuickSearchRootStatus> statuses, IReadOnlyList<IndexRootState> rootStates, bool contentMode, bool loading)
     {
-        if (contentMode) return "内容扫描";
+        if (contentMode) return Awaf.Core.Loc.T("内容扫描");
         if (statuses.Count == 0)
         {
-            if (loading) return "索引";
+            if (loading) return Awaf.Core.Loc.T("索引");
             foreach (IndexRootState state in rootStates)
                 if (state.Loaded && IsUsn(state)) return "USN";
             foreach (IndexRootState state in rootStates)
-                if (state.Loaded) return "扫描";
-            return "索引";
+                if (state.Loaded) return Awaf.Core.Loc.T("扫描");
+            return Awaf.Core.Loc.T("索引");
         }
         bool anyIndexed = false, anyUsn = false, allUsn = true;
         foreach (QuickSearchRootStatus status in statuses)
@@ -756,8 +756,8 @@ public static class IndexDiagnosticsFormatter
             if (state is not null && IsUsn(state)) anyUsn = true;
             else allUsn = false;
         }
-        if (!anyIndexed) return "直接扫描";
-        if (!anyUsn) return "扫描";
-        return allUsn ? "USN" : "USN+扫描";
+        if (!anyIndexed) return Awaf.Core.Loc.T("直接扫描");
+        if (!anyUsn) return Awaf.Core.Loc.T("扫描");
+        return allUsn ? "USN" : Awaf.Core.Loc.T("USN+扫描");
     }
 }

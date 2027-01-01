@@ -42,7 +42,7 @@ public static class LocalMcpServer
                 if (line is null) break;
                 if (tooLong)
                 {
-                    WriteError(output, null, -32700, "请求行超过最大长度限制（1 MB）。");
+                    WriteError(output, null, -32700, Awaf.Core.Loc.T("请求行超过最大长度限制（1 MB）。"));
                     continue;
                 }
                 if (string.IsNullOrWhiteSpace(line)) continue;
@@ -62,7 +62,7 @@ public static class LocalMcpServer
                         try { error.WriteLine("awaf-local: internal error (" + ex.GetType().Name + ")"); }
                         catch { /* stderr is best effort only */ }
                     }
-                    WriteError(output, null, -32603, "服务器内部错误。");
+                    WriteError(output, null, -32603, Awaf.Core.Loc.T("服务器内部错误。"));
                 }
             }
             output.Flush();
@@ -124,7 +124,7 @@ public static class LocalMcpServer
         }
         catch (JsonException)
         {
-            WriteError(output, null, -32700, "无法解析 JSON 请求。");
+            WriteError(output, null, -32700, Awaf.Core.Loc.T("无法解析 JSON 请求。"));
             return;
         }
         using (doc)
@@ -137,7 +137,7 @@ public static class LocalMcpServer
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
-            WriteError(output, null, -32600, "无效的 JSON-RPC 请求。");
+            WriteError(output, null, -32600, Awaf.Core.Loc.T("无效的 JSON-RPC 请求。"));
             return;
         }
 
@@ -152,7 +152,7 @@ public static class LocalMcpServer
             }
             else
             {
-                WriteError(output, null, -32600, "无效的 JSON-RPC 请求 id。");
+                WriteError(output, null, -32600, Awaf.Core.Loc.T("无效的 JSON-RPC 请求 id。"));
                 return;
             }
         }
@@ -161,7 +161,7 @@ public static class LocalMcpServer
             version.ValueKind != JsonValueKind.String ||
             !string.Equals(version.GetString(), "2.0", StringComparison.Ordinal))
         {
-            WriteError(output, hasId ? id : null, -32600, "无效的 JSON-RPC 请求：jsonrpc 必须为 \"2.0\"。");
+            WriteError(output, hasId ? id : null, -32600, Awaf.Core.Loc.T("无效的 JSON-RPC 请求：jsonrpc 必须为 \"2.0\"。"));
             return;
         }
 
@@ -169,7 +169,7 @@ public static class LocalMcpServer
             methodElement.ValueKind != JsonValueKind.String ||
             string.IsNullOrEmpty(methodElement.GetString()))
         {
-            WriteError(output, hasId ? id : null, -32600, "无效的 JSON-RPC 请求：缺少 method。");
+            WriteError(output, hasId ? id : null, -32600, Awaf.Core.Loc.T("无效的 JSON-RPC 请求：缺少 method。"));
             return;
         }
         string method = methodElement.GetString()!;
@@ -204,7 +204,7 @@ public static class LocalMcpServer
                 HandleToolsCall(root, id, output, context);
                 return;
             default:
-                WriteError(output, id, -32601, $"未知方法：{method}");
+                WriteError(output, id, -32601, Awaf.Core.Loc.T($"未知方法：{method}"));
                 return;
         }
     }
@@ -216,14 +216,14 @@ public static class LocalMcpServer
         {
             if (parameters.ValueKind != JsonValueKind.Object)
             {
-                WriteError(output, id, -32602, "无效的参数：params 必须是对象。");
+                WriteError(output, id, -32602, Awaf.Core.Loc.T("无效的参数：params 必须是对象。"));
                 return;
             }
             if (parameters.TryGetProperty("protocolVersion", out JsonElement pv) && pv.ValueKind != JsonValueKind.Null)
             {
                 if (pv.ValueKind != JsonValueKind.String)
                 {
-                    WriteError(output, id, -32602, "无效的参数：protocolVersion 必须是字符串。");
+                    WriteError(output, id, -32602, Awaf.Core.Loc.T("无效的参数：protocolVersion 必须是字符串。"));
                     return;
                 }
                 requested = pv.GetString();
@@ -263,14 +263,14 @@ public static class LocalMcpServer
     {
         if (!root.TryGetProperty("params", out JsonElement parameters) || parameters.ValueKind != JsonValueKind.Object)
         {
-            WriteError(output, id, -32602, "无效的参数：缺少 params 对象。");
+            WriteError(output, id, -32602, Awaf.Core.Loc.T("无效的参数：缺少 params 对象。"));
             return;
         }
         if (!parameters.TryGetProperty("name", out JsonElement nameElement) ||
             nameElement.ValueKind != JsonValueKind.String ||
             string.IsNullOrWhiteSpace(nameElement.GetString()))
         {
-            WriteError(output, id, -32602, "无效的参数：缺少工具名称 name。");
+            WriteError(output, id, -32602, Awaf.Core.Loc.T("无效的参数：缺少工具名称 name。"));
             return;
         }
 
@@ -283,7 +283,7 @@ public static class LocalMcpServer
             }
             else if (argsElement.ValueKind != JsonValueKind.Null)
             {
-                WriteError(output, id, -32602, "无效的参数：arguments 必须是对象。");
+                WriteError(output, id, -32602, Awaf.Core.Loc.T("无效的参数：arguments 必须是对象。"));
                 return;
             }
         }
@@ -305,7 +305,7 @@ public static class LocalMcpServer
         }
         catch (Exception ex)
         {
-            text = LocalJson.Error("操作失败：" + DirectoryLister.FriendlyError(ex));
+            text = LocalJson.Error(Awaf.Core.Loc.T("操作失败：") + DirectoryLister.FriendlyError(ex));
             isError = true;
             audit.Error = DirectoryLister.FriendlyError(ex);
         }
@@ -559,17 +559,17 @@ public static class LocalMcpServer
             case "awaf_delete":
                 return LocalAgentFileTools.Handle(name, args, context, audit);
             default:
-                audit.Error = $"未知工具：{name}";
-                return (LocalJson.Error($"未知工具：{name}"), true);
+                audit.Error = Awaf.Core.Loc.T($"未知工具：{name}");
+                return (LocalJson.Error(Awaf.Core.Loc.T($"未知工具：{name}")), true);
         }
     }
 
     static string RequireString(JsonElement args, string name)
     {
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
-            throw new ToolArgumentException($"缺少参数 {name}。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"缺少参数 {name}。"));
         if (value.ValueKind != JsonValueKind.String)
-            throw new ToolArgumentException($"参数 {name} 必须是字符串。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串。"));
         return value.GetString() ?? "";
     }
 
@@ -578,7 +578,7 @@ public static class LocalMcpServer
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
             return null;
         if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int number))
-            throw new ToolArgumentException($"参数 {name} 必须是整数。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是整数。"));
         return number;
     }
 
@@ -587,7 +587,7 @@ public static class LocalMcpServer
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
             return null;
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            throw new ToolArgumentException($"参数 {name} 必须是布尔值。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是布尔值。"));
         return value.GetBoolean();
     }
 
@@ -596,12 +596,12 @@ public static class LocalMcpServer
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
             return null;
         if (value.ValueKind != JsonValueKind.Array)
-            throw new ToolArgumentException($"参数 {name} 必须是字符串数组。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串数组。"));
         var list = new List<string>();
         foreach (JsonElement item in value.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.String)
-                throw new ToolArgumentException($"参数 {name} 必须是字符串数组。");
+                throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串数组。"));
             list.Add(item.GetString() ?? "");
         }
         return list;
@@ -612,118 +612,118 @@ public static class LocalMcpServer
         w.WriteStartObject();
         w.WriteStartArray("tools");
 
-        WriteToolStart(w, "awaf_list_directory", "只读列出一个文件夹的内容（有数量上限，默认不显示隐藏/系统项）。");
-        WriteProperty(w, "path", "string", "要列出的文件夹路径。");
-        WriteIntProperty(w, "limit", "最多返回的条目数量。", 1, LocalTools.MaxListLimit, LocalTools.DefaultListLimit);
-        WriteBoolProperty(w, "show_hidden", "是否包含隐藏和系统项。", false);
+        WriteToolStart(w, "awaf_list_directory", Awaf.Core.Loc.T("只读列出一个文件夹的内容（有数量上限，默认不显示隐藏/系统项）。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("要列出的文件夹路径。"));
+        WriteIntProperty(w, "limit", Awaf.Core.Loc.T("最多返回的条目数量。"), 1, LocalTools.MaxListLimit, LocalTools.DefaultListLimit);
+        WriteBoolProperty(w, "show_hidden", Awaf.Core.Loc.T("是否包含隐藏和系统项。"), false);
         WriteSchemaEnd(w, ["path"]);
 
-        WriteToolStart(w, "awaf_search_files", "只读递归搜索文件夹（支持 Awaf 智能筛选：type:/ext:/size:/modified:），不写入索引或任何文件。");
-        WriteProperty(w, "root", "string", "搜索起始文件夹路径。");
-        WriteProperty(w, "query", "string", "搜索关键字及可选智能筛选，例如 ext:cs size:>1mb。");
-        WriteIntProperty(w, "max_results", "最多返回的命中数量。", 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
-        WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统项。", false);
-        WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 false 始终直接扫描。", false);
+        WriteToolStart(w, "awaf_search_files", Awaf.Core.Loc.T("只读递归搜索文件夹（支持 Awaf 智能筛选：type:/ext:/size:/modified:），不写入索引或任何文件。"));
+        WriteProperty(w, "root", "string", Awaf.Core.Loc.T("搜索起始文件夹路径。"));
+        WriteProperty(w, "query", "string", Awaf.Core.Loc.T("搜索关键字及可选智能筛选，例如 ext:cs size:>1mb。"));
+        WriteIntProperty(w, "max_results", Awaf.Core.Loc.T("最多返回的命中数量。"), 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
+        WriteBoolProperty(w, "include_hidden", Awaf.Core.Loc.T("是否包含隐藏和系统项。"), false);
+        WriteBoolProperty(w, "use_index", Awaf.Core.Loc.T("是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 false 始终直接扫描。"), false);
         WriteSchemaEnd(w, ["root", "query"]);
 
-        WriteToolStart(w, "awaf_global_search", "只读跨多个根目录全局搜索（支持 Awaf 智能筛选 type:/ext:/size:/modified:）。默认复用新鲜的文件名索引但不构建、不刷新、不写入索引；索引缺失、过期或损坏时回退直接扫描。结果按路径去重并按匹配分数排序。");
-        WriteProperty(w, "query", "string", "搜索关键字及可选智能筛选，例如 report ext:pdf size:>1mb。");
+        WriteToolStart(w, "awaf_global_search", Awaf.Core.Loc.T("只读跨多个根目录全局搜索（支持 Awaf 智能筛选 type:/ext:/size:/modified:）。默认复用新鲜的文件名索引但不构建、不刷新、不写入索引；索引缺失、过期或损坏时回退直接扫描。结果按路径去重并按匹配分数排序。"));
+        WriteProperty(w, "query", "string", Awaf.Core.Loc.T("搜索关键字及可选智能筛选，例如 report ext:pdf size:>1mb。"));
         w.WriteStartObject("roots");
         w.WriteString("type", "array");
-        w.WriteString("description", "搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。");
+        w.WriteString("description", Awaf.Core.Loc.T("搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。"));
         w.WriteStartObject("items");
         w.WriteString("type", "string");
         w.WriteEndObject();
         w.WriteNumber("minItems", 1);
         w.WriteNumber("maxItems", LocalTools.MaxGlobalRoots);
         w.WriteEndObject();
-        WriteIntProperty(w, "max_results", "最多返回的命中数量（合并所有根目录后截断）。", 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
-        WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统项。", false);
-        WriteBoolProperty(w, "use_index", "是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。", true);
+        WriteIntProperty(w, "max_results", Awaf.Core.Loc.T("最多返回的命中数量（合并所有根目录后截断）。"), 1, LocalTools.MaxSearchMaxResults, LocalTools.DefaultSearchMaxResults);
+        WriteBoolProperty(w, "include_hidden", Awaf.Core.Loc.T("是否包含隐藏和系统项。"), false);
+        WriteBoolProperty(w, "use_index", Awaf.Core.Loc.T("是否只读复用新鲜的持久化文件名索引（不会构建或写入索引）；默认 true。"), true);
         WriteSchemaEnd(w, ["query"]);
 
-        WriteToolStart(w, "awaf_search_content", "只读有界全文内容搜索：优先使用 ripgrep 后端，缺失时透明回退内置扫描；支持多词 AND、引号短语、Awaf 智能筛选 type:/ext:/size:/modified: 以及正则/固定字符串/大小写/glob/上下文/超时/每文件多命中（max_hits_per_file）等高级选项。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。");
-        WriteProperty(w, "query", "string", "要搜索的文件内容关键字（至少一个内容词），可附加 type:/ext:/size:/modified: 筛选，例如 needle ext:cs size:>1kb。");
+        WriteToolStart(w, "awaf_search_content", Awaf.Core.Loc.T("只读有界全文内容搜索：优先使用 ripgrep 后端，缺失时透明回退内置扫描；支持多词 AND、引号短语、Awaf 智能筛选 type:/ext:/size:/modified: 以及正则/固定字符串/大小写/glob/上下文/超时/每文件多命中（max_hits_per_file）等高级选项。跳过二进制/媒体/压缩包/可执行文件、重解析点和含 NUL 的二进制文件；不写入任何文件或索引。"));
+        WriteProperty(w, "query", "string", Awaf.Core.Loc.T("要搜索的文件内容关键字（至少一个内容词），可附加 type:/ext:/size:/modified: 筛选，例如 needle ext:cs size:>1kb。"));
         w.WriteStartObject("roots");
         w.WriteString("type", "array");
-        w.WriteString("description", "搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。");
+        w.WriteString("description", Awaf.Core.Loc.T("搜索根目录列表（1-16 个，自动去重）；省略或为空时使用所有就绪的固定磁盘。"));
         w.WriteStartObject("items");
         w.WriteString("type", "string");
         w.WriteEndObject();
         w.WriteNumber("minItems", 1);
         w.WriteNumber("maxItems", LocalTools.MaxGlobalRoots);
         w.WriteEndObject();
-        WriteIntProperty(w, "max_results", "最多返回的命中数量（总数上限，截断时 truncated 为 true）。", 1, LocalTools.MaxContentMaxResults, LocalTools.DefaultContentMaxResults);
-        WriteIntProperty(w, "max_hits_per_file", "每个文件最多返回的命中数量（1-20，默认 1 即每个文件最多一条；超过每文件上限不设置 truncated）。", 1, LocalTools.MaxContentMaxHitsPerFile, LocalTools.DefaultContentMaxHitsPerFile);
-        WriteBoolProperty(w, "include_hidden", "是否包含隐藏和系统文件。", false);
-        WriteBoolProperty(w, "regex", "把 query 当作正则表达式匹配（默认按智能筛选 + 多词 AND 字面匹配；与 fixed_strings 同时为 true 时以固定字符串为准）。", false);
-        WriteBoolProperty(w, "fixed_strings", "固定字符串匹配：不解析智能筛选或正则，整个 query 作为单个字面字符串。", false);
-        WriteBoolProperty(w, "case_sensitive", "区分大小写（默认不区分）。", false);
-        WriteStringArrayProperty(w, "globs", "可选 include/exclude glob 规则（例如 *.cs、!bin/**，最多 32 条）。", 32);
-        WriteIntProperty(w, "context_lines", "每个命中附带匹配行前后上下文行数（0 表示不附带）。", 0, 50, 0);
-        WriteIntProperty(w, "timeout_ms", "整体搜索超时毫秒数（0 表示不超时；超时会终止 ripgrep 进程并返回错误）。", 0, 600000, 0);
+        WriteIntProperty(w, "max_results", Awaf.Core.Loc.T("最多返回的命中数量（总数上限，截断时 truncated 为 true）。"), 1, LocalTools.MaxContentMaxResults, LocalTools.DefaultContentMaxResults);
+        WriteIntProperty(w, "max_hits_per_file", Awaf.Core.Loc.T("每个文件最多返回的命中数量（1-20，默认 1 即每个文件最多一条；超过每文件上限不设置 truncated）。"), 1, LocalTools.MaxContentMaxHitsPerFile, LocalTools.DefaultContentMaxHitsPerFile);
+        WriteBoolProperty(w, "include_hidden", Awaf.Core.Loc.T("是否包含隐藏和系统文件。"), false);
+        WriteBoolProperty(w, "regex", Awaf.Core.Loc.T("把 query 当作正则表达式匹配（默认按智能筛选 + 多词 AND 字面匹配；与 fixed_strings 同时为 true 时以固定字符串为准）。"), false);
+        WriteBoolProperty(w, "fixed_strings", Awaf.Core.Loc.T("固定字符串匹配：不解析智能筛选或正则，整个 query 作为单个字面字符串。"), false);
+        WriteBoolProperty(w, "case_sensitive", Awaf.Core.Loc.T("区分大小写（默认不区分）。"), false);
+        WriteStringArrayProperty(w, "globs", Awaf.Core.Loc.T("可选 include/exclude glob 规则（例如 *.cs、!bin/**，最多 32 条）。"), 32);
+        WriteIntProperty(w, "context_lines", Awaf.Core.Loc.T("每个命中附带匹配行前后上下文行数（0 表示不附带）。"), 0, 50, 0);
+        WriteIntProperty(w, "timeout_ms", Awaf.Core.Loc.T("整体搜索超时毫秒数（0 表示不超时；超时会终止 ripgrep 进程并返回错误）。"), 0, 600000, 0);
         WriteSchemaEnd(w, ["query"]);
 
-        WriteToolStart(w, "awaf_file_info", "只读读取文件或文件夹的元数据，可选计算常规文件的 SHA-256（最大 64 MB）。");
-        WriteProperty(w, "path", "string", "文件或文件夹路径。");
-        WriteBoolProperty(w, "hash", "是否计算 SHA-256 哈希。", false);
+        WriteToolStart(w, "awaf_file_info", Awaf.Core.Loc.T("只读读取文件或文件夹的元数据，可选计算常规文件的 SHA-256（最大 64 MB）。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("文件或文件夹路径。"));
+        WriteBoolProperty(w, "hash", Awaf.Core.Loc.T("是否计算 SHA-256 哈希。"), false);
         WriteSchemaEnd(w, ["path"]);
 
-        WriteToolStart(w, "awaf_read_text", "只读读取文本文件的开头部分（UTF-8，最大 64 KB / 16000 字符），拒绝二进制文件和压缩包。");
-        WriteProperty(w, "path", "string", "文本文件路径。");
-        WriteIntProperty(w, "max_chars", "最多返回的字符数量。", 1, LocalTools.MaxReadTextChars, LocalTools.DefaultReadTextChars);
+        WriteToolStart(w, "awaf_read_text", Awaf.Core.Loc.T("只读读取文本文件的开头部分（UTF-8，最大 64 KB / 16000 字符），拒绝二进制文件和压缩包。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("文本文件路径。"));
+        WriteIntProperty(w, "max_chars", Awaf.Core.Loc.T("最多返回的字符数量。"), 1, LocalTools.MaxReadTextChars, LocalTools.DefaultReadTextChars);
         WriteSchemaEnd(w, ["path"]);
 
-        WriteToolStart(w, "awaf_list_archive", "只读列出 ZIP、TAR、TAR.GZ/TGZ 或 GZ 压缩包的条目，不解压任何内容。");
-        WriteProperty(w, "path", "string", "压缩包文件路径。");
-        WriteIntProperty(w, "limit", "最多返回的条目数量。", 1, LocalTools.MaxArchiveLimit, LocalTools.DefaultArchiveLimit);
+        WriteToolStart(w, "awaf_list_archive", Awaf.Core.Loc.T("只读列出 ZIP、TAR、TAR.GZ/TGZ 或 GZ 压缩包的条目，不解压任何内容。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("压缩包文件路径。"));
+        WriteIntProperty(w, "limit", Awaf.Core.Loc.T("最多返回的条目数量。"), 1, LocalTools.MaxArchiveLimit, LocalTools.DefaultArchiveLimit);
         WriteSchemaEnd(w, ["path"]);
 
-        WriteToolStart(w, "awaf_create_folder", "写入工具：在绝对本地路径创建单个新文件夹（父文件夹必须存在，目标已存在时报错，不覆盖）。需要开启 MCP 写入权限（设置 McpAllowWrite 或 --allow-write），并受受保护路径与允许根目录限制；dry_run=true 仅预览不修改文件系统。");
-        WriteProperty(w, "path", "string", "要创建的文件夹绝对路径。");
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际创建。", false);
+        WriteToolStart(w, "awaf_create_folder", Awaf.Core.Loc.T("写入工具：在绝对本地路径创建单个新文件夹（父文件夹必须存在，目标已存在时报错，不覆盖）。需要开启 MCP 写入权限（设置 McpAllowWrite 或 --allow-write），并受受保护路径与允许根目录限制；dry_run=true 仅预览不修改文件系统。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("要创建的文件夹绝对路径。"));
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际创建。"), false);
         WriteSchemaEnd(w, ["path"]);
 
-        WriteToolStart(w, "awaf_create_file", "写入工具：创建新的 UTF-8 文本文件（不覆盖，目标已存在时报错；内容可选，最大 8 MiB；父文件夹必须存在）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。");
-        WriteProperty(w, "path", "string", "要创建的文件的绝对路径。");
-        WriteProperty(w, "content", "string", "可选的 UTF-8 文本内容，省略则创建空文件。");
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际创建。", false);
+        WriteToolStart(w, "awaf_create_file", Awaf.Core.Loc.T("写入工具：创建新的 UTF-8 文本文件（不覆盖，目标已存在时报错；内容可选，最大 8 MiB；父文件夹必须存在）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("要创建的文件的绝对路径。"));
+        WriteProperty(w, "content", "string", Awaf.Core.Loc.T("可选的 UTF-8 文本内容，省略则创建空文件。"));
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际创建。"), false);
         WriteSchemaEnd(w, ["path"]);
 
-        WriteToolStart(w, "awaf_write_text", "写入工具：以 UTF-8 原子写入/覆盖或追加文本文件（同目录临时文件后替换，最大 8 MiB；append=true 追加到现有文件，否则覆盖/新建）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。");
-        WriteProperty(w, "path", "string", "要写入的文本文件绝对路径。");
-        WriteProperty(w, "content", "string", "要写入的 UTF-8 文本内容。");
-        WriteBoolProperty(w, "append", "是否追加到现有文件末尾（默认 false 覆盖/新建）。", false);
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际写入。", false);
+        WriteToolStart(w, "awaf_write_text", Awaf.Core.Loc.T("写入工具：以 UTF-8 原子写入/覆盖或追加文本文件（同目录临时文件后替换，最大 8 MiB；append=true 追加到现有文件，否则覆盖/新建）。需要开启 MCP 写入权限；dry_run=true 仅预览不写入。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("要写入的文本文件绝对路径。"));
+        WriteProperty(w, "content", "string", Awaf.Core.Loc.T("要写入的 UTF-8 文本内容。"));
+        WriteBoolProperty(w, "append", Awaf.Core.Loc.T("是否追加到现有文件末尾（默认 false 覆盖/新建）。"), false);
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际写入。"), false);
         WriteSchemaEnd(w, ["path", "content"]);
 
-        WriteToolStart(w, "awaf_copy", "写入/复制工具：把一个或多个源项目复制到已存在的目标文件夹。需要开启 MCP 写入权限且目标文件夹在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不复制。");
-        WriteStringArrayProperty(w, "sources", "源文件或文件夹绝对路径列表。", 1, LocalAgentFileTools.MaxBatchItems);
-        WriteProperty(w, "destination", "string", "已存在的目标文件夹绝对路径。");
-        WriteEnumProperty(w, "conflict", "同名冲突处理策略。", ["fail", "rename", "overwrite", "skip"], "fail");
-        WriteBoolProperty(w, "confirm", "conflict=overwrite 时必须为 true 以确认覆盖。", false);
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际复制。", false);
+        WriteToolStart(w, "awaf_copy", Awaf.Core.Loc.T("写入/复制工具：把一个或多个源项目复制到已存在的目标文件夹。需要开启 MCP 写入权限且目标文件夹在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不复制。"));
+        WriteStringArrayProperty(w, "sources", Awaf.Core.Loc.T("源文件或文件夹绝对路径列表。"), 1, LocalAgentFileTools.MaxBatchItems);
+        WriteProperty(w, "destination", "string", Awaf.Core.Loc.T("已存在的目标文件夹绝对路径。"));
+        WriteEnumProperty(w, "conflict", Awaf.Core.Loc.T("同名冲突处理策略。"), ["fail", "rename", "overwrite", "skip"], "fail");
+        WriteBoolProperty(w, "confirm", Awaf.Core.Loc.T("conflict=overwrite 时必须为 true 以确认覆盖。"), false);
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际复制。"), false);
         WriteSchemaEnd(w, ["sources", "destination"]);
 
-        WriteToolStart(w, "awaf_move", "写入/移动工具：把一个或多个源项目移动到已存在的目标文件夹（同文件夹移动为无操作，禁止移动到自身或子文件夹）。需要开启 MCP 写入权限且源与目标都在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不移动。");
-        WriteStringArrayProperty(w, "sources", "源文件或文件夹绝对路径列表。", 1, LocalAgentFileTools.MaxBatchItems);
-        WriteProperty(w, "destination", "string", "已存在的目标文件夹绝对路径。");
-        WriteEnumProperty(w, "conflict", "同名冲突处理策略。", ["fail", "rename", "overwrite", "skip"], "fail");
-        WriteBoolProperty(w, "confirm", "conflict=overwrite 时必须为 true 以确认覆盖。", false);
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际移动。", false);
+        WriteToolStart(w, "awaf_move", Awaf.Core.Loc.T("写入/移动工具：把一个或多个源项目移动到已存在的目标文件夹（同文件夹移动为无操作，禁止移动到自身或子文件夹）。需要开启 MCP 写入权限且源与目标都在允许根目录内。conflict 处理同名冲突：fail 预检失败且不产生任何修改（默认）、rename 自动重命名、skip 跳过、overwrite 覆盖（必须显式 confirm=true）。dry_run=true 仅返回计划不移动。"));
+        WriteStringArrayProperty(w, "sources", Awaf.Core.Loc.T("源文件或文件夹绝对路径列表。"), 1, LocalAgentFileTools.MaxBatchItems);
+        WriteProperty(w, "destination", "string", Awaf.Core.Loc.T("已存在的目标文件夹绝对路径。"));
+        WriteEnumProperty(w, "conflict", Awaf.Core.Loc.T("同名冲突处理策略。"), ["fail", "rename", "overwrite", "skip"], "fail");
+        WriteBoolProperty(w, "confirm", Awaf.Core.Loc.T("conflict=overwrite 时必须为 true 以确认覆盖。"), false);
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际移动。"), false);
         WriteSchemaEnd(w, ["sources", "destination"]);
 
-        WriteToolStart(w, "awaf_rename", "写入工具：在同一文件夹内重命名文件或文件夹（new_name 必须是合法单段名称，不能包含路径分隔符；禁止重命名驱动器根目录）。需要开启 MCP 写入权限且路径在允许根目录内；dry_run=true 仅预览不重命名。");
-        WriteProperty(w, "path", "string", "要重命名的项目绝对路径。");
-        WriteProperty(w, "new_name", "string", "新的文件或文件夹名称（不含路径分隔符）。");
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际重命名。", false);
+        WriteToolStart(w, "awaf_rename", Awaf.Core.Loc.T("写入工具：在同一文件夹内重命名文件或文件夹（new_name 必须是合法单段名称，不能包含路径分隔符；禁止重命名驱动器根目录）。需要开启 MCP 写入权限且路径在允许根目录内；dry_run=true 仅预览不重命名。"));
+        WriteProperty(w, "path", "string", Awaf.Core.Loc.T("要重命名的项目绝对路径。"));
+        WriteProperty(w, "new_name", "string", Awaf.Core.Loc.T("新的文件或文件夹名称（不含路径分隔符）。"));
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际重命名。"), false);
         WriteSchemaEnd(w, ["path", "new_name"]);
 
-        WriteToolStart(w, "awaf_delete", "写入/删除工具：删除一个或多个项目。默认移到回收站；permanent=true 永久删除需要开启 McpAllowPermanentDelete。实际删除必须 confirm=true（dry_run=true 预览时除外）；禁止删除驱动器根目录与受保护位置。需要开启 MCP 写入权限且路径在允许根目录内。");
-        WriteStringArrayProperty(w, "paths", "要删除的项目绝对路径列表。", 1, LocalAgentFileTools.MaxBatchItems);
-        WriteBoolProperty(w, "permanent", "是否永久删除（需要 McpAllowPermanentDelete，默认 false 移到回收站）。", false);
-        WriteBoolProperty(w, "confirm", "实际删除必须为 true 以确认操作。", false);
-        WriteBoolProperty(w, "dry_run", "仅校验并返回计划，不实际删除。", false);
+        WriteToolStart(w, "awaf_delete", Awaf.Core.Loc.T("写入/删除工具：删除一个或多个项目。默认移到回收站；permanent=true 永久删除需要开启 McpAllowPermanentDelete。实际删除必须 confirm=true（dry_run=true 预览时除外）；禁止删除驱动器根目录与受保护位置。需要开启 MCP 写入权限且路径在允许根目录内。"));
+        WriteStringArrayProperty(w, "paths", Awaf.Core.Loc.T("要删除的项目绝对路径列表。"), 1, LocalAgentFileTools.MaxBatchItems);
+        WriteBoolProperty(w, "permanent", Awaf.Core.Loc.T("是否永久删除（需要 McpAllowPermanentDelete，默认 false 移到回收站）。"), false);
+        WriteBoolProperty(w, "confirm", Awaf.Core.Loc.T("实际删除必须为 true 以确认操作。"), false);
+        WriteBoolProperty(w, "dry_run", Awaf.Core.Loc.T("仅校验并返回计划，不实际删除。"), false);
         WriteSchemaEnd(w, ["paths"]);
 
         w.WriteEndArray();

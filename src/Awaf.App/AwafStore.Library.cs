@@ -91,7 +91,8 @@ public sealed partial class AwafStore
         collection.Enabled = enabled;
         BumpLibraries();
         Persist();
-        Notify(enabled ? $"已启用「{collection.Name}」聚合分类。" : $"已关闭「{collection.Name}」聚合分类。", NoticeKind.Info);
+        string libraryName = Awaf.Core.LibraryCatalog.DisplayName(collection);
+        Notify(enabled ? Awaf.Core.Loc.T($"已启用「{libraryName}」聚合分类。") : Awaf.Core.Loc.T($"已关闭「{libraryName}」聚合分类。"), NoticeKind.Info);
         if (string.Equals(ActiveLibraryId, collection.Id, StringComparison.OrdinalIgnoreCase))
         {
             if (!enabled)
@@ -113,7 +114,7 @@ public sealed partial class AwafStore
         var collection = FindLibrary(id);
         if (collection is null)
         {
-            error = "未知的聚合分类。";
+            error = Awaf.Core.Loc.T("未知的聚合分类。");
             Notify(error, NoticeKind.Warning);
             return false;
         }
@@ -125,19 +126,19 @@ public sealed partial class AwafStore
         }
         if (!Directory.Exists(normalized))
         {
-            error = $"文件夹不存在：{normalized}";
+            error = Awaf.Core.Loc.T($"文件夹不存在：{normalized}");
             Notify(error, NoticeKind.Error);
             return false;
         }
         if (collection.Directories.Any(d => string.Equals(d, normalized, StringComparison.OrdinalIgnoreCase)))
         {
-            error = "该文件夹已在来源列表中。";
+            error = Awaf.Core.Loc.T("该文件夹已在来源列表中。");
             Notify(error, NoticeKind.Warning);
             return false;
         }
         if (collection.Directories.Count >= LibraryCatalog.MaxSourcesPerLibrary)
         {
-            error = $"每个聚合分类最多添加 {LibraryCatalog.MaxSourcesPerLibrary} 个来源文件夹。";
+            error = Awaf.Core.Loc.T($"每个聚合分类最多添加 {LibraryCatalog.MaxSourcesPerLibrary} 个来源文件夹。");
             Notify(error, NoticeKind.Warning);
             return false;
         }
@@ -145,7 +146,7 @@ public sealed partial class AwafStore
         _libraryDrafts[collection.Id] = "";
         BumpLibraries();
         Persist();
-        Notify($"已为「{collection.Name}」添加来源文件夹。", NoticeKind.Success);
+        Notify(Awaf.Core.Loc.T($"已为「{collection.Name}」添加来源文件夹。"), NoticeKind.Success);
         if (string.Equals(ActiveLibraryId, collection.Id, StringComparison.OrdinalIgnoreCase)) _ = ReloadLibraryAsync();
         return true;
     }
@@ -161,7 +162,7 @@ public sealed partial class AwafStore
             string.Equals(d, path, StringComparison.OrdinalIgnoreCase));
         if (index < 0)
         {
-            Notify("来源列表中没有找到该文件夹。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("来源列表中没有找到该文件夹。"), NoticeKind.Warning);
             return false;
         }
         return RemoveLibraryDirectoryAt(id, index);
@@ -175,7 +176,7 @@ public sealed partial class AwafStore
         collection.Directories.RemoveAt(index);
         BumpLibraries();
         Persist();
-        Notify($"已从「{collection.Name}」移除来源文件夹：{PathUtil.GetDisplayName(removed)}", NoticeKind.Info);
+        Notify(Awaf.Core.Loc.T($"已从「{collection.Name}」移除来源文件夹：{PathUtil.GetDisplayName(removed)}"), NoticeKind.Info);
         if (string.Equals(ActiveLibraryId, collection.Id, StringComparison.OrdinalIgnoreCase)) _ = ReloadLibraryAsync();
         return true;
     }
@@ -190,7 +191,7 @@ public sealed partial class AwafStore
         _libraryDrafts[normalized] = "";
         BumpLibraries();
         Persist();
-        Notify($"已恢复「{_libraries[index].Name}」的默认聚合来源。", NoticeKind.Success);
+        Notify(Awaf.Core.Loc.T($"已恢复「{_libraries[index].Name}」的默认聚合来源。"), NoticeKind.Success);
         if (string.Equals(ActiveLibraryId, normalized, StringComparison.OrdinalIgnoreCase)) _ = ReloadLibraryAsync();
         return true;
     }
@@ -203,7 +204,7 @@ public sealed partial class AwafStore
         _libraryDrafts.Clear();
         BumpLibraries();
         Persist();
-        Notify("已恢复全部聚合分类的默认来源。", NoticeKind.Success);
+        Notify(Awaf.Core.Loc.T("已恢复全部聚合分类的默认来源。"), NoticeKind.Success);
         if (ActiveLibraryId is not null) _ = ReloadLibraryAsync();
     }
 
@@ -216,12 +217,12 @@ public sealed partial class AwafStore
         var collection = FindLibrary(normalized);
         if (collection is null)
         {
-            Notify("未知的聚合分类。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("未知的聚合分类。"), NoticeKind.Warning);
             return false;
         }
         if (!collection.Enabled)
         {
-            Notify($"聚合分类「{collection.Name}」已关闭，可在 设置 → 聚合目录 中重新启用。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T($"聚合分类「{Awaf.Core.LibraryCatalog.DisplayName(collection)}」已关闭，可在 设置 → 聚合目录 中重新启用。"), NoticeKind.Info);
             return false;
         }
         return await NavigateAsync(Locations.LibraryLocation(normalized)).ConfigureAwait(true);
@@ -236,8 +237,8 @@ public sealed partial class AwafStore
         {
             // A restored/history tab may point at a category that was disabled or removed since: fall back to Home.
             Notify(collection is null
-                ? "未知的聚合分类。"
-                : $"聚合分类「{collection.Name}」已关闭，可在 设置 → 聚合目录 中重新启用。", NoticeKind.Info);
+                ? Awaf.Core.Loc.T("未知的聚合分类。")
+                : Awaf.Core.Loc.T($"聚合分类「{collection.Name}」已关闭，可在 设置 → 聚合目录 中重新启用。"), NoticeKind.Info);
             var tab = ActiveTabModel;
             tab.History.Reset(Locations.Home);
             _navGeneration++;

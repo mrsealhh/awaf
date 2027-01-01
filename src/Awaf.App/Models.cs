@@ -27,7 +27,7 @@ public sealed record DialogState(
     DialogKind Kind,
     string Title,
     string Message = "",
-    string ConfirmLabel = "确定",
+    string ConfirmLabel = "",
     bool Danger = false,
     string InitialValue = "",
     string? Placeholder = null,
@@ -157,7 +157,7 @@ public sealed record OperationOutcome(
         new(true, false, summary, [], Completed, Total, BytesDone, BytesTotal);
     public static OperationOutcome Failure(string summary, IReadOnlyList<string>? errors = null, int Completed = 0, int Total = 0, long BytesDone = 0, long BytesTotal = 0) =>
         new(false, false, summary, errors ?? (summary.Length > 0 ? [summary] : []), Completed, Total, BytesDone, BytesTotal);
-    public static OperationOutcome Cancel(string summary = "已取消") => new(false, true, summary, []);
+    public static OperationOutcome Cancel(string? summary = null) => new(false, true, summary ?? Awaf.Core.Loc.T("已取消"), []);
 }
 
 public sealed class TaskState
@@ -212,8 +212,8 @@ public sealed class WorkspaceTab
     public string Location => History.Current;
     public bool IsHome => Locations.IsHome(Location);
     public bool IsRecycle => Locations.IsRecycle(Location);
-    public string Title => !string.IsNullOrWhiteSpace(CustomTitle) ? CustomTitle! : IsRecycle ? "回收站" : PathUtil.GetDisplayName(Location);
-    public string PathHint => IsHome ? "快速访问、最近位置与驱动器" : IsRecycle ? "回收站 · 可还原到原位置" : Location;
+    public string Title => !string.IsNullOrWhiteSpace(CustomTitle) ? CustomTitle! : IsRecycle ? Awaf.Core.Loc.T("回收站") : PathUtil.GetDisplayName(Location);
+    public string PathHint => IsHome ? Awaf.Core.Loc.T("快速访问、最近位置与驱动器") : IsRecycle ? Awaf.Core.Loc.T("回收站 · 可还原到原位置") : Location;
     public string IconKey => IsHome ? "home" : IsRecycle ? "trash" : ShellPlaces.IconKeyForPath(Location);
 }
 
@@ -230,7 +230,7 @@ public sealed record PaletteItem(
 public sealed record ClipboardState(IReadOnlyList<string> Paths, bool Cut)
 {
     public int Count => Paths.Count;
-    public string Label => Cut ? $"已剪切 {Count} 项" : $"已复制 {Count} 项";
+    public string Label => Cut ? Awaf.Core.Loc.T($"已剪切 {Count} 项") : Awaf.Core.Loc.T($"已复制 {Count} 项");
 }
 
 public sealed record HashState(string? Value, bool Computing, string? Error = null);

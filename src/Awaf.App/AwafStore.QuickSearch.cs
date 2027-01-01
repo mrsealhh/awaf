@@ -73,7 +73,7 @@ public sealed partial class AwafStore
     public State<int> QuickSearchSearchedRoots { get; } = new(0);
     public State<int> QuickSearchIndexedRoots { get; } = new(0);
     public State<int> QuickSearchTotalRoots { get; } = new(0);
-    public State<string> QuickSearchScopeLabel { get; } = new("固定磁盘");
+    public State<string> QuickSearchScopeLabel { get; } = new(Awaf.Core.Loc.T("固定磁盘"));
     public State<string?> QuickSearchError { get; } = new((string?)null);
     public Ref<Element> QuickSearchInputRef { get; } = new();
     public Ref<Element> QuickSearchGlobsInputRef { get; } = new();
@@ -117,16 +117,16 @@ public sealed partial class AwafStore
             var parts = new List<string>();
             bool fixedStrings = QuickSearchContentFixed.Peek();
             bool regex = QuickSearchContentRegex.Peek();
-            if (fixedStrings && regex) parts.Add("固定字符串（优先于正则）");
-            else if (fixedStrings) parts.Add("固定字符串");
-            else if (regex) parts.Add("正则");
-            if (QuickSearchContentCaseSensitive.Peek()) parts.Add("区分大小写");
+            if (fixedStrings && regex) parts.Add(Awaf.Core.Loc.T("固定字符串（优先于正则）"));
+            else if (fixedStrings) parts.Add(Awaf.Core.Loc.T("固定字符串"));
+            else if (regex) parts.Add(Awaf.Core.Loc.T("正则"));
+            if (QuickSearchContentCaseSensitive.Peek()) parts.Add(Awaf.Core.Loc.T("区分大小写"));
             int context = Math.Clamp(QuickSearchContentContextLines.Peek(), 0, MaxQuickSearchContentContextLines);
-            if (context > 0) parts.Add($"上下文 {context} 行");
+            if (context > 0) parts.Add(Awaf.Core.Loc.T($"上下文 {context} 行"));
             int globCount = QuickSearchContentGlobList.Count;
-            if (globCount > 0) parts.Add($"Glob {globCount} 条");
+            if (globCount > 0) parts.Add(Awaf.Core.Loc.T($"Glob {globCount} 条"));
             int maxHits = QuickSearchContentMaxHitsEffective;
-            if (maxHits > DefaultQuickSearchContentMaxHitsPerFile) parts.Add($"每文件 {maxHits} 条");
+            if (maxHits > DefaultQuickSearchContentMaxHitsPerFile) parts.Add(Awaf.Core.Loc.T($"每文件 {maxHits} 条"));
             return parts.Count == 0 ? "" : string.Join(" · ", parts);
         }
     }
@@ -269,20 +269,20 @@ public sealed partial class AwafStore
     {
         get
         {
-            if (QuickSearchMode.Peek() == QuickSearchModeValue.Content) return "直接扫描";
+            if (QuickSearchMode.Peek() == QuickSearchModeValue.Content) return Awaf.Core.Loc.T("直接扫描");
             bool loading = QuickSearchLoading.Peek();
             bool indexing = QuickSearchIndexing.Peek();
-            if (loading && indexing) return "更新中";
+            if (loading && indexing) return Awaf.Core.Loc.T("更新中");
             var statuses = QuickSearchRootStatuses.Peek();
             int indexed = 0;
             foreach (var status in statuses) if (status.Indexed) indexed++;
             if (loading)
             {
-                if (statuses.Count > 0 && indexed == statuses.Count) return "索引就绪";
-                return "更新中";
+                if (statuses.Count > 0 && indexed == statuses.Count) return Awaf.Core.Loc.T("索引就绪");
+                return Awaf.Core.Loc.T("更新中");
             }
-            if (statuses.Count == 0) return "索引就绪";
-            return indexed > 0 ? "索引就绪" : "直接扫描";
+            if (statuses.Count == 0) return Awaf.Core.Loc.T("索引就绪");
+            return indexed > 0 ? Awaf.Core.Loc.T("索引就绪") : Awaf.Core.Loc.T("直接扫描");
         }
     }
 
@@ -295,15 +295,15 @@ public sealed partial class AwafStore
             if (QuickSearchMode.Peek() == QuickSearchModeValue.Content)
             {
                 int scanned = QuickSearchContentScannedFiles.Peek();
-                return scanned > 0 ? $"{state} · 已扫描 {scanned} 个文件" : state;
+                return scanned > 0 ? Awaf.Core.Loc.T($"{state} · 已扫描 {scanned} 个文件") : state;
             }
             var statuses = QuickSearchRootStatuses.Peek();
             int indexed = 0;
             foreach (var status in statuses) if (status.Indexed) indexed++;
             int entries = QuickSearchProgressEntries.Peek();
             var sb = new StringBuilder(state);
-            if (statuses.Count > 0) sb.Append(" · 索引根 ").Append(indexed).Append('/').Append(statuses.Count);
-            if (entries > 0) sb.Append(" · ").Append(entries).Append(" 个条目");
+            if (statuses.Count > 0) sb.Append(Awaf.Core.Loc.T(" · 索引根 ")).Append(indexed).Append('/').Append(statuses.Count);
+            if (entries > 0) sb.Append(" · ").Append(entries).Append(Awaf.Core.Loc.T(" 个条目"));
             return sb.ToString();
         }
     }
@@ -317,7 +317,7 @@ public sealed partial class AwafStore
         get
         {
             if (QuickSearchMode.Peek() == QuickSearchModeValue.Content)
-                return "内容搜索：直接扫描（不读取文件名索引）";
+                return Awaf.Core.Loc.T("内容搜索：直接扫描（不读取文件名索引）");
             return IndexDiagnosticsFormatter.FormatQuickSearchSummary(
                 QuickSearchRootStatuses.Peek(),
                 CurrentIndexDiagnostics.Roots,
@@ -373,7 +373,7 @@ public sealed partial class AwafStore
         var configured = QuickSearchRoots.Peek();
         if (configured is not null)
         {
-            scopeLabel = "自定义范围";
+            scopeLabel = Awaf.Core.Loc.T("自定义范围");
             var list = new List<string>();
             foreach (string raw in configured)
             {
@@ -388,7 +388,7 @@ public sealed partial class AwafStore
             return list;
         }
 
-        scopeLabel = "固定磁盘";
+        scopeLabel = Awaf.Core.Loc.T("固定磁盘");
         var drives = new List<string>();
         try
         {
@@ -423,7 +423,7 @@ public sealed partial class AwafStore
         QuickSearchTotalRoots.Value = roots.Count;
     }
 
-    public string QuickSearchScopeText => $"{QuickSearchScopeLabel.Peek()} · {QuickSearchTotalRoots.Peek()} 个根目录";
+    public string QuickSearchScopeText => Awaf.Core.Loc.T($"{QuickSearchScopeLabel.Peek()} · {QuickSearchTotalRoots.Peek()} 个根目录");
 
     /// <summary>Human readable status line shown in the quick search overlay.</summary>
     public string QuickSearchStatusText
@@ -438,8 +438,8 @@ public sealed partial class AwafStore
                 string optionsSummary = QuickSearchContentOptionsSummary;
                 if (query.Length == 0)
                 {
-                    string suffix = optionsSummary.Length == 0 ? "" : $" · 当前选项：{optionsSummary}";
-                    return $"范围：{scope}（{total} 个根目录）· 内容模式：输入文件内容关键字，可用 type: / ext: / size: / modified: 附加筛选{suffix}";
+                    string suffix = optionsSummary.Length == 0 ? "" : Awaf.Core.Loc.T($" · 当前选项：{optionsSummary}");
+                    return Awaf.Core.Loc.T($"范围：{scope}（{total} 个根目录）· 内容模式：输入文件内容关键字，可用 type: / ext: / size: / modified: 附加筛选{suffix}");
                 }
                 if (QuickSearchLoading.Peek())
                 {
@@ -447,28 +447,28 @@ public sealed partial class AwafStore
                     string folder = QuickSearchProgressFolder.Peek();
                     string tail = string.IsNullOrEmpty(folder) ? "" : " · " + folder;
                     string suffix = optionsSummary.Length == 0 ? "" : " · " + optionsSummary;
-                    return $"范围：{scope} · 正在搜索文件内容（已扫描 {scanned} 个文件）{tail}{suffix}";
+                    return Awaf.Core.Loc.T($"范围：{scope} · 正在搜索文件内容（已扫描 {scanned} 个文件）{tail}{suffix}");
                 }
                 if (QuickSearchError.Peek() is { } contentError)
-                    return $"范围：{scope}（{total} 个根目录）· {contentError}";
+                    return Awaf.Core.Loc.T($"范围：{scope}（{total} 个根目录）· {contentError}");
                 var contentResults = QuickSearchContentResults.Peek();
                 var contentStatuses = QuickSearchRootStatuses.Peek();
                 int contentErrorCount = 0;
                 foreach (var status in contentStatuses) if (status.Error is not null) contentErrorCount++;
                 var csb = new StringBuilder(128);
-                csb.Append("范围：").Append(scope).Append('（').Append(total).Append(" 个根目录）· ");
-                csb.Append(contentResults.Count == 0 ? "没有找到匹配项" : $"找到 {contentResults.Count} 项内容匹配");
-                csb.Append(" · 已扫描 ").Append(QuickSearchContentScannedFiles.Peek()).Append(" 个文件");
-                csb.Append(" · 用时 ").Append(QuickSearchElapsedMs.Peek().ToString("0.#", CultureInfo.InvariantCulture)).Append(" ms");
-                if (QuickSearchTruncated.Peek()) csb.Append(" · 已截断（最多 ").Append(Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit)).Append(" 项）");
-                if (optionsSummary.Length > 0) csb.Append(" · 选项：").Append(optionsSummary);
+                csb.Append(Awaf.Core.Loc.T("范围：")).Append(scope).Append('（').Append(total).Append(Awaf.Core.Loc.T(" 个根目录）· "));
+                csb.Append(contentResults.Count == 0 ? Awaf.Core.Loc.T("没有找到匹配项") : Awaf.Core.Loc.T($"找到 {contentResults.Count} 项内容匹配"));
+                csb.Append(Awaf.Core.Loc.T(" · 已扫描 ")).Append(QuickSearchContentScannedFiles.Peek()).Append(Awaf.Core.Loc.T(" 个文件"));
+                csb.Append(Awaf.Core.Loc.T(" · 用时 ")).Append(QuickSearchElapsedMs.Peek().ToString("0.#", CultureInfo.InvariantCulture)).Append(" ms");
+                if (QuickSearchTruncated.Peek()) csb.Append(Awaf.Core.Loc.T(" · 已截断（最多 ")).Append(Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit)).Append(Awaf.Core.Loc.T(" 项）"));
+                if (optionsSummary.Length > 0) csb.Append(Awaf.Core.Loc.T(" · 选项：")).Append(optionsSummary);
                 string engine = QuickSearchContentEngine.Peek();
-                if (engine.Length > 0) csb.Append(" · 引擎 ").Append(engine);
-                if (contentErrorCount > 0) csb.Append(" · ").Append(contentErrorCount).Append(" 个根目录不可用");
+                if (engine.Length > 0) csb.Append(Awaf.Core.Loc.T(" · 引擎 ")).Append(engine);
+                if (contentErrorCount > 0) csb.Append(" · ").Append(contentErrorCount).Append(Awaf.Core.Loc.T(" 个根目录不可用"));
                 return csb.ToString();
             }
             if (query.Length == 0)
-                return $"范围：{scope}（{total} 个根目录）· 输入文件名，或 type: / ext: / size: / modified: 智能筛选";
+                return Awaf.Core.Loc.T($"范围：{scope}（{total} 个根目录）· 输入文件名，或 type: / ext: / size: / modified: 智能筛选");
 
             if (QuickSearchLoading.Peek())
             {
@@ -479,15 +479,15 @@ public sealed partial class AwafStore
                     int entries = QuickSearchProgressEntries.Peek();
                     string folder = QuickSearchProgressFolder.Peek();
                     string tail = string.IsNullOrEmpty(folder) ? "" : " · " + folder;
-                    return $"范围：{scope} · 正在建立索引：{activeRoot}（{dirs} 个文件夹 / {entries} 个条目）{tail}";
+                    return Awaf.Core.Loc.T($"范围：{scope} · 正在建立索引：{activeRoot}（{dirs} 个文件夹 / {entries} 个条目）{tail}");
                 }
                 if (activeRoot.Length > 0)
-                    return $"范围：{scope} · 正在搜索：{activeRoot}（{Math.Min(total, QuickSearchSearchedRoots.Peek() + 1)}/{Math.Max(1, total)}）";
-                return $"范围：{scope} · 正在搜索 {total} 个根目录…";
+                    return Awaf.Core.Loc.T($"范围：{scope} · 正在搜索：{activeRoot}（{Math.Min(total, QuickSearchSearchedRoots.Peek() + 1)}/{Math.Max(1, total)}）");
+                return Awaf.Core.Loc.T($"范围：{scope} · 正在搜索 {total} 个根目录…");
             }
 
             if (QuickSearchError.Peek() is { } error)
-                return $"范围：{scope}（{total} 个根目录）· {error}";
+                return Awaf.Core.Loc.T($"范围：{scope}（{total} 个根目录）· {error}");
 
             var results = QuickSearchResults.Peek();
             var statuses = QuickSearchRootStatuses.Peek();
@@ -498,17 +498,17 @@ public sealed partial class AwafStore
             int scannedRoots = Math.Max(0, QuickSearchSearchedRoots.Peek() - QuickSearchIndexedRoots.Peek());
 
             var sb = new StringBuilder(128);
-            sb.Append("范围：").Append(scope).Append('（').Append(total).Append(" 个根目录）· ");
-            sb.Append(results.Count == 0 ? "没有找到匹配项" : $"找到 {results.Count} 项");
+            sb.Append(Awaf.Core.Loc.T("范围：")).Append(scope).Append('（').Append(total).Append(Awaf.Core.Loc.T(" 个根目录）· "));
+            sb.Append(results.Count == 0 ? Awaf.Core.Loc.T("没有找到匹配项") : Awaf.Core.Loc.T($"找到 {results.Count} 项"));
             if (results.Count > 0)
             {
-                sb.Append(" · 索引命中 ").Append(indexedHits).Append(" 项");
-                if (scannedRoots > 0) sb.Append(" · 直接扫描 ").Append(scannedRoots).Append(" 个根目录");
+                sb.Append(Awaf.Core.Loc.T(" · 索引命中 ")).Append(indexedHits).Append(Awaf.Core.Loc.T(" 项"));
+                if (scannedRoots > 0) sb.Append(Awaf.Core.Loc.T(" · 直接扫描 ")).Append(scannedRoots).Append(Awaf.Core.Loc.T(" 个根目录"));
             }
-            sb.Append(" · 用时 ").Append(QuickSearchElapsedMs.Peek().ToString("0.#", CultureInfo.InvariantCulture)).Append(" ms");
-            if (QuickSearchTruncated.Peek()) sb.Append(" · 已截断（最多 ").Append(Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit)).Append(" 项）");
-            if (statuses.Count > 0) sb.Append(" · 索引根 ").Append(QuickSearchIndexedRoots.Peek()).Append('/').Append(statuses.Count);
-            if (errorCount > 0) sb.Append(" · ").Append(errorCount).Append(" 个根目录不可用");
+            sb.Append(Awaf.Core.Loc.T(" · 用时 ")).Append(QuickSearchElapsedMs.Peek().ToString("0.#", CultureInfo.InvariantCulture)).Append(" ms");
+            if (QuickSearchTruncated.Peek()) sb.Append(Awaf.Core.Loc.T(" · 已截断（最多 ")).Append(Math.Clamp(QuickSearchResultLimit, 1, MaxQuickSearchLimit)).Append(Awaf.Core.Loc.T(" 项）"));
+            if (statuses.Count > 0) sb.Append(Awaf.Core.Loc.T(" · 索引根 ")).Append(QuickSearchIndexedRoots.Peek()).Append('/').Append(statuses.Count);
+            if (errorCount > 0) sb.Append(" · ").Append(errorCount).Append(Awaf.Core.Loc.T(" 个根目录不可用"));
             return sb.ToString();
         }
     }
@@ -1007,7 +1007,7 @@ public sealed partial class AwafStore
         if (roots.Count == 0)
         {
             QuickSearchLoading.Value = false;
-            ApplyQuickSearchFailure("没有可搜索的位置。", generation);
+            ApplyQuickSearchFailure(Awaf.Core.Loc.T("没有可搜索的位置。"), generation);
             return;
         }
 
@@ -1201,7 +1201,7 @@ public sealed partial class AwafStore
         QuickSearchIndexedRoots.Value = indexedRoots;
         bool anySucceeded = false;
         foreach (var status in statuses) if (status.Error is null) { anySucceeded = true; break; }
-        QuickSearchError.Value = statuses.Count > 0 && !anySucceeded ? "所有搜索位置均不可用。" : null;
+        QuickSearchError.Value = statuses.Count > 0 && !anySucceeded ? Awaf.Core.Loc.T("所有搜索位置均不可用。") : null;
         QuickSearchVersion.Value++;
     }
 
@@ -1219,7 +1219,7 @@ public sealed partial class AwafStore
         if (roots.Count == 0)
         {
             QuickSearchLoading.Value = false;
-            ApplyQuickSearchFailure("没有可搜索的位置。", generation);
+            ApplyQuickSearchFailure(Awaf.Core.Loc.T("没有可搜索的位置。"), generation);
             return;
         }
 
@@ -1518,7 +1518,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Notify("无法打开所选项目：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法打开所选项目：") + ex.Message, NoticeKind.Error);
             return false;
         }
     }

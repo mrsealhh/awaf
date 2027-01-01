@@ -158,7 +158,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         if (_options.StartInfoFactory is not null) return _options.StartInfoFactory();
         string path = !string.IsNullOrWhiteSpace(_options.WorkerPath)
             ? _options.WorkerPath!
-            : Environment.ProcessPath ?? throw new FileIndexWorkerUnavailableException("无法确定当前可执行文件路径。");
+            : Environment.ProcessPath ?? throw new FileIndexWorkerUnavailableException(Awaf.Core.Loc.T("无法确定当前可执行文件路径。"));
         var startInfo = new ProcessStartInfo
         {
             FileName = path,
@@ -214,7 +214,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 id => IndexWorkerProtocol.SerializeSearch(id, root, query, includeHidden, maxResults),
                 _options.SearchTimeout,
                 ct).ConfigureAwait(false);
-            IndexWorkerSearchResult result = response.Search ?? throw new FileIndexWorkerException("工作进程未返回搜索结果。", "bad_response");
+            IndexWorkerSearchResult result = response.Search ?? throw new FileIndexWorkerException(Awaf.Core.Loc.T("工作进程未返回搜索结果。"), "bad_response");
             if (progress is not null && !(result.Index.Refreshing))
                 UnregisterProgress(progressKey, progress);
             return result;
@@ -244,7 +244,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 id => IndexWorkerProtocol.SerializeStatus(id),
                 _options.RequestTimeout,
                 ct).ConfigureAwait(false);
-            return response.Status ?? throw new FileIndexWorkerException("工作进程未返回状态。", "bad_response");
+            return response.Status ?? throw new FileIndexWorkerException(Awaf.Core.Loc.T("工作进程未返回状态。"), "bad_response");
         }
         catch (Exception ex) when (ShouldFallback(ex, ct))
         {
@@ -320,7 +320,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 id => IndexWorkerProtocol.SerializeTrim(id),
                 _options.RequestTimeout,
                 ct).ConfigureAwait(false);
-            return response.Trim ?? throw new FileIndexWorkerException("工作进程未返回内存回收结果。", "bad_response");
+            return response.Trim ?? throw new FileIndexWorkerException(Awaf.Core.Loc.T("工作进程未返回内存回收结果。"), "bad_response");
         }
         catch (Exception ex) when (ShouldFallback(ex, ct))
         {
@@ -367,7 +367,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 DisposeIdleTimerLocked();
                 Volatile.Write(ref _suspendPending, 0);
             }
-            EndSession(session, kill: true, "索引工作进程已因内存回收到终止。");
+            EndSession(session, kill: true, Awaf.Core.Loc.T("索引工作进程已因内存回收到终止。"));
             Interlocked.Increment(ref _suspendedCount);
             return true;
         }
@@ -415,7 +415,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
             _session = null;
             DisposeIdleTimerLocked();
         }
-        if (session is not null) EndSession(session, kill: true, "已切换到进程内索引回退。");
+        if (session is not null) EndSession(session, kill: true, Awaf.Core.Loc.T("已切换到进程内索引回退。"));
     }
 
     async Task<IndexWorkerSearchResult> SearchInProcessAsync(
@@ -537,12 +537,12 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
-                    EndSession(session, kill: true, "请求已取消。");
+                    EndSession(session, kill: true, Awaf.Core.Loc.T("请求已取消。"));
                     throw;
                 }
                 catch (TimeoutException)
                 {
-                    EndSession(session, kill: true, "工作进程响应超时。");
+                    EndSession(session, kill: true, Awaf.Core.Loc.T("工作进程响应超时。"));
                     attempt++;
                     if (attempt > _options.MaxRestartAttempts) throw;
                     if (_options.RestartDelay > TimeSpan.Zero)
@@ -550,7 +550,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 }
                 catch (FileIndexWorkerUnavailableException)
                 {
-                    EndSession(session, kill: true, "索引工作进程已退出。");
+                    EndSession(session, kill: true, Awaf.Core.Loc.T("索引工作进程已退出。"));
                     attempt++;
                     if (attempt > _options.MaxRestartAttempts) throw;
                     if (_options.RestartDelay > TimeSpan.Zero)
@@ -585,7 +585,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                 try { exited = current.IsExited; }
                 catch { exited = true; }
                 if (!exited) return current;
-                EndSession(current, kill: false, "索引工作进程已退出。");
+                EndSession(current, kill: false, Awaf.Core.Loc.T("索引工作进程已退出。"));
             }
 
             Exception? lastError = null;
@@ -606,7 +606,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                         await Task.Delay(_options.RestartDelay, ct).ConfigureAwait(false);
                 }
             }
-            throw new FileIndexWorkerUnavailableException("无法启动索引工作进程：" + (lastError?.Message ?? "未知错误"), lastError);
+            throw new FileIndexWorkerUnavailableException(Awaf.Core.Loc.T("无法启动索引工作进程：") + (lastError?.Message ?? Awaf.Core.Loc.T("未知错误")), lastError);
         }
         finally
         {
@@ -644,7 +644,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         }
         ProcessStartInfo startInfo = BuildStartInfo();
         Process? process = Process.Start(startInfo);
-        if (process is null) throw new FileIndexWorkerUnavailableException("无法启动索引工作进程。");
+        if (process is null) throw new FileIndexWorkerUnavailableException(Awaf.Core.Loc.T("无法启动索引工作进程。"));
         try
         {
             try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
@@ -684,12 +684,12 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         timeoutCts.CancelAfter(timeout);
         try
         {
-            if (session.IsExited) throw new FileIndexWorkerUnavailableException("索引工作进程已退出。");
+            if (session.IsExited) throw new FileIndexWorkerUnavailableException(Awaf.Core.Loc.T("索引工作进程已退出。"));
             string json = buildRequest(id);
             await _writeGate.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
             try
             {
-                if (session.IsExited) throw new FileIndexWorkerUnavailableException("索引工作进程已退出。");
+                if (session.IsExited) throw new FileIndexWorkerUnavailableException(Awaf.Core.Loc.T("索引工作进程已退出。"));
                 await session.Input.WriteLineAsync(json.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
                 await session.Input.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
             }
@@ -707,12 +707,12 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         catch (OperationCanceledException)
         {
             _pending.TryRemove(id, out _);
-            throw new TimeoutException("索引工作进程响应超时。");
+            throw new TimeoutException(Awaf.Core.Loc.T("索引工作进程响应超时。"));
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
             _pending.TryRemove(id, out _);
-            throw new FileIndexWorkerUnavailableException("无法与索引工作进程通信：" + ex.Message, ex);
+            throw new FileIndexWorkerUnavailableException(Awaf.Core.Loc.T("无法与索引工作进程通信：") + ex.Message, ex);
         }
         catch
         {
@@ -748,7 +748,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         }
         finally
         {
-            EndSession(session, kill: true, "索引工作进程已退出。");
+            EndSession(session, kill: true, Awaf.Core.Loc.T("索引工作进程已退出。"));
         }
     }
 
@@ -796,7 +796,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         if (!_pending.TryRemove(incoming.Id.Value, out PendingRequest? pending)) return;
         if (!ReferenceEquals(pending.Session, session)) return;
         if (incoming.Ok) pending.Completion.TrySetResult(incoming);
-        else pending.Completion.TrySetException(new FileIndexWorkerException(incoming.Error ?? "索引工作进程返回错误。", incoming.Code));
+        else pending.Completion.TrySetException(new FileIndexWorkerException(incoming.Error ?? Awaf.Core.Loc.T("索引工作进程返回错误。"), incoming.Code));
     }
 
     // ---- Idle shutdown / timer lifecycle ---------------------------------------------------------------
@@ -868,7 +868,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
                     DisposeIdleTimerLocked();
                     Interlocked.Increment(ref _suspendedCount);
                 }
-                EndSession(session, kill: true, "索引工作进程空闲超时已回收。");
+                EndSession(session, kill: true, Awaf.Core.Loc.T("索引工作进程空闲超时已回收。"));
             }
             finally
             {
@@ -1025,7 +1025,7 @@ public sealed class FileIndexWorkerClient : IAsyncDisposable, IDisposable
         if (session is not null)
         {
             // Kill outside the lock; EndSession fails pending waiters and waits briefly for exit.
-            await Task.Run(() => EndSession(session, kill: true, "索引工作进程客户端已释放。")).ConfigureAwait(false);
+            await Task.Run(() => EndSession(session, kill: true, Awaf.Core.Loc.T("索引工作进程客户端已释放。"))).ConfigureAwait(false);
         }
         IndexWorkerEngine? engine;
         lock (_engineGate)

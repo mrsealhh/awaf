@@ -154,10 +154,10 @@ public sealed class ContentSearchOptions
 /// </summary>
 public static class ContentSearchService
 {
-    public const string EmptyQueryError = "请输入要搜索的文件内容关键字。";
-    public const string NoContentTermsError = "内容搜索需要至少一个内容关键字；type:/ext:/size:/modified: 只能作为附加筛选条件。";
-    public const string AllRootsUnavailableError = "所有搜索位置均不可用。";
-    public const string NoRootsError = "没有可搜索的位置。";
+    public static string EmptyQueryError => Awaf.Core.Loc.T("请输入要搜索的文件内容关键字。");
+    public static string NoContentTermsError => Awaf.Core.Loc.T("内容搜索需要至少一个内容关键字；type:/ext:/size:/modified: 只能作为附加筛选条件。");
+    public static string AllRootsUnavailableError => Awaf.Core.Loc.T("所有搜索位置均不可用。");
+    public static string NoRootsError => Awaf.Core.Loc.T("没有可搜索的位置。");
 
     static readonly UTF8Encoding s_utf8Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     static readonly UTF8Encoding s_utf8Replacement = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
@@ -216,7 +216,7 @@ public static class ContentSearchService
             }
             catch (ArgumentException ex)
             {
-                return Failed(rawQuery, [], [], maxResults, sw.Elapsed, "正则表达式无效：" + ex.Message);
+                return Failed(rawQuery, [], [], maxResults, sw.Elapsed, Awaf.Core.Loc.T("正则表达式无效：") + ex.Message);
             }
             terms = [rawQuery];
         }
@@ -272,7 +272,7 @@ public static class ContentSearchService
                 if (warnings.Contains(message, StringComparer.Ordinal)) return;
                 if (warnings.Count >= maxWarnings)
                 {
-                    const string more = "还有更多警告未显示。";
+                    string more = Awaf.Core.Loc.T("还有更多警告未显示。");
                     if (!warnings.Contains(more, StringComparer.Ordinal)) warnings.Add(more);
                     return;
                 }
@@ -286,7 +286,7 @@ public static class ContentSearchService
             string raw = rawRoot ?? "";
             if (string.IsNullOrWhiteSpace(raw))
             {
-                rootWorks.Add(new RootWork(raw) { Error = "搜索根目录路径为空。" });
+                rootWorks.Add(new RootWork(raw) { Error = Awaf.Core.Loc.T("搜索根目录路径为空。") });
                 continue;
             }
 
@@ -294,7 +294,7 @@ public static class ContentSearchService
             try { fullRoot = PathUtil.NormalizeOrThrow(raw); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                rootWorks.Add(new RootWork(raw) { Error = "路径格式无效：" + ex.Message });
+                rootWorks.Add(new RootWork(raw) { Error = Awaf.Core.Loc.T("路径格式无效：") + ex.Message });
                 continue;
             }
 
@@ -302,7 +302,7 @@ public static class ContentSearchService
             rootWorks.Add(rootWork);
             if (!Directory.Exists(fullRoot))
             {
-                rootWork.Error = "搜索位置不存在或已被移动。";
+                rootWork.Error = Awaf.Core.Loc.T("搜索位置不存在或已被移动。");
                 continue;
             }
 
@@ -317,7 +317,7 @@ public static class ContentSearchService
                     if (!entryCapWarned)
                     {
                         entryCapWarned = true;
-                        AddWarning($"已达到扫描条目上限（{maxEntries}），其余文件未扫描。");
+                        AddWarning(Awaf.Core.Loc.T($"已达到扫描条目上限（{maxEntries}），其余文件未扫描。"));
                     }
                     break;
                 }
@@ -337,7 +337,7 @@ public static class ContentSearchService
                             if (!entryCapWarned)
                             {
                                 entryCapWarned = true;
-                                AddWarning($"已达到扫描条目上限（{maxEntries}），其余文件未扫描。");
+                                AddWarning(Awaf.Core.Loc.T($"已达到扫描条目上限（{maxEntries}），其余文件未扫描。"));
                             }
                             hitEntryCap = true;
                             break;
@@ -354,7 +354,7 @@ public static class ContentSearchService
                                 if (!depthCapWarned)
                                 {
                                     depthCapWarned = true;
-                                    AddWarning($"已达到目录深度上限（{maxDepth} 层），更深的子文件夹未扫描。");
+                                    AddWarning(Awaf.Core.Loc.T($"已达到目录深度上限（{maxDepth} 层），更深的子文件夹未扫描。"));
                                 }
                                 continue;
                             }
@@ -384,7 +384,7 @@ public static class ContentSearchService
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
                 {
-                    string message = "无法访问文件夹：" + dir + "（" + DirectoryLister.FriendlyError(ex) + "）";
+                    string message = Awaf.Core.Loc.T("无法访问文件夹：") + dir + "（" + DirectoryLister.FriendlyError(ex) + "）";
                     AddWarning(message);
                 }
                 if (hitEntryCap) break;
@@ -394,7 +394,7 @@ public static class ContentSearchService
         if (skippedLargeFiles > 0 && !largeWarned)
         {
             largeWarned = true;
-            AddWarning($"已跳过 {skippedLargeFiles} 个超过大小上限（{maxFileBytes} 字节）的文件。");
+            AddWarning(Awaf.Core.Loc.T($"已跳过 {skippedLargeFiles} 个超过大小上限（{maxFileBytes} 字节）的文件。"));
         }
 
         var hits = new List<ContentSearchHit>();
@@ -453,7 +453,7 @@ public static class ContentSearchService
                             warn = !totalCapWarned;
                             totalCapWarned = true;
                         }
-                        if (warn) AddWarning($"已达到扫描字节上限（{maxTotalBytes} 字节），其余文件未扫描。");
+                        if (warn) AddWarning(Awaf.Core.Loc.T($"已达到扫描字节上限（{maxTotalBytes} 字节），其余文件未扫描。"));
                         internalCts.Cancel();
                         return;
                     }
@@ -480,7 +480,7 @@ public static class ContentSearchService
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
                     {
-                        AddWarning("无法读取文件：" + entry.Path + "（" + ex.Message + "）");
+                        AddWarning(Awaf.Core.Loc.T("无法读取文件：") + entry.Path + "（" + ex.Message + "）");
                         return;
                     }
                     if (read <= 0) return;
@@ -528,7 +528,7 @@ public static class ContentSearchService
                     }
                     if (hitWarn)
                     {
-                        AddWarning($"已达到结果数量上限（{maxResults}），其余文件未扫描。");
+                        AddWarning(Awaf.Core.Loc.T($"已达到结果数量上限（{maxResults}），其余文件未扫描。"));
                         internalCts.Cancel();
                         return;
                     }

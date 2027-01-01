@@ -70,12 +70,12 @@ public sealed partial class AwafStore
         string archivePath = chain.OuterArchivePath ?? "";
         if (!PathUtil.TryNormalize(archivePath, null, out string full, out string error))
         {
-            Notify("压缩包路径无效：" + error, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("压缩包路径无效：") + error, NoticeKind.Error);
             return Task.FromResult(false);
         }
         if (!File.Exists(full))
         {
-            Notify($"找不到压缩包“{Path.GetFileName(full)}”。", NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(full)}”。"), NoticeKind.Error);
             return Task.FromResult(false);
         }
         var normalized = new ArchiveLocationChain(full, chain.NestedArchivePaths, ArchiveBrowserService.NormalizeInnerPath(chain.InnerDirectory));
@@ -146,7 +146,7 @@ public sealed partial class AwafStore
         catch (Exception ex)
         {
             if (generation != _navGeneration || _disposed) return false;
-            result = ArchiveBrowserService.Failure(canonicalChain, "无法读取归档：" + ex.Message);
+            result = ArchiveBrowserService.Failure(canonicalChain, Awaf.Core.Loc.T("无法读取归档：") + ex.Message);
         }
         if (generation != _navGeneration || _disposed) return false;
         if (!string.Equals(ActiveTabModel.Location, result.Location, StringComparison.OrdinalIgnoreCase)) return false;
@@ -237,7 +237,7 @@ public sealed partial class AwafStore
             ? ArchiveBrowserService.ArchiveNameFor(chain.OuterArchivePath)
             : inner[(inner.LastIndexOf('/') + 1)..];
         return new PreviewData(path, name, PreviewKind.Folder, FileKind.Folder, 0, DateTime.MinValue, DateTime.MinValue,
-            ChildCount: count, Message: "归档内文件夹 · 双击进入浏览");
+            ChildCount: count, Message: Awaf.Core.Loc.T("归档内文件夹 · 双击进入浏览"));
     }
 
     async Task<PreviewData> ResolvePreviewDataAsync(string path, FileEntry? knownEntry, CancellationToken ct)
@@ -261,7 +261,7 @@ public sealed partial class AwafStore
         {
             return new PreviewData(virtualPath, name, PreviewKind.Error, FileClassifier.Classify(name, false),
                 knownSize < 0 ? 0 : knownSize, DateTime.MinValue, DateTime.MinValue,
-                Message: "未指定要预览的归档条目。");
+                Message: Awaf.Core.Loc.T("未指定要预览的归档条目。"));
         }
         string archivePath = chain.OuterArchivePath;
         if (chain.NestedArchivePaths.Count > 0)
@@ -271,7 +271,7 @@ public sealed partial class AwafStore
             {
                 return new PreviewData(virtualPath, name, PreviewKind.Error, FileClassifier.Classify(name, false),
                     knownSize < 0 ? 0 : knownSize, DateTime.MinValue, DateTime.MinValue,
-                    Message: nested.Error ?? "无法打开嵌套归档。");
+                    Message: nested.Error ?? Awaf.Core.Loc.T("无法打开嵌套归档。"));
             }
             archivePath = nested.ArchivePath;
         }
@@ -280,7 +280,7 @@ public sealed partial class AwafStore
         {
             return new PreviewData(virtualPath, name, PreviewKind.Error, FileClassifier.Classify(name, false),
                 knownSize < 0 ? 0 : knownSize, DateTime.MinValue, DateTime.MinValue,
-                Message: cached.Error ?? "无法预览归档条目。");
+                Message: cached.Error ?? Awaf.Core.Loc.T("无法预览归档条目。"));
         }
         PreviewData data;
         try
@@ -292,7 +292,7 @@ public sealed partial class AwafStore
         {
             return new PreviewData(virtualPath, name, PreviewKind.Error, FileClassifier.Classify(name, false),
                 knownSize < 0 ? 0 : knownSize, DateTime.MinValue, DateTime.MinValue,
-                Message: "无法预览：" + ex.Message);
+                Message: Awaf.Core.Loc.T("无法预览：") + ex.Message);
         }
         return data with
         {
@@ -318,7 +318,7 @@ public sealed partial class AwafStore
                 () => _nestedCache.Resolve(archivePath, chain.NestedArchivePaths, ct), ct).ConfigureAwait(true);
             if (!nested.Succeeded)
             {
-                Notify(nested.Error ?? "无法打开嵌套归档。", NoticeKind.Error);
+                Notify(nested.Error ?? Awaf.Core.Loc.T("无法打开嵌套归档。"), NoticeKind.Error);
                 return null;
             }
             archivePath = nested.ArchivePath;
@@ -328,7 +328,7 @@ public sealed partial class AwafStore
             () => _archiveCache.GetOrExtract(archivePath, entryInner, ArchiveBrowserCache.OpenMaxEntryBytes, ct), ct).ConfigureAwait(true);
         if (!result.Succeeded || result.FilePath is null)
         {
-            Notify(result.Error ?? "无法打开归档条目。", NoticeKind.Error);
+            Notify(result.Error ?? Awaf.Core.Loc.T("无法打开归档条目。"), NoticeKind.Error);
             return null;
         }
         return result.FilePath;
@@ -344,7 +344,7 @@ public sealed partial class AwafStore
         catch (OperationCanceledException) { return; }
         catch (Exception ex)
         {
-            Notify("无法打开此条目：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法打开此条目：") + ex.Message, NoticeKind.Error);
             return;
         }
         if (tempPath is null) return;
@@ -359,7 +359,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            Notify("无法打开此文件：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法打开此文件：") + ex.Message, NoticeKind.Error);
         }
     }
 
@@ -400,23 +400,23 @@ public sealed partial class AwafStore
     public async Task<ArchiveExtractResult> ExtractBrowsedArchiveToSubfolderAsync()
     {
         if (!Locations.TryParseArchiveChain(ActiveTabModel.Location, out ArchiveLocationChain chain))
-            return FailureResult("", "当前不在归档视图中。");
+            return FailureResult("", Awaf.Core.Loc.T("当前不在归档视图中。"));
         string archivePath = chain.OuterArchivePath;
         if (chain.IsNested)
         {
-            const string nestedBlocked = "嵌套归档不支持整包解压";
+            string nestedBlocked = Awaf.Core.Loc.T("嵌套归档不支持整包解压");
             Notify(nestedBlocked, NoticeKind.Info);
             return FailureResult(archivePath, nestedBlocked);
         }
         if (ArchiveService.IsSystemArchiveName(archivePath))
         {
-            const string systemBlocked = "7Z/RAR 归档仅支持只读浏览，暂不支持整包解压；可打开压缩包后提取单个条目。";
+            string systemBlocked = Awaf.Core.Loc.T("7Z/RAR 归档仅支持只读浏览，暂不支持整包解压；可打开压缩包后提取单个条目。");
             Notify(systemBlocked, NoticeKind.Info);
             return FailureResult(archivePath, systemBlocked);
         }
         if (!File.Exists(archivePath))
         {
-            string message = $"找不到压缩包“{Path.GetFileName(archivePath)}”。";
+            string message = Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(archivePath)}”。");
             Notify(message, NoticeKind.Error);
             return FailureResult(archivePath, message);
         }
@@ -427,7 +427,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            string message = "无法读取压缩包：" + ex.Message;
+            string message = Awaf.Core.Loc.T("无法读取压缩包：") + ex.Message;
             Notify(message, NoticeKind.Error);
             return FailureResult(archivePath, message);
         }

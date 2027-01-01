@@ -156,7 +156,7 @@ public sealed partial class AwafStore
             catch (Exception ex)
             {
                 AppPaths.Log("agent-activity", ex);
-                _agentActivitySnapshot = AgentActivityService.BuildEmpty(period, nowUtc, ledgerPath, "读取 AI 活动记录失败：" + ex.Message);
+                _agentActivitySnapshot = AgentActivityService.BuildEmpty(period, nowUtc, ledgerPath, Awaf.Core.Loc.T("读取 AI 活动记录失败：") + ex.Message);
             }
             AgentActivityLoading.Value = false;
             AgentActivityVersion.Value++;
@@ -184,7 +184,7 @@ public sealed partial class AwafStore
         catch (Exception ex)
         {
             AppPaths.Log("agent-activity", ex);
-            snapshot = AgentActivityService.BuildEmpty(period, nowUtc, ledgerPath, "读取 AI 活动记录失败：" + ex.Message);
+            snapshot = AgentActivityService.BuildEmpty(period, nowUtc, ledgerPath, Awaf.Core.Loc.T("读取 AI 活动记录失败：") + ex.Message);
         }
 
         try { await SwitchToUiThread(); } catch { }
@@ -220,11 +220,11 @@ public sealed partial class AwafStore
         var snapshot = _agentActivitySnapshot;
         if (snapshot is null)
         {
-            Notify("AI 活动统计尚未加载完成。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("AI 活动统计尚未加载完成。"), NoticeKind.Info);
             return;
         }
         string json = AgentActivityService.BuildJsonReport(snapshot);
-        _ = CopyTextAsync(json, "AI 活动报告（JSON）已复制到剪贴板");
+        _ = CopyTextAsync(json, Awaf.Core.Loc.T("AI 活动报告（JSON）已复制到剪贴板"));
     }
 
     /// <summary>Asks for confirmation, then clears the metadata-only AI ledger file.</summary>
@@ -234,17 +234,17 @@ public sealed partial class AwafStore
         string? path = ResolveAgentLedgerPath();
         if (string.IsNullOrWhiteSpace(path))
         {
-            Notify("当前环境未启用 AI 活动记录。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("当前环境未启用 AI 活动记录。"), NoticeKind.Info);
             return;
         }
         var snapshot = _agentActivitySnapshot;
         bool fileExists = AgentActivityService.LedgerExists(path);
         if ((snapshot?.TotalRecords ?? 0) == 0 && !fileExists)
         {
-            Notify("AI 活动记录已经为空。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("AI 活动记录已经为空。"), NoticeKind.Info);
             return;
         }
-        OpenConfirm("清空 AI 活动记录", "仅删除本机 AI 调用审计记录，不影响任何文件。", "清空", true, () =>
+        OpenConfirm(Awaf.Core.Loc.T("清空 AI 活动记录"), Awaf.Core.Loc.T("仅删除本机 AI 调用审计记录，不影响任何文件。"), Awaf.Core.Loc.T("清空"), true, () =>
         {
             CloseDialog();
             ClearAgentActivityLedger();
@@ -261,18 +261,18 @@ public sealed partial class AwafStore
         string? path = ResolveAgentLedgerPath();
         if (string.IsNullOrWhiteSpace(path))
         {
-            Notify("当前环境未启用 AI 活动记录。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("当前环境未启用 AI 活动记录。"), NoticeKind.Info);
             return false;
         }
         if (!AgentActivityService.ClearLedger(path))
         {
-            Notify("清空 AI 活动记录失败，请检查文件是否被占用或没有写入权限。", NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("清空 AI 活动记录失败，请检查文件是否被占用或没有写入权限。"), NoticeKind.Error);
             return false;
         }
         _agentActivitySnapshot = AgentActivityService.BuildEmpty(AgentActivityPeriods.Normalize(AgentActivityPeriod.Peek()), DateTime.UtcNow, path);
         AgentActivityLoading.Value = false;
         AgentActivityVersion.Value++;
-        Notify("已清空 AI 活动记录。", NoticeKind.Success);
+        Notify(Awaf.Core.Loc.T("已清空 AI 活动记录。"), NoticeKind.Success);
         if (AgentActivityOpen.Peek())
         {
             RefreshAgentActivity();

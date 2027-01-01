@@ -118,15 +118,15 @@ public static class UpdateService
                 response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) &&
                 string.Equals(remaining.FirstOrDefault(), "0", StringComparison.Ordinal))
             {
-                apiFailure = "GitHub API 请求频率受限，请稍后重试，或打开发布页面手动下载。";
+                apiFailure = Awaf.Core.Loc.T("GitHub API 请求频率受限，请稍后重试，或打开发布页面手动下载。");
             }
             else if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                apiFailure = "尚未在 GitHub 找到公开版本，请稍后再试。";
+                apiFailure = Awaf.Core.Loc.T("尚未在 GitHub 找到公开版本，请稍后再试。");
             }
             else if (!response.IsSuccessStatusCode)
             {
-                apiFailure = $"GitHub 返回 HTTP {(int)response.StatusCode}，请稍后重试。";
+                apiFailure = Awaf.Core.Loc.T($"GitHub 返回 HTTP {(int)response.StatusCode}，请稍后重试。");
             }
             else
             {
@@ -136,7 +136,7 @@ public static class UpdateService
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            apiFailure = "连接 GitHub 超时，请检查网络后重试。";
+            apiFailure = Awaf.Core.Loc.T("连接 GitHub 超时，请检查网络后重试。");
         }
         catch (OperationCanceledException)
         {
@@ -144,11 +144,11 @@ public static class UpdateService
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
-            apiFailure = "无法连接 GitHub：" + ex.Message;
+            apiFailure = Awaf.Core.Loc.T("无法连接 GitHub：") + ex.Message;
         }
         catch (Exception ex)
         {
-            apiFailure = "检查更新失败：" + ex.Message;
+            apiFailure = Awaf.Core.Loc.T("检查更新失败：") + ex.Message;
         }
 
         // GitHub's unauthenticated API is rate-limited and some proxies intermittently fail API TLS;
@@ -203,17 +203,17 @@ public static class UpdateService
         if (!Uri.TryCreate((pageUrl ?? "").Trim(), UriKind.Absolute, out Uri? uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
             !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
-            return new UpdateCheckOutcome(false, null, fallbackError ?? "发布页面地址无效。");
+            return new UpdateCheckOutcome(false, null, fallbackError ?? Awaf.Core.Loc.T("发布页面地址无效。"));
 
         const string marker = "/releases/tag/";
         int index = uri.AbsolutePath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) return new UpdateCheckOutcome(false, null, fallbackError ?? "无法从发布页面解析版本标签。");
+        if (index < 0) return new UpdateCheckOutcome(false, null, fallbackError ?? Awaf.Core.Loc.T("无法从发布页面解析版本标签。"));
         string tag = uri.AbsolutePath[(index + marker.Length)..].Trim('/');
         int slash = tag.IndexOf('/');
         if (slash >= 0) tag = tag[..slash];
         tag = Uri.UnescapeDataString(tag);
         if (!TryParseVersion(tag, out Version version))
-            return new UpdateCheckOutcome(false, null, fallbackError ?? $"无法解析版本标签“{tag}”。");
+            return new UpdateCheckOutcome(false, null, fallbackError ?? Awaf.Core.Loc.T($"无法解析版本标签“{tag}”。"));
 
         string escapedTag = Uri.EscapeDataString(tag);
         string baseUrl = $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{escapedTag}/";
@@ -226,8 +226,8 @@ public static class UpdateService
             tag, version, "Awaf " + tag, "",
             $"https://github.com/{RepoOwner}/{RepoName}/releases/tag/{escapedTag}", "", assets);
         string message = IsNewer(release, current)
-            ? $"发现新版本 v{release.VersionText}"
-            : $"已是最新版 v{Normalize(current).ToString(3)}";
+            ? Awaf.Core.Loc.T($"发现新版本 v{release.VersionText}")
+            : Awaf.Core.Loc.T($"已是最新版 v{Normalize(current).ToString(3)}");
         return new UpdateCheckOutcome(true, release, message);
     }
 
@@ -238,15 +238,15 @@ public static class UpdateService
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return new UpdateCheckOutcome(false, null, "GitHub 返回了无法识别的版本信息。");
+            if (root.ValueKind != JsonValueKind.Object) return new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T("GitHub 返回了无法识别的版本信息。"));
             if (root.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True)
-                return new UpdateCheckOutcome(false, null, "最新发布仍是草稿，暂不可更新。");
+                return new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T("最新发布仍是草稿，暂不可更新。"));
             if (root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True)
-                return new UpdateCheckOutcome(false, null, "最新发布是预发布版本，当前更新通道只接受稳定版。");
+                return new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T("最新发布是预发布版本，当前更新通道只接受稳定版。"));
 
             string tag = GetString(root, "tag_name");
             if (!TryParseVersion(tag, out Version version))
-                return new UpdateCheckOutcome(false, null, $"无法解析版本标签“{tag}”。");
+                return new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T($"无法解析版本标签“{tag}”。"));
 
             var assets = new List<UpdateAsset>();
             if (root.TryGetProperty("assets", out var assetArray) && assetArray.ValueKind == JsonValueKind.Array)
@@ -273,17 +273,17 @@ public static class UpdateService
                 GetString(root, "published_at"), assets);
 
             string message = IsNewer(release, current)
-                ? $"发现新版本 v{release.VersionText}"
-                : $"已是最新版本 v{Normalize(current).ToString(3)}";
+                ? Awaf.Core.Loc.T($"发现新版本 v{release.VersionText}")
+                : Awaf.Core.Loc.T($"已是最新版本 v{Normalize(current).ToString(3)}");
             return new UpdateCheckOutcome(true, release, message);
         }
         catch (JsonException ex)
         {
-            return new UpdateCheckOutcome(false, null, "解析 GitHub 版本信息失败：" + ex.Message);
+            return new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T("解析 GitHub 版本信息失败：") + ex.Message);
         }
         catch (Exception ex)
         {
-            return new UpdateCheckOutcome(false, null, "读取版本信息失败：" + ex.Message);
+            return new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T("读取版本信息失败：") + ex.Message);
         }
     }
 
@@ -321,10 +321,10 @@ public static class UpdateService
         try
         {
             var asset = release.PortableAsset;
-            if (asset is null) return UpdateDownloadResult.Fail("该版本没有附带 Awaf.exe 便携更新包，请前往 GitHub Releases 手动下载。");
-            if (asset.Size > MaxUpdateBytes) return UpdateDownloadResult.Fail("更新包体积超出安全上限，已拒绝下载。");
+            if (asset is null) return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("该版本没有附带 Awaf.exe 便携更新包，请前往 GitHub Releases 手动下载。"));
+            if (asset.Size > MaxUpdateBytes) return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("更新包体积超出安全上限，已拒绝下载。"));
             if (!Uri.TryCreate(asset.DownloadUrl, UriKind.Absolute, out var assetUri) || assetUri.Scheme != Uri.UriSchemeHttps)
-                return UpdateDownloadResult.Fail("更新包下载地址不是 HTTPS，已拒绝下载。");
+                return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("更新包下载地址不是 HTTPS，已拒绝下载。"));
 
             string? expectedSha = string.IsNullOrWhiteSpace(asset.Sha256) ? null : asset.Sha256!.ToUpperInvariant();
             if (expectedSha is null && release.ChecksumsAsset is { } sumsAsset && Uri.TryCreate(sumsAsset.DownloadUrl, UriKind.Absolute, out var sumsUri) && sumsUri.Scheme == Uri.UriSchemeHttps)
@@ -337,7 +337,7 @@ public static class UpdateService
                 }
             }
             if (expectedSha is null || expectedSha.Length != 64)
-                return UpdateDownloadResult.Fail("发布资产缺少 SHA-256 校验信息，已拒绝自动更新。请前往 GitHub Releases 手动下载。");
+                return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("发布资产缺少 SHA-256 校验信息，已拒绝自动更新。请前往 GitHub Releases 手动下载。"));
 
             Directory.CreateDirectory(updatesDirectory);
             string finalPath = Path.Combine(updatesDirectory, $"Awaf-{release.VersionText}.exe");
@@ -346,9 +346,9 @@ public static class UpdateService
 
             using var response = await http.GetAsync(assetUri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return UpdateDownloadResult.Fail($"下载更新包失败：GitHub 返回 HTTP {(int)response.StatusCode}。");
+                return UpdateDownloadResult.Fail(Awaf.Core.Loc.T($"下载更新包失败：GitHub 返回 HTTP {(int)response.StatusCode}。"));
             long total = response.Content.Headers.ContentLength ?? asset.Size;
-            if (total > MaxUpdateBytes) return UpdateDownloadResult.Fail("更新包体积超出安全上限，已拒绝下载。");
+            if (total > MaxUpdateBytes) return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("更新包体积超出安全上限，已拒绝下载。"));
 
             long received = 0;
             long lastReported = 0;
@@ -360,7 +360,7 @@ public static class UpdateService
                 while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
                     received += read;
-                    if (received > MaxUpdateBytes) return UpdateDownloadResult.Fail("更新包体积超出安全上限，已中止下载。");
+                    if (received > MaxUpdateBytes) return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("更新包体积超出安全上限，已中止下载。"));
                     await target.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     if (received - lastReported >= 64 * 1024 || received == total)
                     {
@@ -371,27 +371,27 @@ public static class UpdateService
                 await target.FlushAsync(ct).ConfigureAwait(false);
             }
             progress?.Report(new UpdateDownloadProgress(received, total));
-            if (received == 0) return UpdateDownloadResult.Fail("下载到的更新包为空。");
+            if (received == 0) return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("下载到的更新包为空。"));
 
             string actual = await ComputeFileSha256Async(partPath, ct).ConfigureAwait(false);
             if (!string.Equals(actual, expectedSha, StringComparison.OrdinalIgnoreCase))
-                return UpdateDownloadResult.Fail("SHA-256 校验失败，已删除下载的更新包。");
+                return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("SHA-256 校验失败，已删除下载的更新包。"));
             File.Move(partPath, finalPath, overwrite: true);
             partPath = null;
             return new UpdateDownloadResult(UpdateDownloadStatus.Succeeded, finalPath, actual, received,
-                $"已下载 v{release.VersionText} 并通过 SHA-256 校验。");
+                Awaf.Core.Loc.T($"已下载 v{release.VersionText} 并通过 SHA-256 校验。"));
         }
         catch (OperationCanceledException)
         {
-            return new UpdateDownloadResult(UpdateDownloadStatus.Canceled, null, null, 0, "已取消下载。");
+            return new UpdateDownloadResult(UpdateDownloadStatus.Canceled, null, null, 0, Awaf.Core.Loc.T("已取消下载。"));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException)
         {
-            return UpdateDownloadResult.Fail("下载更新包失败：" + ex.Message);
+            return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("下载更新包失败：") + ex.Message);
         }
         catch (Exception ex)
         {
-            return UpdateDownloadResult.Fail("准备更新失败：" + ex.Message);
+            return UpdateDownloadResult.Fail(Awaf.Core.Loc.T("准备更新失败：") + ex.Message);
         }
         finally
         {

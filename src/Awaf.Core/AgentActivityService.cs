@@ -38,16 +38,16 @@ public static class AgentActivityPeriods
 
     public static string Label(string? period) => Normalize(period) switch
     {
-        Last7Days => "近 7 天",
-        Last30Days => "近 30 天",
-        _ => "近 24 小时",
+        Last7Days => Awaf.Core.Loc.T("近 7 天"),
+        Last30Days => Awaf.Core.Loc.T("近 30 天"),
+        _ => Awaf.Core.Loc.T("近 24 小时"),
     };
 
     public static string ShortLabel(string? period) => Normalize(period) switch
     {
-        Last7Days => "7 天",
-        Last30Days => "30 天",
-        _ => "24 小时",
+        Last7Days => Awaf.Core.Loc.T("7 天"),
+        Last30Days => Awaf.Core.Loc.T("30 天"),
+        _ => Awaf.Core.Loc.T("24 小时"),
     };
 
     public static TimeSpan Window(string? period) => Normalize(period) switch

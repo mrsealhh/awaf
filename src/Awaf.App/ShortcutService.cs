@@ -28,24 +28,24 @@ internal static unsafe class ShortcutService
         error = null;
         if (!OperatingSystem.IsWindows())
         {
-            error = "当前系统不支持创建 Windows 快捷方式。";
+            error = Awaf.Core.Loc.T("当前系统不支持创建 Windows 快捷方式。");
             return false;
         }
         if (string.IsNullOrWhiteSpace(targetPath) || string.IsNullOrWhiteSpace(shortcutPath))
         {
-            error = "快捷方式目标或保存路径为空。";
+            error = Awaf.Core.Loc.T("快捷方式目标或保存路径为空。");
             return false;
         }
         bool isDirectory = Directory.Exists(targetPath);
         if (!isDirectory && !File.Exists(targetPath))
         {
-            error = "目标项目不存在：" + targetPath;
+            error = Awaf.Core.Loc.T("目标项目不存在：") + targetPath;
             return false;
         }
         string? parent = Path.GetDirectoryName(shortcutPath);
         if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
         {
-            error = "快捷方式保存文件夹不存在。";
+            error = Awaf.Core.Loc.T("快捷方式保存文件夹不存在。");
             return false;
         }
 
@@ -58,7 +58,7 @@ internal static unsafe class ShortcutService
             if (initHr >= 0) comInitialized = true;
             else if (initHr != RPC_E_CHANGED_MODE)
             {
-                error = $"COM 初始化失败 (0x{initHr:X8})。";
+                error = Awaf.Core.Loc.T($"COM 初始化失败 (0x{initHr:X8})。");
                 return false;
             }
 
@@ -67,7 +67,7 @@ internal static unsafe class ShortcutService
             int hr = CoCreateInstance(&clsid, IntPtr.Zero, CLSCTX_INPROC_SERVER, &iidLink, out IntPtr rawLink);
             if (hr < 0 || rawLink == IntPtr.Zero)
             {
-                error = $"无法创建 Shell 链接对象 (0x{hr:X8})。";
+                error = Awaf.Core.Loc.T($"无法创建 Shell 链接对象 (0x{hr:X8})。");
                 return false;
             }
             link = rawLink;
@@ -75,7 +75,7 @@ internal static unsafe class ShortcutService
             hr = SetPath(link, targetPath);
             if (hr < 0)
             {
-                error = $"设置快捷方式目标失败 (0x{hr:X8})。";
+                error = Awaf.Core.Loc.T($"设置快捷方式目标失败 (0x{hr:X8})。");
                 return false;
             }
 
@@ -86,7 +86,7 @@ internal static unsafe class ShortcutService
                 hr = SetWorkingDirectory(link, workingDirectory);
                 if (hr < 0)
                 {
-                    error = $"设置快捷方式起始位置失败 (0x{hr:X8})。";
+                    error = Awaf.Core.Loc.T($"设置快捷方式起始位置失败 (0x{hr:X8})。");
                     return false;
                 }
             }
@@ -100,7 +100,7 @@ internal static unsafe class ShortcutService
             hr = QueryInterface(link, IID_IPersistFile, out IntPtr rawPersist);
             if (hr < 0 || rawPersist == IntPtr.Zero)
             {
-                error = $"无法获取 IPersistFile 接口 (0x{hr:X8})。";
+                error = Awaf.Core.Loc.T($"无法获取 IPersistFile 接口 (0x{hr:X8})。");
                 return false;
             }
             persistFile = rawPersist;
@@ -108,12 +108,12 @@ internal static unsafe class ShortcutService
             hr = Save(persistFile, shortcutPath);
             if (hr < 0)
             {
-                error = $"保存快捷方式失败 (0x{hr:X8})。";
+                error = Awaf.Core.Loc.T($"保存快捷方式失败 (0x{hr:X8})。");
                 return false;
             }
             if (!File.Exists(shortcutPath))
             {
-                error = "快捷方式文件未生成。";
+                error = Awaf.Core.Loc.T("快捷方式文件未生成。");
                 return false;
             }
             return true;

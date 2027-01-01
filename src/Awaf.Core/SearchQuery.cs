@@ -50,8 +50,8 @@ public sealed record SearchModifiedFilter(DateTime Start, DateTime End, string L
 /// </summary>
 public sealed partial class SearchQuery
 {
-    const string UnclosedQuoteWarning = "引号未闭合，其余内容已按普通关键字搜索。";
-    const string EmptyQueryError = "请输入搜索关键字或筛选条件。";
+    static string UnclosedQuoteWarning => Awaf.Core.Loc.T("引号未闭合，其余内容已按普通关键字搜索。");
+    static string EmptyQueryError => Awaf.Core.Loc.T("请输入搜索关键字或筛选条件。");
 
     static readonly Dictionary<string, FileKind[]> s_typeAliases = CreateTypeAliases();
     static readonly Dictionary<string, FilterKind> s_filterKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -178,9 +178,9 @@ public sealed partial class SearchQuery
                         {
                             foreach (var kind in parsedKinds)
                                 if (!kinds.Contains(kind)) kinds.Add(kind);
-                            AddLabel(labels, "类型：" + value);
+                            AddLabel(labels, Awaf.Core.Loc.T("类型：") + value);
                         }
-                        else FallbackToTerm(text, $"无法识别的类型筛选 “{text}”，已按普通文件名关键字搜索。");
+                        else FallbackToTerm(text, Awaf.Core.Loc.T($"无法识别的类型筛选 “{text}”，已按普通文件名关键字搜索。"));
                         break;
 
                     case FilterKind.Extension:
@@ -188,9 +188,9 @@ public sealed partial class SearchQuery
                         {
                             foreach (var ext in parsedExtensions)
                                 if (!extensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) extensions.Add(ext);
-                            AddLabel(labels, "扩展名：" + value);
+                            AddLabel(labels, Awaf.Core.Loc.T("扩展名：") + value);
                         }
-                        else FallbackToTerm(text, $"无法识别的扩展名筛选 “{text}”，已按普通文件名关键字搜索。");
+                        else FallbackToTerm(text, Awaf.Core.Loc.T($"无法识别的扩展名筛选 “{text}”，已按普通文件名关键字搜索。"));
                         break;
 
                     case FilterKind.Size:
@@ -199,7 +199,7 @@ public sealed partial class SearchQuery
                             size = parsedSize;
                             AddLabel(labels, parsedSize.Label);
                         }
-                        else FallbackToTerm(text, $"无法识别的大小筛选 “{text}”，已按普通文件名关键字搜索。");
+                        else FallbackToTerm(text, Awaf.Core.Loc.T($"无法识别的大小筛选 “{text}”，已按普通文件名关键字搜索。"));
                         break;
 
                     case FilterKind.Modified:
@@ -208,7 +208,7 @@ public sealed partial class SearchQuery
                             modified = parsedModified;
                             AddLabel(labels, parsedModified.Label);
                         }
-                        else FallbackToTerm(text, $"无法识别的修改时间筛选 “{text}”，已按普通文件名关键字搜索。");
+                        else FallbackToTerm(text, Awaf.Core.Loc.T($"无法识别的修改时间筛选 “{text}”，已按普通文件名关键字搜索。"));
                         break;
                 }
             }

@@ -84,7 +84,7 @@ public static class DocumentMetadata
     {
         string full;
         try { full = PathUtil.NormalizeOrThrow(path); }
-        catch (Exception ex) { return Failure(DocumentFormat.Unknown, "文档", "文件路径无效：" + ex.Message); }
+        catch (Exception ex) { return Failure(DocumentFormat.Unknown, Awaf.Core.Loc.T("文档"), Awaf.Core.Loc.T("文件路径无效：") + ex.Message); }
         string ext = Path.GetExtension(full).ToLowerInvariant();
         DocumentFormat format = ext switch
         {
@@ -99,24 +99,24 @@ public static class DocumentMetadata
         try
         {
             var info = new FileInfo(full);
-            if (!info.Exists) return Failure(format, label, $"找不到{label}文件。");
+            if (!info.Exists) return Failure(format, label, Awaf.Core.Loc.T($"找不到{label}文件。"));
             long size = info.Length;
-            if (size == 0) return Failure(format, label, $"{label} 文件为空。");
+            if (size == 0) return Failure(format, label, Awaf.Core.Loc.T($"{label} 文件为空。"));
             if (size > MaxDocumentFileBytes)
-                return Failure(format, label, $"文件过大（{Formatting.Size(size)}），超过 {Formatting.Size(MaxDocumentFileBytes)} 的文档解析上限。");
+                return Failure(format, label, Awaf.Core.Loc.T($"文件过大（{Formatting.Size(size)}），超过 {Formatting.Size(MaxDocumentFileBytes)} 的文档解析上限。"));
             return format switch
             {
                 DocumentFormat.Pdf => ReadPdf(full, size, ct),
                 DocumentFormat.Docx => ReadOoxml(full, size, format, label, ct),
                 DocumentFormat.Xlsx => ReadOoxml(full, size, format, label, ct),
                 DocumentFormat.Pptx => ReadOoxml(full, size, format, label, ct),
-                _ => Failure(format, label, "不支持的文档格式。"),
+                _ => Failure(format, label, Awaf.Core.Loc.T("不支持的文档格式。")),
             };
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException or XmlException)
         {
-            return Failure(format, label, $"无法读取{label}文档：" + ex.Message);
+            return Failure(format, label, Awaf.Core.Loc.T($"无法读取{label}文档：") + ex.Message);
         }
     }
 
@@ -126,7 +126,7 @@ public static class DocumentMetadata
         DocumentFormat.Docx => "Word",
         DocumentFormat.Xlsx => "Excel",
         DocumentFormat.Pptx => "PowerPoint",
-        _ => "文档",
+        _ => Awaf.Core.Loc.T("文档"),
     };
 
     static DocumentSummary Failure(DocumentFormat format, string label, string message) => new()
@@ -165,14 +165,14 @@ public static class DocumentMetadata
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return Failure(DocumentFormat.Pdf, "PDF", "无法读取 PDF 文件：" + ex.Message);
+            return Failure(DocumentFormat.Pdf, "PDF", Awaf.Core.Loc.T("无法读取 PDF 文件：") + ex.Message);
         }
 
         int headLength = Math.Min(scan.Length, 1024);
         string asciiHead = Encoding.Latin1.GetString(scan, 0, headLength);
         int header = asciiHead.IndexOf("%PDF-", StringComparison.Ordinal);
         if (header < 0)
-            return Failure(DocumentFormat.Pdf, "PDF", "无法读取 PDF 文档：文件已损坏或不是有效的 PDF 文件。");
+            return Failure(DocumentFormat.Pdf, "PDF", Awaf.Core.Loc.T("无法读取 PDF 文档：文件已损坏或不是有效的 PDF 文件。"));
 
         string? version = ParsePdfVersion(asciiHead, header + 5);
         int pageCount = CountPdfPages(scan);
@@ -181,10 +181,10 @@ public static class DocumentMetadata
         var info = ParsePdfInfo(scan);
 
         var notes = new List<string>();
-        if (encrypted) notes.Add("文档已加密，仅显示可读取的头信息，页面与元数据可能不完整");
-        if (scanTruncated) notes.Add("文件较大，仅扫描了开头与结尾部分");
-        if (!hasEof) notes.Add("未找到文件结束标记，文件可能不完整或已损坏");
-        if (!encrypted && info.Count == 0) notes.Add("未找到可读取的文档信息字典");
+        if (encrypted) notes.Add(Awaf.Core.Loc.T("文档已加密，仅显示可读取的头信息，页面与元数据可能不完整"));
+        if (scanTruncated) notes.Add(Awaf.Core.Loc.T("文件较大，仅扫描了开头与结尾部分"));
+        if (!hasEof) notes.Add(Awaf.Core.Loc.T("未找到文件结束标记，文件可能不完整或已损坏"));
+        if (!encrypted && info.Count == 0) notes.Add(Awaf.Core.Loc.T("未找到可读取的文档信息字典"));
 
         return new DocumentSummary
         {
@@ -642,13 +642,13 @@ public static class DocumentMetadata
     static DocumentSummary ReadOoxml(string full, long fileSize, DocumentFormat format, string label, CancellationToken ct)
     {
         if (fileSize > MaxDocumentFileBytes)
-            return Failure(format, label, $"文件过大（{Formatting.Size(fileSize)}），超过 {Formatting.Size(MaxDocumentFileBytes)} 的文档解析上限。");
+            return Failure(format, label, Awaf.Core.Loc.T($"文件过大（{Formatting.Size(fileSize)}），超过 {Formatting.Size(MaxDocumentFileBytes)} 的文档解析上限。"));
         try
         {
             using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
             if (archive.Entries.Count > MaxOoxmlEntries)
-                return Failure(format, label, $"文档包含 {archive.Entries.Count} 个压缩条目，超过上限 {MaxOoxmlEntries}，已停止解析。");
+                return Failure(format, label, Awaf.Core.Loc.T($"文档包含 {archive.Entries.Count} 个压缩条目，超过上限 {MaxOoxmlEntries}，已停止解析。"));
             var budget = new OoxmlBudget();
             OoxmlProperties props = ReadOoxmlProperties(archive, budget, ct);
             return format switch
@@ -656,21 +656,21 @@ public static class DocumentMetadata
                 DocumentFormat.Docx => ReadDocxBody(archive, budget, props, ct),
                 DocumentFormat.Xlsx => ReadXlsxBody(archive, budget, props, ct),
                 DocumentFormat.Pptx => ReadPptxBody(archive, budget, props, ct),
-                _ => Failure(format, label, "不支持的 Office 文档格式。"),
+                _ => Failure(format, label, Awaf.Core.Loc.T("不支持的 Office 文档格式。")),
             };
         }
         catch (OperationCanceledException) { throw; }
         catch (DocumentLimitException ex)
         {
-            return Failure(format, label, "文档内容超过解析上限：" + ex.Message);
+            return Failure(format, label, Awaf.Core.Loc.T("文档内容超过解析上限：") + ex.Message);
         }
         catch (InvalidDataException)
         {
-            return Failure(format, label, $"无法读取 {label} 文档：文件不是有效的 Office 文档，或已加密/损坏。");
+            return Failure(format, label, Awaf.Core.Loc.T($"无法读取 {label} 文档：文件不是有效的 Office 文档，或已加密/损坏。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or XmlException or ArgumentException or InvalidOperationException)
         {
-            return Failure(format, label, $"无法读取 {label} 文档：文件已损坏或格式无效。");
+            return Failure(format, label, Awaf.Core.Loc.T($"无法读取 {label} 文档：文件已损坏或格式无效。"));
         }
     }
 
@@ -685,9 +685,9 @@ public static class DocumentMetadata
         long declared;
         try { declared = match.Length; } catch { declared = -1; }
         if (declared > MaxOoxmlEntryBytes)
-            throw new DocumentLimitException($"条目“{entryName}”大小超过上限 {Formatting.Size(MaxOoxmlEntryBytes)}。");
+            throw new DocumentLimitException(Awaf.Core.Loc.T($"条目“{entryName}”大小超过上限 {Formatting.Size(MaxOoxmlEntryBytes)}。"));
         if (declared > 0 && budget.TotalRead + declared > MaxOoxmlTotalBytes)
-            throw new DocumentLimitException($"解压后总大小超过上限 {Formatting.Size(MaxOoxmlTotalBytes)}。");
+            throw new DocumentLimitException(Awaf.Core.Loc.T($"解压后总大小超过上限 {Formatting.Size(MaxOoxmlTotalBytes)}。"));
         using var input = match.Open();
         using var memory = new MemoryStream(declared > 0 && declared <= int.MaxValue ? (int)declared : 4096);
         byte[] buffer = new byte[64 * 1024];
@@ -699,10 +699,10 @@ public static class DocumentMetadata
             if (read <= 0) break;
             entryRead += read;
             if (entryRead > MaxOoxmlEntryBytes)
-                throw new DocumentLimitException($"条目“{entryName}”超过单条目上限 {Formatting.Size(MaxOoxmlEntryBytes)}。");
+                throw new DocumentLimitException(Awaf.Core.Loc.T($"条目“{entryName}”超过单条目上限 {Formatting.Size(MaxOoxmlEntryBytes)}。"));
             budget.TotalRead += read;
             if (budget.TotalRead > MaxOoxmlTotalBytes)
-                throw new DocumentLimitException($"解压后总大小超过上限 {Formatting.Size(MaxOoxmlTotalBytes)}。");
+                throw new DocumentLimitException(Awaf.Core.Loc.T($"解压后总大小超过上限 {Formatting.Size(MaxOoxmlTotalBytes)}。"));
             memory.Write(buffer, 0, read);
         }
         return memory.ToArray();
@@ -817,10 +817,10 @@ public static class DocumentMetadata
     {
         byte[]? bodyBytes = ReadOoxmlEntry(archive, "word/document.xml", budget, ct);
         if (bodyBytes is null)
-            return Failure(DocumentFormat.Docx, "Word", "无法读取 Word 文档：缺少正文内容（word/document.xml）。");
+            return Failure(DocumentFormat.Docx, "Word", Awaf.Core.Loc.T("无法读取 Word 文档：缺少正文内容（word/document.xml）。"));
         var doc = ParseXml(bodyBytes);
         if (doc?.Root is null)
-            return Failure(DocumentFormat.Docx, "Word", "无法读取 Word 文档：正文内容已损坏。");
+            return Failure(DocumentFormat.Docx, "Word", Awaf.Core.Loc.T("无法读取 Word 文档：正文内容已损坏。"));
 
         var paragraphs = new List<string>();
         var builder = new StringBuilder();
@@ -849,7 +849,7 @@ public static class DocumentMetadata
             builder.Append(toAdd);
             if (builder.Length >= MaxParagraphChars) truncated = true;
         }
-        string message = truncated ? $"正文较长，仅显示前 {paragraphs.Count} 段 / {MaxParagraphChars} 字符。" : "";
+        string message = truncated ? Awaf.Core.Loc.T($"正文较长，仅显示前 {paragraphs.Count} 段 / {MaxParagraphChars} 字符。") : "";
         return BuildOoxmlSummary(DocumentFormat.Docx, "Word", props) with
         {
             Paragraphs = paragraphs,
@@ -880,10 +880,10 @@ public static class DocumentMetadata
     {
         byte[]? workbookBytes = ReadOoxmlEntry(archive, "xl/workbook.xml", budget, ct);
         if (workbookBytes is null)
-            return Failure(DocumentFormat.Xlsx, "Excel", "无法读取 Excel 工作簿：缺少工作簿信息（xl/workbook.xml）。");
+            return Failure(DocumentFormat.Xlsx, "Excel", Awaf.Core.Loc.T("无法读取 Excel 工作簿：缺少工作簿信息（xl/workbook.xml）。"));
         var workbook = ParseXml(workbookBytes);
         if (workbook?.Root is null)
-            return Failure(DocumentFormat.Xlsx, "Excel", "无法读取 Excel 工作簿：工作簿信息已损坏。");
+            return Failure(DocumentFormat.Xlsx, "Excel", Awaf.Core.Loc.T("无法读取 Excel 工作簿：工作簿信息已损坏。"));
 
         var sheets = new List<(string Name, string? RelId)>();
         bool sheetNamesTruncated = false;
@@ -897,7 +897,7 @@ public static class DocumentMetadata
             sheets.Add((name, relId));
         }
         if (sheets.Count == 0)
-            return Failure(DocumentFormat.Xlsx, "Excel", "无法读取 Excel 工作簿：没有工作表。");
+            return Failure(DocumentFormat.Xlsx, "Excel", Awaf.Core.Loc.T("无法读取 Excel 工作簿：没有工作表。"));
 
         var rels = ReadRelationships(archive, "xl/_rels/workbook.xml.rels", budget, "xl", ct);
         string firstTarget = sheets[0].RelId is not null && rels.TryGetValue(sheets[0].RelId!, out string? firstMapped) && !string.IsNullOrWhiteSpace(firstMapped)
@@ -946,9 +946,9 @@ public static class DocumentMetadata
             }
         }
 
-        string sheetNamesNote = sheetNamesTruncated ? $"仅列出前 {MaxSheetNames} 个工作表。" : "";
-        string rowNote = truncated ? $"工作簿内容较长，仅预览首个工作表的前 {MaxSheetRows} 行 / {MaxSheetColumns} 列。" : "";
-        if (sheetBytes is null) rowNote = "缺少首个工作表数据，无法生成单元格预览。";
+        string sheetNamesNote = sheetNamesTruncated ? Awaf.Core.Loc.T($"仅列出前 {MaxSheetNames} 个工作表。") : "";
+        string rowNote = truncated ? Awaf.Core.Loc.T($"工作簿内容较长，仅预览首个工作表的前 {MaxSheetRows} 行 / {MaxSheetColumns} 列。") : "";
+        if (sheetBytes is null) rowNote = Awaf.Core.Loc.T("缺少首个工作表数据，无法生成单元格预览。");
         string message = string.Join(" ", new[] { sheetNamesNote, rowNote }.Where(s => s.Length > 0));
         string previewText = string.Join("\n", rows.Select(r => string.Join(" | ", r)));
         return BuildOoxmlSummary(DocumentFormat.Xlsx, "Excel", props) with
@@ -1043,10 +1043,10 @@ public static class DocumentMetadata
     {
         byte[]? presentationBytes = ReadOoxmlEntry(archive, "ppt/presentation.xml", budget, ct);
         if (presentationBytes is null)
-            return Failure(DocumentFormat.Pptx, "PowerPoint", "无法读取 PowerPoint 演示文稿：缺少演示文稿信息（ppt/presentation.xml）。");
+            return Failure(DocumentFormat.Pptx, "PowerPoint", Awaf.Core.Loc.T("无法读取 PowerPoint 演示文稿：缺少演示文稿信息（ppt/presentation.xml）。"));
         var presentation = ParseXml(presentationBytes);
         if (presentation?.Root is null)
-            return Failure(DocumentFormat.Pptx, "PowerPoint", "无法读取 PowerPoint 演示文稿：演示文稿信息已损坏。");
+            return Failure(DocumentFormat.Pptx, "PowerPoint", Awaf.Core.Loc.T("无法读取 PowerPoint 演示文稿：演示文稿信息已损坏。"));
 
         var relIds = new List<string?>();
         foreach (var slideId in presentation.Descendants().Where(e => e.Name.LocalName == "sldId"))
@@ -1065,7 +1065,7 @@ public static class DocumentMetadata
             });
         }
         if (slideCount == 0)
-            return Failure(DocumentFormat.Pptx, "PowerPoint", "无法读取 PowerPoint 演示文稿：没有幻灯片。");
+            return Failure(DocumentFormat.Pptx, "PowerPoint", Awaf.Core.Loc.T("无法读取 PowerPoint 演示文稿：没有幻灯片。"));
 
         var rels = ReadRelationships(archive, "ppt/_rels/presentation.xml.rels", budget, "ppt", ct);
         var titles = new List<string>();
@@ -1082,10 +1082,10 @@ public static class DocumentMetadata
                 var slide = ParseXml(slideBytes);
                 if (slide?.Root is not null) title = ExtractSlideTitle(slide);
             }
-            titles.Add(string.IsNullOrWhiteSpace(title) ? "（无标题）" : title!);
+            titles.Add(string.IsNullOrWhiteSpace(title) ? Awaf.Core.Loc.T("（无标题）") : title!);
         }
         bool truncated = slideCount > MaxSlideTitles;
-        string message = truncated ? $"仅显示前 {MaxSlideTitles} 张幻灯片标题，共 {slideCount} 张。" : "";
+        string message = truncated ? Awaf.Core.Loc.T($"仅显示前 {MaxSlideTitles} 张幻灯片标题，共 {slideCount} 张。") : "";
         return BuildOoxmlSummary(DocumentFormat.Pptx, "PowerPoint", props) with
         {
             SlideCount = slideCount,

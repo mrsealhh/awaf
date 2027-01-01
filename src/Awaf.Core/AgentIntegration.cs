@@ -209,12 +209,12 @@ public sealed class AgentIntegrationService
         foreach (var file in files)
         {
             if (file.Action is AgentIntegrationChangeKind.Keep or AgentIntegrationChangeKind.Skip) continue;
-            string role = file.Role == "config" ? "MCP 配置" : adapter.InstructionRoleLabel;
+            string role = file.Role == "config" ? Awaf.Core.Loc.T("MCP 配置") : adapter.InstructionRoleLabel;
             string action = file.Action switch
             {
-                AgentIntegrationChangeKind.Create => "创建",
-                AgentIntegrationChangeKind.Update => "更新",
-                AgentIntegrationChangeKind.Remove => "移除",
+                AgentIntegrationChangeKind.Create => Awaf.Core.Loc.T("创建"),
+                AgentIntegrationChangeKind.Update => Awaf.Core.Loc.T("更新"),
+                AgentIntegrationChangeKind.Remove => Awaf.Core.Loc.T("移除"),
                 _ => "",
             };
             changedParts.Add($"{role}（{action}）：{file.Path}");
@@ -224,14 +224,14 @@ public sealed class AgentIntegrationService
         if (changedParts.Count == 0)
         {
             summary = target.Status == AgentIntegrationStatus.Configured
-                ? "所有配置均为最新，无需修改。"
+                ? Awaf.Core.Loc.T("所有配置均为最新，无需修改。")
                 : target.Status == AgentIntegrationStatus.NotInstalled
-                    ? "尚未检测到该工具。"
-                    : "没有需要修改的文件：" + target.StatusText;
+                    ? Awaf.Core.Loc.T("尚未检测到该工具。")
+                    : Awaf.Core.Loc.T("没有需要修改的文件：") + target.StatusText;
         }
         else
         {
-            summary = $"将修改 {changedParts.Count} 个文件：" + string.Join("；", changedParts);
+            summary = Awaf.Core.Loc.T($"将修改 {changedParts.Count} 个文件：") + string.Join("；", changedParts);
         }
 
         return new AgentIntegrationPreview(target.Id, target.DisplayName, target.Detected, summary, files, target.ManualSnippet);
@@ -241,7 +241,7 @@ public sealed class AgentIntegrationService
     {
         var adapter = RequireAdapterOrNull(targetId);
         if (adapter is null)
-            return Failure($"未知的 AI 工具：{targetId}。", targetId);
+            return Failure(Awaf.Core.Loc.T($"未知的 AI 工具：{targetId}。"), targetId);
         var operation = new AgentIntegrationOperation(BackupRoot);
         var (success, message, changes) = ApplyAdapterCore(adapter, applySkill, operation);
         operation.WriteManifest();
@@ -258,7 +258,7 @@ public sealed class AgentIntegrationService
         {
             return new AgentIntegrationResult(
                 true,
-                "未检测到已安装的 AI 工具，未做任何修改。可在各工具行复制手动配置片段。",
+                Awaf.Core.Loc.T("未检测到已安装的 AI 工具，未做任何修改。可在各工具行复制手动配置片段。"),
                 "all",
                 [],
                 null,
@@ -273,7 +273,7 @@ public sealed class AgentIntegrationService
         {
             var (success, message, changes) = ApplyAdapterCore(adapter, applySkill, operation);
             allChanges.AddRange(changes);
-            if (success) succeeded.Add($"{adapter.DisplayName}{(changes.Count == 0 ? "（已是最新）" : $"（{changes.Count} 个文件）")}");
+            if (success) succeeded.Add($"{adapter.DisplayName}{(changes.Count == 0 ? Awaf.Core.Loc.T("（已是最新）") : Awaf.Core.Loc.T($"（{changes.Count} 个文件）"))}");
             else failures.Add($"{adapter.DisplayName}：{message}");
         }
         operation.WriteManifest();
@@ -281,14 +281,14 @@ public sealed class AgentIntegrationService
         string summary;
         if (failures.Count == 0)
         {
-            summary = $"已完成 {succeeded.Count} 个 AI 工具：{string.Join("、", succeeded)}。";
-            if (operation.BackupDirectory is not null) summary += $" 备份目录：{operation.BackupDirectory}";
+            summary = Awaf.Core.Loc.T($"已完成 {succeeded.Count} 个 AI 工具：{string.Join("、", succeeded)}。");
+            if (operation.BackupDirectory is not null) summary += Awaf.Core.Loc.T($" 备份目录：{operation.BackupDirectory}");
         }
         else
         {
-            summary = $"部分完成（成功 {succeeded.Count} 个，失败 {failures.Count} 个）：{string.Join("；", failures)}";
-            if (succeeded.Count > 0) summary += $"；成功：{string.Join("、", succeeded)}。";
-            if (operation.BackupDirectory is not null) summary += $" 备份目录：{operation.BackupDirectory}";
+            summary = Awaf.Core.Loc.T($"部分完成（成功 {succeeded.Count} 个，失败 {failures.Count} 个）：{string.Join("；", failures)}");
+            if (succeeded.Count > 0) summary += Awaf.Core.Loc.T($"；成功：{string.Join("、", succeeded)}。");
+            if (operation.BackupDirectory is not null) summary += Awaf.Core.Loc.T($" 备份目录：{operation.BackupDirectory}");
         }
 
         return new AgentIntegrationResult(failures.Count == 0, summary, "all", allChanges, operation.BackupDirectory, GetTargets());
@@ -298,7 +298,7 @@ public sealed class AgentIntegrationService
     {
         var adapter = RequireAdapterOrNull(targetId);
         if (adapter is null)
-            return Failure($"未知的 AI 工具：{targetId}。", targetId);
+            return Failure(Awaf.Core.Loc.T($"未知的 AI 工具：{targetId}。"), targetId);
         var operation = new AgentIntegrationOperation(BackupRoot);
         var (success, message, changes) = RemoveAdapterCore(adapter, operation);
         operation.WriteManifest();
@@ -332,7 +332,7 @@ public sealed class AgentIntegrationService
         var adapter = RequireAdapterOrNull(targetId);
         if (adapter is null)
         {
-            string unknown = $"未知的 AI 工具：{targetId}。";
+            string unknown = Awaf.Core.Loc.T($"未知的 AI 工具：{targetId}。");
             return new(false, unknown, targetId, [], null, false, unknown, null, GetTargets());
         }
 
@@ -346,14 +346,14 @@ public sealed class AgentIntegrationService
                 [],
                 null,
                 false,
-                "未执行修复：未检测到该工具。",
+                Awaf.Core.Loc.T("未执行修复：未检测到该工具。"),
                 before,
                 GetTargets());
         }
         if (before.IsHealthy)
         {
-            string ok = $"「{adapter.DisplayName}」诊断健康，无需修复。";
-            return new(true, ok, adapter.Id, [], null, true, "已回读验证：托管配置健康。", before, GetTargets());
+            string ok = Awaf.Core.Loc.T($"「{adapter.DisplayName}」诊断健康，无需修复。");
+            return new(true, ok, adapter.Id, [], null, true, Awaf.Core.Loc.T("已回读验证：托管配置健康。"), before, GetTargets());
         }
 
         var operation = new AgentIntegrationOperation(BackupRoot);
@@ -362,11 +362,11 @@ public sealed class AgentIntegrationService
         var after = DiagnoseAdapter(adapter);
         bool verified = success && after.IsHealthy;
         string verification = !success
-            ? "修复未完成：" + after.ActionMessage
+            ? Awaf.Core.Loc.T("修复未完成：") + after.ActionMessage
             : verified
-                ? $"已回读验证：MCP 配置与{adapter.InstructionRoleLabel}均正确且指向当前程序。"
-                : "回读验证未通过：" + after.ActionMessage;
-        string finalMessage = success && !verified ? $"{message} 但{verification}" : message;
+                ? Awaf.Core.Loc.T($"已回读验证：MCP 配置与{adapter.InstructionRoleLabel}均正确且指向当前程序。")
+                : Awaf.Core.Loc.T("回读验证未通过：") + after.ActionMessage;
+        string finalMessage = success && !verified ? Awaf.Core.Loc.T($"{message} 但{verification}") : message;
         return new(
             success && verified,
             finalMessage,
@@ -383,14 +383,14 @@ public sealed class AgentIntegrationService
     {
         var targets = GetTargets();
         if (string.IsNullOrWhiteSpace(backupPath))
-            return new(false, "未指定要恢复的备份路径。", null, [], null, null, targets);
+            return new(false, Awaf.Core.Loc.T("未指定要恢复的备份路径。"), null, [], null, null, targets);
         if (!TryResolveBackupLocation(backupPath, out string fullPath, out string locationError))
             return new(false, locationError, null, [], null, null, targets);
 
         bool isDirectory = Directory.Exists(fullPath);
         bool isFile = File.Exists(fullPath);
         if (!isDirectory && !isFile)
-            return new(false, $"备份不存在：{backupPath}", null, [], null, null, targets);
+            return new(false, Awaf.Core.Loc.T($"备份不存在：{backupPath}"), null, [], null, null, targets);
 
         var entries = new List<RestoreEntry>();
         string? entryError = null;
@@ -401,10 +401,10 @@ public sealed class AgentIntegrationService
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            entryError = "读取备份失败：" + ex.Message;
+            entryError = Awaf.Core.Loc.T("读取备份失败：") + ex.Message;
         }
         if (!string.IsNullOrEmpty(entryError) || entries.Count == 0)
-            return new(false, string.IsNullOrEmpty(entryError) ? "备份中没有可恢复的 Awaf 配置文件。" : entryError, null, [], null, null, targets);
+            return new(false, string.IsNullOrEmpty(entryError) ? Awaf.Core.Loc.T("备份中没有可恢复的 Awaf 配置文件。") : entryError, null, [], null, null, targets);
 
         var prepared = new List<(RestoreEntry Entry, byte[] Bytes)>();
         try
@@ -414,7 +414,7 @@ public sealed class AgentIntegrationService
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return new(false, "读取备份文件失败，未修改任何配置：" + ex.Message, null, [], null, null, targets);
+            return new(false, Awaf.Core.Loc.T("读取备份文件失败，未修改任何配置：") + ex.Message, null, [], null, null, targets);
         }
 
         var operation = new AgentIntegrationOperation(BackupRoot);
@@ -432,23 +432,23 @@ public sealed class AgentIntegrationService
                     operation.BackupFile(entry.TargetId, "pre-restore-" + entry.Role, entry.OriginalPath);
                 AtomicWriteBytes(entry.OriginalPath, bytes);
                 if (!File.ReadAllBytes(entry.OriginalPath).AsSpan().SequenceEqual(bytes))
-                    throw new AgentIntegrationException("恢复后回读校验失败：" + entry.OriginalPath);
+                    throw new AgentIntegrationException(Awaf.Core.Loc.T("恢复后回读校验失败：") + entry.OriginalPath);
                 restored.Add(entry.OriginalPath);
             }
             operation.WriteManifest();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            string safety = operation.BackupDirectory is null ? "" : $"（恢复前备份：{operation.BackupDirectory}）";
-            return new(false, "从备份恢复失败：" + ex.Message + safety, null, restored, operation.BackupDirectory, null, GetTargets());
+            string safety = operation.BackupDirectory is null ? "" : Awaf.Core.Loc.T($"（恢复前备份：{operation.BackupDirectory}）");
+            return new(false, Awaf.Core.Loc.T("从备份恢复失败：") + ex.Message + safety, null, restored, operation.BackupDirectory, null, GetTargets());
         }
 
         string? targetId = targetIds.Count == 1 ? targetIds.First() : null;
         var diagnosis = targetId is null ? null : Diagnose(targetId);
         string msg = restored.Count == 0
-            ? "当前配置已与备份内容一致，无需恢复。"
-            : $"已从备份恢复 {restored.Count} 个文件：{string.Join("、", restored)}。";
-        if (operation.BackupDirectory is not null) msg += $" 恢复前已备份当前文件到：{operation.BackupDirectory}";
+            ? Awaf.Core.Loc.T("当前配置已与备份内容一致，无需恢复。")
+            : Awaf.Core.Loc.T($"已从备份恢复 {restored.Count} 个文件：{string.Join("、", restored)}。");
+        if (operation.BackupDirectory is not null) msg += Awaf.Core.Loc.T($" 恢复前已备份当前文件到：{operation.BackupDirectory}");
         return new(true, msg, targetId, restored, operation.BackupDirectory, diagnosis, GetTargets());
     }
 
@@ -472,17 +472,17 @@ public sealed class AgentIntegrationService
         if (!detected)
         {
             status = AgentIntegrationStatus.NotInstalled;
-            statusText = $"未检测到（未发现 ~/{adapter.ConfigDirName}）";
+            statusText = Awaf.Core.Loc.T($"未检测到（未发现 ~/{adapter.ConfigDirName}）");
         }
         else if (config.State == ConfigState.Invalid)
         {
             status = AgentIntegrationStatus.Error;
-            statusText = "配置文件无法解析：" + config.Detail + "（不会覆盖原文件）";
+            statusText = Awaf.Core.Loc.T("配置文件无法解析：") + config.Detail + Awaf.Core.Loc.T("（不会覆盖原文件）");
         }
         else if (instruction.State == InstructionState.Invalid)
         {
             status = AgentIntegrationStatus.Error;
-            statusText = "指令文件托管标记异常：" + instruction.Detail + "（不会覆盖原文件）";
+            statusText = Awaf.Core.Loc.T("指令文件托管标记异常：") + instruction.Detail + Awaf.Core.Loc.T("（不会覆盖原文件）");
         }
         else if (instruction.State == InstructionState.UnmanagedConflict)
         {
@@ -498,23 +498,23 @@ public sealed class AgentIntegrationService
             if (configCurrent && instructionCurrent)
             {
                 status = AgentIntegrationStatus.Configured;
-                statusText = $"已配置：MCP 与{adapter.InstructionRoleLabel}均指向当前 Awaf。";
+                statusText = Awaf.Core.Loc.T($"已配置：MCP 与{adapter.InstructionRoleLabel}均指向当前 Awaf。");
             }
             else if (config.State == ConfigState.Outdated || instruction.State == InstructionState.Outdated ||
                      (configPresent != instructionPresent))
             {
                 status = AgentIntegrationStatus.NeedsUpdate;
                 if (!configPresent)
-                    statusText = $"需要更新：缺少 MCP 配置（{McpServerName}）。";
+                    statusText = Awaf.Core.Loc.T($"需要更新：缺少 MCP 配置（{McpServerName}）。");
                 else if (!instructionPresent)
-                    statusText = $"需要更新：缺少{adapter.InstructionRoleLabel}。";
+                    statusText = Awaf.Core.Loc.T($"需要更新：缺少{adapter.InstructionRoleLabel}。");
                 else
-                    statusText = $"需要更新：现有 Awaf 配置路径、参数或指令内容已变化（当前程序：{ExecutablePath}）。";
+                    statusText = Awaf.Core.Loc.T($"需要更新：现有 Awaf 配置路径、参数或指令内容已变化（当前程序：{ExecutablePath}）。");
             }
             else
             {
                 status = AgentIntegrationStatus.NotConfigured;
-                statusText = "未配置 Awaf MCP。";
+                statusText = Awaf.Core.Loc.T("未配置 Awaf MCP。");
             }
         }
 
@@ -558,26 +558,26 @@ public sealed class AgentIntegrationService
         if (!detected)
         {
             status = AgentIntegrationDiagnosisStatus.NotInstalled;
-            summary = $"未检测到 {adapter.DisplayName}（未发现 ~/{adapter.ConfigDirName}）。";
-            action = "如已安装该工具，请确认其配置目录存在，或复制手动配置片段自行添加。";
+            summary = Awaf.Core.Loc.T($"未检测到 {adapter.DisplayName}（未发现 ~/{adapter.ConfigDirName}）。");
+            action = Awaf.Core.Loc.T("如已安装该工具，请确认其配置目录存在，或复制手动配置片段自行添加。");
         }
         else if (config.Exists && !config.Parseable)
         {
             status = AgentIntegrationDiagnosisStatus.InvalidConfig;
-            summary = "配置文件无效：" + config.Detail;
-            action = "请先手动修复该配置文件，再重新诊断；Awaf 不会覆盖无法解析的文件。";
+            summary = Awaf.Core.Loc.T("配置文件无效：") + config.Detail;
+            action = Awaf.Core.Loc.T("请先手动修复该配置文件，再重新诊断；Awaf 不会覆盖无法解析的文件。");
         }
         else if (instruction.Malformed)
         {
             status = AgentIntegrationDiagnosisStatus.InvalidInstruction;
-            summary = "指令/Skill 托管标记异常：" + instruction.Detail;
-            action = "请先手动修复该文件的 Awaf 托管标记，再重新诊断；Awaf 不会覆盖异常文件。";
+            summary = Awaf.Core.Loc.T("指令/Skill 托管标记异常：") + instruction.Detail;
+            action = Awaf.Core.Loc.T("请先手动修复该文件的 Awaf 托管标记，再重新诊断；Awaf 不会覆盖异常文件。");
         }
         else if (instruction.UnmanagedConflict)
         {
             status = AgentIntegrationDiagnosisStatus.UnmanagedConflict;
             summary = instruction.Detail;
-            action = "请先备份并移走该非 Awaf 托管的 Skill 文件，再重新应用或修复。";
+            action = Awaf.Core.Loc.T("请先备份并移走该非 Awaf 托管的 Skill 文件，再重新应用或修复。");
         }
         else
         {
@@ -586,31 +586,31 @@ public sealed class AgentIntegrationService
             if (configOk && instructionOk)
             {
                 status = AgentIntegrationDiagnosisStatus.Healthy;
-                summary = $"健康：MCP 配置与{adapter.InstructionRoleLabel}均指向当前 Awaf。";
-                action = "无需修复。";
+                summary = Awaf.Core.Loc.T($"健康：MCP 配置与{adapter.InstructionRoleLabel}均指向当前 Awaf。");
+                action = Awaf.Core.Loc.T("无需修复。");
             }
             else if (config.EntryPresent && !config.MatchesExecutable && config.StaleExecutablePath is not null)
             {
                 status = AgentIntegrationDiagnosisStatus.StaleExecutable;
-                summary = $"MCP 配置指向旧程序路径：{config.StaleExecutablePath}";
-                action = $"点击“修复”更新为当前程序：{ExecutablePath}（会先备份现有配置）。";
+                summary = Awaf.Core.Loc.T($"MCP 配置指向旧程序路径：{config.StaleExecutablePath}");
+                action = Awaf.Core.Loc.T($"点击“修复”更新为当前程序：{ExecutablePath}（会先备份现有配置）。");
             }
             else if (!config.EntryPresent && !instruction.BlockPresent)
             {
                 status = AgentIntegrationDiagnosisStatus.NotConfigured;
-                summary = $"未配置 Awaf MCP 与{adapter.InstructionRoleLabel}。";
-                action = "点击“修复”或“一键应用”写入 Awaf 托管配置（会先备份现有文件）。";
+                summary = Awaf.Core.Loc.T($"未配置 Awaf MCP 与{adapter.InstructionRoleLabel}。");
+                action = Awaf.Core.Loc.T("点击“修复”或“一键应用”写入 Awaf 托管配置（会先备份现有文件）。");
             }
             else
             {
                 status = AgentIntegrationDiagnosisStatus.NeedsRepair;
                 string detail = "";
-                if (!config.EntryPresent) detail = "缺少 MCP 配置（awaf）";
-                else if (!config.MatchesExecutable || !config.MatchesArgs) detail = config.Detail.Length > 0 ? config.Detail : "MCP 配置参数与当前版本不一致";
-                else if (!instruction.BlockPresent) detail = $"缺少{adapter.InstructionRoleLabel}";
-                else if (!instruction.BlockIntact) detail = $"{adapter.InstructionRoleLabel}内容缺失或已过期";
-                summary = "需要修复：" + detail + "。";
-                action = "点击“修复”重新写入 Awaf 托管配置并回读验证（会先备份现有文件）。";
+                if (!config.EntryPresent) detail = Awaf.Core.Loc.T("缺少 MCP 配置（awaf）");
+                else if (!config.MatchesExecutable || !config.MatchesArgs) detail = config.Detail.Length > 0 ? config.Detail : Awaf.Core.Loc.T("MCP 配置参数与当前版本不一致");
+                else if (!instruction.BlockPresent) detail = Awaf.Core.Loc.T($"缺少{adapter.InstructionRoleLabel}");
+                else if (!instruction.BlockIntact) detail = Awaf.Core.Loc.T($"{adapter.InstructionRoleLabel}内容缺失或已过期");
+                summary = Awaf.Core.Loc.T("需要修复：") + detail + "。";
+                action = Awaf.Core.Loc.T("点击“修复”重新写入 Awaf 托管配置并回读验证（会先备份现有文件）。");
             }
         }
 
@@ -644,20 +644,20 @@ public sealed class AgentIntegrationService
         if (!File.Exists(path)) return new(false, false, false, false, false, null, "");
         string text;
         try { text = File.ReadAllText(path); }
-        catch (Exception ex) { return new(true, false, false, false, false, null, "无法读取文件：" + ex.Message); }
-        if (string.IsNullOrWhiteSpace(text)) return new(true, false, false, false, false, null, "文件为空，不是有效 JSON");
+        catch (Exception ex) { return new(true, false, false, false, false, null, Awaf.Core.Loc.T("无法读取文件：") + ex.Message); }
+        if (string.IsNullOrWhiteSpace(text)) return new(true, false, false, false, false, null, Awaf.Core.Loc.T("文件为空，不是有效 JSON"));
         JsonNode? parsed;
         try { parsed = JsonNode.Parse(text); }
-        catch (JsonException) { return new(true, false, false, false, false, null, "JSON 语法无效"); }
-        if (parsed is not JsonObject root) return new(true, false, false, false, false, null, "JSON 根节点不是对象");
+        catch (JsonException) { return new(true, false, false, false, false, null, Awaf.Core.Loc.T("JSON 语法无效")); }
+        if (parsed is not JsonObject root) return new(true, false, false, false, false, null, Awaf.Core.Loc.T("JSON 根节点不是对象"));
         if (!root.TryGetPropertyValue("mcpServers", out JsonNode? serversNode) || serversNode is null)
             return new(true, true, false, false, false, null, "");
         if (serversNode is not JsonObject servers)
-            return new(true, false, false, false, false, null, "mcpServers 不是对象");
+            return new(true, false, false, false, false, null, Awaf.Core.Loc.T("mcpServers 不是对象"));
         if (!servers.TryGetPropertyValue(McpServerName, out JsonNode? entryNode))
             return new(true, true, false, false, false, null, "");
         if (entryNode is not JsonObject entry)
-            return new(true, true, true, false, false, null, "awaf 条目不是对象");
+            return new(true, true, true, false, false, null, Awaf.Core.Loc.T("awaf 条目不是对象"));
 
         string? command = null;
         if (entry.TryGetPropertyValue("command", out JsonNode? commandNode) &&
@@ -668,7 +668,7 @@ public sealed class AgentIntegrationService
             command = parsedCommand;
         }
         bool argsOk = false;
-        string argsDetail = "awaf 条目 args 应仅为 [\"--mcp\"]";
+        string argsDetail = Awaf.Core.Loc.T("awaf 条目 args 应仅为 [\"--mcp\"]");
         if (entry.TryGetPropertyValue("args", out JsonNode? argsNode) && argsNode is JsonArray args && args.Count == 1 &&
             args[0] is JsonValue argValue &&
             argValue.TryGetValue(out string? arg) &&
@@ -680,7 +680,7 @@ public sealed class AgentIntegrationService
         }
         bool matchesExecutable = command is not null && PathsEqual(command, ExecutablePath);
         string? stale = command is not null && !matchesExecutable ? command : null;
-        string detail = command is null ? "awaf 条目缺少 command" : !argsOk ? argsDetail : "";
+        string detail = command is null ? Awaf.Core.Loc.T("awaf 条目缺少 command") : !argsOk ? argsDetail : "";
         return new(true, true, true, matchesExecutable, argsOk, stale, detail);
     }
 
@@ -689,17 +689,17 @@ public sealed class AgentIntegrationService
         if (!File.Exists(path)) return new(false, false, false, false, false, null, "");
         string text;
         try { text = File.ReadAllText(path); }
-        catch (Exception ex) { return new(true, false, false, false, false, null, "无法读取文件：" + ex.Message); }
+        catch (Exception ex) { return new(true, false, false, false, false, null, Awaf.Core.Loc.T("无法读取文件：") + ex.Message); }
         string[] lines = SplitLines(text);
         var lookup = LocateTomlBlock(lines, out int begin, out int end, out string error);
         if (lookup == BlockLookup.Malformed)
-            return new(true, false, false, false, false, null, "托管标记" + error);
+            return new(true, false, false, false, false, null, Awaf.Core.Loc.T("托管标记") + error);
         if (lookup == BlockLookup.Found)
         {
             ReadTomlCommandArgs(lines, begin + 1, end, out string? command, out bool argsOk);
             bool matchesExecutable = command is not null && PathsEqual(command, ExecutablePath);
             string? stale = command is not null && !matchesExecutable ? command : null;
-            string detail = command is null ? "托管配置缺少 command" : !argsOk ? "托管配置 args 应仅为 [\"--mcp\"]" : "";
+            string detail = command is null ? Awaf.Core.Loc.T("托管配置缺少 command") : !argsOk ? Awaf.Core.Loc.T("托管配置 args 应仅为 [\"--mcp\"]") : "";
             return new(true, true, true, matchesExecutable, argsOk, stale, detail);
         }
 
@@ -709,8 +709,8 @@ public sealed class AgentIntegrationService
         bool tableMatches = tableCommand is not null && PathsEqual(tableCommand, ExecutablePath);
         string? tableStale = tableCommand is not null && !tableMatches ? tableCommand : null;
         string tableDetail = tables.Count > 1
-            ? "存在多个 awaf 配置表"
-            : tableCommand is null ? "awaf 配置表缺少 command" : !tableArgsOk ? "awaf 配置表 args 应仅为 [\"--mcp\"]" : "";
+            ? Awaf.Core.Loc.T("存在多个 awaf 配置表")
+            : tableCommand is null ? Awaf.Core.Loc.T("awaf 配置表缺少 command") : !tableArgsOk ? Awaf.Core.Loc.T("awaf 配置表 args 应仅为 [\"--mcp\"]") : "";
         return new(true, true, true, tableMatches, tableArgsOk, tableStale, tableDetail);
     }
 
@@ -740,23 +740,23 @@ public sealed class AgentIntegrationService
         if (!File.Exists(path)) return new(false, false, false, false, false, "");
         string text;
         try { text = File.ReadAllText(path); }
-        catch (Exception ex) { return new(true, false, false, false, true, "无法读取文件：" + ex.Message); }
+        catch (Exception ex) { return new(true, false, false, false, true, Awaf.Core.Loc.T("无法读取文件：") + ex.Message); }
         string newline = DetectNewline(text);
         string expectedBlock = adapter.InstructionFormat == AgentInstructionFormat.SkillFile
             ? BuildSkillBlock(newline)
             : BuildInstructionBlock(newline);
         var lookup = LocateMarkdownBlock(text, out int start, out int endExclusive, out string error);
         if (lookup == BlockLookup.Malformed)
-            return new(true, false, false, false, true, "托管标记" + error);
+            return new(true, false, false, false, true, Awaf.Core.Loc.T("托管标记") + error);
         if (lookup == BlockLookup.None)
         {
             if (adapter.InstructionFormat == AgentInstructionFormat.SkillFile)
-                return new(true, false, false, true, false, $"已存在非 Awaf 托管的技能文件：{path}");
+                return new(true, false, false, true, false, Awaf.Core.Loc.T($"已存在非 Awaf 托管的技能文件：{path}"));
             return new(true, false, false, false, false, "");
         }
         string existing = text[start..endExclusive];
         bool intact = NormalizeNewlines(existing) == NormalizeNewlines(expectedBlock);
-        return new(true, true, intact, false, false, intact ? "" : $"{adapter.InstructionRoleLabel}托管块内容缺失或与当前版本不一致");
+        return new(true, true, intact, false, false, intact ? "" : Awaf.Core.Loc.T($"{adapter.InstructionRoleLabel}托管块内容缺失或与当前版本不一致"));
     }
 
     // ---- Backup listing / restore helpers -------------------------------------------------------------
@@ -773,14 +773,14 @@ public sealed class AgentIntegrationService
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (!fullPath.StartsWith(prefix, comparison))
             {
-                error = "备份路径不在 Awaf 备份目录内，已拒绝操作。";
+                error = Awaf.Core.Loc.T("备份路径不在 Awaf 备份目录内，已拒绝操作。");
                 return false;
             }
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            error = "备份路径无效：" + ex.Message;
+            error = Awaf.Core.Loc.T("备份路径无效：") + ex.Message;
             return false;
         }
     }
@@ -934,7 +934,7 @@ public sealed class AgentIntegrationService
                 {
                     if (strict)
                     {
-                        error = "备份清单包含无效条目。";
+                        error = Awaf.Core.Loc.T("备份清单包含无效条目。");
                         return;
                     }
                     continue;
@@ -949,7 +949,7 @@ public sealed class AgentIntegrationService
                 {
                     if (strict)
                     {
-                        error = "备份文件缺失或路径无效：" + backupName;
+                        error = Awaf.Core.Loc.T("备份文件缺失或路径无效：") + backupName;
                         return;
                     }
                     continue;
@@ -958,7 +958,7 @@ public sealed class AgentIntegrationService
                 {
                     if (strict)
                     {
-                        error = "备份清单中的原始路径不是受支持的 Awaf 配置文件：" + originalPath;
+                        error = Awaf.Core.Loc.T("备份清单中的原始路径不是受支持的 Awaf 配置文件：") + originalPath;
                         return;
                     }
                     continue;
@@ -973,7 +973,7 @@ public sealed class AgentIntegrationService
         bool useManifestOnly = manifest is not null && (onlyFile is null || manifestMatchedOnly);
         if (useManifestOnly)
         {
-            if (strict && entries.Count == 0) error ??= "备份中没有可恢复的 Awaf 配置文件。";
+            if (strict && entries.Count == 0) error ??= Awaf.Core.Loc.T("备份中没有可恢复的 Awaf 配置文件。");
             return;
         }
 
@@ -982,7 +982,7 @@ public sealed class AgentIntegrationService
         {
             if (!TryResolveChildPath(directory, onlyFile, out string singlePath) || !File.Exists(singlePath))
             {
-                if (strict) error = "备份文件不存在：" + onlyFile;
+                if (strict) error = Awaf.Core.Loc.T("备份文件不存在：") + onlyFile;
                 return;
             }
             fallbackFiles = [singlePath];
@@ -998,7 +998,7 @@ public sealed class AgentIntegrationService
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                if (strict) error = "无法读取备份目录：" + ex.Message;
+                if (strict) error = Awaf.Core.Loc.T("无法读取备份目录：") + ex.Message;
                 return;
             }
         }
@@ -1008,7 +1008,7 @@ public sealed class AgentIntegrationService
             if (TryDeriveBackupEntry(directory, file, out var entry))
                 entries.Add(entry);
         }
-        if (strict && entries.Count == 0) error ??= "备份中没有可恢复的 Awaf 配置文件。";
+        if (strict && entries.Count == 0) error ??= Awaf.Core.Loc.T("备份中没有可恢复的 Awaf 配置文件。");
     }
 
     void CollectRestoreEntriesFromFile(string filePath, List<RestoreEntry> entries, out string? error)
@@ -1066,12 +1066,12 @@ public sealed class AgentIntegrationService
         {
             var config = adapter.InspectConfig(this);
             if (config.State == ConfigState.Invalid)
-                return (false, $"配置「{adapter.ConfigPath(HomeDirectory)}」无效：{config.Detail}，已保留原文件未修改。", changes);
+                return (false, Awaf.Core.Loc.T($"配置「{adapter.ConfigPath(HomeDirectory)}」无效：{config.Detail}，已保留原文件未修改。"), changes);
             if (applySkill)
             {
                 var instruction = adapter.InspectInstruction(this);
                 if (instruction.State == InstructionState.Invalid)
-                    return (false, $"指令文件「{adapter.InstructionPath(HomeDirectory)}」的 {instruction.Detail}，已保留原文件未修改。", changes);
+                    return (false, Awaf.Core.Loc.T($"指令文件「{adapter.InstructionPath(HomeDirectory)}」的 {instruction.Detail}，已保留原文件未修改。"), changes);
                 if (instruction.State == InstructionState.UnmanagedConflict)
                     return (false, instruction.Detail, changes);
             }
@@ -1081,16 +1081,16 @@ public sealed class AgentIntegrationService
 
             string name = adapter.DisplayName;
             if (changes.Count == 0)
-                return (true, $"「{name}」的 Awaf MCP 配置与{adapter.InstructionRoleLabel}已是最新，无需修改。", changes);
-            string wrote = string.Join("、", changes.Select(c => c.Role == "config" ? "MCP 配置" : adapter.InstructionRoleLabel));
-            string message = $"已为「{name}」写入 {wrote}。";
-            if (operation.BackupDirectory is not null) message += $" 修改前已备份到：{operation.BackupDirectory}";
+                return (true, Awaf.Core.Loc.T($"「{name}」的 Awaf MCP 配置与{adapter.InstructionRoleLabel}已是最新，无需修改。"), changes);
+            string wrote = string.Join("、", changes.Select(c => c.Role == "config" ? Awaf.Core.Loc.T("MCP 配置") : adapter.InstructionRoleLabel));
+            string message = Awaf.Core.Loc.T($"已为「{name}」写入 {wrote}。");
+            if (operation.BackupDirectory is not null) message += Awaf.Core.Loc.T($" 修改前已备份到：{operation.BackupDirectory}");
             return (true, message, changes);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            string message = $"为「{adapter.DisplayName}」应用 Awaf 集成失败：{ex.Message}";
-            if (operation.BackupDirectory is not null) message += $"（备份目录：{operation.BackupDirectory}）";
+            string message = Awaf.Core.Loc.T($"为「{adapter.DisplayName}」应用 Awaf 集成失败：{ex.Message}");
+            if (operation.BackupDirectory is not null) message += Awaf.Core.Loc.T($"（备份目录：{operation.BackupDirectory}）");
             return (false, message, changes);
         }
     }
@@ -1103,25 +1103,25 @@ public sealed class AgentIntegrationService
         {
             var config = adapter.InspectConfig(this);
             if (config.State == ConfigState.Invalid)
-                return (false, $"配置「{adapter.ConfigPath(HomeDirectory)}」无效：{config.Detail}，已保留原文件未修改。", changes);
+                return (false, Awaf.Core.Loc.T($"配置「{adapter.ConfigPath(HomeDirectory)}」无效：{config.Detail}，已保留原文件未修改。"), changes);
             var instruction = adapter.InspectInstruction(this);
             if (instruction.State == InstructionState.Invalid)
-                return (false, $"指令文件「{adapter.InstructionPath(HomeDirectory)}」的 {instruction.Detail}，已保留原文件未修改。", changes);
+                return (false, Awaf.Core.Loc.T($"指令文件「{adapter.InstructionPath(HomeDirectory)}」的 {instruction.Detail}，已保留原文件未修改。"), changes);
 
             RemoveConfig(adapter, operation, changes);
             RemoveInstruction(adapter, operation, changes);
 
             string name = adapter.DisplayName;
             if (changes.Count == 0)
-                return (true, $"「{name}」没有检测到 Awaf 托管配置，无需移除。", changes);
-            string message = $"已从「{name}」移除 Awaf 托管的 MCP 配置与{adapter.InstructionRoleLabel}（其余内容保留）。";
-            if (operation.BackupDirectory is not null) message += $" 修改前已备份到：{operation.BackupDirectory}";
+                return (true, Awaf.Core.Loc.T($"「{name}」没有检测到 Awaf 托管配置，无需移除。"), changes);
+            string message = Awaf.Core.Loc.T($"已从「{name}」移除 Awaf 托管的 MCP 配置与{adapter.InstructionRoleLabel}（其余内容保留）。");
+            if (operation.BackupDirectory is not null) message += Awaf.Core.Loc.T($" 修改前已备份到：{operation.BackupDirectory}");
             return (true, message, changes);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            string message = $"从「{adapter.DisplayName}」移除 Awaf 集成失败：{ex.Message}";
-            if (operation.BackupDirectory is not null) message += $"（备份目录：{operation.BackupDirectory}）";
+            string message = Awaf.Core.Loc.T($"从「{adapter.DisplayName}」移除 Awaf 集成失败：{ex.Message}");
+            if (operation.BackupDirectory is not null) message += Awaf.Core.Loc.T($"（备份目录：{operation.BackupDirectory}）");
             return (false, message, changes);
         }
     }
@@ -1170,9 +1170,9 @@ public sealed class AgentIntegrationService
                 }
                 var lookup = LocateMarkdownBlock(text, out int start, out int endExclusive, out string error);
                 if (lookup == BlockLookup.Malformed)
-                    throw new AgentIntegrationException("技能文件的托管标记不完整或重复，已保留原文件未修改");
+                    throw new AgentIntegrationException(Awaf.Core.Loc.T("技能文件的托管标记不完整或重复，已保留原文件未修改"));
                 if (lookup == BlockLookup.None)
-                    throw new AgentIntegrationException($"已存在非 Awaf 托管的技能文件，未覆盖：{path}");
+                    throw new AgentIntegrationException(Awaf.Core.Loc.T($"已存在非 Awaf 托管的技能文件，未覆盖：{path}"));
                 string existingBlock = text[start..endExclusive];
                 if (NormalizeNewlines(existingBlock) == NormalizeNewlines(block)) return;
                 string updated = text[..start] + block + text[endExclusive..];
@@ -1197,7 +1197,7 @@ public sealed class AgentIntegrationService
                 }
                 var lookup = LocateMarkdownBlock(text, out int start, out int endExclusive, out string error);
                 if (lookup == BlockLookup.Malformed)
-                    throw new AgentIntegrationException("指令文件的托管标记不完整或重复，已保留原文件未修改");
+                    throw new AgentIntegrationException(Awaf.Core.Loc.T("指令文件的托管标记不完整或重复，已保留原文件未修改"));
                 if (lookup == BlockLookup.Found)
                 {
                     string existingBlock = text[start..endExclusive];
@@ -1226,7 +1226,7 @@ public sealed class AgentIntegrationService
         string newline = DetectNewline(text);
         var lookup = LocateMarkdownBlock(text, out int start, out int endExclusive, out string error);
         if (lookup == BlockLookup.Malformed)
-            throw new AgentIntegrationException("指令文件的托管标记不完整或重复，已保留原文件未修改");
+            throw new AgentIntegrationException(Awaf.Core.Loc.T("指令文件的托管标记不完整或重复，已保留原文件未修改"));
         if (lookup == BlockLookup.None) return;
 
         if (adapter.InstructionFormat == AgentInstructionFormat.SkillFile)
@@ -1266,16 +1266,16 @@ public sealed class AgentIntegrationService
         if (!File.Exists(path)) return (ConfigState.Missing, "");
         string text;
         try { text = File.ReadAllText(path); }
-        catch (Exception ex) { return (ConfigState.Invalid, "无法读取文件：" + ex.Message); }
-        if (string.IsNullOrWhiteSpace(text)) return (ConfigState.Invalid, "文件为空，不是有效 JSON");
+        catch (Exception ex) { return (ConfigState.Invalid, Awaf.Core.Loc.T("无法读取文件：") + ex.Message); }
+        if (string.IsNullOrWhiteSpace(text)) return (ConfigState.Invalid, Awaf.Core.Loc.T("文件为空，不是有效 JSON"));
         JsonNode? parsed;
         try { parsed = JsonNode.Parse(text); }
-        catch (JsonException) { return (ConfigState.Invalid, "JSON 语法无效"); }
-        if (parsed is not JsonObject root) return (ConfigState.Invalid, "JSON 根节点不是对象");
+        catch (JsonException) { return (ConfigState.Invalid, Awaf.Core.Loc.T("JSON 语法无效")); }
+        if (parsed is not JsonObject root) return (ConfigState.Invalid, Awaf.Core.Loc.T("JSON 根节点不是对象"));
         if (!root.TryGetPropertyValue("mcpServers", out JsonNode? serversNode) || serversNode is null)
             return (ConfigState.Missing, "");
         if (serversNode is not JsonObject servers)
-            return (ConfigState.Invalid, "mcpServers 不是对象");
+            return (ConfigState.Invalid, Awaf.Core.Loc.T("mcpServers 不是对象"));
         if (!servers.TryGetPropertyValue(McpServerName, out JsonNode? entryNode))
             return (ConfigState.Missing, "");
         if (entryNode is not JsonObject entry) return (ConfigState.Outdated, "");
@@ -1291,17 +1291,17 @@ public sealed class AgentIntegrationService
         if (exists)
         {
             if (string.IsNullOrWhiteSpace(text))
-                throw new AgentIntegrationException("现有 JSON 文件为空，不是有效 JSON，已保留原文件未修改");
+                throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 JSON 文件为空，不是有效 JSON，已保留原文件未修改"));
             JsonNode? parsed;
             try { parsed = JsonNode.Parse(text); }
-            catch (JsonException) { throw new AgentIntegrationException("现有 JSON 语法无效，已保留原文件未修改"); }
+            catch (JsonException) { throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 JSON 语法无效，已保留原文件未修改")); }
             if (parsed is not JsonObject obj)
-                throw new AgentIntegrationException("现有 JSON 根节点不是对象，已保留原文件未修改");
+                throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 JSON 根节点不是对象，已保留原文件未修改"));
             root = obj;
             if (root.TryGetPropertyValue("mcpServers", out JsonNode? serversExisting) && serversExisting is not null)
             {
                 if (serversExisting is not JsonObject existingServers)
-                    throw new AgentIntegrationException("现有配置中的 mcpServers 不是对象，已保留原文件未修改");
+                    throw new AgentIntegrationException(Awaf.Core.Loc.T("现有配置中的 mcpServers 不是对象，已保留原文件未修改"));
                 if (existingServers.TryGetPropertyValue(McpServerName, out JsonNode? awafExisting) &&
                     awafExisting is JsonObject awafObject && IsMcpEntryCurrent(awafObject))
                 {
@@ -1340,15 +1340,15 @@ public sealed class AgentIntegrationService
         if (!File.Exists(path)) return;
         string text = File.ReadAllText(path);
         if (string.IsNullOrWhiteSpace(text))
-            throw new AgentIntegrationException("现有 JSON 文件为空，不是有效 JSON，已保留原文件未修改");
+            throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 JSON 文件为空，不是有效 JSON，已保留原文件未修改"));
         JsonNode? parsed;
         try { parsed = JsonNode.Parse(text); }
-        catch (JsonException) { throw new AgentIntegrationException("现有 JSON 语法无效，已保留原文件未修改"); }
+        catch (JsonException) { throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 JSON 语法无效，已保留原文件未修改")); }
         if (parsed is not JsonObject root)
-            throw new AgentIntegrationException("现有 JSON 根节点不是对象，已保留原文件未修改");
+            throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 JSON 根节点不是对象，已保留原文件未修改"));
         if (!root.TryGetPropertyValue("mcpServers", out JsonNode? serversNode) || serversNode is null) return;
         if (serversNode is not JsonObject servers)
-            throw new AgentIntegrationException("现有配置中的 mcpServers 不是对象，已保留原文件未修改");
+            throw new AgentIntegrationException(Awaf.Core.Loc.T("现有配置中的 mcpServers 不是对象，已保留原文件未修改"));
         if (!servers.ContainsKey(McpServerName)) return;
 
         string newline = DetectNewline(text);
@@ -1368,7 +1368,7 @@ public sealed class AgentIntegrationService
         if (!File.Exists(path)) return (ConfigState.Missing, "");
         string text;
         try { text = File.ReadAllText(path); }
-        catch (Exception ex) { return (ConfigState.Invalid, "无法读取文件：" + ex.Message); }
+        catch (Exception ex) { return (ConfigState.Invalid, Awaf.Core.Loc.T("无法读取文件：") + ex.Message); }
         string[] lines = SplitLines(text);
         var lookup = LocateTomlBlock(lines, out int begin, out int end, out string error);
         if (lookup == BlockLookup.Malformed)
@@ -1391,7 +1391,7 @@ public sealed class AgentIntegrationService
         string[] lines = exists ? SplitLines(text) : [];
         var lookup = LocateTomlBlock(lines, out int begin, out int end, out string error);
         if (lookup == BlockLookup.Malformed)
-            throw new AgentIntegrationException("现有 TOML 配置的托管标记" + error + "，已保留原文件未修改");
+            throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 TOML 配置的托管标记") + error + Awaf.Core.Loc.T("，已保留原文件未修改"));
 
         var unmanagedTables = FindUnmanagedAwafTables(lines, lookup == BlockLookup.Found ? begin : -1, lookup == BlockLookup.Found ? end : -1);
         if (lookup == BlockLookup.Found && unmanagedTables.Count == 0 && TomlBlockMatches(lines, begin, end, ExecutablePath))
@@ -1457,7 +1457,7 @@ public sealed class AgentIntegrationService
         string[] lines = SplitLines(text);
         var lookup = LocateTomlBlock(lines, out int begin, out int end, out string error);
         if (lookup == BlockLookup.Malformed)
-            throw new AgentIntegrationException("现有 TOML 配置的托管标记" + error + "，已保留原文件未修改");
+            throw new AgentIntegrationException(Awaf.Core.Loc.T("现有 TOML 配置的托管标记") + error + Awaf.Core.Loc.T("，已保留原文件未修改"));
         var tables = FindUnmanagedAwafTables(lines, lookup == BlockLookup.Found ? begin : -1, lookup == BlockLookup.Found ? end : -1);
         if (lookup == BlockLookup.None && tables.Count == 0) return;
 
@@ -1509,8 +1509,8 @@ public sealed class AgentIntegrationService
             }
         }
         if (begin < 0 && end < 0) return BlockLookup.None;
-        if (duplicateBegin || duplicateEnd) { error = "重复"; return BlockLookup.Malformed; }
-        if (begin < 0 || end < 0 || end < begin) { error = "不完整"; return BlockLookup.Malformed; }
+        if (duplicateBegin || duplicateEnd) { error = Awaf.Core.Loc.T("重复"); return BlockLookup.Malformed; }
+        if (begin < 0 || end < 0 || end < begin) { error = Awaf.Core.Loc.T("不完整"); return BlockLookup.Malformed; }
         return BlockLookup.Found;
     }
 
@@ -1790,11 +1790,11 @@ public sealed class AgentIntegrationService
         int begin = text.IndexOf(MarkdownBegin, StringComparison.Ordinal);
         int end = text.IndexOf(MarkdownEnd, StringComparison.Ordinal);
         if (begin < 0 && end < 0) return BlockLookup.None;
-        if (begin < 0 || end < 0 || end < begin) { error = "不完整"; return BlockLookup.Malformed; }
+        if (begin < 0 || end < 0 || end < begin) { error = Awaf.Core.Loc.T("不完整"); return BlockLookup.Malformed; }
         if (text.IndexOf(MarkdownBegin, begin + MarkdownBegin.Length, StringComparison.Ordinal) >= 0 ||
             text.IndexOf(MarkdownEnd, end + MarkdownEnd.Length, StringComparison.Ordinal) >= 0)
         {
-            error = "重复";
+            error = Awaf.Core.Loc.T("重复");
             return BlockLookup.Malformed;
         }
         start = begin;
@@ -1802,9 +1802,9 @@ public sealed class AgentIntegrationService
         return BlockLookup.Found;
     }
 
-    static string BuildSkillBlock(string newline) => BuildMarkdownGuidanceBlock(newline, "# Awaf MCP 文件检索与读取");
+    static string BuildSkillBlock(string newline) => BuildMarkdownGuidanceBlock(newline, Awaf.Core.Loc.T("# Awaf MCP 文件检索与读取"));
 
-    static string BuildInstructionBlock(string newline) => BuildMarkdownGuidanceBlock(newline, "## Awaf MCP 文件检索与读取");
+    static string BuildInstructionBlock(string newline) => BuildMarkdownGuidanceBlock(newline, Awaf.Core.Loc.T("## Awaf MCP 文件检索与读取"));
 
     static string BuildMarkdownGuidanceBlock(string newline, string heading)
     {
@@ -1813,20 +1813,20 @@ public sealed class AgentIntegrationService
             MarkdownBegin,
             heading,
             "",
-            "当需要在本机查找、浏览或读取文件时，优先使用 Awaf MCP 服务器（`awaf`，通过 `Awaf.exe --mcp` 启动）提供的工具，而不是盲目递归目录或整文件硬读：",
+            Awaf.Core.Loc.T("当需要在本机查找、浏览或读取文件时，优先使用 Awaf MCP 服务器（`awaf`，通过 `Awaf.exe --mcp` 启动）提供的工具，而不是盲目递归目录或整文件硬读："),
             "",
-            "- `awaf_global_search`：跨多个根目录按文件名全局搜索（支持 `type:/ext:/size:/modified:` 智能筛选）。",
-            "- `awaf_search_files`：在指定文件夹内递归搜索文件或文件夹。",
-            "- `awaf_search_content`：按关键字全文搜索文本、代码、Markdown 与配置文件。",
-            "- `awaf_list_directory`：列出文件夹内容（有数量上限）。",
-            "- `awaf_file_info`：查看文件或文件夹元数据，可选计算 SHA-256。",
-            "- `awaf_read_text`：读取文本文件开头（UTF-8，最大约 64 KB / 16000 字符）。",
-            "- `awaf_list_archive`：只读列出 ZIP / TAR / GZ 压缩包条目。",
+            Awaf.Core.Loc.T("- `awaf_global_search`：跨多个根目录按文件名全局搜索（支持 `type:/ext:/size:/modified:` 智能筛选）。"),
+            Awaf.Core.Loc.T("- `awaf_search_files`：在指定文件夹内递归搜索文件或文件夹。"),
+            Awaf.Core.Loc.T("- `awaf_search_content`：按关键字全文搜索文本、代码、Markdown 与配置文件。"),
+            Awaf.Core.Loc.T("- `awaf_list_directory`：列出文件夹内容（有数量上限）。"),
+            Awaf.Core.Loc.T("- `awaf_file_info`：查看文件或文件夹元数据，可选计算 SHA-256。"),
+            Awaf.Core.Loc.T("- `awaf_read_text`：读取文本文件开头（UTF-8，最大约 64 KB / 16000 字符）。"),
+            Awaf.Core.Loc.T("- `awaf_list_archive`：只读列出 ZIP / TAR / GZ 压缩包条目。"),
             "",
-            "使用原则：",
-            "- 仅调用当前会话中已启用且可用的 Awaf 工具；写入类工具仅在工具可用且用户明确要求时使用。",
-            "- 不要绕过 Awaf 的只读策略或权限限制；工具不可用时再回退到常规命令。",
-            "- 引用结果时给出完整路径；引用文本内容时附带行号，并先搜索确认相关文件再读取。",
+            Awaf.Core.Loc.T("使用原则："),
+            Awaf.Core.Loc.T("- 仅调用当前会话中已启用且可用的 Awaf 工具；写入类工具仅在工具可用且用户明确要求时使用。"),
+            Awaf.Core.Loc.T("- 不要绕过 Awaf 的只读策略或权限限制；工具不可用时再回退到常规命令。"),
+            Awaf.Core.Loc.T("- 引用结果时给出完整路径；引用文本内容时附带行号，并先搜索确认相关文件再读取。"),
             MarkdownEnd,
         ];
         return string.Join(newline, lines);
@@ -1835,12 +1835,12 @@ public sealed class AgentIntegrationService
     static string BuildSkillFrontmatter(string newline) => string.Join(newline,
         "---",
         "name: awaf",
-        "description: 使用 Awaf MCP 在本机搜索、浏览和读取文件（文件名搜索、全文搜索、目录列表、文件信息与文本读取）。",
+        Awaf.Core.Loc.T("description: 使用 Awaf MCP 在本机搜索、浏览和读取文件（文件名搜索、全文搜索、目录列表、文件信息与文本读取）。"),
         "---");
 
     static string BuildCursorFrontmatter(string newline) => string.Join(newline,
         "---",
-        "description: Awaf MCP 文件检索与读取指南",
+        Awaf.Core.Loc.T("description: Awaf MCP 文件检索与读取指南"),
         "alwaysApply: true",
         "---");
 
@@ -1936,7 +1936,7 @@ public sealed class AgentIntegrationService
     }
 
     AgentAdapter RequireAdapter(string targetId) =>
-        RequireAdapterOrNull(targetId) ?? throw new ArgumentException($"未知的 AI 工具：{targetId}", nameof(targetId));
+        RequireAdapterOrNull(targetId) ?? throw new ArgumentException(Awaf.Core.Loc.T($"未知的 AI 工具：{targetId}"), nameof(targetId));
 
     AgentAdapter? RequireAdapterOrNull(string targetId)
     {
@@ -2034,7 +2034,7 @@ public sealed class AgentIntegrationService
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                throw new AgentIntegrationException("备份现有配置失败，已取消写入：" + ex.Message);
+                throw new AgentIntegrationException(Awaf.Core.Loc.T("备份现有配置失败，已取消写入：") + ex.Message);
             }
         }
 
@@ -2121,18 +2121,18 @@ public sealed class AgentIntegrationService
             if (!File.Exists(path)) return (InstructionState.Missing, "");
             string text;
             try { text = File.ReadAllText(path); }
-            catch (Exception ex) { return (InstructionState.Invalid, "无法读取文件：" + ex.Message); }
+            catch (Exception ex) { return (InstructionState.Invalid, Awaf.Core.Loc.T("无法读取文件：") + ex.Message); }
             string newline = DetectNewline(text);
             string expectedBlock = InstructionFormat == AgentInstructionFormat.SkillFile
                 ? BuildSkillBlock(newline)
                 : BuildInstructionBlock(newline);
             var lookup = LocateMarkdownBlock(text, out int start, out int endExclusive, out string error);
             if (lookup == BlockLookup.Malformed)
-                return (InstructionState.Invalid, "标记" + error);
+                return (InstructionState.Invalid, Awaf.Core.Loc.T("标记") + error);
             if (lookup == BlockLookup.None)
             {
                 if (InstructionFormat == AgentInstructionFormat.SkillFile)
-                    return (InstructionState.UnmanagedConflict, $"已存在非 Awaf 托管的技能文件：{path}（不会覆盖）");
+                    return (InstructionState.UnmanagedConflict, Awaf.Core.Loc.T($"已存在非 Awaf 托管的技能文件：{path}（不会覆盖）"));
                 return (InstructionState.Missing, "");
             }
             string existing = text[start..endExclusive];
@@ -2146,7 +2146,7 @@ public sealed class AgentIntegrationService
     {
         public override string Id => "claude-code";
         public override string DisplayName => "Claude Code";
-        public override string Description => "写入 ~/.claude.json 的 mcpServers.awaf，并安装 Awaf Skill 到 ~/.claude/skills/awaf/SKILL.md。";
+        public override string Description => Awaf.Core.Loc.T("写入 ~/.claude.json 的 mcpServers.awaf，并安装 Awaf Skill 到 ~/.claude/skills/awaf/SKILL.md。");
         public override string ConfigDirName => ".claude";
         public override string ConfigFileName => ".claude.json";
         public override bool ConfigInHome => true;
@@ -2160,38 +2160,38 @@ public sealed class AgentIntegrationService
     {
         public override string Id => "codex";
         public override string DisplayName => "Codex CLI";
-        public override string Description => "在 ~/.codex/config.toml 写入托管的 [mcp_servers.awaf] 段，并在 ~/.codex/AGENTS.md 追加 Awaf 指令块。";
+        public override string Description => Awaf.Core.Loc.T("在 ~/.codex/config.toml 写入托管的 [mcp_servers.awaf] 段，并在 ~/.codex/AGENTS.md 追加 Awaf 指令块。");
         public override string ConfigDirName => ".codex";
         public override string ConfigFileName => "config.toml";
         public override string InstructionRelativePath => ".codex/AGENTS.md";
         public override AgentConfigFormat ConfigFormat => AgentConfigFormat.Toml;
         public override AgentInstructionFormat InstructionFormat => AgentInstructionFormat.MarkdownBlock;
-        public override string InstructionRoleLabel => "Awaf 指令";
+        public override string InstructionRoleLabel => Awaf.Core.Loc.T("Awaf 指令");
     }
 
     sealed class CursorAdapter : AgentAdapter
     {
         public override string Id => "cursor";
         public override string DisplayName => "Cursor";
-        public override string Description => "在 ~/.cursor/mcp.json 写入 mcpServers.awaf，并创建规则 ~/.cursor/rules/awaf.mdc。";
+        public override string Description => Awaf.Core.Loc.T("在 ~/.cursor/mcp.json 写入 mcpServers.awaf，并创建规则 ~/.cursor/rules/awaf.mdc。");
         public override string ConfigDirName => ".cursor";
         public override string ConfigFileName => "mcp.json";
         public override string InstructionRelativePath => ".cursor/rules/awaf.mdc";
         public override AgentConfigFormat ConfigFormat => AgentConfigFormat.Json;
         public override AgentInstructionFormat InstructionFormat => AgentInstructionFormat.CursorRule;
-        public override string InstructionRoleLabel => "Awaf 规则";
+        public override string InstructionRoleLabel => Awaf.Core.Loc.T("Awaf 规则");
     }
 
     sealed class GeminiAdapter : AgentAdapter
     {
         public override string Id => "gemini";
         public override string DisplayName => "Gemini CLI";
-        public override string Description => "在 ~/.gemini/settings.json 写入 mcpServers.awaf，并在 ~/.gemini/GEMINI.md 追加 Awaf 指令块。";
+        public override string Description => Awaf.Core.Loc.T("在 ~/.gemini/settings.json 写入 mcpServers.awaf，并在 ~/.gemini/GEMINI.md 追加 Awaf 指令块。");
         public override string ConfigDirName => ".gemini";
         public override string ConfigFileName => "settings.json";
         public override string InstructionRelativePath => ".gemini/GEMINI.md";
         public override AgentConfigFormat ConfigFormat => AgentConfigFormat.Json;
         public override AgentInstructionFormat InstructionFormat => AgentInstructionFormat.MarkdownBlock;
-        public override string InstructionRoleLabel => "Awaf 指令";
+        public override string InstructionRoleLabel => Awaf.Core.Loc.T("Awaf 指令");
     }
 }

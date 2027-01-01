@@ -83,31 +83,31 @@ public sealed class ArchiveBrowserCache : IDisposable
     /// </summary>
     public ArchiveCacheResult GetOrExtract(string archivePath, string entryPath, long maxBytes = PreviewMaxEntryBytes, CancellationToken ct = default)
     {
-        if (maxBytes < 1) return ArchiveCacheResult.Failure("条目大小上限必须大于 0。");
+        if (maxBytes < 1) return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("条目大小上限必须大于 0。"));
         lock (_extractGate)
         {
             ct.ThrowIfCancellationRequested();
             string archiveFull;
             try { archiveFull = PathUtil.NormalizeOrThrow(archivePath); }
-            catch (Exception ex) { return ArchiveCacheResult.Failure("压缩包路径无效：" + ex.Message); }
+            catch (Exception ex) { return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("压缩包路径无效：") + ex.Message); }
             string entryNormalized = NormalizeEntryPath(entryPath);
-            if (entryNormalized.Length == 0) return ArchiveCacheResult.Failure("未指定要提取的条目。");
+            if (entryNormalized.Length == 0) return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("未指定要提取的条目。"));
 
             FileInfo info;
             try
             {
                 info = new FileInfo(archiveFull);
-                if (!info.Exists) return ArchiveCacheResult.Failure($"找不到压缩包“{Path.GetFileName(archiveFull)}”。");
+                if (!info.Exists) return ArchiveCacheResult.Failure(Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(archiveFull)}”。"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
-                return ArchiveCacheResult.Failure("无法读取压缩包：" + ex.Message);
+                return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("无法读取压缩包：") + ex.Message);
             }
 
             string key = BuildKey(archiveFull, entryNormalized, info.Length, SafeLastWriteTicks(info));
             lock (_gate)
             {
-                if (_disposed) return ArchiveCacheResult.Failure("归档缓存已释放。");
+                if (_disposed) return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("归档缓存已释放。"));
                 if (_map.TryGetValue(key, out var existingNode))
                 {
                     if (File.Exists(existingNode.Value.FilePath))
@@ -133,12 +133,12 @@ public sealed class ArchiveBrowserCache : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 TryDeleteFile(destination);
-                return ArchiveCacheResult.Failure("无法写入归档缓存：" + ex.Message);
+                return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("无法写入归档缓存：") + ex.Message);
             }
             if (!extracted.Succeeded || !File.Exists(destination))
             {
                 TryDeleteFile(destination);
-                string error = string.IsNullOrWhiteSpace(extracted.Message) ? "无法提取归档条目。" : extracted.Message;
+                string error = string.IsNullOrWhiteSpace(extracted.Message) ? Awaf.Core.Loc.T("无法提取归档条目。") : extracted.Message;
                 return ArchiveCacheResult.Failure(error);
             }
 
@@ -149,7 +149,7 @@ public sealed class ArchiveBrowserCache : IDisposable
                 if (_disposed)
                 {
                     TryDeleteFile(destination);
-                    return ArchiveCacheResult.Failure("归档缓存已释放。");
+                    return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("归档缓存已释放。"));
                 }
                 if (_map.TryGetValue(key, out var raceNode))
                 {
@@ -175,7 +175,7 @@ public sealed class ArchiveBrowserCache : IDisposable
                 EvictLocked(key);
                 if (_map.TryGetValue(key, out var kept) && File.Exists(kept.Value.FilePath))
                     return new ArchiveCacheResult(true, kept.Value.FilePath, null, false);
-                return ArchiveCacheResult.Failure("归档缓存写入后条目已被清理。");
+                return ArchiveCacheResult.Failure(Awaf.Core.Loc.T("归档缓存写入后条目已被清理。"));
             }
         }
     }

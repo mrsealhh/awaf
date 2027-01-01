@@ -23,22 +23,22 @@ public static class ThemeRuntime
     public const double MaxBackdropOpacity = ThemeSettingValues.MaxBackdropOpacity;
     public const double DefaultBackdropOpacity = ThemeSettingValues.DefaultBackdropOpacity;
 
-    public static readonly AccentInfo[] Accents =
+    public static AccentInfo[] Accents =>
     [
-        new("aurora", "极光青", "#5ff2e0"),
-        new("azure", "星云蓝", "#6cb6ff"),
-        new("violet", "暮光紫", "#b69cff"),
-        new("ember", "熔金橙", "#ffb45c"),
+        new("aurora", Awaf.Core.Loc.T("极光青"), "#5ff2e0"),
+        new("azure", Awaf.Core.Loc.T("星云蓝"), "#6cb6ff"),
+        new("violet", Awaf.Core.Loc.T("暮光紫"), "#b69cff"),
+        new("ember", Awaf.Core.Loc.T("熔金橙"), "#ffb45c"),
     ];
 
-    public static readonly ThemePresetInfo[] Presets =
+    public static ThemePresetInfo[] Presets =>
     [
-        new("classic", "极光", "CLASSIC"),
-        new("midnight", "午夜", "MIDNIGHT"),
-        new("forest", "森境", "FOREST"),
-        new("sunset", "暮霞", "SUNSET"),
-        new("mono", "石墨", "MONO"),
-        new("minimal", "极简", "MINIMAL"),
+        new("classic", Awaf.Core.Loc.T("极光"), "CLASSIC"),
+        new("midnight", Awaf.Core.Loc.T("午夜"), "MIDNIGHT"),
+        new("forest", Awaf.Core.Loc.T("森境"), "FOREST"),
+        new("sunset", Awaf.Core.Loc.T("暮霞"), "SUNSET"),
+        new("mono", Awaf.Core.Loc.T("石墨"), "MONO"),
+        new("minimal", Awaf.Core.Loc.T("极简"), "MINIMAL"),
     ];
 
     public static string NormalizeAccent(string? accent)

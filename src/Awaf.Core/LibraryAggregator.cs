@@ -129,7 +129,7 @@ public static class LibraryAggregator
                 if (!exists)
                 {
                     // A file path is reported separately from a missing folder to help diagnose sources.
-                    string message = File.Exists(source) ? "来源不是文件夹" : "文件夹不存在";
+                    string message = File.Exists(source) ? Awaf.Core.Loc.T("来源不是文件夹") : Awaf.Core.Loc.T("文件夹不存在");
                     statuses.Add(new LibrarySourceStatus(source, false, 0, 0, 0, 0, 0, false, message));
                     errors.Add($"{source}: {message}");
                     continue;

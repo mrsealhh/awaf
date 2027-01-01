@@ -54,7 +54,7 @@ internal static class LocalAgentFileTools
         {
             if (!context.Policy.AllowWrite)
             {
-                WriteResult blocked = Failure(operation, "写操作未启用：请在设置中开启 MCP 写入（McpAllowWrite，或高级用法 --allow-write）。", blocked: true, dryRun: audit.DryRun);
+                WriteResult blocked = Failure(operation, Awaf.Core.Loc.T("写操作未启用：请在设置中开启 MCP 写入（McpAllowWrite，或高级用法 --allow-write）。"), blocked: true, dryRun: audit.DryRun);
                 return Complete(blocked, audit);
             }
             return name switch
@@ -66,7 +66,7 @@ internal static class LocalAgentFileTools
                 "awaf_move" => Transfer(move: true, args, context, audit, approvalGranted),
                 "awaf_rename" => Rename(args, context, audit),
                 "awaf_delete" => Delete(args, context, audit, approvalGranted),
-                _ => Complete(Failure(operation, $"未知工具：{name}", blocked: false, dryRun: false), audit),
+                _ => Complete(Failure(operation, Awaf.Core.Loc.T($"未知工具：{name}"), blocked: false, dryRun: false), audit),
             };
         }
         catch (ToolArgumentException ex)
@@ -141,17 +141,17 @@ internal static class LocalAgentFileTools
         audit.Paths.Clear();
         AddAuditPath(audit, full);
         if (PathUtil.IsDriveRoot(full))
-            return Complete(Failure(op, "不能把驱动器根目录作为创建目标。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("不能把驱动器根目录作为创建目标。"), blocked: false, dryRun), audit);
         string? parent = Path.GetDirectoryName(full);
         string name = Path.GetFileName(full);
         if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name))
-            return Complete(Failure(op, "无效的文件夹路径。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("无效的文件夹路径。"), blocked: false, dryRun), audit);
         if (!FileNameValidator.TryValidateFolderName(name, out string nameError))
             return Complete(Failure(op, nameError, blocked: false, dryRun), audit);
         if (!Directory.Exists(parent))
-            return Complete(Failure(op, "父文件夹不存在：" + parent, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("父文件夹不存在：") + parent, blocked: false, dryRun), audit);
         if (PathUtil.Exists(full))
-            return Complete(Failure(op, "目标路径已存在：" + full, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("目标路径已存在：") + full, blocked: false, dryRun), audit);
         if (dryRun)
         {
             var plan = new WriteResult { Succeeded = true, DryRun = true, Operation = op };
@@ -181,20 +181,20 @@ internal static class LocalAgentFileTools
         audit.Paths.Clear();
         AddAuditPath(audit, full);
         if (PathUtil.IsDriveRoot(full))
-            return Complete(Failure(op, "不能把驱动器根目录作为创建目标。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("不能把驱动器根目录作为创建目标。"), blocked: false, dryRun), audit);
         string? parent = Path.GetDirectoryName(full);
         string name = Path.GetFileName(full);
         if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name))
-            return Complete(Failure(op, "无效的文件路径。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("无效的文件路径。"), blocked: false, dryRun), audit);
         if (!FileNameValidator.TryValidate(name, out string nameError))
             return Complete(Failure(op, nameError, blocked: false, dryRun), audit);
         if (!Directory.Exists(parent))
-            return Complete(Failure(op, "父文件夹不存在：" + parent, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("父文件夹不存在：") + parent, blocked: false, dryRun), audit);
         if (PathUtil.Exists(full))
-            return Complete(Failure(op, "目标已存在，awaf_create_file 不会覆盖现有文件：" + full, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("目标已存在，awaf_create_file 不会覆盖现有文件：") + full, blocked: false, dryRun), audit);
         byte[] bytes = s_utf8.GetBytes(content);
         if (bytes.Length > MaxContentBytes)
-            return Complete(Failure(op, $"内容超过最大限制（{MaxContentBytes} 字节）。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T($"内容超过最大限制（{MaxContentBytes} 字节）。"), blocked: false, dryRun), audit);
         if (dryRun)
         {
             var plan = new WriteResult { Succeeded = true, DryRun = true, Operation = op, Bytes = bytes.Length };
@@ -238,20 +238,20 @@ internal static class LocalAgentFileTools
         audit.Paths.Clear();
         AddAuditPath(audit, full);
         if (PathUtil.IsDriveRoot(full))
-            return Complete(Failure(op, "不能把驱动器根目录作为写入目标。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("不能把驱动器根目录作为写入目标。"), blocked: false, dryRun), audit);
         string? parent = Path.GetDirectoryName(full);
         string name = Path.GetFileName(full);
         if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(name))
-            return Complete(Failure(op, "无效的文件路径。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("无效的文件路径。"), blocked: false, dryRun), audit);
         if (!FileNameValidator.TryValidate(name, out string nameError))
             return Complete(Failure(op, nameError, blocked: false, dryRun), audit);
         if (Directory.Exists(full))
-            return Complete(Failure(op, "目标路径是文件夹：" + full, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("目标路径是文件夹：") + full, blocked: false, dryRun), audit);
         if (!Directory.Exists(parent))
-            return Complete(Failure(op, "父文件夹不存在：" + parent, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("父文件夹不存在：") + parent, blocked: false, dryRun), audit);
         byte[] contentBytes = s_utf8.GetBytes(content);
         if (contentBytes.Length > MaxContentBytes)
-            return Complete(Failure(op, $"内容超过最大限制（{MaxContentBytes} 字节）。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T($"内容超过最大限制（{MaxContentBytes} 字节）。"), blocked: false, dryRun), audit);
         bool exists = File.Exists(full);
         if (append && exists)
         {
@@ -259,7 +259,7 @@ internal static class LocalAgentFileTools
             try { existingLength = new FileInfo(full).Length; }
             catch (Exception ex) { return Complete(Failure(op, DirectoryLister.FriendlyError(ex), blocked: false, dryRun), audit); }
             if (existingLength + contentBytes.Length > MaxContentBytes)
-                return Complete(Failure(op, $"追加后的文件超过最大限制（{MaxContentBytes} 字节）。", blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T($"追加后的文件超过最大限制（{MaxContentBytes} 字节）。"), blocked: false, dryRun), audit);
         }
         string action = append && exists ? "append" : exists ? "overwrite" : "create";
         if (dryRun)
@@ -276,7 +276,7 @@ internal static class LocalAgentFileTools
             {
                 byte[] existing = File.ReadAllBytes(full);
                 if (existing.Length + contentBytes.Length > MaxContentBytes)
-                    return Complete(Failure(op, $"追加后的文件超过最大限制（{MaxContentBytes} 字节）。", blocked: false, dryRun), audit);
+                    return Complete(Failure(op, Awaf.Core.Loc.T($"追加后的文件超过最大限制（{MaxContentBytes} 字节）。"), blocked: false, dryRun), audit);
                 finalBytes = new byte[existing.Length + contentBytes.Length];
                 Buffer.BlockCopy(existing, 0, finalBytes, 0, existing.Length);
                 Buffer.BlockCopy(contentBytes, 0, finalBytes, existing.Length, contentBytes.Length);
@@ -303,7 +303,7 @@ internal static class LocalAgentFileTools
         audit.DryRun = dryRun;
         string conflict = (OptionalString(args, "conflict") ?? "fail").Trim().ToLowerInvariant();
         if (conflict is not ("fail" or "rename" or "overwrite" or "skip"))
-            throw new ToolArgumentException("参数 conflict 必须是 fail、rename、overwrite 或 skip。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T("参数 conflict 必须是 fail、rename、overwrite 或 skip。"));
         bool confirm = OptionalBool(args, "confirm") ?? false;
         List<string> rawSources = RequireStringArray(args, "sources", MaxBatchItems);
         string rawDestination = RequireString(args, "destination");
@@ -333,22 +333,22 @@ internal static class LocalAgentFileTools
         audit.Paths.Clear();
         AddAuditPathList(audit, auditPaths);
         if (!Directory.Exists(destDir))
-            return Complete(Failure(op, "目标文件夹不存在：" + destDir, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("目标文件夹不存在：") + destDir, blocked: false, dryRun), audit);
         if (conflict == "overwrite" && !confirm)
-            return Complete(Failure(op, "conflict=overwrite 需要显式 confirm=true 确认。", blocked: true, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("conflict=overwrite 需要显式 confirm=true 确认。"), blocked: true, dryRun), audit);
 
         foreach (string src in sources)
         {
             bool isDir = Directory.Exists(src);
             if (!isDir && !File.Exists(src))
-                return Complete(Failure(op, $"找不到源项目：{src}", blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T($"找不到源项目：{src}"), blocked: false, dryRun), audit);
             if (move && PathUtil.IsDriveRoot(src))
-                return Complete(Failure(op, "不能移动驱动器根目录。", blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T("不能移动驱动器根目录。"), blocked: false, dryRun), audit);
             string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(src));
             if (string.IsNullOrEmpty(name))
-                return Complete(Failure(op, $"无效的源路径：{src}", blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T($"无效的源路径：{src}"), blocked: false, dryRun), audit);
             if (isDir && PathUtil.IsSameOrDescendant(destDir, src))
-                return Complete(Failure(op, $"不能将“{name}”{(move ? "移动" : "复制")}到它自身或子文件夹中。", blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T($"不能将“{name}”{(move ? Awaf.Core.Loc.T("移动") : Awaf.Core.Loc.T("复制"))}到它自身或子文件夹中。"), blocked: false, dryRun), audit);
         }
 
         var planned = new List<(string Source, string Destination, bool IsDirectory, long Bytes, bool Skip, bool NoOp, bool Overwritten)>();
@@ -378,7 +378,7 @@ internal static class LocalAgentFileTools
             switch (conflict)
             {
                 case "fail":
-                    return Complete(Failure(op, $"目标已存在：{dest}（conflict=fail）", blocked: false, dryRun), audit);
+                    return Complete(Failure(op, Awaf.Core.Loc.T($"目标已存在：{dest}（conflict=fail）"), blocked: false, dryRun), audit);
                 case "skip":
                     preSkipped++;
                     planned.Add((src, dest, isDir, size, Skip: true, NoOp: false, Overwritten: false));
@@ -389,7 +389,7 @@ internal static class LocalAgentFileTools
                     break;
                 case "overwrite":
                     if (samePath)
-                        return Complete(Failure(op, "不能覆盖源项目自身：" + src, blocked: false, dryRun), audit);
+                        return Complete(Failure(op, Awaf.Core.Loc.T("不能覆盖源项目自身：") + src, blocked: false, dryRun), audit);
                     planned.Add((src, dest, isDir, size, Skip: false, NoOp: false, Overwritten: true));
                     break;
             }
@@ -439,7 +439,7 @@ internal static class LocalAgentFileTools
                     "rename" => FileConflictDecision.Rename,
                     "skip" => FileConflictDecision.Skip,
                     "overwrite" => FileConflictDecision.Replace,
-                    _ => throw new IOException("目标已存在：" + info.DestinationPath),
+                    _ => throw new IOException(Awaf.Core.Loc.T("目标已存在：") + info.DestinationPath),
                 };
                 return Task.FromResult(decision);
             };
@@ -478,19 +478,19 @@ internal static class LocalAgentFileTools
         if (!context.Policy.TryAuthorizeWrite(rawPath, out string source, out string error, out bool blocked))
             return Complete(Failure(op, error, blocked, dryRun), audit);
         if (newName.Length == 0)
-            throw new ToolArgumentException("参数 new_name 不能为空。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T("参数 new_name 不能为空。"));
         if (newName.IndexOfAny(['/', '\\', '\0']) >= 0)
-            throw new ToolArgumentException("参数 new_name 不能包含路径分隔符。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T("参数 new_name 不能包含路径分隔符。"));
         if (!FileNameValidator.TryValidate(newName, out string nameError))
             return Complete(Failure(op, nameError, blocked: false, dryRun), audit);
         bool isDir = Directory.Exists(source);
         if (!isDir && !File.Exists(source))
-            return Complete(Failure(op, "项目不存在或已被移动：" + source, blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("项目不存在或已被移动：") + source, blocked: false, dryRun), audit);
         if (PathUtil.IsDriveRoot(source))
-            return Complete(Failure(op, "无法重命名驱动器根目录。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("无法重命名驱动器根目录。"), blocked: false, dryRun), audit);
         string? parent = Path.GetDirectoryName(source);
         if (string.IsNullOrEmpty(parent))
-            return Complete(Failure(op, "无法重命名根目录。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("无法重命名根目录。"), blocked: false, dryRun), audit);
         string dest = Path.Combine(parent, newName);
         if (!context.Policy.TryAuthorizeWrite(dest, out string destFull, out string destError, out bool destBlocked))
             return Complete(Failure(op, destError, destBlocked, dryRun), audit);
@@ -505,7 +505,7 @@ internal static class LocalAgentFileTools
         }
         bool sameIgnoringCase = string.Equals(source, dest, StringComparison.OrdinalIgnoreCase);
         if (!sameIgnoringCase && PathUtil.Exists(dest))
-            return Complete(Failure(op, $"已存在名为“{newName}”的项目。", blocked: false, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T($"已存在名为“{newName}”的项目。"), blocked: false, dryRun), audit);
         if (dryRun)
         {
             var plan = new WriteResult { Succeeded = true, DryRun = true, Operation = op };
@@ -537,21 +537,21 @@ internal static class LocalAgentFileTools
             if (!context.Policy.TryAuthorizeWrite(raw, out string full, out string error, out bool blocked))
                 return Complete(Failure(op, error, blocked, dryRun), audit);
             if (PathUtil.IsDriveRoot(full))
-                return Complete(Failure(op, "不能删除驱动器根目录。", blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T("不能删除驱动器根目录。"), blocked: false, dryRun), audit);
             paths.Add(full);
         }
         audit.Paths.Clear();
         AddAuditPathList(audit, paths);
         if (permanent && !context.Policy.AllowPermanentDelete)
-            return Complete(Failure(op, "永久删除未启用：请开启 McpAllowPermanentDelete（永久删除不可恢复）。", blocked: true, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("永久删除未启用：请开启 McpAllowPermanentDelete（永久删除不可恢复）。"), blocked: true, dryRun), audit);
         if (!confirm && !dryRun)
-            return Complete(Failure(op, "删除操作需要 confirm=true 确认（dry_run 预览除外）。", blocked: true, dryRun), audit);
+            return Complete(Failure(op, Awaf.Core.Loc.T("删除操作需要 confirm=true 确认（dry_run 预览除外）。"), blocked: true, dryRun), audit);
         long totalBytes = 0;
         foreach (string path in paths)
         {
             bool isDir = Directory.Exists(path);
             if (!isDir && !File.Exists(path))
-                return Complete(Failure(op, "找不到要删除的项目：" + path, blocked: false, dryRun), audit);
+                return Complete(Failure(op, Awaf.Core.Loc.T("找不到要删除的项目：") + path, blocked: false, dryRun), audit);
             if (!isDir) totalBytes += SafeFileSize(path);
         }
         var plan = new WriteResult { Succeeded = dryRun, DryRun = dryRun, Operation = op, Bytes = totalBytes };
@@ -615,7 +615,7 @@ internal static class LocalAgentFileTools
             Permanent = permanent,
             Confirm = confirm,
             Conflict = conflict,
-            Message = "高风险操作需要本机人工审批。",
+            Message = Awaf.Core.Loc.T("高风险操作需要本机人工审批。"),
         }, now);
 
         plan.Succeeded = false;
@@ -626,17 +626,17 @@ internal static class LocalAgentFileTools
         plan.Errors.Clear();
         if (!queued.Queued || queued.Approval is null)
         {
-            string error = string.IsNullOrWhiteSpace(queued.Error) ? "无法创建人工审批请求。" : queued.Error;
+            string error = string.IsNullOrWhiteSpace(queued.Error) ? Awaf.Core.Loc.T("无法创建人工审批请求。") : queued.Error;
             plan.ApprovalId = null;
             plan.ApprovalMessage = error;
-            plan.Errors.Add("无法创建人工审批请求：" + error);
+            plan.Errors.Add(Awaf.Core.Loc.T("无法创建人工审批请求：") + error);
             audit.Count = plan.Items.Count;
             return plan;
         }
 
         plan.ApprovalId = queued.Approval.Id;
-        plan.ApprovalMessage = "此操作需要本机人工审批，尚未执行。请在 Awaf 设置 → AI 集成与 MCP → 待审批的高风险操作中批准或拒绝。";
-        plan.Errors.Add($"已进入人工审批队列（approvalId: {queued.Approval.Id}），等待本机用户批准后执行。");
+        plan.ApprovalMessage = Awaf.Core.Loc.T("此操作需要本机人工审批，尚未执行。请在 Awaf 设置 → AI 集成与 MCP → 待审批的高风险操作中批准或拒绝。");
+        plan.Errors.Add(Awaf.Core.Loc.T($"已进入人工审批队列（approvalId: {queued.Approval.Id}），等待本机用户批准后执行。"));
         audit.Count = plan.Items.Count;
         return plan;
     }
@@ -718,9 +718,9 @@ internal static class LocalAgentFileTools
     static string RequireString(JsonElement args, string name)
     {
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
-            throw new ToolArgumentException($"缺少参数 {name}。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"缺少参数 {name}。"));
         if (value.ValueKind != JsonValueKind.String)
-            throw new ToolArgumentException($"参数 {name} 必须是字符串。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串。"));
         return value.GetString() ?? "";
     }
 
@@ -729,7 +729,7 @@ internal static class LocalAgentFileTools
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
             return null;
         if (value.ValueKind != JsonValueKind.String)
-            throw new ToolArgumentException($"参数 {name} 必须是字符串。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串。"));
         return value.GetString();
     }
 
@@ -738,30 +738,30 @@ internal static class LocalAgentFileTools
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
             return null;
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            throw new ToolArgumentException($"参数 {name} 必须是布尔值。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是布尔值。"));
         return value.GetBoolean();
     }
 
     static List<string> RequireStringArray(JsonElement args, string name, int maxItems)
     {
         if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out JsonElement value) || value.ValueKind == JsonValueKind.Null)
-            throw new ToolArgumentException($"缺少参数 {name}。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"缺少参数 {name}。"));
         if (value.ValueKind != JsonValueKind.Array)
-            throw new ToolArgumentException($"参数 {name} 必须是字符串数组。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串数组。"));
         var list = new List<string>();
         foreach (JsonElement item in value.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.String)
-                throw new ToolArgumentException($"参数 {name} 必须是字符串数组。");
+                throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 必须是字符串数组。"));
             string text = item.GetString() ?? "";
             if (string.IsNullOrWhiteSpace(text))
-                throw new ToolArgumentException($"参数 {name} 不能包含空路径。");
+                throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 不能包含空路径。"));
             list.Add(text);
             if (list.Count > maxItems)
-                throw new ToolArgumentException($"参数 {name} 最多支持 {maxItems} 项。");
+                throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 最多支持 {maxItems} 项。"));
         }
         if (list.Count == 0)
-            throw new ToolArgumentException($"参数 {name} 不能为空。");
+            throw new ToolArgumentException(Awaf.Core.Loc.T($"参数 {name} 不能为空。"));
         return list;
     }
 

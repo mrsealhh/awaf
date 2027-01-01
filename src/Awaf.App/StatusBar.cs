@@ -28,8 +28,8 @@ public sealed class StatusBarView : Component
         var left = new Div { Class = (ClassValue)"status-left" };
         if (store.IsHome)
         {
-            left.Children.Add(new Text("主页") { Class = (ClassValue)"status-strong" });
-            left.Children.Add(new Text("· 从收藏或驱动器开始浏览") { Class = (ClassValue)"status-text" });
+            left.Children.Add(new Text(Awaf.Core.Loc.T("主页")) { Class = (ClassValue)"status-strong" });
+            left.Children.Add(new Text(Awaf.Core.Loc.T("· 从收藏或驱动器开始浏览")) { Class = (ClassValue)"status-text" });
         }
         else
         {
@@ -39,33 +39,33 @@ public sealed class StatusBarView : Component
             {
                 if (search.Running)
                 {
-                    left.Children.Add(new Text("正在搜索") { Class = (ClassValue)"status-strong" });
+                    left.Children.Add(new Text(Awaf.Core.Loc.T("正在搜索")) { Class = (ClassValue)"status-strong" });
                     left.Children.Add(new Text("“" + search.Query + "”…") { Class = (ClassValue)"status-text" });
                 }
                 else
                 {
                     int hits = search.Outcome?.Hits.Count ?? 0;
-                    left.Children.Add(new Text($"{Formatting.Count(hits)} 个结果") { Class = (ClassValue)"status-strong" });
-                    left.Children.Add(new Text($"· 搜索 “{search.Query}”") { Class = (ClassValue)"status-text" });
+                    left.Children.Add(new Text(Awaf.Core.Loc.T($"{Formatting.Count(hits)} 个结果")) { Class = (ClassValue)"status-strong" });
+                    left.Children.Add(new Text(Awaf.Core.Loc.T($"· 搜索 “{search.Query}”")) { Class = (ClassValue)"status-text" });
                 }
             }
             else if (listing.Loading)
             {
-                left.Children.Add(new Text("正在读取文件夹…") { Class = (ClassValue)"status-text" });
+                left.Children.Add(new Text(Awaf.Core.Loc.T("正在读取文件夹…")) { Class = (ClassValue)"status-text" });
             }
             else if (!listing.Success)
             {
-                left.Children.Add(new Text("无法访问此文件夹") { Class = (ClassValue)"status-strong" });
+                left.Children.Add(new Text(Awaf.Core.Loc.T("无法访问此文件夹")) { Class = (ClassValue)"status-strong" });
             }
             else
             {
                 int total = listing.Entries.Count;
                 string itemText = store.Filter.Peek().Length > 0
-                    ? $"{Formatting.Count(total)} 项（共 {Formatting.Count(listing.AllEntries.Count)} 项，筛选 “{store.Filter.Peek()}”）"
-                    : $"{Formatting.Count(total)} 项";
+                    ? Awaf.Core.Loc.T($"{Formatting.Count(total)} 项（共 {Formatting.Count(listing.AllEntries.Count)} 项，筛选 “{store.Filter.Peek()}”）")
+                    : Awaf.Core.Loc.T($"{Formatting.Count(total)} 项");
                 left.Children.Add(new Text(itemText) { Class = (ClassValue)"status-strong" });
                 if (listing.HiddenCount > 0 && !store.ShowHidden.Peek())
-                    left.Children.Add(new Text($"· 隐藏 {listing.HiddenCount} 项") { Class = (ClassValue)"status-text" });
+                    left.Children.Add(new Text(Awaf.Core.Loc.T($"· 隐藏 {listing.HiddenCount} 项")) { Class = (ClassValue)"status-text" });
 
                 var selected = store.SelectedEntries();
                 if (selected.Count > 0)
@@ -77,8 +77,8 @@ public sealed class StatusBarView : Component
                         if (!entry.IsDirectory) { selectedBytes += entry.Size; files++; }
                     }
                     string sel = selected.Count == 1
-                        ? "已选 1 项"
-                        : $"已选 {selected.Count} 项";
+                        ? Awaf.Core.Loc.T("已选 1 项")
+                        : Awaf.Core.Loc.T($"已选 {selected.Count} 项");
                     if (files > 0) sel += $" · {Formatting.Size(selectedBytes)}";
                     left.Children.Add(new Div { Class = (ClassValue)"status-dot" });
                     left.Children.Add(new Text(sel) { Class = (ClassValue)"status-selected" });
@@ -97,7 +97,7 @@ public sealed class StatusBarView : Component
                 [
                     Ui.Glyph(clip.Cut ? UiIcons.Scissors : UiIcons.Copy, "12px"),
                     new Text(clip.Label) { Class = (ClassValue)"clip-text" },
-                    Ui.IconButton("clip-clear", UiIcons.Close, "清空剪贴板", _ => store.ClearClipboard(), "icon-btn clip-clear-btn", size: "11px"),
+                    Ui.IconButton("clip-clear", UiIcons.Close, Awaf.Core.Loc.T("清空剪贴板"), _ => store.ClearClipboard(), "icon-btn clip-clear-btn", size: "11px"),
                 ],
             });
         }
@@ -115,11 +115,11 @@ public sealed class StatusBarView : Component
                 Children =
                 [
                     Ui.Glyph(UiIcons.Undo, "12px"),
-                    new Text("撤销：" + store.UndoLabel) { Class = (ClassValue)"clip-text" },
+                    new Text(Awaf.Core.Loc.T("撤销：") + store.UndoLabel) { Class = (ClassValue)"clip-text" },
                     new Text(store.EffectiveShortcut("undo")) { Class = (ClassValue)"clip-kbd" },
                 ],
             };
-            undo.Attributes["title"] = "撤销：" + store.UndoLabel + " (" + store.EffectiveShortcutDisplay("undo") + ")";
+            undo.Attributes["title"] = Awaf.Core.Loc.T("撤销：") + store.UndoLabel + " (" + store.EffectiveShortcutDisplay("undo") + ")";
             middle.Children.Add(undo);
         }
         if (store.CanRedo)
@@ -136,11 +136,11 @@ public sealed class StatusBarView : Component
                 Children =
                 [
                     Ui.Glyph(UiIcons.Redo, "12px"),
-                    new Text("重做：" + store.RedoLabel) { Class = (ClassValue)"clip-text" },
+                    new Text(Awaf.Core.Loc.T("重做：") + store.RedoLabel) { Class = (ClassValue)"clip-text" },
                     new Text(store.EffectiveShortcut("redo")) { Class = (ClassValue)"clip-kbd" },
                 ],
             };
-            redo.Attributes["title"] = "重做：" + store.RedoLabel + " (" + store.EffectiveShortcutDisplay("redo") + ")";
+            redo.Attributes["title"] = Awaf.Core.Loc.T("重做：") + store.RedoLabel + " (" + store.EffectiveShortcutDisplay("redo") + ")";
             middle.Children.Add(redo);
         }
 
@@ -181,7 +181,7 @@ public sealed class StatusBarView : Component
             }
             if (task.Status == OperationTaskStatus.Running)
             {
-                taskChildren.Add(Ui.IconButton("task-pause-" + task.Id, UiIcons.Pause, "暂停任务", e =>
+                taskChildren.Add(Ui.IconButton("task-pause-" + task.Id, UiIcons.Pause, Awaf.Core.Loc.T("暂停任务"), e =>
                 {
                     e.StopPropagation();
                     store.PauseTask(task.Id);
@@ -189,14 +189,14 @@ public sealed class StatusBarView : Component
             }
             else if (paused)
             {
-                taskChildren.Add(Ui.IconButton("task-resume-" + task.Id, UiIcons.Play, "继续任务", e =>
+                taskChildren.Add(Ui.IconButton("task-resume-" + task.Id, UiIcons.Play, Awaf.Core.Loc.T("继续任务"), e =>
                 {
                     e.StopPropagation();
                     store.ResumeTask(task.Id);
                 }, "icon-btn task-pause task-resume", size: "11px"));
             }
             taskChildren.Add(Ui.IconButton("task-cancel-" + task.Id, UiIcons.Close,
-                queuedOnly ? "取消排队" : "取消操作", e =>
+                queuedOnly ? Awaf.Core.Loc.T("取消排队") : Awaf.Core.Loc.T("取消操作"), e =>
                 {
                     e.StopPropagation();
                     store.CancelTask(task.Id);
@@ -205,8 +205,8 @@ public sealed class StatusBarView : Component
             if (others > 0)
             {
                 var parts = new List<string>();
-                if (queuedCount > 0) parts.Add($"{queuedCount} 排队");
-                if (pausedCount > 0 && !paused) parts.Add($"{pausedCount} 已暂停");
+                if (queuedCount > 0) parts.Add(Awaf.Core.Loc.T($"{queuedCount} 排队"));
+                if (pausedCount > 0 && !paused) parts.Add(Awaf.Core.Loc.T($"{pausedCount} 已暂停"));
                 int otherActive = others - queuedCount - pausedCount;
                 if (otherActive > 0) parts.Add($"+{otherActive}");
                 if (parts.Count > 0)
@@ -223,7 +223,7 @@ public sealed class StatusBarView : Component
                 },
                 Children = taskChildren,
             };
-            chip.Attributes["title"] = "打开任务中心 (" + store.EffectiveShortcutDisplay("task-center") + ")";
+            chip.Attributes["title"] = Awaf.Core.Loc.T("打开任务中心 (") + store.EffectiveShortcutDisplay("task-center") + ")";
             right.Children.Add(chip);
         }
         else
@@ -237,46 +237,46 @@ public sealed class StatusBarView : Component
                     Children =
                     [
                         new Div { Class = (ClassValue)"watch-dot" },
-                        new Text("实时同步") { Class = (ClassValue)"watch-text" },
+                        new Text(Awaf.Core.Loc.T("实时同步")) { Class = (ClassValue)"watch-text" },
                     ],
                 });
             }
-            right.Children.Add(new Text(store.EffectiveShortcutCompact("quick-look") + " 快速预览") { Class = (ClassValue)"status-hint" });
+            right.Children.Add(new Text(store.EffectiveShortcutCompact("quick-look") + Awaf.Core.Loc.T(" 快速预览")) { Class = (ClassValue)"status-hint" });
             right.Children.Add(new Div { Class = (ClassValue)"status-dot" });
-            right.Children.Add(new Text(store.EffectiveShortcutCompact("palette") + " 命令") { Class = (ClassValue)"status-hint" });
+            right.Children.Add(new Text(store.EffectiveShortcutCompact("palette") + Awaf.Core.Loc.T(" 命令")) { Class = (ClassValue)"status-hint" });
         }
         var historyCount = store.HistoryEntries.Count;
-        right.Children.Add(Ui.IconTextButton("quick-search-btn", UiIcons.Search, "快速搜索",
+        right.Children.Add(Ui.IconTextButton("quick-search-btn", UiIcons.Search, Awaf.Core.Loc.T("快速搜索"),
             e =>
             {
                 e.StopPropagation();
                 store.ToggleQuickSearch();
             },
             "btn sm quick-search-btn" + (store.QuickSearchOpen.Value ? " has-active" : ""),
-            tooltip: "全局快速搜索 (" + store.EffectiveShortcutDisplay("quick-search") + ")", iconSize: "12px"));
+            tooltip: Awaf.Core.Loc.T("全局快速搜索 (") + store.EffectiveShortcutDisplay("quick-search") + ")", iconSize: "12px"));
         right.Children.Add(Ui.IconTextButton("history-btn", UiIcons.History,
-            historyCount > 0 ? $"历史 {historyCount}" : "历史",
+            historyCount > 0 ? Awaf.Core.Loc.T($"历史 {historyCount}") : Awaf.Core.Loc.T("历史"),
             e =>
             {
                 e.StopPropagation();
                 store.ToggleHistory();
             },
             "btn sm history-btn" + (store.HistoryOpen.Value ? " has-active" : ""),
-            tooltip: "操作历史 (" + store.EffectiveShortcutDisplay("history") + ")", iconSize: "12px"));
+            tooltip: Awaf.Core.Loc.T("操作历史 (") + store.EffectiveShortcutDisplay("history") + ")", iconSize: "12px"));
         right.Children.Add(Ui.IconTextButton("task-center-btn", UiIcons.Clock,
-            tasks.Count > 0 ? $"任务 {tasks.Count}" : "任务",
+            tasks.Count > 0 ? Awaf.Core.Loc.T($"任务 {tasks.Count}") : Awaf.Core.Loc.T("任务"),
             e =>
             {
                 e.StopPropagation();
                 store.ToggleTaskCenter();
             },
             "btn sm task-center-btn" + (tasks.Count > 0 ? " has-active" : ""),
-            tooltip: "任务中心 (" + store.EffectiveShortcutDisplay("task-center") + ")", iconSize: "12px"));
+            tooltip: Awaf.Core.Loc.T("任务中心 (") + store.EffectiveShortcutDisplay("task-center") + ")", iconSize: "12px"));
 
         var statusbar = new Div { Class = (ClassValue)"statusbar", Children = [left, new Div { Class = (ClassValue)"flex-spacer" }, middle, right] };
         statusbar.Attributes["role"] = "status";
         statusbar.Attributes["aria-live"] = "polite";
-        statusbar.Attributes["aria-label"] = "状态栏";
+        statusbar.Attributes["aria-label"] = Awaf.Core.Loc.T("状态栏");
         return statusbar;
     }
 }

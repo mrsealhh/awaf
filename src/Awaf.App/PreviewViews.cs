@@ -25,7 +25,7 @@ public static partial class PreviewUi
             case PreviewKind.Image:
             {
                 var source = store.PreviewImage(data);
-                if (source is null) return StateCard(UiIcons.ImageOff, "无法解码这张图片", "文件可能已损坏，或使用了暂不支持的编码。");
+                if (source is null) return StateCard(UiIcons.ImageOff, Awaf.Core.Loc.T("无法解码这张图片"), Awaf.Core.Loc.T("文件可能已损坏，或使用了暂不支持的编码。"));
                 int zoom = large ? Math.Clamp(zoomPercent, AwafStore.QuickLookZoomMin, AwafStore.QuickLookZoomMax) : AwafStore.QuickLookZoomDefault;
                 var image = new Image
                 {
@@ -72,7 +72,7 @@ public static partial class PreviewUi
                     Class = (ClassValue)"preview-folder-tile",
                     Children = [Ui.Glyph(UiIcons.FolderOpen, "54px")],
                 });
-                folder.Children.Add(new Text(data.ChildCount == 0 ? "空文件夹" : $"{Formatting.Count(data.ChildCount)} 个直接子项") { Class = (ClassValue)"preview-folder-sub" });
+                folder.Children.Add(new Text(data.ChildCount == 0 ? Awaf.Core.Loc.T("空文件夹") : Awaf.Core.Loc.T($"{Formatting.Count(data.ChildCount)} 个直接子项")) { Class = (ClassValue)"preview-folder-sub" });
                 return folder;
             }
             case PreviewKind.Archive:
@@ -82,9 +82,9 @@ public static partial class PreviewUi
             case PreviewKind.Media:
                 return MediaCard(data, large);
             case PreviewKind.Error:
-                return StateCard(UiIcons.Alert, "无法生成预览", string.IsNullOrEmpty(data.Message) ? "读取文件时发生错误。" : data.Message);
+                return StateCard(UiIcons.Alert, Awaf.Core.Loc.T("无法生成预览"), string.IsNullOrEmpty(data.Message) ? Awaf.Core.Loc.T("读取文件时发生错误。") : data.Message);
             default:
-                return StateCard(UiIcons.ImageOff, "暂不支持内嵌预览", string.IsNullOrEmpty(data.Message) ? "双击可用默认应用打开。" : data.Message);
+                return StateCard(UiIcons.ImageOff, Awaf.Core.Loc.T("暂不支持内嵌预览"), string.IsNullOrEmpty(data.Message) ? Awaf.Core.Loc.T("双击可用默认应用打开。") : data.Message);
         }
     }
 
@@ -101,8 +101,8 @@ public static partial class PreviewUi
                 Class = (ClassValue)"preview-archive-info",
                 Children =
                 [
-                    new Text("ZIP 压缩包") { Class = (ClassValue)"preview-archive-title" },
-                    new Text(string.IsNullOrEmpty(data.Message) ? "条目摘要" : data.Message) { Class = (ClassValue)"preview-archive-sub" },
+                    new Text(Awaf.Core.Loc.T("ZIP 压缩包")) { Class = (ClassValue)"preview-archive-title" },
+                    new Text(string.IsNullOrEmpty(data.Message) ? Awaf.Core.Loc.T("条目摘要") : data.Message) { Class = (ClassValue)"preview-archive-sub" },
                 ],
             },
             new Div { Class = (ClassValue)"flex-spacer" },
@@ -114,7 +114,7 @@ public static partial class PreviewUi
             card.Children.Add(new Div
             {
                 Class = (ClassValue)"preview-archive-empty",
-                Children = [Ui.Glyph(UiIcons.Package, "22px"), new Text("压缩包内没有可列出的条目") { Class = (ClassValue)"preview-archive-empty-text" }],
+                Children = [Ui.Glyph(UiIcons.Package, "22px"), new Text(Awaf.Core.Loc.T("压缩包内没有可列出的条目")) { Class = (ClassValue)"preview-archive-empty-text" }],
             });
             return card;
         }
@@ -134,7 +134,7 @@ public static partial class PreviewUi
                     new Div { Class = (ClassValue)("archive-icon tone-" + FileVisuals.Tone(kind)), Children = [Ui.Glyph(entry.IsDirectory ? UiIcons.Folder : UiIcons.ForKind(kind), "12px")] },
                     new Text(displayName) { Class = (ClassValue)"archive-name" },
                     new Div { Class = (ClassValue)"flex-spacer" },
-                    new Text(entry.IsDirectory ? "文件夹" : Formatting.Size(entry.UncompressedSize)) { Class = (ClassValue)"archive-size" },
+                    new Text(entry.IsDirectory ? Awaf.Core.Loc.T("文件夹") : Formatting.Size(entry.UncompressedSize)) { Class = (ClassValue)"archive-size" },
                 ],
             };
             row.Attributes["title"] = entry.Name;
@@ -145,8 +145,8 @@ public static partial class PreviewUi
         {
             int total = data.ArchiveEntryCount;
             string note = total > visibleLimit && large
-                ? $"仅列出前 {visibleLimit} 项，共 {Formatting.Count(total)} 项 · 双击用默认应用打开完整归档"
-                : $"仅列出前 {Math.Min(visibleLimit, data.ArchiveEntryCount)} 项，共 {Formatting.Count(total)} 项 · 按空格用 Quick Look 查看完整列表";
+                ? Awaf.Core.Loc.T($"仅列出前 {visibleLimit} 项，共 {Formatting.Count(total)} 项 · 双击用默认应用打开完整归档")
+                : Awaf.Core.Loc.T($"仅列出前 {Math.Min(visibleLimit, data.ArchiveEntryCount)} 项，共 {Formatting.Count(total)} 项 · 按空格用 Quick Look 查看完整列表");
             card.Children.Add(new Div { Class = (ClassValue)"preview-archive-more", Children = [Ui.Glyph(UiIcons.Ellipsis, "12px"), new Text(note) { Class = (ClassValue)"preview-archive-more-text" }] });
         }
         return card;
@@ -156,7 +156,7 @@ public static partial class PreviewUi
     {
         var media = data.Media;
         if (media is null)
-            return StateCard(UiIcons.Alert, "无法读取媒体信息", "文件头可能已损坏，或使用了暂不支持的编码。");
+            return StateCard(UiIcons.Alert, Awaf.Core.Loc.T("无法读取媒体信息"), Awaf.Core.Loc.T("文件头可能已损坏，或使用了暂不支持的编码。"));
 
         bool video = media.HasVideo || data.FileKind == FileKind.Video;
         string tone = video ? "rose" : "mint";
@@ -175,10 +175,10 @@ public static partial class PreviewUi
             Class = (ClassValue)"preview-media-container",
             Children = [new Text(string.IsNullOrWhiteSpace(media.Container) ? "MEDIA" : media.Container)],
         });
-        eyebrow.Children.Add(new Text(video ? "视频" : "音频") { Class = (ClassValue)"preview-media-kind" });
+        eyebrow.Children.Add(new Text(video ? Awaf.Core.Loc.T("视频") : Awaf.Core.Loc.T("音频")) { Class = (ClassValue)"preview-media-kind" });
         info.Children.Add(eyebrow);
         info.Children.Add(new Text(MediaFormatting.FormatDuration(media.Duration)) { Class = (ClassValue)"preview-media-duration" });
-        info.Children.Add(new Text(media.Duration is null ? "时长未知" : "时长") { Class = (ClassValue)"preview-media-duration-label" });
+        info.Children.Add(new Text(media.Duration is null ? Awaf.Core.Loc.T("时长未知") : Awaf.Core.Loc.T("时长")) { Class = (ClassValue)"preview-media-duration-label" });
         hero.Children.Add(info);
         card.Children.Add(hero);
 
@@ -192,18 +192,18 @@ public static partial class PreviewUi
         if (chips.Children.Count > 0) card.Children.Add(chips);
 
         var rows = new Div { Class = (ClassValue)"preview-media-rows" };
-        if (!string.IsNullOrWhiteSpace(media.VideoCodec)) AddMediaRow(rows, "视频编码", media.VideoCodec);
-        if (!string.IsNullOrWhiteSpace(media.AudioCodec)) AddMediaRow(rows, "音频编码", media.AudioCodec);
-        if (media.BitrateKbps > 0) AddMediaRow(rows, "码率", MediaFormatting.FormatBitrate(media.BitrateKbps));
-        if (media.SampleRate > 0) AddMediaRow(rows, "采样率", MediaFormatting.FormatSampleRate(media.SampleRate));
-        if (media.Channels > 0) AddMediaRow(rows, "声道", MediaFormatting.FormatChannels(media.Channels));
+        if (!string.IsNullOrWhiteSpace(media.VideoCodec)) AddMediaRow(rows, Awaf.Core.Loc.T("视频编码"), media.VideoCodec);
+        if (!string.IsNullOrWhiteSpace(media.AudioCodec)) AddMediaRow(rows, Awaf.Core.Loc.T("音频编码"), media.AudioCodec);
+        if (media.BitrateKbps > 0) AddMediaRow(rows, Awaf.Core.Loc.T("码率"), MediaFormatting.FormatBitrate(media.BitrateKbps));
+        if (media.SampleRate > 0) AddMediaRow(rows, Awaf.Core.Loc.T("采样率"), MediaFormatting.FormatSampleRate(media.SampleRate));
+        if (media.Channels > 0) AddMediaRow(rows, Awaf.Core.Loc.T("声道"), MediaFormatting.FormatChannels(media.Channels));
         if (rows.Children.Count > 0) card.Children.Add(rows);
 
         var tags = new Div { Class = (ClassValue)"preview-media-tags" };
-        if (!string.IsNullOrWhiteSpace(media.Title)) AddMediaRow(tags, "标题", media.Title!, "is-title");
-        if (!string.IsNullOrWhiteSpace(media.Artist)) AddMediaRow(tags, "艺术家", media.Artist!);
-        if (!string.IsNullOrWhiteSpace(media.Album)) AddMediaRow(tags, "专辑", media.Album!);
-        if (media.Year is int year) AddMediaRow(tags, "年份", year.ToString(CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(media.Title)) AddMediaRow(tags, Awaf.Core.Loc.T("标题"), media.Title!, "is-title");
+        if (!string.IsNullOrWhiteSpace(media.Artist)) AddMediaRow(tags, Awaf.Core.Loc.T("艺术家"), media.Artist!);
+        if (!string.IsNullOrWhiteSpace(media.Album)) AddMediaRow(tags, Awaf.Core.Loc.T("专辑"), media.Album!);
+        if (media.Year is int year) AddMediaRow(tags, Awaf.Core.Loc.T("年份"), year.ToString(CultureInfo.InvariantCulture));
         if (tags.Children.Count > 0) card.Children.Add(tags);
 
         return card;
@@ -249,7 +249,7 @@ public static partial class PreviewUi
         };
         identity.Attributes["title"] = data.Path;
 
-        string openLabel = folder ? "打开文件夹" : "打开";
+        string openLabel = folder ? Awaf.Core.Loc.T("打开文件夹") : Awaf.Core.Loc.T("打开");
         Action open = folder
             ? () => { store.CloseQuickLook(); _ = store.NavigateAsync(data.Path); }
             : () => _ = store.OpenFileWithShellAsync(data.Path);
@@ -259,8 +259,8 @@ public static partial class PreviewUi
             Children =
             [
                 Ui.IconTextButton("preview-open", UiIcons.ExternalLink, openLabel, _ => open(), "btn primary preview-open-btn", iconSize: "14px"),
-                Ui.IconTextButton("preview-quicklook", UiIcons.Eye, "快速查看", _ => store.OpenQuickLook(), "btn preview-quick-btn", tooltip: "Quick Look (Space)", iconSize: "14px"),
-                Ui.IconButton("preview-copy-path", UiIcons.Copy, "复制完整路径", _ => store.CopyPathToClipboard(data.Path), "icon-btn preview-copy-btn", size: "14px"),
+                Ui.IconTextButton("preview-quicklook", UiIcons.Eye, Awaf.Core.Loc.T("快速查看"), _ => store.OpenQuickLook(), "btn preview-quick-btn", tooltip: "Quick Look (Space)", iconSize: "14px"),
+                Ui.IconButton("preview-copy-path", UiIcons.Copy, Awaf.Core.Loc.T("复制完整路径"), _ => store.CopyPathToClipboard(data.Path), "icon-btn preview-copy-btn", size: "14px"),
             ],
         };
         return new Div { Class = (ClassValue)"preview-identity-wrap", Children = [identity, actions] };
@@ -270,8 +270,8 @@ public static partial class PreviewUi
     {
         string ext = Path.GetExtension(data.Path).ToLowerInvariant();
         bool markdown = data.FileKind == FileKind.Markdown || ext is ".md" or ".markdown" or ".mdx";
-        string label = markdown ? "复制文本（Markdown 源文本）" : "复制文本（当前预览的原始文本）";
-        return data.Truncated ? label + " · 文件较大，仅复制已加载的开头部分" : label;
+        string label = markdown ? Awaf.Core.Loc.T("复制文本（Markdown 源文本）") : Awaf.Core.Loc.T("复制文本（当前预览的原始文本）");
+        return data.Truncated ? label + Awaf.Core.Loc.T(" · 文件较大，仅复制已加载的开头部分") : label;
     }
 
     static Node Meta(PreviewData data)
@@ -280,35 +280,35 @@ public static partial class PreviewUi
         bool folder = data.Kind == PreviewKind.Folder;
         string typeName = FileClassifier.TypeName(data.FileKind, Path.GetExtension(data.Path), folder);
         string sizeText = folder
-            ? (data.ChildCount == 0 ? "空文件夹" : $"{Formatting.Count(data.ChildCount)} 个直接子项")
+            ? (data.ChildCount == 0 ? Awaf.Core.Loc.T("空文件夹") : Awaf.Core.Loc.T($"{Formatting.Count(data.ChildCount)} 个直接子项"))
             : Formatting.Size(data.Size);
         var meta = new Div { Class = (ClassValue)"preview-meta" };
-        meta.Children.Add(new Text("信息") { Class = (ClassValue)"preview-meta-title" });
-        meta.Children.Add(Ui.KV("类型", typeName));
-        meta.Children.Add(Ui.KV(folder ? "内容" : "大小", sizeText));
+        meta.Children.Add(new Text(Awaf.Core.Loc.T("信息")) { Class = (ClassValue)"preview-meta-title" });
+        meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("类型"), typeName));
+        meta.Children.Add(Ui.KV(folder ? Awaf.Core.Loc.T("内容") : Awaf.Core.Loc.T("大小"), sizeText));
         if (data.Kind == PreviewKind.Archive)
         {
-            meta.Children.Add(Ui.KV("条目", $"{Formatting.Count(data.ArchiveEntryCount)} 个"));
-            meta.Children.Add(Ui.KV("解压后", Formatting.Size(data.ArchiveTotalBytes)));
-            meta.Children.Add(Ui.KV("压缩数据", Formatting.Size(data.ArchiveCompressedBytes)));
+            meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("条目"), Awaf.Core.Loc.T($"{Formatting.Count(data.ArchiveEntryCount)} 个")));
+            meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("解压后"), Formatting.Size(data.ArchiveTotalBytes)));
+            meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("压缩数据"), Formatting.Size(data.ArchiveCompressedBytes)));
         }
         if (data.Kind == PreviewKind.Document && data.Document is { Succeeded: true } document)
         {
-            if (!string.IsNullOrWhiteSpace(document.PdfVersion)) meta.Children.Add(Ui.KV("PDF 版本", document.PdfVersion!));
-            if (document.PageCount > 0) meta.Children.Add(Ui.KV("页数", Formatting.Count(document.PageCount)));
-            if (document.WordCount > 0) meta.Children.Add(Ui.KV("字数", Formatting.Count(document.WordCount)));
-            if (document.SlideCount > 0) meta.Children.Add(Ui.KV("幻灯片", Formatting.Count(document.SlideCount)));
-            if (document.SheetNames.Count > 0) meta.Children.Add(Ui.KV("工作表", string.Join("、", document.SheetNames), "wrap"));
-            if (document.Encrypted) meta.Children.Add(Ui.KV("加密", "是"));
+            if (!string.IsNullOrWhiteSpace(document.PdfVersion)) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("PDF 版本"), document.PdfVersion!));
+            if (document.PageCount > 0) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("页数"), Formatting.Count(document.PageCount)));
+            if (document.WordCount > 0) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("字数"), Formatting.Count(document.WordCount)));
+            if (document.SlideCount > 0) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("幻灯片"), Formatting.Count(document.SlideCount)));
+            if (document.SheetNames.Count > 0) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("工作表"), string.Join("、", document.SheetNames), "wrap"));
+            if (document.Encrypted) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("加密"), Awaf.Core.Loc.T("是")));
         }
-        if (data.Modified != DateTime.MinValue) meta.Children.Add(Ui.KV("修改时间", Formatting.RelativeDate(data.Modified, DateTime.Now)));
-        if (data.Created != DateTime.MinValue) meta.Children.Add(Ui.KV("创建时间", Formatting.FullDate(data.Created)));
-        if (data.PixelWidth > 0 && data.PixelHeight > 0) meta.Children.Add(Ui.KV("尺寸", $"{data.PixelWidth} × {data.PixelHeight} 像素"));
+        if (data.Modified != DateTime.MinValue) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("修改时间"), Formatting.RelativeDate(data.Modified, DateTime.Now)));
+        if (data.Created != DateTime.MinValue) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("创建时间"), Formatting.FullDate(data.Created)));
+        if (data.PixelWidth > 0 && data.PixelHeight > 0) meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("尺寸"), Awaf.Core.Loc.T($"{data.PixelWidth} × {data.PixelHeight} 像素")));
         if (!string.IsNullOrEmpty(data.Message) && data.Kind is PreviewKind.Text or PreviewKind.Unsupported or PreviewKind.Folder or PreviewKind.Archive or PreviewKind.Document)
-            meta.Children.Add(Ui.KV("说明", data.Message));
-        meta.Children.Add(Ui.KV("位置", Path.GetDirectoryName(data.Path) ?? data.Path, "wrap mono small"));
+            meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("说明"), data.Message));
+        meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("位置"), Path.GetDirectoryName(data.Path) ?? data.Path, "wrap mono small"));
         if (!string.IsNullOrEmpty(data.LinkTarget))
-            meta.Children.Add(Ui.KV("链接目标", data.LinkTarget!, "wrap"));
+            meta.Children.Add(Ui.KV(Awaf.Core.Loc.T("链接目标"), data.LinkTarget!, "wrap"));
         return meta;
     }
 
@@ -384,20 +384,20 @@ public sealed class PreviewPaneView : Component
                 Children =
                 [
                     Ui.Glyph(UiIcons.Eye, "14px"),
-                    new Text("预览") { Class = (ClassValue)"preview-head-title" },
+                    new Text(Awaf.Core.Loc.T("预览")) { Class = (ClassValue)"preview-head-title" },
                     new Text("PREVIEW") { Class = (ClassValue)"preview-head-tag" },
                     new Div { Class = (ClassValue)"flex-spacer" },
                     loadedData is { Kind: PreviewKind.Text } textData
-                        ? Ui.IconTextButton("preview-copy-text", UiIcons.Copy, "复制文本", _ => store.CopyPreviewText(textData), "btn preview-copy-text-btn", disabled: string.IsNullOrEmpty(textData.Text), tooltip: PreviewUi.CopyTextTooltip(textData), iconSize: "12px")
+                        ? Ui.IconTextButton("preview-copy-text", UiIcons.Copy, Awaf.Core.Loc.T("复制文本"), _ => store.CopyPreviewText(textData), "btn preview-copy-text-btn", disabled: string.IsNullOrEmpty(textData.Text), tooltip: PreviewUi.CopyTextTooltip(textData), iconSize: "12px")
                         : null,
-                    Ui.IconButton("preview-close", UiIcons.Close, "隐藏预览窗格", _ => store.TogglePreview(), "icon-btn preview-close", size: "14px"),
+                    Ui.IconButton("preview-close", UiIcons.Close, Awaf.Core.Loc.T("隐藏预览窗格"), _ => store.TogglePreview(), "icon-btn preview-close", size: "14px"),
                 ],
             },
         };
 
         if (selected.Count == 0)
         {
-            children.Add(PreviewUi.EmptyState(UiIcons.Eye, "选择一个文件以预览", "单击文件即可预览图片、文本与元数据；按空格打开 Quick Look。"));
+            children.Add(PreviewUi.EmptyState(UiIcons.Eye, Awaf.Core.Loc.T("选择一个文件以预览"), Awaf.Core.Loc.T("单击文件即可预览图片、文本与元数据；按空格打开 Quick Look。")));
         }
         else if (selected.Count > 1)
         {
@@ -408,15 +408,15 @@ public sealed class PreviewPaneView : Component
                 Children =
                 [
                     new Div { Class = (ClassValue)"preview-empty-orb", Children = [Ui.Glyph(UiIcons.Layers, "28px")] },
-                    new Text($"已选择 {selected.Count} 项") { Class = (ClassValue)"preview-empty-title" },
+                    new Text(Awaf.Core.Loc.T($"已选择 {selected.Count} 项")) { Class = (ClassValue)"preview-empty-title" },
                     names,
-                    new Text("多选状态不显示单文件预览。") { Class = (ClassValue)"preview-empty-text" },
+                    new Text(Awaf.Core.Loc.T("多选状态不显示单文件预览。")) { Class = (ClassValue)"preview-empty-text" },
                 ],
             });
         }
         else if (target.Loading || target.Data is null || !string.Equals(target.Data.Path, selected[0].Path, StringComparison.OrdinalIgnoreCase))
         {
-            children.Add(PreviewUi.StateCard(UiIcons.Sparkles, "正在准备预览…", selected[0].DisplayName(store.ShowExtensions.Value), loading: true, id: "preview-loading"));
+            children.Add(PreviewUi.StateCard(UiIcons.Sparkles, Awaf.Core.Loc.T("正在准备预览…"), selected[0].DisplayName(store.ShowExtensions.Value), loading: true, id: "preview-loading"));
         }
         else
         {

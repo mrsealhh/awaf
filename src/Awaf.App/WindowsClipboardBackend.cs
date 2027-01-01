@@ -73,19 +73,19 @@ public sealed class WindowsClipboardBackend : ISystemClipboardBackend
         message = "";
         if (!OperatingSystem.IsWindows())
         {
-            message = "当前平台不支持系统剪贴板。";
+            message = Awaf.Core.Loc.T("当前平台不支持系统剪贴板。");
             return false;
         }
         string[] normalized = DragOutData.SelectPaths(paths);
         if (normalized.Length == 0)
         {
-            message = "没有可写入系统剪贴板的本地文件路径。";
+            message = Awaf.Core.Loc.T("没有可写入系统剪贴板的本地文件路径。");
             return false;
         }
         byte[] dropBytes = SystemClipboardData.BuildDropFilesBytes(normalized);
         if (dropBytes.Length == 0)
         {
-            message = "生成 CF_HDROP 数据失败。";
+            message = Awaf.Core.Loc.T("生成 CF_HDROP 数据失败。");
             return false;
         }
         byte[] effectBytes = SystemClipboardData.BuildPreferredDropEffectBytes(cut);
@@ -99,25 +99,25 @@ public sealed class WindowsClipboardBackend : ISystemClipboardBackend
             {
                 if (!EmptyClipboard())
                 {
-                    message = $"清空系统剪贴板失败（Win32 错误 {Marshal.GetLastWin32Error()}）。";
+                    message = Awaf.Core.Loc.T($"清空系统剪贴板失败（Win32 错误 {Marshal.GetLastWin32Error()}）。");
                     return false;
                 }
                 if (!SetClipboardBytes(CF_HDROP, dropBytes))
                 {
-                    message = $"写入 CF_HDROP 失败（Win32 错误 {Marshal.GetLastWin32Error()}）。";
+                    message = Awaf.Core.Loc.T($"写入 CF_HDROP 失败（Win32 错误 {Marshal.GetLastWin32Error()}）。");
                     EmptyClipboard();
                     return false;
                 }
                 uint effectFormat = s_preferredDropEffectFormat;
                 if (effectFormat != 0 && !SetClipboardBytes(effectFormat, effectBytes))
                 {
-                    message = $"写入 Preferred DropEffect 失败（Win32 错误 {Marshal.GetLastWin32Error()}）。";
+                    message = Awaf.Core.Loc.T($"写入 Preferred DropEffect 失败（Win32 错误 {Marshal.GetLastWin32Error()}）。");
                     EmptyClipboard();
                     return false;
                 }
                 if (textBytes.Length > 0 && !SetClipboardBytes(CF_UNICODETEXT, textBytes))
                 {
-                    message = $"写入 CF_UNICODETEXT 失败（Win32 错误 {Marshal.GetLastWin32Error()}）。";
+                    message = Awaf.Core.Loc.T($"写入 CF_UNICODETEXT 失败（Win32 错误 {Marshal.GetLastWin32Error()}）。");
                     EmptyClipboard();
                     return false;
                 }
@@ -144,7 +144,7 @@ public sealed class WindowsClipboardBackend : ISystemClipboardBackend
         message = "";
         if (!OperatingSystem.IsWindows())
         {
-            message = "当前平台不支持系统剪贴板。";
+            message = Awaf.Core.Loc.T("当前平台不支持系统剪贴板。");
             return false;
         }
         if (shouldClear is null) return false;
@@ -166,7 +166,7 @@ public sealed class WindowsClipboardBackend : ISystemClipboardBackend
                 }
                 if (!EmptyClipboard())
                 {
-                    message = $"清空系统剪贴板失败（Win32 错误 {Marshal.GetLastWin32Error()}）。";
+                    message = Awaf.Core.Loc.T($"清空系统剪贴板失败（Win32 错误 {Marshal.GetLastWin32Error()}）。");
                     sequenceAfter = current.Sequence;
                     return false;
                 }
@@ -304,7 +304,7 @@ public sealed class WindowsClipboardBackend : ISystemClipboardBackend
             }
             Thread.Sleep(attempt < 4 ? 5 : 15);
         }
-        error = $"无法打开系统剪贴板（Win32 错误 {Marshal.GetLastWin32Error()}）。";
+        error = Awaf.Core.Loc.T($"无法打开系统剪贴板（Win32 错误 {Marshal.GetLastWin32Error()}）。");
         return false;
     }
 

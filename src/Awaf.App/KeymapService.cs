@@ -42,12 +42,12 @@ public static class KeymapService
         error = "";
         if ((e.Modifiers & KeyModifiers.Meta) != 0 || (e.Modifiers & KeyModifiers.AltGraph) != 0)
         {
-            error = "不支持 Win / AltGr 组合键，请使用 Ctrl / Alt / Shift。";
+            error = Awaf.Core.Loc.T("不支持 Win / AltGr 组合键，请使用 Ctrl / Alt / Shift。");
             return false;
         }
         if (IsModifierOnly(e))
         {
-            error = "组合键需要包含一个非修饰键。";
+            error = Awaf.Core.Loc.T("组合键需要包含一个非修饰键。");
             return false;
         }
         var modifiers = ShortcutModifiers.None;
@@ -133,7 +133,7 @@ public static class KeymapService
             token = logical;
             return true;
         }
-        error = "无法识别的按键。";
+        error = Awaf.Core.Loc.T("无法识别的按键。");
         return false;
     }
 }

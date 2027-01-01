@@ -5,8 +5,8 @@ namespace Awaf.App;
 
 public sealed partial class AwafStore
 {
-    public const string QuickLookFindUnsupportedMessage = "当前内容不支持文本搜索";
-    public const string QuickLookFindLoadingMessage = "正在准备预览…";
+    public static string QuickLookFindUnsupportedMessage => Awaf.Core.Loc.T("当前内容不支持文本搜索");
+    public static string QuickLookFindLoadingMessage => Awaf.Core.Loc.T("正在准备预览…");
 
     sealed record QuickLookFindMatch(int Offset, int Length, int Line, int Block);
 
@@ -50,9 +50,9 @@ public sealed partial class AwafStore
     {
         get
         {
-            if (!QuickLookFindSupported.Value) return "不可搜索";
+            if (!QuickLookFindSupported.Value) return Awaf.Core.Loc.T("不可搜索");
             int count = QuickLookFindMatchCount.Value;
-            if (count == 0) return QuickLookFindQuery.Value.Length == 0 ? "0 / 0" : "无匹配";
+            if (count == 0) return QuickLookFindQuery.Value.Length == 0 ? "0 / 0" : Awaf.Core.Loc.T("无匹配");
             int active = QuickLookFindActiveIndex.Value;
             return $"{Math.Max(0, active) + 1} / {count}";
         }

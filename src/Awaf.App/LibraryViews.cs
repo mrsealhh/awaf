@@ -19,15 +19,15 @@ public static class LibraryUi
         int count = listing?.TotalCount ?? 0;
 
         string sub = loading
-            ? $"正在聚合 {sources.Count} 个来源文件夹…"
-            : $"{sources.Count} 个来源 · {Formatting.Count(count)} 个文件 · 只读虚拟列表";
+            ? Awaf.Core.Loc.T($"正在聚合 {sources.Count} 个来源文件夹…")
+            : Awaf.Core.Loc.T($"{sources.Count} 个来源 · {Formatting.Count(count)} 个文件 · 只读虚拟列表");
 
         var textColumn = new Div { Class = (ClassValue)"search-banner-text" };
         textColumn.Children.Add(new Div
         {
             Id = "library-banner-title",
             Class = (ClassValue)"search-banner-title",
-            Children = [new Text($"聚合 · {label}")],
+            Children = [new Text(Awaf.Core.Loc.T($"聚合 · {label}"))],
         });
         textColumn.Children.Add(new Div
         {
@@ -40,7 +40,7 @@ public static class LibraryUi
         {
             if (listing.Error is not null)
             {
-                textColumn.Children.Add(new Text("聚合失败：" + listing.Error)
+                textColumn.Children.Add(new Text(Awaf.Core.Loc.T("聚合失败：") + listing.Error)
                 {
                     Id = "library-banner-warning",
                     Class = (ClassValue)"search-banner-warning",
@@ -49,8 +49,8 @@ public static class LibraryUi
             else if (listing.Errors.Count > 0)
             {
                 string detail = string.Join("；", listing.Errors.Take(2));
-                if (listing.Errors.Count > 2) detail += $" 等 {listing.Errors.Count} 项";
-                textColumn.Children.Add(new Text("部分来源不可用：" + detail)
+                if (listing.Errors.Count > 2) detail += Awaf.Core.Loc.T($" 等 {listing.Errors.Count} 项");
+                textColumn.Children.Add(new Text(Awaf.Core.Loc.T("部分来源不可用：") + detail)
                 {
                     Id = "library-banner-warning",
                     Class = (ClassValue)"search-banner-warning",
@@ -58,7 +58,7 @@ public static class LibraryUi
             }
             if (listing.Truncated)
             {
-                var warn = new Text($"来源文件较多，仅聚合了前 {Formatting.Count(listing.TotalCount)} 个文件；请缩小来源范围或使用筛选。")
+                var warn = new Text(Awaf.Core.Loc.T($"来源文件较多，仅聚合了前 {Formatting.Count(listing.TotalCount)} 个文件；请缩小来源范围或使用筛选。"))
                 {
                     Id = "library-banner-truncated",
                     Class = (ClassValue)"search-banner-warning",
@@ -80,11 +80,11 @@ public static class LibraryUi
                 },
                 textColumn,
                 new Div { Class = (ClassValue)"flex-spacer" },
-                Ui.IconTextButton("library-manage-btn", UiIcons.Sliders, "管理来源", _ => store.OpenSettings("window"), "btn sm", tooltip: "打开设置 → 聚合目录", iconSize: "13px"),
-                Ui.IconButton("library-refresh-btn", UiIcons.Refresh, "刷新聚合 (F5)", __ => { _ = store.RefreshAsync(); }, "icon-btn", size: "15px"),
+                Ui.IconTextButton("library-manage-btn", UiIcons.Sliders, Awaf.Core.Loc.T("管理来源"), _ => store.OpenSettings("window"), "btn sm", tooltip: Awaf.Core.Loc.T("打开设置 → 聚合目录"), iconSize: "13px"),
+                Ui.IconButton("library-refresh-btn", UiIcons.Refresh, Awaf.Core.Loc.T("刷新聚合 (F5)"), __ => { _ = store.RefreshAsync(); }, "icon-btn", size: "15px"),
             ],
         };
-        banner.Attributes["title"] = "聚合目录：" + string.Join("；", sources);
+        banner.Attributes["title"] = Awaf.Core.Loc.T("聚合目录：") + string.Join("；", sources);
         return banner;
     }
 }

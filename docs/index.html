@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Awaf — Orbit through your files · 原生 Windows 文件资源管理器</title>
-  <meta name="description" content="Awaf 是用 C# 15、.NET 10 与 AwAUI 0.3.16 打造的原生 Windows 文件资源管理器：五种视图（含 Columns 分栏）、富 Markdown 预览、16 类语法高亮、音视频元数据卡片、安全 ZIP 解压、按文件夹视图记忆、实时同步与带 SHA-256 校验的自动更新。" />
+  <meta name="description" id="meta-desc" content="Awaf 是用 C# 15、.NET 10 与 AwAUI 0.3.16 打造的原生 Windows 文件资源管理器：五种视图（含 Columns 分栏）、富 Markdown 预览、16 类语法高亮、音视频元数据卡片、安全 ZIP 解压、按文件夹视图记忆、实时同步与带 SHA-256 校验的自动更新。" />
   <meta name="theme-color" content="#050e13" />
-  <meta property="og:title" content="Awaf — Orbit through your files" />
-  <meta property="og:description" content="原生 Windows 文件资源管理器 · 实时同步 · 自动更新 · 开源免费" />
+  <meta property="og:title" id="meta-og-title" content="Awaf — Orbit through your files" />
+  <meta property="og:description" id="meta-og-desc" content="原生 Windows 文件资源管理器 · 实时同步 · 自动更新 · 开源免费" />
   <meta property="og:image" content="assets/screenshot-files-dark.png" />
   <link rel="icon" type="image/png" href="assets/awaf-icon.png" />
   <style>
@@ -60,6 +60,12 @@
     .nav-links a { color: var(--text-2); }
     .nav-links a:hover { color: var(--text); }
     .nav-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    /* Language switch */
+    .lang-switch { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 3px; border-radius: 10px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, .04); flex-shrink: 0; }
+    .lang-switch button { appearance: none; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; height: 26px; padding: 0 8px; border-radius: 7px; cursor: pointer; transition: .18s ease; white-space: nowrap; }
+    .lang-switch button:hover { color: var(--text); }
+    .lang-switch button[aria-pressed="true"] { background: var(--soft); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(95, 242, 224, .3); }
+    .lang-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px;
@@ -175,20 +181,24 @@
 <header class="nav">
   <div class="wrap nav-inner">
     <a class="brand" href="#top"><img src="assets/awaf-icon.png" alt="Awaf" />Awaf <span class="pill">ORBIT</span></a>
-    <nav class="nav-links" aria-label="页面导航">
-      <a href="#lens">Lens 新特性</a>
-      <a href="#update">自动更新</a>
-      <a href="#gallery">界面</a>
-      <a href="#features">能力</a>
-      <a href="#download">下载</a>
-      <a href="#faq">常见问题</a>
+    <nav class="nav-links" aria-label="页面导航" data-i18n-aria="nav.aria">
+      <a href="#lens" data-i18n="nav.lens">Lens 新特性</a>
+      <a href="#update" data-i18n="nav.update">自动更新</a>
+      <a href="#gallery" data-i18n="nav.gallery">界面</a>
+      <a href="#features" data-i18n="nav.features">能力</a>
+      <a href="#download" data-i18n="nav.download">下载</a>
+      <a href="#faq" data-i18n="nav.faq">常见问题</a>
     </nav>
     <div class="nav-actions">
+      <div class="lang-switch" role="group" aria-label="Language / 语言">
+        <button type="button" data-lang="zh" aria-pressed="true">中文</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
       <a class="btn small hide-sm" href="https://github.com/mrsealhh/awaf" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
         GitHub
       </a>
-      <a class="btn small primary" href="https://github.com/mrsealhh/awaf/releases/latest" target="_blank" rel="noopener">Release v0.21.11</a>
+      <a class="btn small primary hide-sm" href="https://github.com/mrsealhh/awaf/releases/latest" target="_blank" rel="noopener">Release v0.21.11</a>
     </div>
   </div>
 </header>
@@ -198,63 +208,63 @@
   <!-- Hero -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><i></i> AWAF v0.21.11 · HALO · mmap v3 列式索引 / 并行极速搜索 / 自动更新 / 低内存</div>
-      <h1 class="hero-title">让文件，沿着轨道运转。</h1>
-      <p class="lead">Awaf 是用 <b>C# 15、.NET 10 与 AwAUI 0.3.16</b> 打造的原生 Windows 文件资源管理器。详细信息 / 图标 / 列表 / 照片 / Columns 五种视图、拖放与标签页排序、嵌套归档与 7z·RAR 只读浏览、PDF / Office / Markdown / 源码预览、真实 Shell 图标与回收站、完整右键与快捷键；快速搜索基于 NTFS USN/MFT 文件名索引并支持全文内容搜索，v0.21.11 起索引格式 v3 采用 mmap 列式存储、distinct UTF-8 名字池、42 位字符掩码 + 22 位 bigram 布隆签名与并行 Top-K 检索，100 万条目索引约 58 MB、常见查询约 2–8 ms，过期或截断快照仍会在查询前准确追赶；内置自动检查更新、SHA-256 强校验与失败回滚，也可在设置中关闭常驻以节省内存。</p>
+      <div class="eyebrow" data-i18n="hero.eyebrow"><i></i> AWAF v0.21.11 · HALO · 常驻索引极速搜索 / 自动更新 / 低内存</div>
+      <h1 class="hero-title" data-i18n="hero.title">让文件，沿着轨道运转。</h1>
+      <p class="lead" data-i18n="hero.lead">Awaf 是用 <b>C# 15、.NET 10 与 AwAUI 0.3.16</b> 打造的原生 Windows 文件资源管理器。详细信息 / 图标 / 列表 / 照片 / Columns 五种视图、拖放与标签页排序、嵌套归档与 7z·RAR 只读浏览、PDF / Office / Markdown / 源码预览、真实 Shell 图标与回收站、完整右键与快捷键；快速搜索基于 NTFS USN/MFT 文件名索引并支持全文内容搜索，v0.21.11 起索引工作进程可常驻内存，查询稳定约 30–100 ms，过期或截断快照仍会在查询前准确追赶；内置自动检查更新、SHA-256 强校验与失败回滚，也可在设置中关闭常驻以节省内存。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe">
           <svg viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
-          下载安装版 · v0.21.11
+          <span data-i18n="hero.btnSetup">下载安装版 · v0.21.11</span>
         </a>
         <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe">
           <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
-          便携版 Awaf.exe
+          <span data-i18n="hero.btnPortable">便携版 Awaf.exe</span>
         </a>
-        <a class="btn" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">全部 Releases</a>
+        <a class="btn" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener" data-i18n="hero.btnReleases">GitHub Releases</a>
       </div>
       <div class="hero-meta">
-        <span><b>Windows 10/11 x64</b></span>
-        <span>原生 NativeAOT · 约 18.9 MB</span>
-        <span>MIT 开源 · 无账号 · 无遥测</span>
-        <span>启动自动检查更新，可关闭</span>
+        <span data-i18n="hero.meta1"><b>Windows 10/11 x64</b></span>
+        <span data-i18n="hero.meta2">原生 NativeAOT · 约 18.9 MB</span>
+        <span data-i18n="hero.meta3">MIT 开源 · 无账号 · 无遥测</span>
+        <span data-i18n="hero.meta4">启动自动检查更新，可关闭</span>
       </div>
     </div>
     <div class="hero-visual">
       <div class="shot-frame glass">
-        <img src="assets/screenshot-files-dark.png" alt="Awaf 深色文件视图与预览窗格" />
+        <img src="assets/screenshot-files-dark.png" alt="Awaf 深色文件视图与预览窗格" data-i18n-alt="hero.imgAlt" />
       </div>
-      <div class="float-chip"><i></i><div>实时同步已开启<small>FileSystemWatcher · 320ms 静默刷新</small></div></div>
+      <div class="float-chip"><i></i><div data-i18n="hero.chip">实时同步已开启<small>FileSystemWatcher · 320ms 静默刷新</small></div></div>
     </div>
   </section>
 
   <div class="stats">
-    <div class="stat glass"><b>0.21.11</b><span>Halo · mmap v3 列式索引 / 并行检索</span><small>100 万条目约 58 MB · 查询约 2–8 ms · 零托管堆索引 / 实时 USN overlay / 空闲自动释放</small></div>
-    <div class="stat glass"><b>SHA-256</b><span>安全更新</span><small>仅 HTTPS · 校验失败拒绝更新 · 启动失败自动回滚</small></div>
-    <div class="stat glass"><b>1295</b><span>自动化测试</span><small>常驻索引与极速搜索 / USN 增量与正确性 / 更新与回滚 / 快速搜索 / 归档文档 / 无头 UI 全部回归</small></div>
-    <div class="stat glass"><b>30 + 4</b><span>零诊断渲染场景</span><small>深色与浅色界面均经无头软件渲染验证</small></div>
+    <div class="stat glass"><b>0.21.11</b><span data-i18n="stat1.span">Halo · 实时 USN overlay / 全局 Top-K</span><small data-i18n="stat1.small">O(delta) 实时索引更新 / 新增与删除约 900 ms 内反映 / 连续查询 17–19 ms / 无快照重建</small></div>
+    <div class="stat glass"><b>SHA-256</b><span data-i18n="stat2.span">安全更新</span><small data-i18n="stat2.small">仅 HTTPS · 校验失败拒绝更新 · 启动失败自动回滚</small></div>
+    <div class="stat glass"><b>1295</b><span data-i18n="stat3.span">自动化测试</span><small data-i18n="stat3.small">常驻索引与极速搜索 / USN 增量与正确性 / 更新与回滚 / 快速搜索 / 归档文档 / 无头 UI 全部回归</small></div>
+    <div class="stat glass"><b>30 + 4</b><span data-i18n="stat4.span">零诊断渲染场景</span><small data-i18n="stat4.small">深色与浅色界面均经无头软件渲染验证</small></div>
   </div>
 
   <!-- Lens -->
   <section id="lens" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">NEW · v0.21.11 Halo：mmap v3 列式索引 / 并行 mask 检索 / 内存回收</div>
-<h2>像 Everything 一样，打开搜索即刻出结果。</h2>
-<p>v0.21.11 索引格式升级为 <b>v3 mmap 列式存储</b>：8 字节对齐列直接映射，distinct UTF-8 名字池去重，每条名字存 42 位字符掩码 + 22 位 bigram 布隆签名；查询先做 O(1) 掩码预筛，再走 SIMD 子串匹配与并行分块 Top-K，结果只对命中项拼路径与分配对象。实测 100 万条目：索引文件 58 MB、加载约 11–24 ms、report/中文查询 P50 约 6–8 ms、精确查询约 2 ms、未命中约 1.3 ms；加载后托管堆约 0.09 MB。默认跳过 node_modules/.git/__pycache__/项目旁 bin·obj 等重型目录，快照通过引用计数在刷新/卸载/Trim 时立即释放。</p>
+        <div class="tag" data-i18n="lens.tag">NEW · v0.21.11 Halo：实时 USN 增量 overlay / 毫秒级搜索 / 全局 Top-K</div>
+<h2 data-i18n="lens.h2">像 Everything 一样，打开搜索即刻出结果。</h2>
+<p data-i18n="lens.p">v0.21.11 把索引更新从“重建 200 万条快照”改为 <b>O(delta) 实时 USN overlay</b>：文件变动约 250 ms 去抖后仅回放日志增量并叠加到内存 overlay，查询直接合并基础快照与 overlay，无需复制快照、无需等待落盘。实测 F:\ 约 197 万条目：冷启动首次查询 1.8 s（加载索引与边车），之后 17–19 ms；新建文件/删除后 900 ms 内可见，查询 19 ms。全局 Top-K 排序与精确匹配优先继续保留。</p>
 </div>
-<a class="btn small" href="https://github.com/mrsealhh/awaf/blob/main/docs/releases/v0.21.11.md" target="_blank" rel="noopener">查看 v0.21.11 发布说明</a>
+<a class="btn small" href="https://github.com/mrsealhh/awaf/blob/main/docs/releases/v0.21.11.md" target="_blank" rel="noopener" data-i18n="btn.releaseNotes">查看 v0.21.11 发布说明</a>
 </div>
 <div class="update-grid">
 <div class="update-steps glass">
-<div class="step"><div class="step-num">1</div><div><h3>mmap v3 列式索引 · 零托管堆</h3><p>索引文件 8 字节对齐列直接 MemoryMappedFile 只读映射，distinct UTF-8 名字池 + 紧凑文件夹池 + 列式元数据；100 万条目约 58 MB，加载后托管堆约 0.09 MB，彻底告别 GB 级托管数组与字符串。</p></div></div>
-<div class="step"><div class="step-num">2</div><div><h3>掩码预筛 + 并行 Top-K</h3><p>每条名字存 42 位字符掩码与 22 位 byte-bigram 布隆签名；查询先排除绝大多数不可能的名字，再用 SIMD/UTF-8 匹配与按核并行分块的小顶堆收集全局 Top-K，仅对最终结果物化字符串与路径。</p></div></div>
-<div class="step"><div class="step-num">3</div><div><h3>USN/实时增量 + 确定性释放</h3><p>USN 增量 overlay 与 Build/Rescan 共用跳过规则（node_modules/.git/__pycache__/项目旁 bin·obj 等）；流式刷新、缓存淘汰与 Trim 通过引用计数租约安全释放旧 mmap 快照与文件句柄，并发搜索不中断。</p></div></div>
-<div class="callout"><b>质量：</b><b>296 + 97 项</b> 索引/搜索/内存/Worker 针对性测试全部通过（另有 66 项编译/生命周期扩展测试通过）；Release NativeAOT 构建通过；100 万条目 benchmark 实测：加载 23.9 ms、report P50 8.2 ms、客户 P50 6.5 ms、精确 2.1 ms、未命中 1.3 ms。<br/><span style="opacity:.78">诚实备注：首次搜索预热（索引加载）为一次性成本，warm mmap 加载约 11 ms；更新包为明文可执行文件，下载后强制 SHA-256 校验；v0.21.1–v0.21.11 的 Release 均包含 <code>Awaf.exe</code> 便携更新包与 <code>SHA256SUMS.txt</code>。</span></div>
+<div class="step"><div class="step-num">1</div><div><h3 data-i18n="lens.s1h">实时索引 · 毫秒级查询</h3><p data-i18n="lens.s1p">索引工作进程常驻内存，首次预热后全局搜索与当前文件夹搜索共享同一 worker；实测 F:\ 约 197 万条目连续查询 17–19 ms，新建与删除文件约 900 ms 内反映到搜索结果，期间无快照重建与落盘。</p></div></div>
+<div class="step"><div class="step-num">2</div><div><h3 data-i18n="lens.s2h">O(delta) USN overlay，不再重建快照</h3><p data-i18n="lens.s2p">USN 根目录 watcher 事件触发 debounced 后台增量任务，只回放日志 delta 并发布不可变 overlay；累计约 12,000 条变化或 120 秒后才合并成新快照并后台持久化。修复活跃目录把 worker 拖到 3 GB 内存/CPU 满载的问题，常驻内存稳定约 1.8 GB。</p></div></div>
+<div class="step"><div class="step-num">3</div><div><h3 data-i18n="lens.s3h">全局 Top-K 结果排序</h3><p data-i18n="lens.s3p">完整扫描索引后按 精确 &gt; 前缀 &gt; 包含、路径深度、自然文件名与确定性 tie-break 取全局最优结果，精确匹配不会再被前 200 条包含匹配挤掉。内存可在设置中一键改为用完即弃。</p></div></div>
+<div class="callout" data-i18n="lens.callout"><b>质量：</b><b>1295 项</b> 自动化测试（索引/内存/搜索/overlay 全部通过，2 项无头时序测试并行负载下偶发超时、单独重跑通过）；<b>30 个</b> 无头渲染场景零诊断；Release NativeAOT 构建 0 警告 / 0 错误；v0.21.11 安装器与便携包均已实机验证。<br/><span style="opacity:.78">诚实备注：首次搜索预热（索引加载 + USN 增量）为一次性成本；更新包为明文可执行文件，下载后强制 SHA-256 校验；最新 Release 提供安装版 <code>Awaf-Setup.exe</code>、便携版 <code>Awaf.exe</code> 与 <code>SHA256SUMS.txt</code>。</span></div>
 </div>
 <div class="update-shot glass">
-<img src="assets/screenshot-files-dark.png" alt="Awaf 文件视图（真实 Shell 图标）" loading="lazy" />
-<img src="assets/screenshot-settings-dark.png" alt="Awaf 设置（主题 / 快捷键 / 窗口与托盘）" loading="lazy" />
-<div class="caption"><span>实时 USN overlay · 毫秒级搜索 · 全局 Top-K · 自动更新</span><span>v0.21.11</span></div>
+<img src="assets/screenshot-files-dark.png" alt="Awaf 文件视图（真实 Shell 图标）" loading="lazy" data-i18n-alt="lens.img1Alt" />
+<img src="assets/screenshot-settings-dark.png" alt="Awaf 设置（主题 / 快捷键 / 窗口与托盘）" loading="lazy" data-i18n-alt="lens.img2Alt" />
+<div class="caption"><span data-i18n="lens.capL">实时 USN overlay · 毫秒级搜索 · 全局 Top-K · 自动更新</span><span>v0.21.11</span></div>
 </div>
 </div>
 </section>
@@ -263,23 +273,23 @@
   <section id="update" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">v0.21.11 · 自动更新中心</div>
-        <h2>发现新版本，到重启安装只差一次点击。</h2>
-        <p>应用会在启动约 3.2 秒后查询 GitHub Releases 最新稳定版；若发现新版本且未被跳过，会在空闲时自动弹出更新对话框让你选择「下载并安装 / 跳过此版本 / 稍后」。也可随时在 设置 → 检查更新、命令面板（Ctrl+K）或关于页手动检查；运行期间每 4 小时后台复检。</p>
+        <div class="tag" data-i18n="update.tag">v0.21.11 · 自动更新中心</div>
+        <h2 data-i18n="update.h2">发现新版本，到重启安装只差一次点击。</h2>
+        <p data-i18n="update.p">应用会在启动约 3.2 秒后查询 GitHub Releases 最新稳定版；若发现新版本且未被跳过，会在空闲时自动弹出更新对话框让你选择「下载并安装 / 跳过此版本 / 稍后」。也可随时在 设置 → 检查更新、命令面板（Ctrl+K）或关于页手动检查；运行期间每 4 小时后台复检。</p>
       </div>
-      <a class="btn small" href="https://github.com/mrsealhh/awaf/blob/main/docs/releases/v0.21.11.md" target="_blank" rel="noopener">查看 v0.21.11 发布说明</a>
+      <a class="btn small" href="https://github.com/mrsealhh/awaf/blob/main/docs/releases/v0.21.11.md" target="_blank" rel="noopener" data-i18n="btn.releaseNotes">查看 v0.21.11 发布说明</a>
     </div>
     <div class="update-grid">
       <div class="update-steps glass">
-        <div class="step"><div class="step-num">1</div><div><h3>检查 GitHub Releases</h3><p>只读取最新稳定版；发现新版本且未被跳过时主动弹窗提供「下载并安装 / 跳过此版本 / 稍后」，若已有其他对话框或设置浮层打开则降级为带「查看更新」的 Toast，不打断当前操作。GitHub API 限流或代理 TLS 故障时自动回退 Release 页面与直连。</p></div></div>
-        <div class="step"><div class="step-num">2</div><div><h3>HTTPS 下载 + 实时进度</h3><p>只接受 GitHub 的 HTTPS 资产地址，下载到 <code>%LocalAppData%\Awaf\updates</code>，显示百分比与已下载字节数，可随时取消或后台继续。</p></div></div>
-        <div class="step"><div class="step-num">3</div><div><h3>SHA-256 必须匹配</h3><p>优先使用 GitHub Release 资产摘要，缺失时读取 <code>SHA256SUMS.txt</code>；两者都没有或指纹不一致，会删除下载文件并拒绝更新。</p></div></div>
-        <div class="step"><div class="step-num">4</div><div><h3>重启替换，失败自动回滚</h3><p>由已校验的新版本作为更新助手，等待旧进程退出后备份并替换 <code>Awaf.exe</code>，启动新版本；若新版本在 2.5 秒内异常退出，自动恢复备份并重新启动旧版本。</p></div></div>
-        <div class="callout"><b>适用范围：</b>便携版 <code>Awaf.exe</code> 与默认当前用户安装版可直接应用内更新。开发运行方式（<code>dotnet run</code>）只提示不替换；安装到受保护目录且无写权限时，更新助手会保留旧版本，请重新运行最新安装包。所有外链仅允许 GitHub HTTPS 域（github.com / mrsealhh.github.io）。</div>
+        <div class="step"><div class="step-num">1</div><div><h3 data-i18n="update.s1h">检查 GitHub Releases</h3><p data-i18n="update.s1p">只读取最新稳定版；发现新版本且未被跳过时主动弹窗提供「下载并安装 / 跳过此版本 / 稍后」，若已有其他对话框或设置浮层打开则降级为带「查看更新」的 Toast，不打断当前操作。GitHub API 限流或代理 TLS 故障时自动回退 Release 页面与直连。</p></div></div>
+        <div class="step"><div class="step-num">2</div><div><h3 data-i18n="update.s2h">HTTPS 下载 + 实时进度</h3><p data-i18n="update.s2p">只接受 GitHub 的 HTTPS 资产地址，下载到 <code>%LocalAppData%\Awaf\updates</code>，显示百分比与已下载字节数，可随时取消或后台继续。</p></div></div>
+        <div class="step"><div class="step-num">3</div><div><h3 data-i18n="update.s3h">SHA-256 必须匹配</h3><p data-i18n="update.s3p">优先使用 GitHub Release 资产摘要，缺失时读取 <code>SHA256SUMS.txt</code>；两者都没有或指纹不一致，会删除下载文件并拒绝更新。</p></div></div>
+        <div class="step"><div class="step-num">4</div><div><h3 data-i18n="update.s4h">重启替换，失败自动回滚</h3><p data-i18n="update.s4p">由已校验的新版本作为更新助手，等待旧进程退出后备份并替换 <code>Awaf.exe</code>，启动新版本；若新版本在 2.5 秒内异常退出，自动恢复备份并重新启动旧版本。</p></div></div>
+        <div class="callout" data-i18n="update.callout"><b>适用范围：</b>便携版 <code>Awaf.exe</code> 与默认当前用户安装版可直接应用内更新。开发运行方式（<code>dotnet run</code>）只提示不替换；安装到受保护目录且无写权限时，更新助手会保留旧版本，请重新运行最新安装包。所有外链仅允许 GitHub HTTPS 域（github.com / mrsealhh.github.io）。</div>
       </div>
       <div class="update-shot glass">
-        <img src="assets/screenshot-update-dark.png" alt="Awaf 软件更新对话框" loading="lazy" />
-        <div class="caption"><span>软件更新中心 · 版本说明 / 下载 / 校验 / 重启安装</span><span>设置 → 检查更新</span></div>
+        <img src="assets/screenshot-update-dark.png" alt="Awaf 软件更新对话框" loading="lazy" data-i18n-alt="update.imgAlt" />
+        <div class="caption"><span data-i18n="update.capL">软件更新中心 · 版本说明 / 下载 / 校验 / 重启安装</span><span data-i18n="update.capR">设置 → 检查更新</span></div>
       </div>
     </div>
   </section>
@@ -288,35 +298,35 @@
   <section id="gallery" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">SCREENS</div>
-        <h2>为长时间浏览而设计。</h2>
-        <p>深海极光与晨雾白两套主题、四套强调色、玻璃面板与高密度列表；所有截图均由真实的 Awaf 界面通过无头渲染生成。</p>
+        <div class="tag" data-i18n="gallery.tag">SCREENS</div>
+        <h2 data-i18n="gallery.h2">为长时间浏览而设计。</h2>
+        <p data-i18n="gallery.p">深海极光与晨雾白两套主题、四套强调色、玻璃面板与高密度列表；所有截图均由真实的 Awaf 界面通过无头渲染生成。</p>
       </div>
     </div>
     <div class="gallery">
-      <figure class="shot glass"><img src="assets/screenshot-home-dark.png" alt="首页" loading="lazy" /><figcaption>轨道首页 <span>快速访问 · 最近记录 · 驱动器</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-icons-dark.png" alt="图标视图" loading="lazy" /><figcaption>图标视图 <span>真实图片缩略图 · 双击打开</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-quicklook-dark.png" alt="Quick Look" loading="lazy" /><figcaption>Quick Look（v0.5.0） <span>Space 打开 · 缩放 50%–400% · 复制文本</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-theme-dark.png" alt="主题工作室" loading="lazy" /><figcaption>主题工作室（v0.6.0） <span>5 套预设 · 自定义强调色 · 玻璃 / 密度</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-history-dark.png" alt="操作历史与重做" loading="lazy" /><figcaption>操作历史（v0.6.0） <span>撤销 / 重做栈 · Ctrl+Shift+O · 回收站还原</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-minimal-dark.png" alt="极简主题" loading="lazy" /><figcaption>极简主题（v0.7.0） <span>中性石墨 · 去光晕 / 网格 / 渐变 · 清晰焦点</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-quicksearch-dark.png" alt="全局快速搜索" loading="lazy" /><figcaption>全局快速搜索（v0.7.0） <span>Ctrl+Shift+S · 索引命中 · Enter / Ctrl+Enter</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-library-dark.png" alt="自定义聚合目录" loading="lazy" /><figcaption>聚合目录（v0.7.0） <span>下载 / 文档 / 图片 / 音乐 / 视频 · 自定义来源 · 来源位置列</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-content-dark.png" alt="全文内容搜索" loading="lazy" /><figcaption>全文内容搜索（v0.8.0） <span>文件名 / 内容模式 · 行号片段 · 保存预设</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-archivebrowse-dark.png" alt="归档内只读浏览" loading="lazy" /><figcaption>归档内浏览（v0.8.0） <span>ZIP / TAR · 虚拟目录 · 预览 / 解压</span></figcaption></figure>
-<figure class="shot glass"><img src="assets/screenshot-backdrop-dark.png" alt="工作区背景图" loading="lazy" /><figcaption>工作区背景图（v0.8.0） <span>本地图片 · 15–60% 透明度 · 主题遮罩</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-markdown-dark.png" alt="富 Markdown 预览" loading="lazy" /><figcaption>富 Markdown 预览（v0.3.0） <span>标题 / 列表 / 任务 / 引用 / 表格</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-code-dark.png" alt="C# 语法高亮" loading="lazy" /><figcaption>语法高亮（v0.3.0） <span>16 类语言 · 窗格 / Quick Look</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-tabs-dark.png" alt="标签页右键菜单" loading="lazy" /><figcaption>标签页右键菜单（v0.3.2） <span>重命名 / 复制 / 固定 / 关闭其他</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-list-dark.png" alt="列表视图" loading="lazy" /><figcaption>列表视图（v0.3.3） <span>紧凑多列 · 类型提示 · Ctrl+3</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-photos-dark.png" alt="照片视图" loading="lazy" /><figcaption>照片视图（v0.3.3） <span>大缩略图照片墙 · Ctrl+4</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-columns-dark.png" alt="Columns 分栏视图" loading="lazy" /><figcaption>Columns 分栏视图（v0.4.0） <span>逐级展开子文件夹 · Ctrl+5</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-media-dark.png" alt="音视频元数据预览" loading="lazy" /><figcaption>媒体元数据（v0.4.0） <span>时长 / 分辨率 / 编码 / 标签</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-files-light.png" alt="浅色主题" loading="lazy" /><figcaption>晨雾白主题 <span>浅色也能保持高对比与克制</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-archive-dark.png" alt="ZIP 摘要预览" loading="lazy" /><figcaption>ZIP 摘要与安全解压（v0.5.0） <span>ZIP / TAR / TGZ / GZ · 压缩为 ZIP · 撤销</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-command-dark.png" alt="命令面板" loading="lazy" /><figcaption>命令面板 <span>Ctrl+K · 命令 / 位置 / 驱动器</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-context-dark.png" alt="右键菜单" loading="lazy" /><figcaption>自有右键菜单 <span>四宫格快捷动作 + 分组项</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-batch-dark.png" alt="批量重命名" loading="lazy" /><figcaption>批量重命名 <span>{name} / {n} / {nn} / {ext} · 可撤销</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-home-dark.png" alt="首页" loading="lazy" data-i18n-alt="fig1a" /><figcaption data-i18n="fig1">轨道首页 <span>快速访问 · 最近记录 · 驱动器</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-icons-dark.png" alt="图标视图" loading="lazy" data-i18n-alt="fig2a" /><figcaption data-i18n="fig2">图标视图 <span>真实图片缩略图 · 双击打开</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-quicklook-dark.png" alt="Quick Look" loading="lazy" data-i18n-alt="fig3a" /><figcaption data-i18n="fig3">Quick Look（v0.5.0） <span>Space 打开 · 缩放 50%–400% · 复制文本</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-theme-dark.png" alt="主题工作室" loading="lazy" data-i18n-alt="fig4a" /><figcaption data-i18n="fig4">主题工作室（v0.6.0） <span>5 套预设 · 自定义强调色 · 玻璃 / 密度</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-history-dark.png" alt="操作历史与重做" loading="lazy" data-i18n-alt="fig5a" /><figcaption data-i18n="fig5">操作历史（v0.6.0） <span>撤销 / 重做栈 · Ctrl+Shift+O · 回收站还原</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-minimal-dark.png" alt="极简主题" loading="lazy" data-i18n-alt="fig6a" /><figcaption data-i18n="fig6">极简主题（v0.7.0） <span>中性石墨 · 去光晕 / 网格 / 渐变 · 清晰焦点</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-quicksearch-dark.png" alt="全局快速搜索" loading="lazy" data-i18n-alt="fig7a" /><figcaption data-i18n="fig7">全局快速搜索（v0.7.0） <span>Ctrl+Shift+S · 索引命中 · Enter / Ctrl+Enter</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-library-dark.png" alt="自定义聚合目录" loading="lazy" data-i18n-alt="fig8a" /><figcaption data-i18n="fig8">聚合目录（v0.7.0） <span>下载 / 文档 / 图片 / 音乐 / 视频 · 自定义来源 · 来源位置列</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-content-dark.png" alt="全文内容搜索" loading="lazy" data-i18n-alt="fig9a" /><figcaption data-i18n="fig9">全文内容搜索（v0.8.0） <span>文件名 / 内容模式 · 行号片段 · 保存预设</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-archivebrowse-dark.png" alt="归档内只读浏览" loading="lazy" data-i18n-alt="fig10a" /><figcaption data-i18n="fig10">归档内浏览（v0.8.0） <span>ZIP / TAR · 虚拟目录 · 预览 / 解压</span></figcaption></figure>
+<figure class="shot glass"><img src="assets/screenshot-backdrop-dark.png" alt="工作区背景图" loading="lazy" data-i18n-alt="fig11a" /><figcaption data-i18n="fig11">工作区背景图（v0.8.0） <span>本地图片 · 15–60% 透明度 · 主题遮罩</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-markdown-dark.png" alt="富 Markdown 预览" loading="lazy" data-i18n-alt="fig12a" /><figcaption data-i18n="fig12">富 Markdown 预览（v0.3.0） <span>标题 / 列表 / 任务 / 引用 / 表格</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-code-dark.png" alt="C# 语法高亮" loading="lazy" data-i18n-alt="fig13a" /><figcaption data-i18n="fig13">语法高亮（v0.3.0） <span>16 类语言 · 窗格 / Quick Look</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-tabs-dark.png" alt="标签页右键菜单" loading="lazy" data-i18n-alt="fig14a" /><figcaption data-i18n="fig14">标签页右键菜单（v0.3.2） <span>重命名 / 复制 / 固定 / 关闭其他</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-list-dark.png" alt="列表视图" loading="lazy" data-i18n-alt="fig15a" /><figcaption data-i18n="fig15">列表视图（v0.3.3） <span>紧凑多列 · 类型提示 · Ctrl+3</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-photos-dark.png" alt="照片视图" loading="lazy" data-i18n-alt="fig16a" /><figcaption data-i18n="fig16">照片视图（v0.3.3） <span>大缩略图照片墙 · Ctrl+4</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-columns-dark.png" alt="Columns 分栏视图" loading="lazy" data-i18n-alt="fig17a" /><figcaption data-i18n="fig17">Columns 分栏视图（v0.4.0） <span>逐级展开子文件夹 · Ctrl+5</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-media-dark.png" alt="音视频元数据预览" loading="lazy" data-i18n-alt="fig18a" /><figcaption data-i18n="fig18">媒体元数据（v0.4.0） <span>时长 / 分辨率 / 编码 / 标签</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-files-light.png" alt="浅色主题" loading="lazy" data-i18n-alt="fig19a" /><figcaption data-i18n="fig19">晨雾白主题 <span>浅色也能保持高对比与克制</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-archive-dark.png" alt="ZIP 摘要预览" loading="lazy" data-i18n-alt="fig20a" /><figcaption data-i18n="fig20">ZIP 摘要与安全解压（v0.5.0） <span>ZIP / TAR / TGZ / GZ · 压缩为 ZIP · 撤销</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-command-dark.png" alt="命令面板" loading="lazy" data-i18n-alt="fig21a" /><figcaption data-i18n="fig21">命令面板 <span>Ctrl+K · 命令 / 位置 / 驱动器</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-context-dark.png" alt="右键菜单" loading="lazy" data-i18n-alt="fig22a" /><figcaption data-i18n="fig22">自有右键菜单 <span>四宫格快捷动作 + 分组项</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-batch-dark.png" alt="批量重命名" loading="lazy" data-i18n-alt="fig23a" /><figcaption data-i18n="fig23">批量重命名 <span>{name} / {n} / {nn} / {ext} · 可撤销</span></figcaption></figure>
     </div>
   </section>
 
@@ -324,22 +334,22 @@
   <section id="features" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">CAPABILITIES</div>
-        <h2>v0.2 + v0.3 产品能力一览</h2>
-        <p>先把底座做对，再逐版本扩展。更完整的版本节奏见 <a href="https://github.com/mrsealhh/awaf/blob/main/ROADMAP.md" target="_blank" rel="noopener">ROADMAP</a>。</p>
+        <div class="tag" data-i18n="features.tag">CAPABILITIES</div>
+        <h2 data-i18n="features.h2">v0.2 + v0.3 产品能力一览</h2>
+        <p data-i18n="features.p">先把底座做对，再逐版本扩展。更完整的版本节奏见 <a href="https://github.com/mrsealhh/awaf/blob/main/ROADMAP.md" target="_blank" rel="noopener">ROADMAP</a>。</p>
       </div>
     </div>
     <div class="features">
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>实时同步 · 静默刷新</h3><p>当前文件夹由 FileSystemWatcher 监听，320ms 去抖后刷新列表，不打断筛选、搜索、选择、预览与浮层；自身任务进行中延迟刷新。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6"/></svg></div><h3>垂直标签页与批量重命名</h3><p>可固定、可恢复的侧边栏标签；多选 F2 用 {name}_{n} 模板两阶段改名，冲突先校验、失败自动回滚，可一键撤销。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div><h3>富 Markdown 与语法高亮</h3><p>Markdown 标题、列表、任务、引用、表格、代码块与行内样式原生渲染；16 类源码 / 配置高亮，窗格与 Quick Look 同步生效。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M7 12h10M7 16h6"/></svg></div><h3>五种视图与分栏记忆</h3><p>详细信息 / 图标 / 列表 / 照片 / Columns 分栏视图，Ctrl+1..5 切换；每个文件夹记住视图、排序列与方向，分栏可逐级展开子文件夹。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.7L21 9.6l-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.3-.9z"/></svg></div><h3>Windows 快速访问导入</h3><p>自动读取资源管理器中固定的文件夹与文件，按 Explorer 顺序排在收藏前部；固定文件按类型显示图标，点击即可定位并选中。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="M17 15l3 3 3-3"/></svg></div><h3>标签页右键管理</h3><p>侧边栏标签右键即可重命名、复制、固定 / 取消固定、关闭其他标签页；自定义标题会随会话保存，命令面板同样可执行。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></svg></div><h3>安全 ZIP 解压与媒体预览</h3><p>右键 ZIP 解压到子文件夹（可撤销）或当前文件夹，防路径穿越与冲突自动命名；WAV / MP3 / FLAC / MP4 展示时长、分辨率、编码与标签。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg></div><h3>GitHub Releases 自动更新</h3><p>启动自动检查，可关闭；手动检查在 设置 / 命令面板 / 关于页。下载、SHA-256 校验、重启安装与失败回滚全部内置，无需外部脚本。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></div><h3>安全文件操作与撤销</h3><p>新建、复制、剪切、粘贴、回收站、永久删除确认；复制冲突自动命名，新建 / 重命名 / 批量改名 / 移动 / 永久删除可撤销。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></div><h3>本地优先与可验证构建</h3><p>无账号、无遥测；设置与历史只在本机。每个版本都有 SHA256SUMS、可复现的无头截图、xUnit 测试与 GitHub Actions CI。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3 data-i18n="f1h">实时同步 · 静默刷新</h3><p data-i18n="f1p">当前文件夹由 FileSystemWatcher 监听，320ms 去抖后刷新列表，不打断筛选、搜索、选择、预览与浮层；自身任务进行中延迟刷新。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6"/></svg></div><h3 data-i18n="f2h">垂直标签页与批量重命名</h3><p data-i18n="f2p">可固定、可恢复的侧边栏标签；多选 F2 用 {name}_{n} 模板两阶段改名，冲突先校验、失败自动回滚，可一键撤销。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div><h3 data-i18n="f3h">富 Markdown 与语法高亮</h3><p data-i18n="f3p">Markdown 标题、列表、任务、引用、表格、代码块与行内样式原生渲染；16 类源码 / 配置高亮，窗格与 Quick Look 同步生效。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M7 12h10M7 16h6"/></svg></div><h3 data-i18n="f4h">五种视图与分栏记忆</h3><p data-i18n="f4p">详细信息 / 图标 / 列表 / 照片 / Columns 分栏视图，Ctrl+1..5 切换；每个文件夹记住视图、排序列与方向，分栏可逐级展开子文件夹。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.7L21 9.6l-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.3-.9z"/></svg></div><h3 data-i18n="f5h">Windows 快速访问导入</h3><p data-i18n="f5p">自动读取资源管理器中固定的文件夹与文件，按 Explorer 顺序排在收藏前部；固定文件按类型显示图标，点击即可定位并选中。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><path d="M17 15l3 3 3-3"/></svg></div><h3 data-i18n="f6h">标签页右键管理</h3><p data-i18n="f6p">侧边栏标签右键即可重命名、复制、固定 / 取消固定、关闭其他标签页；自定义标题会随会话保存，命令面板同样可执行。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/></svg></div><h3 data-i18n="f7h">安全 ZIP 解压与媒体预览</h3><p data-i18n="f7p">右键 ZIP 解压到子文件夹（可撤销）或当前文件夹，防路径穿越与冲突自动命名；WAV / MP3 / FLAC / MP4 展示时长、分辨率、编码与标签。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg></div><h3 data-i18n="f8h">GitHub Releases 自动更新</h3><p data-i18n="f8p">启动自动检查，可关闭；手动检查在 设置 / 命令面板 / 关于页。下载、SHA-256 校验、重启安装与失败回滚全部内置，无需外部脚本。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></div><h3 data-i18n="f9h">安全文件操作与撤销</h3><p data-i18n="f9p">新建、复制、剪切、粘贴、回收站、永久删除确认；复制冲突自动命名，新建 / 重命名 / 批量改名 / 移动 / 永久删除可撤销。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></div><h3 data-i18n="f10h">本地优先与可验证构建</h3><p data-i18n="f10p">无账号、无遥测；设置与历史只在本机。每个版本都有 SHA256SUMS、可复现的无头截图、xUnit 测试与 GitHub Actions CI。</p></div>
     </div>
   </section>
 
@@ -347,33 +357,33 @@
   <section id="download" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">DOWNLOAD · v0.21.11</div>
-        <h2>选择安装版或便携版。</h2>
-        <p>两者功能相同；都内置自动更新。构建未做代码签名，首次运行 SmartScreen 可能提示，请用下方校验值或 SHA256SUMS.txt 核对。</p>
+        <div class="tag" data-i18n="dl.tag">DOWNLOAD · v0.21.11</div>
+        <h2 data-i18n="dl.h2">选择安装版或便携版。</h2>
+        <p data-i18n="dl.p">两者功能相同；都内置自动更新。构建未做代码签名，首次运行 SmartScreen 可能提示，请用下方校验值或 SHA256SUMS.txt 核对。</p>
       </div>
-      <a class="btn small" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">GitHub Releases 全部版本</a>
+      <a class="btn small" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener" data-i18n="dl.btnReleases">GitHub Releases</a>
     </div>
     <div class="download-grid">
       <div class="dl-card main glass">
-        <div class="tag">推荐</div>
-        <h3>安装版 · Awaf-Setup.exe</h3>
-        <p>当前用户安装（可切换为所有用户），创建开始菜单快捷方式与可选桌面图标，附带 LICENSE 与第三方声明，提供标准卸载。默认安装到 <code>%LocalAppData%\Programs\Awaf</code>，支持应用内自动更新。</p>
-        <div class="dl-meta"><span><b>v0.21.11</b> · Windows 10/11 x64 · 约 9.8 MB</span><span class="mono">SHA-256 见 Release 资产 / SHA256SUMS.txt</span></div>
-        <a class="btn primary" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe">下载 Awaf-Setup.exe</a>
+        <div class="tag" data-i18n="dl1.tag">推荐</div>
+        <h3 data-i18n="dl1.h3">安装版 · Awaf-Setup.exe</h3>
+        <p data-i18n="dl1.p">当前用户安装（可切换为所有用户），创建开始菜单快捷方式与可选桌面图标，附带 LICENSE 与第三方声明，提供标准卸载。默认安装到 <code>%LocalAppData%\Programs\Awaf</code>，支持应用内自动更新。</p>
+        <div class="dl-meta"><span data-i18n="dl1.meta"><b>v0.21.11</b> · Windows 10/11 x64 · 约 9.8 MB</span><span class="mono" data-i18n="dl1.meta2">SHA-256 见 Release 资产 / SHA256SUMS.txt</span></div>
+        <a class="btn primary" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf-Setup.exe" data-i18n="dl1.btn">下载 Awaf-Setup.exe</a>
       </div>
       <div class="dl-card glass">
-        <h3>便携版 · Awaf.exe</h3>
-        <p>NativeAOT 单文件，不写注册表、不需要管理员权限；放在任意可写目录即可运行，支持应用内自动更新（请保留文件名 <code>Awaf.exe</code>）。</p>
-        <div class="dl-meta"><span><b>v0.21.11</b> · 约 18.9 MiB</span><span>Release 内附 checksum 清单</span></div>
-        <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe">下载 Awaf.exe</a>
+        <h3 data-i18n="dl2.h3">便携版 · Awaf.exe</h3>
+        <p data-i18n="dl2.p">NativeAOT 单文件，不写注册表、不需要管理员权限；放在任意可写目录即可运行，支持应用内自动更新（请保留文件名 <code>Awaf.exe</code>）。</p>
+        <div class="dl-meta"><span data-i18n="dl2.meta"><b>v0.21.11</b> · 约 18.9 MiB</span><span data-i18n="dl2.meta2">最新 Release 内附 checksum 清单</span></div>
+        <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/Awaf.exe" data-i18n="dl2.btn">下载 Awaf.exe</a>
       </div>
       <div class="dl-card glass">
-        <h3>源码、校验与历史版本</h3>
-        <p>仓库源码、Issue 反馈、全部历史版本、每个版本的截图与 SHA256SUMS.txt 均托管在 GitHub。</p>
-        <div class="dl-meta"><span>当前版本：<b>v0.21.11</b></span><span>历史版本：v0.21.3 / v0.21.2 / v0.21.1 / v0.21.0 / v0.20.3 / v0.20.2 / v0.20.1 / v0.20.0 / v0.19.1 / v0.19.0 / v0.18.0 / v0.17.0 / v0.16.3 / v0.16.2 / v0.16.1 / v0.16.0 / v0.15.2 / v0.15.1 / v0.15.0 / v0.14.0 / v0.13.0 / v0.12.0 / v0.11.1 / v0.11.0 / v0.10.0 / v0.9.0 等</span></div>
-        <a class="btn" href="https://github.com/mrsealhh/awaf" target="_blank" rel="noopener">GitHub 仓库</a>
-        <a class="btn" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">所有 Releases</a>
-        <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt">下载 SHA256SUMS.txt</a>
+        <h3 data-i18n="dl3.h3">源码、校验与发布页</h3>
+        <p data-i18n="dl3.p">仓库源码、Issue 反馈与发布说明托管在 GitHub；GitHub Releases 仅保留最新版本，提供安装版 <code>Awaf-Setup.exe</code>、便携版 <code>Awaf.exe</code> 与 <code>SHA256SUMS.txt</code>。</p>
+        <div class="dl-meta"><span data-i18n="dl3.meta"><span>当前版本：<b>v0.21.11</b></span><span>最新 Release 资产：<b>Awaf-Setup.exe</b> · <b>Awaf.exe</b> · <b>SHA256SUMS.txt</b></span></span></div>
+        <a class="btn" href="https://github.com/mrsealhh/awaf" target="_blank" rel="noopener" data-i18n="dl3.btn1">GitHub 仓库</a>
+        <a class="btn" href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener" data-i18n="dl3.btn2">GitHub Releases</a>
+        <a class="btn" href="https://github.com/mrsealhh/awaf/releases/latest/download/SHA256SUMS.txt" data-i18n="dl3.btn3">下载 SHA256SUMS.txt</a>
       </div>
     </div>
   </section>
@@ -382,34 +392,491 @@
   <section id="faq" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">GUIDE</div>
-        <h2>安装、更新与校验</h2>
+        <div class="tag" data-i18n="faq.tag">GUIDE</div>
+        <h2 data-i18n="faq.h2">安装、更新与校验</h2>
       </div>
     </div>
     <div class="faq">
-      <details class="faq-item" open><summary>自动更新是怎么工作的？会不会偷偷安装？</summary><p>启动约 3.2 秒后，应用用 HTTPS 请求 GitHub API 的 latest release（只接受稳定版）。发现新版本且未跳过时，空闲状态下会主动弹出更新对话框，提供「下载并安装 / 跳过此版本 / 稍后」；若已有其他对话框或浮层打开则改为带「查看更新」的 Toast，<b>不会自动下载或安装</b>。需要你点击「下载并安装」；下载完成后必须通过 SHA-256 校验，再由你点击「立即重启并安装」；若暂时不想升级，可选「稍后」或「跳过此版本」（跳过只抑制该版本的启动提示，仍可手动检查）。运行期间每 4 小时后台复检，可在 设置 → 软件更新与 GitHub 关闭启动检查，或用 <code>--no-update-check</code> 仅本次禁用。</p></details>
-      <details class="faq-item"><summary>自动更新支持哪些安装方式？</summary><p>支持便携版 <code>Awaf.exe</code> 与默认当前用户安装版（安装目录可写）。如果安装到受保护目录且当前账户无写权限，替换会失败并自动保留旧版本，此时请重新运行最新 <code>Awaf-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只会提示并打开下载位置，不会替换开发环境中的 exe。</p></details>
-      <details class="faq-item"><summary>更新包如何校验？手动怎么核对？</summary><p>先核对 GitHub Release 资产摘要（<code>sha256:...</code>）或 Release 中的 <code>SHA256SUMS.txt</code>；下载后应用会重新计算整个文件的 SHA-256，与发布值不一致立即删除更新包并报错。手动核对：<code>Get-FileHash .\Awaf.exe -Algorithm SHA256</code>，与 <code>SHA256SUMS.txt</code> 中 <code>Awaf.exe</code> 行比较即可。</p></details>
-      <details class="faq-item"><summary>新版本启动失败怎么办？</summary><p>更新助手会先把旧版本备份为 <code>Awaf.exe.awaf-backup</code>，再启动新版本并观察 2.5 秒；若新进程以非零退出码提前退出、或无法启动，会立刻用备份恢复并重新启动旧版本。更新日志位于 <code>%LocalAppData%\Awaf\update.log</code>。</p></details>
-      <details class="faq-item"><summary>为什么第一次运行会出现 SmartScreen 或杀毒提示？</summary><p>当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。</p></details>
-      <details class="faq-item"><summary>设置与数据保存在哪里？</summary><p>设置与最近记录保存在 <code>%AppData%\Awaf\settings.json</code>（原子写入）；更新下载在 <code>%LocalAppData%\Awaf\updates</code>，更新日志在 <code>%LocalAppData%\Awaf\update.log</code>。卸载程序只移除安装目录，不删除用户设置；可手动删除 <code>%AppData%\Awaf</code> 彻底清除。</p></details>
-      <details class="faq-item"><summary>Markdown 与源码预览支持哪些内容？</summary><p>Markdown 渲染标题、段落、引用、嵌套列表、任务项、表格、分隔线与围栏代码块，行内支持粗体 / 斜体 / 删除线 / 行内代码 / 链接 / 自动链接 / 转义；原始 HTML 仅作为纯文本显示，不执行脚本，图片以占位文字呈现。源码高亮覆盖 C#、JS / TS、JSON、XML、HTML、CSS、Python、PowerShell、SQL、Go、Rust、Java / Kotlin、C / C++、Shell 与 YAML，窗格显示前 26 行、Quick Look 最多前 600 行。文本预览上限 96 KB。</p></details>
-      <details class="faq-item"><summary>文件夹视图记忆怎么工作？</summary><p>切换视图或排序后，Awaf 会把当前文件夹的视图、排序列与方向写入本机 <code>settings.json</code> 的 <code>FolderViews</code>（最多 128 条）。没有单独设置的子文件夹会沿父级继承最近已保存祖先；设置 → 浏览 → 文件夹视图记忆 可查看数量并“清除记忆”，当前视图保持不变。</p></details>
+      <details class="faq-item" open><summary data-i18n="q1">自动更新是怎么工作的？会不会偷偷安装？</summary><p data-i18n="a1">启动约 3.2 秒后，应用用 HTTPS 请求 GitHub API 的 latest release（只接受稳定版）。发现新版本且未跳过时，空闲状态下会主动弹出更新对话框，提供「下载并安装 / 跳过此版本 / 稍后」；若已有其他对话框或浮层打开则改为带「查看更新」的 Toast，<b>不会自动下载或安装</b>。需要你点击「下载并安装」；下载完成后必须通过 SHA-256 校验，再由你点击「立即重启并安装」；若暂时不想升级，可选「稍后」或「跳过此版本」（跳过只抑制该版本的启动提示，仍可手动检查）。运行期间每 4 小时后台复检，可在 设置 → 软件更新与 GitHub 关闭启动检查，或用 <code>--no-update-check</code> 仅本次禁用。</p></details>
+      <details class="faq-item"><summary data-i18n="q2">自动更新支持哪些安装方式？</summary><p data-i18n="a2">支持便携版 <code>Awaf.exe</code> 与默认当前用户安装版（安装目录可写）。如果安装到受保护目录且当前账户无写权限，替换会失败并自动保留旧版本，此时请重新运行最新 <code>Awaf-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只会提示并打开下载位置，不会替换开发环境中的 exe。</p></details>
+      <details class="faq-item"><summary data-i18n="q3">更新包如何校验？手动怎么核对？</summary><p data-i18n="a3">先核对 GitHub Release 资产摘要（<code>sha256:...</code>）或 Release 中的 <code>SHA256SUMS.txt</code>；下载后应用会重新计算整个文件的 SHA-256，与发布值不一致立即删除更新包并报错。手动核对：<code>Get-FileHash .\Awaf.exe -Algorithm SHA256</code>，与 <code>SHA256SUMS.txt</code> 中 <code>Awaf.exe</code> 行比较即可。</p></details>
+      <details class="faq-item"><summary data-i18n="q4">新版本启动失败怎么办？</summary><p data-i18n="a4">更新助手会先把旧版本备份为 <code>Awaf.exe.awaf-backup</code>，再启动新版本并观察 2.5 秒；若新进程以非零退出码提前退出、或无法启动，会立刻用备份恢复并重新启动旧版本。更新日志位于 <code>%LocalAppData%\Awaf\update.log</code>。</p></details>
+      <details class="faq-item"><summary data-i18n="q5">为什么第一次运行会出现 SmartScreen 或杀毒提示？</summary><p data-i18n="a5">当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。</p></details>
+      <details class="faq-item"><summary data-i18n="q6">设置与数据保存在哪里？</summary><p data-i18n="a6">设置与最近记录保存在 <code>%AppData%\Awaf\settings.json</code>（原子写入）；更新下载在 <code>%LocalAppData%\Awaf\updates</code>，更新日志在 <code>%LocalAppData%\Awaf\update.log</code>。卸载程序只移除安装目录，不删除用户设置；可手动删除 <code>%AppData%\Awaf</code> 彻底清除。</p></details>
+      <details class="faq-item"><summary data-i18n="q7">Markdown 与源码预览支持哪些内容？</summary><p data-i18n="a7">Markdown 渲染标题、段落、引用、嵌套列表、任务项、表格、分隔线与围栏代码块，行内支持粗体 / 斜体 / 删除线 / 行内代码 / 链接 / 自动链接 / 转义；原始 HTML 仅作为纯文本显示，不执行脚本，图片以占位文字呈现。源码高亮覆盖 C#、JS / TS、JSON、XML、HTML、CSS、Python、PowerShell、SQL、Go、Rust、Java / Kotlin、C / C++、Shell 与 YAML，窗格显示前 26 行、Quick Look 最多前 600 行。文本预览上限 96 KB。</p></details>
+      <details class="faq-item"><summary data-i18n="q8">文件夹视图记忆怎么工作？</summary><p data-i18n="a8">切换视图或排序后，Awaf 会把当前文件夹的视图、排序列与方向写入本机 <code>settings.json</code> 的 <code>FolderViews</code>（最多 128 条）。没有单独设置的子文件夹会沿父级继承最近已保存祖先；设置 → 浏览 → 文件夹视图记忆 可查看数量并“清除记忆”，当前视图保持不变。</p></details>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap footer-inner">
-    <div>Awaf · Orbit through your files · MIT License · 独立的 C# / AwAUI 实现</div>
+    <div data-i18n="footer.copy">Awaf · Orbit through your files · MIT License · 独立的 C# / AwAUI 实现</div>
     <div class="footer-links">
       <a href="https://github.com/mrsealhh/awaf" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">Releases</a>
       <a href="https://github.com/mrsealhh/awaf/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
       <a href="https://github.com/mrsealhh/awaf/blob/main/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
-      <a href="https://github.com/mrsealhh/awaf/issues" target="_blank" rel="noopener">反馈</a>
+      <a href="https://github.com/mrsealhh/awaf/issues" target="_blank" rel="noopener" data-i18n="footer.feedback">反馈</a>
     </div>
   </div>
 </footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'awaf-lang';
+
+  var META = {
+    zh: {
+      title: 'Awaf — Orbit through your files · 原生 Windows 文件资源管理器',
+      desc: 'Awaf 是用 C# 15、.NET 10 与 AwAUI 0.3.16 打造的原生 Windows 文件资源管理器：五种视图（含 Columns 分栏）、富 Markdown 预览、16 类语法高亮、音视频元数据卡片、安全 ZIP 解压、按文件夹视图记忆、实时同步与带 SHA-256 校验的自动更新。',
+      ogTitle: 'Awaf — Orbit through your files',
+      ogDesc: '原生 Windows 文件资源管理器 · 实时同步 · 自动更新 · 开源免费'
+    },
+    en: {
+      title: 'Awaf — Orbit through your files · Native Windows File Explorer',
+      desc: 'Awaf is a native Windows file explorer built with C# 15, .NET 10 and AwAUI 0.3.16: five views (including Columns), rich Markdown preview, 16-language syntax highlighting, audio/video metadata cards, safe ZIP extraction, per-folder view memory, real-time sync and auto-update with SHA-256 verification.',
+      ogTitle: 'Awaf — Orbit through your files',
+      ogDesc: 'Native Windows file explorer · Real-time sync · Auto-update · Free & open source'
+    }
+  };
+
+  var I18N = {
+    zh: {
+      'nav.aria': '页面导航',
+      'nav.lens': 'Lens 新特性',
+      'nav.update': '自动更新',
+      'nav.gallery': '界面',
+      'nav.features': '能力',
+      'nav.download': '下载',
+      'nav.faq': '常见问题',
+
+      'hero.eyebrow': '<i></i> AWAF v0.21.11 · HALO · 常驻索引极速搜索 / 自动更新 / 低内存',
+      'hero.title': '让文件，沿着轨道运转。',
+      'hero.lead': 'Awaf 是用 <b>C# 15、.NET 10 与 AwAUI 0.3.16</b> 打造的原生 Windows 文件资源管理器。详细信息 / 图标 / 列表 / 照片 / Columns 五种视图、拖放与标签页排序、嵌套归档与 7z·RAR 只读浏览、PDF / Office / Markdown / 源码预览、真实 Shell 图标与回收站、完整右键与快捷键；快速搜索基于 NTFS USN/MFT 文件名索引并支持全文内容搜索，v0.21.11 起索引工作进程可常驻内存，查询稳定约 30–100 ms，过期或截断快照仍会在查询前准确追赶；内置自动检查更新、SHA-256 强校验与失败回滚，也可在设置中关闭常驻以节省内存。',
+      'hero.btnSetup': '下载安装版 · v0.21.11',
+      'hero.btnPortable': '便携版 Awaf.exe',
+      'hero.btnReleases': 'GitHub Releases',
+      'hero.meta1': '<b>Windows 10/11 x64</b>',
+      'hero.meta2': '原生 NativeAOT · 约 18.9 MB',
+      'hero.meta3': 'MIT 开源 · 无账号 · 无遥测',
+      'hero.meta4': '启动自动检查更新，可关闭',
+      'hero.imgAlt': 'Awaf 深色文件视图与预览窗格',
+      'hero.chip': '实时同步已开启<small>FileSystemWatcher · 320ms 静默刷新</small>',
+
+      'stat1.span': 'Halo · 实时 USN overlay / 全局 Top-K',
+      'stat1.small': 'O(delta) 实时索引更新 / 新增与删除约 900 ms 内反映 / 连续查询 17–19 ms / 无快照重建',
+      'stat2.span': '安全更新',
+      'stat2.small': '仅 HTTPS · 校验失败拒绝更新 · 启动失败自动回滚',
+      'stat3.span': '自动化测试',
+      'stat3.small': '常驻索引与极速搜索 / USN 增量与正确性 / 更新与回滚 / 快速搜索 / 归档文档 / 无头 UI 全部回归',
+      'stat4.span': '零诊断渲染场景',
+      'stat4.small': '深色与浅色界面均经无头软件渲染验证',
+
+      'lens.tag': 'NEW · v0.21.11 Halo：实时 USN 增量 overlay / 毫秒级搜索 / 全局 Top-K',
+      'lens.h2': '像 Everything 一样，打开搜索即刻出结果。',
+      'lens.p': 'v0.21.11 把索引更新从“重建 200 万条快照”改为 <b>O(delta) 实时 USN overlay</b>：文件变动约 250 ms 去抖后仅回放日志增量并叠加到内存 overlay，查询直接合并基础快照与 overlay，无需复制快照、无需等待落盘。实测 F:\\ 约 197 万条目：冷启动首次查询 1.8 s（加载索引与边车），之后 17–19 ms；新建文件/删除后 900 ms 内可见，查询 19 ms。全局 Top-K 排序与精确匹配优先继续保留。',
+      'btn.releaseNotes': '查看 v0.21.11 发布说明',
+      'lens.s1h': '实时索引 · 毫秒级查询',
+      'lens.s1p': '索引工作进程常驻内存，首次预热后全局搜索与当前文件夹搜索共享同一 worker；实测 F:\\ 约 197 万条目连续查询 17–19 ms，新建与删除文件约 900 ms 内反映到搜索结果，期间无快照重建与落盘。',
+      'lens.s2h': 'O(delta) USN overlay，不再重建快照',
+      'lens.s2p': 'USN 根目录 watcher 事件触发 debounced 后台增量任务，只回放日志 delta 并发布不可变 overlay；累计约 12,000 条变化或 120 秒后才合并成新快照并后台持久化。修复活跃目录把 worker 拖到 3 GB 内存/CPU 满载的问题，常驻内存稳定约 1.8 GB。',
+      'lens.s3h': '全局 Top-K 结果排序',
+      'lens.s3p': '完整扫描索引后按 精确 &gt; 前缀 &gt; 包含、路径深度、自然文件名与确定性 tie-break 取全局最优结果，精确匹配不会再被前 200 条包含匹配挤掉。内存可在设置中一键改为用完即弃。',
+      'lens.callout': '<b>质量：</b><b>1295 项</b> 自动化测试（索引/内存/搜索/overlay 全部通过，2 项无头时序测试并行负载下偶发超时、单独重跑通过）；<b>30 个</b> 无头渲染场景零诊断；Release NativeAOT 构建 0 警告 / 0 错误；v0.21.11 安装器与便携包均已实机验证。<br/><span style="opacity:.78">诚实备注：首次搜索预热（索引加载 + USN 增量）为一次性成本；更新包为明文可执行文件，下载后强制 SHA-256 校验；最新 Release 提供安装版 <code>Awaf-Setup.exe</code>、便携版 <code>Awaf.exe</code> 与 <code>SHA256SUMS.txt</code>。</span>',
+      'lens.img1Alt': 'Awaf 文件视图（真实 Shell 图标）',
+      'lens.img2Alt': 'Awaf 设置（主题 / 快捷键 / 窗口与托盘）',
+      'lens.capL': '实时 USN overlay · 毫秒级搜索 · 全局 Top-K · 自动更新',
+
+      'update.tag': 'v0.21.11 · 自动更新中心',
+      'update.h2': '发现新版本，到重启安装只差一次点击。',
+      'update.p': '应用会在启动约 3.2 秒后查询 GitHub Releases 最新稳定版；若发现新版本且未被跳过，会在空闲时自动弹出更新对话框让你选择「下载并安装 / 跳过此版本 / 稍后」。也可随时在 设置 → 检查更新、命令面板（Ctrl+K）或关于页手动检查；运行期间每 4 小时后台复检。',
+      'update.s1h': '检查 GitHub Releases',
+      'update.s1p': '只读取最新稳定版；发现新版本且未被跳过时主动弹窗提供「下载并安装 / 跳过此版本 / 稍后」，若已有其他对话框或设置浮层打开则降级为带「查看更新」的 Toast，不打断当前操作。GitHub API 限流或代理 TLS 故障时自动回退 Release 页面与直连。',
+      'update.s2h': 'HTTPS 下载 + 实时进度',
+      'update.s2p': '只接受 GitHub 的 HTTPS 资产地址，下载到 <code>%LocalAppData%\\Awaf\\updates</code>，显示百分比与已下载字节数，可随时取消或后台继续。',
+      'update.s3h': 'SHA-256 必须匹配',
+      'update.s3p': '优先使用 GitHub Release 资产摘要，缺失时读取 <code>SHA256SUMS.txt</code>；两者都没有或指纹不一致，会删除下载文件并拒绝更新。',
+      'update.s4h': '重启替换，失败自动回滚',
+      'update.s4p': '由已校验的新版本作为更新助手，等待旧进程退出后备份并替换 <code>Awaf.exe</code>，启动新版本；若新版本在 2.5 秒内异常退出，自动恢复备份并重新启动旧版本。',
+      'update.callout': '<b>适用范围：</b>便携版 <code>Awaf.exe</code> 与默认当前用户安装版可直接应用内更新。开发运行方式（<code>dotnet run</code>）只提示不替换；安装到受保护目录且无写权限时，更新助手会保留旧版本，请重新运行最新安装包。所有外链仅允许 GitHub HTTPS 域（github.com / mrsealhh.github.io）。',
+      'update.imgAlt': 'Awaf 软件更新对话框',
+      'update.capL': '软件更新中心 · 版本说明 / 下载 / 校验 / 重启安装',
+      'update.capR': '设置 → 检查更新',
+
+      'gallery.tag': 'SCREENS',
+      'gallery.h2': '为长时间浏览而设计。',
+      'gallery.p': '深海极光与晨雾白两套主题、四套强调色、玻璃面板与高密度列表；所有截图均由真实的 Awaf 界面通过无头渲染生成。',
+      'fig1': '轨道首页 <span>快速访问 · 最近记录 · 驱动器</span>',
+      'fig1a': '首页',
+      'fig2': '图标视图 <span>真实图片缩略图 · 双击打开</span>',
+      'fig2a': '图标视图',
+      'fig3': 'Quick Look（v0.5.0） <span>Space 打开 · 缩放 50%–400% · 复制文本</span>',
+      'fig3a': 'Quick Look',
+      'fig4': '主题工作室（v0.6.0） <span>5 套预设 · 自定义强调色 · 玻璃 / 密度</span>',
+      'fig4a': '主题工作室',
+      'fig5': '操作历史（v0.6.0） <span>撤销 / 重做栈 · Ctrl+Shift+O · 回收站还原</span>',
+      'fig5a': '操作历史与重做',
+      'fig6': '极简主题（v0.7.0） <span>中性石墨 · 去光晕 / 网格 / 渐变 · 清晰焦点</span>',
+      'fig6a': '极简主题',
+      'fig7': '全局快速搜索（v0.7.0） <span>Ctrl+Shift+S · 索引命中 · Enter / Ctrl+Enter</span>',
+      'fig7a': '全局快速搜索',
+      'fig8': '聚合目录（v0.7.0） <span>下载 / 文档 / 图片 / 音乐 / 视频 · 自定义来源 · 来源位置列</span>',
+      'fig8a': '自定义聚合目录',
+      'fig9': '全文内容搜索（v0.8.0） <span>文件名 / 内容模式 · 行号片段 · 保存预设</span>',
+      'fig9a': '全文内容搜索',
+      'fig10': '归档内浏览（v0.8.0） <span>ZIP / TAR · 虚拟目录 · 预览 / 解压</span>',
+      'fig10a': '归档内只读浏览',
+      'fig11': '工作区背景图（v0.8.0） <span>本地图片 · 15–60% 透明度 · 主题遮罩</span>',
+      'fig11a': '工作区背景图',
+      'fig12': '富 Markdown 预览（v0.3.0） <span>标题 / 列表 / 任务 / 引用 / 表格</span>',
+      'fig12a': '富 Markdown 预览',
+      'fig13': '语法高亮（v0.3.0） <span>16 类语言 · 窗格 / Quick Look</span>',
+      'fig13a': 'C# 语法高亮',
+      'fig14': '标签页右键菜单（v0.3.2） <span>重命名 / 复制 / 固定 / 关闭其他</span>',
+      'fig14a': '标签页右键菜单',
+      'fig15': '列表视图（v0.3.3） <span>紧凑多列 · 类型提示 · Ctrl+3</span>',
+      'fig15a': '列表视图',
+      'fig16': '照片视图（v0.3.3） <span>大缩略图照片墙 · Ctrl+4</span>',
+      'fig16a': '照片视图',
+      'fig17': 'Columns 分栏视图（v0.4.0） <span>逐级展开子文件夹 · Ctrl+5</span>',
+      'fig17a': 'Columns 分栏视图',
+      'fig18': '媒体元数据（v0.4.0） <span>时长 / 分辨率 / 编码 / 标签</span>',
+      'fig18a': '音视频元数据预览',
+      'fig19': '晨雾白主题 <span>浅色也能保持高对比与克制</span>',
+      'fig19a': '浅色主题',
+      'fig20': 'ZIP 摘要与安全解压（v0.5.0） <span>ZIP / TAR / TGZ / GZ · 压缩为 ZIP · 撤销</span>',
+      'fig20a': 'ZIP 摘要预览',
+      'fig21': '命令面板 <span>Ctrl+K · 命令 / 位置 / 驱动器</span>',
+      'fig21a': '命令面板',
+      'fig22': '自有右键菜单 <span>四宫格快捷动作 + 分组项</span>',
+      'fig22a': '右键菜单',
+      'fig23': '批量重命名 <span>{name} / {n} / {nn} / {ext} · 可撤销</span>',
+      'fig23a': '批量重命名',
+
+      'features.tag': 'CAPABILITIES',
+      'features.h2': 'v0.2 + v0.3 产品能力一览',
+      'features.p': '先把底座做对，再逐版本扩展。更完整的版本节奏见 <a href="https://github.com/mrsealhh/awaf/blob/main/ROADMAP.md" target="_blank" rel="noopener">ROADMAP</a>。',
+      'f1h': '实时同步 · 静默刷新',
+      'f1p': '当前文件夹由 FileSystemWatcher 监听，320ms 去抖后刷新列表，不打断筛选、搜索、选择、预览与浮层；自身任务进行中延迟刷新。',
+      'f2h': '垂直标签页与批量重命名',
+      'f2p': '可固定、可恢复的侧边栏标签；多选 F2 用 {name}_{n} 模板两阶段改名，冲突先校验、失败自动回滚，可一键撤销。',
+      'f3h': '富 Markdown 与语法高亮',
+      'f3p': 'Markdown 标题、列表、任务、引用、表格、代码块与行内样式原生渲染；16 类源码 / 配置高亮，窗格与 Quick Look 同步生效。',
+      'f4h': '五种视图与分栏记忆',
+      'f4p': '详细信息 / 图标 / 列表 / 照片 / Columns 分栏视图，Ctrl+1..5 切换；每个文件夹记住视图、排序列与方向，分栏可逐级展开子文件夹。',
+      'f5h': 'Windows 快速访问导入',
+      'f5p': '自动读取资源管理器中固定的文件夹与文件，按 Explorer 顺序排在收藏前部；固定文件按类型显示图标，点击即可定位并选中。',
+      'f6h': '标签页右键管理',
+      'f6p': '侧边栏标签右键即可重命名、复制、固定 / 取消固定、关闭其他标签页；自定义标题会随会话保存，命令面板同样可执行。',
+      'f7h': '安全 ZIP 解压与媒体预览',
+      'f7p': '右键 ZIP 解压到子文件夹（可撤销）或当前文件夹，防路径穿越与冲突自动命名；WAV / MP3 / FLAC / MP4 展示时长、分辨率、编码与标签。',
+      'f8h': 'GitHub Releases 自动更新',
+      'f8p': '启动自动检查，可关闭；手动检查在 设置 / 命令面板 / 关于页。下载、SHA-256 校验、重启安装与失败回滚全部内置，无需外部脚本。',
+      'f9h': '安全文件操作与撤销',
+      'f9p': '新建、复制、剪切、粘贴、回收站、永久删除确认；复制冲突自动命名，新建 / 重命名 / 批量改名 / 移动 / 永久删除可撤销。',
+      'f10h': '本地优先与可验证构建',
+      'f10p': '无账号、无遥测；设置与历史只在本机。每个版本都有 SHA256SUMS、可复现的无头截图、xUnit 测试与 GitHub Actions CI。',
+
+      'dl.tag': 'DOWNLOAD · v0.21.11',
+      'dl.h2': '选择安装版或便携版。',
+      'dl.p': '两者功能相同；都内置自动更新。构建未做代码签名，首次运行 SmartScreen 可能提示，请用下方校验值或 SHA256SUMS.txt 核对。',
+      'dl.btnReleases': 'GitHub Releases',
+      'dl1.tag': '推荐',
+      'dl1.h3': '安装版 · Awaf-Setup.exe',
+      'dl1.p': '当前用户安装（可切换为所有用户），创建开始菜单快捷方式与可选桌面图标，附带 LICENSE 与第三方声明，提供标准卸载。默认安装到 <code>%LocalAppData%\\Programs\\Awaf</code>，支持应用内自动更新。',
+      'dl1.meta': '<b>v0.21.11</b> · Windows 10/11 x64 · 约 9.8 MB',
+      'dl1.meta2': 'SHA-256 见 Release 资产 / SHA256SUMS.txt',
+      'dl1.btn': '下载 Awaf-Setup.exe',
+      'dl2.h3': '便携版 · Awaf.exe',
+      'dl2.p': 'NativeAOT 单文件，不写注册表、不需要管理员权限；放在任意可写目录即可运行，支持应用内自动更新（请保留文件名 <code>Awaf.exe</code>）。',
+      'dl2.meta': '<b>v0.21.11</b> · 约 18.9 MiB',
+      'dl2.meta2': '最新 Release 内附 checksum 清单',
+      'dl2.btn': '下载 Awaf.exe',
+      'dl3.h3': '源码、校验与发布页',
+      'dl3.p': '仓库源码、Issue 反馈与发布说明托管在 GitHub；GitHub Releases 仅保留最新版本，提供安装版 <code>Awaf-Setup.exe</code>、便携版 <code>Awaf.exe</code> 与 <code>SHA256SUMS.txt</code>。',
+      'dl3.meta': '<span>当前版本：<b>v0.21.11</b></span><span>最新 Release 资产：<b>Awaf-Setup.exe</b> · <b>Awaf.exe</b> · <b>SHA256SUMS.txt</b></span>',
+      'dl3.btn1': 'GitHub 仓库',
+      'dl3.btn2': 'GitHub Releases',
+      'dl3.btn3': '下载 SHA256SUMS.txt',
+
+      'faq.tag': 'GUIDE',
+      'faq.h2': '安装、更新与校验',
+      'q1': '自动更新是怎么工作的？会不会偷偷安装？',
+      'a1': '启动约 3.2 秒后，应用用 HTTPS 请求 GitHub API 的 latest release（只接受稳定版）。发现新版本且未跳过时，空闲状态下会主动弹出更新对话框，提供「下载并安装 / 跳过此版本 / 稍后」；若已有其他对话框或浮层打开则改为带「查看更新」的 Toast，<b>不会自动下载或安装</b>。需要你点击「下载并安装」；下载完成后必须通过 SHA-256 校验，再由你点击「立即重启并安装」；若暂时不想升级，可选「稍后」或「跳过此版本」（跳过只抑制该版本的启动提示，仍可手动检查）。运行期间每 4 小时后台复检，可在 设置 → 软件更新与 GitHub 关闭启动检查，或用 <code>--no-update-check</code> 仅本次禁用。',
+      'q2': '自动更新支持哪些安装方式？',
+      'a2': '支持便携版 <code>Awaf.exe</code> 与默认当前用户安装版（安装目录可写）。如果安装到受保护目录且当前账户无写权限，替换会失败并自动保留旧版本，此时请重新运行最新 <code>Awaf-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只会提示并打开下载位置，不会替换开发环境中的 exe。',
+      'q3': '更新包如何校验？手动怎么核对？',
+      'a3': '先核对 GitHub Release 资产摘要（<code>sha256:...</code>）或 Release 中的 <code>SHA256SUMS.txt</code>；下载后应用会重新计算整个文件的 SHA-256，与发布值不一致立即删除更新包并报错。手动核对：<code>Get-FileHash .\\Awaf.exe -Algorithm SHA256</code>，与 <code>SHA256SUMS.txt</code> 中 <code>Awaf.exe</code> 行比较即可。',
+      'q4': '新版本启动失败怎么办？',
+      'a4': '更新助手会先把旧版本备份为 <code>Awaf.exe.awaf-backup</code>，再启动新版本并观察 2.5 秒；若新进程以非零退出码提前退出、或无法启动，会立刻用备份恢复并重新启动旧版本。更新日志位于 <code>%LocalAppData%\\Awaf\\update.log</code>。',
+      'q5': '为什么第一次运行会出现 SmartScreen 或杀毒提示？',
+      'a5': '当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。',
+      'q6': '设置与数据保存在哪里？',
+      'a6': '设置与最近记录保存在 <code>%AppData%\\Awaf\\settings.json</code>（原子写入）；更新下载在 <code>%LocalAppData%\\Awaf\\updates</code>，更新日志在 <code>%LocalAppData%\\Awaf\\update.log</code>。卸载程序只移除安装目录，不删除用户设置；可手动删除 <code>%AppData%\\Awaf</code> 彻底清除。',
+      'q7': 'Markdown 与源码预览支持哪些内容？',
+      'a7': 'Markdown 渲染标题、段落、引用、嵌套列表、任务项、表格、分隔线与围栏代码块，行内支持粗体 / 斜体 / 删除线 / 行内代码 / 链接 / 自动链接 / 转义；原始 HTML 仅作为纯文本显示，不执行脚本，图片以占位文字呈现。源码高亮覆盖 C#、JS / TS、JSON、XML、HTML、CSS、Python、PowerShell、SQL、Go、Rust、Java / Kotlin、C / C++、Shell 与 YAML，窗格显示前 26 行、Quick Look 最多前 600 行。文本预览上限 96 KB。',
+      'q8': '文件夹视图记忆怎么工作？',
+      'a8': '切换视图或排序后，Awaf 会把当前文件夹的视图、排序列与方向写入本机 <code>settings.json</code> 的 <code>FolderViews</code>（最多 128 条）。没有单独设置的子文件夹会沿父级继承最近已保存祖先；设置 → 浏览 → 文件夹视图记忆 可查看数量并“清除记忆”，当前视图保持不变。',
+
+      'footer.copy': 'Awaf · Orbit through your files · MIT License · 独立的 C# / AwAUI 实现',
+      'footer.feedback': '反馈'
+    },
+
+    en: {
+      'nav.aria': 'Page navigation',
+      'nav.lens': 'Lens Features',
+      'nav.update': 'Auto-update',
+      'nav.gallery': 'Screens',
+      'nav.features': 'Features',
+      'nav.download': 'Download',
+      'nav.faq': 'FAQ',
+
+      'hero.eyebrow': '<i></i> AWAF v0.21.11 · HALO · RESIDENT-INDEX INSTANT SEARCH / AUTO-UPDATE / LOW MEMORY',
+      'hero.title': 'Keep your files in orbit.',
+      'hero.lead': 'Awaf is a native Windows file explorer built with <b>C# 15, .NET 10 and AwAUI 0.3.16</b>. Five views — Details, Icons, List, Photos and Columns — plus drag-and-drop, tab reordering, nested archives with read-only 7z/RAR browsing, PDF / Office / Markdown / source previews, real Shell icons, the Recycle Bin, full context menus and keyboard shortcuts. Fast search uses an NTFS USN/MFT filename index with full-text content search; since v0.21.11 the index worker can stay resident in memory, keeping queries steadily around 30–100 ms while stale or truncated snapshots are still caught up accurately before each query. Auto-update checks, strict SHA-256 verification and rollback on failure are built in, and you can turn off the resident worker in Settings to save memory.',
+      'hero.btnSetup': 'Download Installer · v0.21.11',
+      'hero.btnPortable': 'Portable Awaf.exe',
+      'hero.btnReleases': 'GitHub Releases',
+      'hero.meta1': '<b>Windows 10/11 x64</b>',
+      'hero.meta2': 'Native NativeAOT · approx. 18.9 MB',
+      'hero.meta3': 'MIT open source · No account · No telemetry',
+      'hero.meta4': 'Auto-checks for updates on launch, can be disabled',
+      'hero.imgAlt': 'Awaf dark file view with preview pane',
+      'hero.chip': 'Real-time sync is on<small>FileSystemWatcher · 320 ms silent refresh</small>',
+
+      'stat1.span': 'Halo · Live USN overlay / Global Top-K',
+      'stat1.small': 'O(delta) live index updates / creations and deletions reflected in ~900 ms / consecutive queries in 17–19 ms / no snapshot rebuilds',
+      'stat2.span': 'Secure updates',
+      'stat2.small': 'HTTPS only · Failed verification rejects the update · Auto-rollback if launch fails',
+      'stat3.span': 'Automated tests',
+      'stat3.small': 'Resident index and instant search / USN deltas and correctness / update and rollback / quick search / archives and documents / headless UI — all regressions',
+      'stat4.span': 'Zero-diagnostic render scenarios',
+      'stat4.small': 'Both dark and light themes verified through headless software rendering',
+
+      'lens.tag': 'NEW · v0.21.11 Halo: live USN delta overlay / millisecond search / global Top-K',
+      'lens.h2': 'Search that answers the moment you open it, like Everything.',
+      'lens.p': 'v0.21.11 replaces “rebuild a 2-million-entry snapshot” with an <b>O(delta) live USN overlay</b>: file changes are debounced for about 250 ms, then only the log delta is replayed and layered onto an in-memory overlay; queries merge the base snapshot and overlay directly, with no snapshot copies and no waiting for disk writes. Measured on F:\\ with about 1.97 million entries: the first cold query takes 1.8 s (loading the index and sidecar), then 17–19 ms; new or deleted files are visible within 900 ms, with queries at 19 ms. Global Top-K ranking and exact-match priority remain.',
+      'btn.releaseNotes': 'Read the v0.21.11 release notes',
+      'lens.s1h': 'Live index · Millisecond queries',
+      'lens.s1p': 'The index worker stays resident in memory, and after the first warm-up global search and current-folder search share the same worker. Measured on F:\\ with about 1.97 million entries: consecutive queries take 17–19 ms, new and deleted files show up in search results within about 900 ms, with no snapshot rebuilds or disk writes in between.',
+      'lens.s2h': 'O(delta) USN overlay — no more snapshot rebuilds',
+      'lens.s2p': 'USN root watcher events trigger a debounced background delta task that replays only the log delta and publishes an immutable overlay; only after roughly 12,000 accumulated changes or 120 seconds is it merged into a new snapshot and persisted in the background. This fixes busy folders dragging the worker to 3 GB of memory and full CPU load; resident memory now holds steady at about 1.8 GB.',
+      'lens.s3h': 'Global Top-K result ranking',
+      'lens.s3p': 'After scanning the full index, results are ranked by exact &gt; prefix &gt; contains, path depth, natural filename ordering and a deterministic tie-break to pick the global best, so exact matches are no longer pushed out by the first 200 contains matches. Memory can be switched to release-when-idle with one click in Settings.',
+      'lens.callout': '<b>Quality:</b> <b>1,295</b> automated tests (index / memory / search / overlay all pass; 2 headless timing tests occasionally time out under parallel load and pass when rerun alone); <b>30</b> headless render scenarios with zero diagnostics; Release NativeAOT build with 0 warnings / 0 errors; both the v0.21.11 installer and portable package are verified on real hardware.<br/><span style="opacity:.78">Honest note: the first search warm-up (index load + USN delta) is a one-time cost; update packages are plain executables and are always verified with SHA-256 after download; the latest release ships the installer <code>Awaf-Setup.exe</code>, the portable <code>Awaf.exe</code> and <code>SHA256SUMS.txt</code>.</span>',
+      'lens.img1Alt': 'Awaf file view with real Shell icons',
+      'lens.img2Alt': 'Awaf Settings (themes / shortcuts / window and tray)',
+      'lens.capL': 'Live USN overlay · Millisecond search · Global Top-K · Auto-update',
+
+      'update.tag': 'v0.21.11 · Auto-update center',
+      'update.h2': 'From new release to restart-and-install in one click.',
+      'update.p': 'About 3.2 seconds after launch, the app asks GitHub Releases for the latest stable version; if a newer one is found and not skipped, an update dialog appears when idle offering “Download and install / Skip this version / Later”. You can also check manually in Settings → Check for updates, from the command palette (Ctrl+K) or on the About page; while running, it rechecks in the background every 4 hours.',
+      'update.s1h': 'Check GitHub Releases',
+      'update.s1p': 'Only the latest stable release is read; when a newer version is found and not skipped, a dialog offers “Download and install / Skip this version / Later”, or falls back to a toast with “View update” if another dialog or settings overlay is open, so it never interrupts. If the GitHub API is rate-limited or proxy TLS fails, it falls back to the release page and a direct connection.',
+      'update.s2h': 'HTTPS download + live progress',
+      'update.s2p': 'Only HTTPS GitHub asset URLs are accepted; files download to <code>%LocalAppData%\\Awaf\\updates</code>, showing percentage and bytes downloaded, and you can cancel at any time or continue in the background.',
+      'update.s3h': 'SHA-256 must match',
+      'update.s3p': 'The GitHub Release asset digest is preferred, falling back to <code>SHA256SUMS.txt</code>; if neither exists or the fingerprint does not match, the downloaded file is deleted and the update is refused.',
+      'update.s4h': 'Swap on restart, auto-rollback on failure',
+      'update.s4p': 'The verified new version acts as the update helper: it waits for the old process to exit, backs up and replaces <code>Awaf.exe</code>, then launches the new version; if the new version exits abnormally within 2.5 seconds, the backup is restored and the old version relaunched.',
+      'update.callout': '<b>Scope:</b> the portable <code>Awaf.exe</code> and the default per-user install can update in-app. Development runs (<code>dotnet run</code>) are only notified, not replaced; if installed to a protected folder without write access, the update helper keeps the old version — rerun the latest installer. All external links are limited to GitHub HTTPS domains (github.com / mrsealhh.github.io).',
+      'update.imgAlt': 'Awaf software update dialog',
+      'update.capL': 'Software update center · Release notes / Download / Verify / Restart and install',
+      'update.capR': 'Settings → Check for updates',
+
+      'gallery.tag': 'SCREENS',
+      'gallery.h2': 'Designed for long browsing sessions.',
+      'gallery.p': 'Two themes — Deep Sea Aurora and Morning Mist — four accent colors, glass panels and dense lists; every screenshot is rendered headlessly from the real Awaf UI.',
+      'fig1': 'Orbit Home <span>Quick access · Recent items · Drives</span>',
+      'fig1a': 'Home',
+      'fig2': 'Icon view <span>Real image thumbnails · Double-click to open</span>',
+      'fig2a': 'Icon view',
+      'fig3': 'Quick Look (v0.5.0) <span>Press Space to open · Zoom 50%–400% · Copy text</span>',
+      'fig3a': 'Quick Look',
+      'fig4': 'Theme Studio (v0.6.0) <span>5 presets · Custom accent colors · Glass / density</span>',
+      'fig4a': 'Theme Studio',
+      'fig5': 'Action history (v0.6.0) <span>Undo / redo stack · Ctrl+Shift+O · Restore from Recycle Bin</span>',
+      'fig5a': 'Action history and redo',
+      'fig6': 'Minimal theme (v0.7.0) <span>Neutral graphite · No glow / grid / gradients · Crisp focus</span>',
+      'fig6a': 'Minimal theme',
+      'fig7': 'Global quick search (v0.7.0) <span>Ctrl+Shift+S · Index hits · Enter / Ctrl+Enter</span>',
+      'fig7a': 'Global quick search',
+      'fig8': 'Library folders (v0.7.0) <span>Downloads / Documents / Pictures / Music / Videos · Custom sources · Source location column</span>',
+      'fig8a': 'Custom library folders',
+      'fig9': 'Full-text content search (v0.8.0) <span>Filename / content modes · Line-numbered snippets · Saved presets</span>',
+      'fig9a': 'Full-text content search',
+      'fig10': 'Browse inside archives (v0.8.0) <span>ZIP / TAR · Virtual folders · Preview / Extract</span>',
+      'fig10a': 'Read-only browsing inside archives',
+      'fig11': 'Workspace background image (v0.8.0) <span>Local images · 15–60% opacity · Theme overlay</span>',
+      'fig11a': 'Workspace background image',
+      'fig12': 'Rich Markdown preview (v0.3.0) <span>Headings / lists / tasks / quotes / tables</span>',
+      'fig12a': 'Rich Markdown preview',
+      'fig13': 'Syntax highlighting (v0.3.0) <span>16 languages · Preview pane / Quick Look</span>',
+      'fig13a': 'C# syntax highlighting',
+      'fig14': 'Tab context menu (v0.3.2) <span>Rename / Duplicate / Pin / Close others</span>',
+      'fig14a': 'Tab context menu',
+      'fig15': 'List view (v0.3.3) <span>Compact columns · Type hints · Ctrl+3</span>',
+      'fig15a': 'List view',
+      'fig16': 'Photos view (v0.3.3) <span>Large-thumbnail photo wall · Ctrl+4</span>',
+      'fig16a': 'Photos view',
+      'fig17': 'Columns view (v0.4.0) <span>Expand subfolders level by level · Ctrl+5</span>',
+      'fig17a': 'Columns view',
+      'fig18': 'Media metadata (v0.4.0) <span>Duration / resolution / codec / tags</span>',
+      'fig18a': 'Audio and video metadata preview',
+      'fig19': 'Morning Mist theme <span>Light, high-contrast and restrained</span>',
+      'fig19a': 'Light theme',
+      'fig20': 'ZIP summary and safe extraction (v0.5.0) <span>ZIP / TAR / TGZ / GZ · Compress to ZIP · Undo</span>',
+      'fig20a': 'ZIP summary preview',
+      'fig21': 'Command palette <span>Ctrl+K · Commands / locations / drives</span>',
+      'fig21a': 'Command palette',
+      'fig22': 'Built-in context menu <span>2×2 quick-action grid + grouped items</span>',
+      'fig22a': 'Context menu',
+      'fig23': 'Batch rename <span>{name} / {n} / {nn} / {ext} · Undoable</span>',
+      'fig23a': 'Batch rename',
+
+      'features.tag': 'CAPABILITIES',
+      'features.h2': 'Capabilities at a glance: v0.2 + v0.3',
+      'features.p': 'Get the foundation right first, then expand release by release. See the <a href="https://github.com/mrsealhh/awaf/blob/main/ROADMAP.md" target="_blank" rel="noopener">ROADMAP</a> for the fuller release cadence.',
+      'f1h': 'Live sync · Silent refresh',
+      'f1p': 'The current folder is watched by FileSystemWatcher and refreshes after a 320 ms debounce without disrupting filtering, search, selection, previews or overlays; refreshes are deferred while its own tasks are running.',
+      'f2h': 'Vertical tabs and batch rename',
+      'f2p': 'Pinnable, restorable sidebar tabs; multi-select F2 renames in two phases using the {name}_{n} template, validates conflicts first, rolls back automatically on failure and can be undone in one click.',
+      'f3h': 'Rich Markdown and syntax highlighting',
+      'f3p': 'Native rendering of Markdown headings, lists, tasks, quotes, tables, fenced code blocks and inline styles; 16 source/config languages highlighted in both the preview pane and Quick Look.',
+      'f4h': 'Five views with per-folder memory',
+      'f4p': 'Details / Icons / List / Photos / Columns views, switched with Ctrl+1..5; each folder remembers its view, sort column and direction, and Columns expands subfolders level by level.',
+      'f5h': 'Windows Quick Access import',
+      'f5p': 'Automatically reads folders and files pinned in Explorer and lists them ahead of favorites in Explorer order; pinned files show icons by type and a click jumps to and selects the item.',
+      'f6h': 'Tab context management',
+      'f6p': 'Right-click a sidebar tab to rename, duplicate, pin/unpin or close other tabs; custom titles persist with the session, and the same actions are available from the command palette.',
+      'f7h': 'Safe ZIP extraction and media previews',
+      'f7p': 'Right-click a ZIP to extract into a subfolder (undoable) or the current folder, with path-traversal protection and automatic conflict naming; WAV / MP3 / FLAC / MP4 show duration, resolution, codec and tags.',
+      'f8h': 'GitHub Releases auto-update',
+      'f8p': 'Checks on launch and can be disabled; check manually from Settings / command palette / About. Download, SHA-256 verification, restart-and-install and rollback on failure are all built in, with no external scripts.',
+      'f9h': 'Safe file operations with undo',
+      'f9p': 'New, copy, cut, paste, Recycle Bin and permanent-delete confirmation; copy conflicts are auto-named, and new / rename / batch rename / move / permanent delete are undoable.',
+      'f10h': 'Local-first and verifiable builds',
+      'f10p': 'No accounts, no telemetry; settings and history stay on your machine. Every release ships with SHA256SUMS, reproducible headless screenshots, xUnit tests and GitHub Actions CI.',
+
+      'dl.tag': 'DOWNLOAD · v0.21.11',
+      'dl.h2': 'Choose the installer or the portable build.',
+      'dl.p': 'Both have the same features and include auto-update. Builds are not code-signed, so SmartScreen may warn on first run; verify with the checksum below or SHA256SUMS.txt.',
+      'dl.btnReleases': 'GitHub Releases',
+      'dl1.tag': 'Recommended',
+      'dl1.h3': 'Installer · Awaf-Setup.exe',
+      'dl1.p': 'Per-user install (can be switched to all users), creates Start menu shortcuts and an optional desktop icon, includes LICENSE and third-party notices, and provides standard uninstall. Installs to <code>%LocalAppData%\\Programs\\Awaf</code> by default and supports in-app auto-update.',
+      'dl1.meta': '<b>v0.21.11</b> · Windows 10/11 x64 · approx. 9.8 MB',
+      'dl1.meta2': 'SHA-256 in the Release assets / SHA256SUMS.txt',
+      'dl1.btn': 'Download Awaf-Setup.exe',
+      'dl2.h3': 'Portable · Awaf.exe',
+      'dl2.p': 'NativeAOT single file, writes no registry keys and needs no admin rights; run it from any writable folder and it supports in-app auto-update (keep the filename <code>Awaf.exe</code>).',
+      'dl2.meta': '<b>v0.21.11</b> · approx. 18.9 MiB',
+      'dl2.meta2': 'Checksum manifest included in the latest release',
+      'dl2.btn': 'Download Awaf.exe',
+      'dl3.h3': 'Source, checksums and releases',
+      'dl3.p': 'Source code, issue tracking and release notes are hosted on GitHub; GitHub Releases keeps only the latest version, shipping the installer <code>Awaf-Setup.exe</code>, portable <code>Awaf.exe</code> and <code>SHA256SUMS.txt</code>.',
+      'dl3.meta': '<span>Current version: <b>v0.21.11</b></span><span>Latest release assets: <b>Awaf-Setup.exe</b> · <b>Awaf.exe</b> · <b>SHA256SUMS.txt</b></span>',
+      'dl3.btn1': 'GitHub repository',
+      'dl3.btn2': 'GitHub Releases',
+      'dl3.btn3': 'Download SHA256SUMS.txt',
+
+      'faq.tag': 'GUIDE',
+      'faq.h2': 'Install, update and verify',
+      'q1': 'How does auto-update work? Will it install behind my back?',
+      'a1': 'About 3.2 seconds after launch, the app requests the latest release from the GitHub API over HTTPS (stable releases only). When a newer version is found and not skipped, it shows an update dialog while idle offering “Download and install / Skip this version / Later”; if another dialog or overlay is open, it shows a toast with “View update” instead, and <b>never downloads or installs automatically</b>. You must click “Download and install”; after download it must pass SHA-256 verification, then you click “Restart now and install”. If you do not want to upgrade yet, choose “Later” or “Skip this version” (skipping only suppresses the launch prompt for that version, and you can still check manually). While running it rechecks every 4 hours; you can turn off the launch check in Settings → Software updates and GitHub, or disable it for one run with <code>--no-update-check</code>.',
+      'q2': 'Which installation types support auto-update?',
+      'a2': 'The portable <code>Awaf.exe</code> and the default per-user install (writable install directory) are supported. If installed to a protected folder where the current account has no write access, replacement fails and the old version is kept automatically; in that case rerun the latest <code>Awaf-Setup.exe</code>. Development builds started with <code>dotnet run</code> only notify and open the download location; they never replace the exe in the development environment.',
+      'q3': 'How is the update package verified? How do I check manually?',
+      'a3': 'First check the GitHub Release asset digest (<code>sha256:...</code>) or <code>SHA256SUMS.txt</code> in the release; after download the app recomputes the SHA-256 of the whole file and, if it differs from the published value, immediately deletes the package and reports an error. To check manually, run <code>Get-FileHash .\\Awaf.exe -Algorithm SHA256</code> and compare it with the <code>Awaf.exe</code> line in <code>SHA256SUMS.txt</code>.',
+      'q4': 'What if the new version fails to start?',
+      'a4': 'The update helper first backs up the old version as <code>Awaf.exe.awaf-backup</code>, then starts the new version and watches it for 2.5 seconds; if the new process exits early with a non-zero exit code or cannot start, it immediately restores the backup and relaunches the old version. The update log is at <code>%LocalAppData%\\Awaf\\update.log</code>.',
+      'q5': 'Why does SmartScreen or antivirus warn on first run?',
+      'a5': 'Current builds are not Authenticode code-signed, so a new unsigned executable may trigger SmartScreen or antivirus alerts on Windows. Download only from <a href="https://github.com/mrsealhh/awaf/releases" target="_blank" rel="noopener">GitHub Releases</a> and verify the file with SHA-256.',
+      'q6': 'Where are settings and data stored?',
+      'a6': 'Settings and recent items are stored in <code>%AppData%\\Awaf\\settings.json</code> (atomic writes); update downloads go to <code>%LocalAppData%\\Awaf\\updates</code> and the update log to <code>%LocalAppData%\\Awaf\\update.log</code>. The uninstaller removes only the install directory and keeps user settings; delete <code>%AppData%\\Awaf</code> manually to clear everything.',
+      'q7': 'What do Markdown and source previews support?',
+      'a7': 'Markdown renders headings, paragraphs, quotes, nested lists, task items, tables, horizontal rules and fenced code blocks, with inline bold / italic / strikethrough / inline code / links / autolinks / escapes; raw HTML is shown as plain text only and never executes scripts, and images appear as placeholder text. Source highlighting covers C#, JS / TS, JSON, XML, HTML, CSS, Python, PowerShell, SQL, Go, Rust, Java / Kotlin, C / C++, Shell and YAML; the preview pane shows the first 26 lines and Quick Look up to the first 600 lines. Text previews are capped at 96 KB.',
+      'q8': 'How does per-folder view memory work?',
+      'a8': 'After you change the view or sort order, Awaf writes the current folder’s view, sort column and direction to <code>FolderViews</code> in the local <code>settings.json</code> (up to 128 entries). Subfolders without their own setting inherit from the nearest saved ancestor; Settings → Browsing → Folder view memory shows the count and lets you “Clear memory” while the current view stays unchanged.',
+
+      'footer.copy': 'Awaf · Orbit through your files · MIT License · Independent C# / AwAUI implementation',
+      'footer.feedback': 'Feedback'
+    }
+  };
+
+  var currentLang = 'zh';
+
+  function detectLang() {
+    try {
+      var saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* file:// or privacy mode: storage may be unavailable */ }
+    var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'en'];
+    var primary = String(list[0] || 'en').toLowerCase();
+    return primary.indexOf('zh') === 0 ? 'zh' : 'en';
+  }
+
+  function applyLang(lang, persist) {
+    if (lang !== 'zh' && lang !== 'en') lang = 'zh';
+    currentLang = lang;
+    var dict = I18N[lang] || I18N.zh;
+    var meta = META[lang] || META.zh;
+
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = meta.title;
+    var descEl = document.getElementById('meta-desc');
+    if (descEl) descEl.setAttribute('content', meta.desc);
+    var ogTitleEl = document.getElementById('meta-og-title');
+    if (ogTitleEl) ogTitleEl.setAttribute('content', meta.ogTitle);
+    var ogDescEl = document.getElementById('meta-og-desc');
+    if (ogDescEl) ogDescEl.setAttribute('content', meta.ogDesc);
+
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      var key = nodes[i].getAttribute('data-i18n');
+      var val = dict[key];
+      if (val == null) val = I18N.zh[key];
+      if (val != null) nodes[i].innerHTML = val;
+    }
+    var altNodes = document.querySelectorAll('[data-i18n-alt]');
+    for (var j = 0; j < altNodes.length; j++) {
+      var altKey = altNodes[j].getAttribute('data-i18n-alt');
+      var altVal = dict[altKey];
+      if (altVal == null) altVal = I18N.zh[altKey];
+      if (altVal != null) altNodes[j].setAttribute('alt', altVal);
+    }
+    var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
+    for (var k = 0; k < ariaNodes.length; k++) {
+      var ariaKey = ariaNodes[k].getAttribute('data-i18n-aria');
+      var ariaVal = dict[ariaKey];
+      if (ariaVal == null) ariaVal = I18N.zh[ariaKey];
+      if (ariaVal != null) ariaNodes[k].setAttribute('aria-label', ariaVal);
+    }
+
+    var btns = document.querySelectorAll('.lang-switch button');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].setAttribute('aria-pressed', btns[b].getAttribute('data-lang') === lang ? 'true' : 'false');
+    }
+
+    if (persist) {
+      try { window.localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* ignore */ }
+    }
+  }
+
+  currentLang = detectLang();
+  applyLang(currentLang, false);
+
+  var switches = document.querySelectorAll('.lang-switch button');
+  for (var s = 0; s < switches.length; s++) {
+    switches[s].addEventListener('click', function () {
+      var target = this.getAttribute('data-lang');
+      if (target === 'zh' || target === 'en') applyLang(target, true);
+    });
+  }
+})();
+</script>
 </body>
 </html>

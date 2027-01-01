@@ -56,7 +56,7 @@ public static class RipgrepSearchService
         public HashSet<string> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    static string TimeoutError(int timeoutMs) => $"内容搜索超时（{timeoutMs} ms），已终止。";
+    static string TimeoutError(int timeoutMs) => Awaf.Core.Loc.T($"内容搜索超时（{timeoutMs} ms），已终止。");
 
     // ---- Executable resolution ----------------------------------------------------------------------
 
@@ -90,7 +90,7 @@ public static class RipgrepSearchService
             string source = !string.IsNullOrWhiteSpace(explicitPath) ? "explicit" : "resolver";
             string? resolved = ResolveCandidate(overrideValue, diagnostics);
             if (resolved is not null) return new RipgrepResolution(resolved, source, diagnostics);
-            diagnostics.Add($"已指定 ripgrep 路径但找不到可执行文件：{overrideValue.Trim()}");
+            diagnostics.Add(Awaf.Core.Loc.T($"已指定 ripgrep 路径但找不到可执行文件：{overrideValue.Trim()}"));
             return new RipgrepResolution(null, source, diagnostics);
         }
 
@@ -99,7 +99,7 @@ public static class RipgrepSearchService
         {
             string? resolved = ResolveCandidate(envValue, diagnostics);
             if (resolved is not null) return new RipgrepResolution(resolved, "env", diagnostics);
-            diagnostics.Add($"环境变量 AWAF_RG_PATH 指向的 ripgrep 不存在：{envValue.Trim()}");
+            diagnostics.Add(Awaf.Core.Loc.T($"环境变量 AWAF_RG_PATH 指向的 ripgrep 不存在：{envValue.Trim()}"));
             return new RipgrepResolution(null, "env", diagnostics);
         }
 
@@ -108,7 +108,7 @@ public static class RipgrepSearchService
         {
             if (IsExecutableFile(candidate))
                 return new RipgrepResolution(Path.GetFullPath(candidate), "appdir", diagnostics);
-            diagnostics.Add($"未找到：{candidate}");
+            diagnostics.Add(Awaf.Core.Loc.T($"未找到：{candidate}"));
         }
 
         string? exeDir = null;
@@ -119,7 +119,7 @@ public static class RipgrepSearchService
             {
                 if (IsExecutableFile(candidate))
                     return new RipgrepResolution(Path.GetFullPath(candidate), "appdir", diagnostics);
-                diagnostics.Add($"未找到：{candidate}");
+                diagnostics.Add(Awaf.Core.Loc.T($"未找到：{candidate}"));
             }
         }
 
@@ -128,7 +128,7 @@ public static class RipgrepSearchService
         if (resolvedOnPath is not null)
             return new RipgrepResolution(resolvedOnPath, "path", diagnostics);
 
-        diagnostics.Add($"未在应用目录或 PATH 中找到 {rgName}。");
+        diagnostics.Add(Awaf.Core.Loc.T($"未在应用目录或 PATH 中找到 {rgName}。"));
         return new RipgrepResolution(null, "none", diagnostics);
     }
 
@@ -160,11 +160,11 @@ public static class RipgrepSearchService
         {
             string full = Path.GetFullPath(trimmed);
             if (IsExecutableFile(full)) return full;
-            diagnostics.Add($"未找到：{full}");
+            diagnostics.Add(Awaf.Core.Loc.T($"未找到：{full}"));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            diagnostics.Add($"rg 路径无效：{trimmed}（{ex.Message}）");
+            diagnostics.Add(Awaf.Core.Loc.T($"rg 路径无效：{trimmed}（{ex.Message}）"));
         }
         return null;
     }
@@ -313,7 +313,7 @@ public static class RipgrepSearchService
             catch (ArgumentException ex)
             {
                 plan.Terms = [];
-                error = new ContentSearchOutcome(rawQuery, [], "", [], [], 0, 0, 0, false, elapsed, [], "正则表达式无效：" + ex.Message)
+                error = new ContentSearchOutcome(rawQuery, [], "", [], [], 0, 0, 0, false, elapsed, [], Awaf.Core.Loc.T("正则表达式无效：") + ex.Message)
                 {
                     Engine = ScanEngineName,
                 };
@@ -412,7 +412,7 @@ public static class RipgrepSearchService
                 if (warnings.Contains(message, StringComparer.Ordinal)) return;
                 if (warnings.Count >= maxWarnings)
                 {
-                    const string more = "还有更多警告未显示。";
+                    string more = Awaf.Core.Loc.T("还有更多警告未显示。");
                     if (!warnings.Contains(more, StringComparer.Ordinal)) warnings.Add(more);
                     return;
                 }
@@ -469,7 +469,7 @@ public static class RipgrepSearchService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.Security.SecurityException)
             {
-                AddWarning("无法访问文件：" + candidatePath + "（" + ex.Message + "）");
+                AddWarning(Awaf.Core.Loc.T("无法访问文件：") + candidatePath + "（" + ex.Message + "）");
                 return false;
             }
             if (entry.IsDirectory || entry.IsReparsePoint) return false;
@@ -510,7 +510,7 @@ public static class RipgrepSearchService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
             {
-                AddWarning("无法读取文件：" + entry.Path + "（" + ex.Message + "）");
+                AddWarning(Awaf.Core.Loc.T("无法读取文件：") + entry.Path + "（" + ex.Message + "）");
                 return false;
             }
             if (read <= 0) return false;
@@ -556,7 +556,7 @@ public static class RipgrepSearchService
             string raw = rawRoot ?? "";
             if (string.IsNullOrWhiteSpace(raw))
             {
-                rootWorks.Add(new RootWork(raw) { Error = "搜索根目录路径为空。" });
+                rootWorks.Add(new RootWork(raw) { Error = Awaf.Core.Loc.T("搜索根目录路径为空。") });
                 continue;
             }
 
@@ -564,7 +564,7 @@ public static class RipgrepSearchService
             try { fullRoot = PathUtil.NormalizeOrThrow(raw); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                rootWorks.Add(new RootWork(raw) { Error = "路径格式无效：" + ex.Message });
+                rootWorks.Add(new RootWork(raw) { Error = Awaf.Core.Loc.T("路径格式无效：") + ex.Message });
                 continue;
             }
 
@@ -572,7 +572,7 @@ public static class RipgrepSearchService
             rootWorks.Add(work);
             if (!Directory.Exists(fullRoot))
             {
-                work.Error = "搜索位置不存在或已被移动。";
+                work.Error = Awaf.Core.Loc.T("搜索位置不存在或已被移动。");
                 continue;
             }
             work.Directories.Add("");
@@ -590,14 +590,14 @@ public static class RipgrepSearchService
             try
             {
                 if (!process.Start())
-                    throw new RipgrepLaunchException("无法启动 ripgrep 进程。", new InvalidOperationException("Process.Start returned false."));
+                    throw new RipgrepLaunchException(Awaf.Core.Loc.T("无法启动 ripgrep 进程。"), new InvalidOperationException("Process.Start returned false."));
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 if (!rgStarted)
                     throw new RipgrepLaunchException(ex.Message, ex);
-                work.Error = "无法启动 ripgrep：" + ex.Message;
-                AddWarning("无法启动 ripgrep：" + ex.Message);
+                work.Error = Awaf.Core.Loc.T("无法启动 ripgrep：") + ex.Message;
+                AddWarning(Awaf.Core.Loc.T("无法启动 ripgrep：") + ex.Message);
                 stoppedEarly = true;
                 continue;
             }
@@ -688,22 +688,22 @@ public static class RipgrepSearchService
             if (exitCode is 0 or 1)
             {
                 string warningText = CleanStderr(stderrText);
-                if (warningText.Length > 0) AddWarning("ripgrep 警告：" + warningText);
+                if (warningText.Length > 0) AddWarning(Awaf.Core.Loc.T("ripgrep 警告：") + warningText);
             }
             else
             {
                 string detail = CleanStderr(stderrText);
-                if (detail.Length == 0) detail = $"ripgrep 退出码 {exitCode}";
+                if (detail.Length == 0) detail = Awaf.Core.Loc.T($"ripgrep 退出码 {exitCode}");
                 if (detail.Length > 300) detail = detail[..300] + "…";
-                fatalError = "内容搜索失败：" + detail;
+                fatalError = Awaf.Core.Loc.T("内容搜索失败：") + detail;
                 stoppedEarly = true;
             }
         }
 
         if (skippedLargeFiles > 0)
-            AddWarning($"已跳过 {skippedLargeFiles} 个超过大小上限（{maxFileBytes} 字节）的文件。");
+            AddWarning(Awaf.Core.Loc.T($"已跳过 {skippedLargeFiles} 个超过大小上限（{maxFileBytes} 字节）的文件。"));
         if (capReached)
-            AddWarning($"已达到结果数量上限（{maxResults}），其余文件未扫描。");
+            AddWarning(Awaf.Core.Loc.T($"已达到结果数量上限（{maxResults}），其余文件未扫描。"));
 
         sw.Stop();
         hits.Sort(ContentSearchService.CompareHits);

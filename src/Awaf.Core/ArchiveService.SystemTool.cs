@@ -15,7 +15,7 @@ namespace Awaf.Core;
 /// </summary>
 public static partial class ArchiveService
 {
-    public const string SystemArchiveUnsupportedMessage = "系统不支持读取 7z/RAR 或归档损坏";
+    public static string SystemArchiveUnsupportedMessage => Awaf.Core.Loc.T("系统不支持读取 7z/RAR 或归档损坏");
     public const int SystemToolTimeoutMs = 20000;
     public const int SystemToolMaxStdoutBytes = 32 * 1024 * 1024;
     public const int SystemToolMaxStderrBytes = 256 * 1024;
@@ -57,28 +57,28 @@ public static partial class ArchiveService
     internal static ArchiveListResult ListSystemArchive(string archivePath, int limit, int maxEntries, CancellationToken ct)
     {
         string rawPath = archivePath ?? "";
-        if (string.IsNullOrWhiteSpace(rawPath)) return ListFailure(rawPath, "未指定要查看的压缩包。");
+        if (string.IsNullOrWhiteSpace(rawPath)) return ListFailure(rawPath, Awaf.Core.Loc.T("未指定要查看的压缩包。"));
         string archiveFull;
         try { archiveFull = PathUtil.NormalizeOrThrow(rawPath); }
-        catch (Exception ex) { return ListFailure(rawPath, "压缩包路径无效：" + ex.Message); }
+        catch (Exception ex) { return ListFailure(rawPath, Awaf.Core.Loc.T("压缩包路径无效：") + ex.Message); }
         ArchiveFormat format = DetectSystemArchiveFormatByExtension(archiveFull) ?? ArchiveFormat.SevenZip;
         if (Directory.Exists(archiveFull))
-            return ListFailure(archiveFull, $"路径“{Path.GetFileName(archiveFull)}”是文件夹，不是压缩包。", format);
+            return ListFailure(archiveFull, Awaf.Core.Loc.T($"路径“{Path.GetFileName(archiveFull)}”是文件夹，不是压缩包。"), format);
         long archiveLength;
         try
         {
             var info = new FileInfo(archiveFull);
-            if (!info.Exists) return ListFailure(archiveFull, $"找不到压缩包“{Path.GetFileName(archiveFull)}”。", format);
+            if (!info.Exists) return ListFailure(archiveFull, Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(archiveFull)}”。"), format);
             archiveLength = info.Length;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return ListFailure(archiveFull, "无法读取压缩包：" + FriendlyError(ex), format);
+            return ListFailure(archiveFull, Awaf.Core.Loc.T("无法读取压缩包：") + FriendlyError(ex), format);
         }
         if (archiveLength > MaxListArchiveBytes)
-            return ListFailure(archiveFull, $"压缩包文件过大（{Formatting.Size(archiveLength)}），超过列出上限（{Formatting.Size(MaxListArchiveBytes)}）。", format);
+            return ListFailure(archiveFull, Awaf.Core.Loc.T($"压缩包文件过大（{Formatting.Size(archiveLength)}），超过列出上限（{Formatting.Size(MaxListArchiveBytes)}）。"), format);
         if (!TryGetSystemTarPath(out string tarPath))
-            return ListFailure(archiveFull, SystemArchiveUnsupportedMessage + "：未找到系统 tar.exe。", format);
+            return ListFailure(archiveFull, SystemArchiveUnsupportedMessage + Awaf.Core.Loc.T("：未找到系统 tar.exe。"), format);
 
         ct.ThrowIfCancellationRequested();
         ProcessRunResult namesRun;
@@ -90,11 +90,11 @@ public static partial class ArchiveService
         if (!namesRun.Succeeded)
         {
             string detail = namesRun.Timeout
-                ? "读取超时。"
+                ? Awaf.Core.Loc.T("读取超时。")
                 : namesRun.TooLarge
-                    ? $"列表输出超过 {Formatting.Size(SystemToolMaxStdoutBytes)} 上限。"
+                    ? Awaf.Core.Loc.T($"列表输出超过 {Formatting.Size(SystemToolMaxStdoutBytes)} 上限。")
                     : namesRun.StartError is not null
-                        ? "无法启动系统 tar.exe：" + namesRun.StartError
+                        ? Awaf.Core.Loc.T("无法启动系统 tar.exe：") + namesRun.StartError
                         : FirstLine(namesRun.Stderr);
             string failureMessage = SystemArchiveUnsupportedMessage + "。" + (detail.Length > 0 ? "（" + detail + "）" : "");
             return ListFailure(archiveFull, failureMessage, format);
@@ -105,9 +105,9 @@ public static partial class ArchiveService
         var names = new List<string>(rawLines.Length);
         foreach (string line in rawLines) if (line.Length > 0) names.Add(line);
         if (names.Count == 0)
-            return new ArchiveListResult(true, archiveFull, format, "共 0 个条目（0 个文件，0 个文件夹）。", [], 0, 0, 0, 0, archiveLength, false, null);
+            return new ArchiveListResult(true, archiveFull, format, Awaf.Core.Loc.T("共 0 个条目（0 个文件，0 个文件夹）。"), [], 0, 0, 0, 0, archiveLength, false, null);
         if (names.Count > maxEntries)
-            return ListFailure(archiveFull, $"压缩包包含 {names.Count} 个条目，超过列出上限 {maxEntries}。", format);
+            return ListFailure(archiveFull, Awaf.Core.Loc.T($"压缩包包含 {names.Count} 个条目，超过列出上限 {maxEntries}。"), format);
 
         string[] verboseLines = [];
         try
@@ -151,7 +151,7 @@ public static partial class ArchiveService
             else
                 truncated = true;
         }
-        string message = $"共 {total} 个条目（{files} 个文件，{dirs} 个文件夹）。";
+        string message = Awaf.Core.Loc.T($"共 {total} 个条目（{files} 个文件，{dirs} 个文件夹）。");
         return new ArchiveListResult(true, archiveFull, format, message, entries, total, files, dirs,
             uncompressed, archiveLength, truncated, null);
     }
@@ -164,12 +164,12 @@ public static partial class ArchiveService
         CancellationToken ct)
     {
         if (!TryGetSystemTarPath(out string tarPath))
-            return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + "：未找到系统 tar.exe。");
+            return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + Awaf.Core.Loc.T("：未找到系统 tar.exe。"));
         if (entryPath.IndexOfAny(['*', '?', '[', ']']) >= 0)
-            return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + "：条目名称包含不支持的字符。");
+            return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + Awaf.Core.Loc.T("：条目名称包含不支持的字符。"));
         string? parent = Path.GetDirectoryName(destination);
         if (string.IsNullOrEmpty(parent))
-            return EntryFailure(archiveFull, entryPath, destination, "提取目标路径无效。");
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取目标路径无效。"));
         string tempPath = Path.Combine(parent, ".awaf-entry-" + Guid.NewGuid().ToString("N") + ".part");
         long written = 0;
         try
@@ -183,17 +183,17 @@ public static partial class ArchiveService
                 written = run.StdoutBytes;
             }
             if (run.Timeout)
-                return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + "（读取超时）。");
+                return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + Awaf.Core.Loc.T("（读取超时）。"));
             if (run.TooLarge)
-                return EntryFailure(archiveFull, entryPath, destination, $"条目“{entryPath}”超过大小上限（{Formatting.Size(maxBytes)}）。");
+                return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"条目“{entryPath}”超过大小上限（{Formatting.Size(maxBytes)}）。"));
             if (run.StartError is not null)
-                return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + "：无法启动系统 tar.exe。");
+                return EntryFailure(archiveFull, entryPath, destination, SystemArchiveUnsupportedMessage + Awaf.Core.Loc.T("：无法启动系统 tar.exe。"));
             if (run.ExitCode != 0)
             {
                 bool notFound = run.Stderr.Contains("not found", StringComparison.OrdinalIgnoreCase);
-                if (notFound) return EntryFailure(archiveFull, entryPath, destination, $"归档中找不到条目“{entryPath}”。", notFound: true);
+                if (notFound) return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T($"归档中找不到条目“{entryPath}”。"), notFound: true);
                 string detail = FirstLine(run.Stderr);
-                string message = SystemArchiveUnsupportedMessage + "，或归档已加密。" + (detail.Length > 0 ? "（" + detail + "）" : "");
+                string message = SystemArchiveUnsupportedMessage + Awaf.Core.Loc.T("，或归档已加密。") + (detail.Length > 0 ? "（" + detail + "）" : "");
                 return EntryFailure(archiveFull, entryPath, destination, message);
             }
             ct.ThrowIfCancellationRequested();
@@ -203,12 +203,12 @@ public static partial class ArchiveService
             }
             File.Move(tempPath, destination, overwrite: true);
             tempPath = "";
-            return new ArchiveEntryExtractResult(true, archiveFull, entryPath, destination, written, $"已提取“{entryPath}”。");
+            return new ArchiveEntryExtractResult(true, archiveFull, entryPath, destination, written, Awaf.Core.Loc.T($"已提取“{entryPath}”。"));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return EntryFailure(archiveFull, entryPath, destination, "提取条目失败：" + FriendlyError(ex));
+            return EntryFailure(archiveFull, entryPath, destination, Awaf.Core.Loc.T("提取条目失败：") + FriendlyError(ex));
         }
         finally
         {
@@ -233,7 +233,7 @@ public static partial class ArchiveService
         try
         {
             if (!process.Start())
-                return new ProcessRunResult(-1, false, false, 0, null, "", "无法启动系统 tar.exe");
+                return new ProcessRunResult(-1, false, false, 0, null, "", Awaf.Core.Loc.T("无法启动系统 tar.exe"));
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {

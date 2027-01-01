@@ -81,10 +81,10 @@ public sealed record AgentBrokerHealth(
 
     public string StatusText => State switch
     {
-        AgentBrokerHealthState.Running => "运行中",
-        AgentBrokerHealthState.NotRunning => "未运行",
-        AgentBrokerHealthState.Disabled => "已禁用",
-        _ => "未知",
+        AgentBrokerHealthState.Running => Awaf.Core.Loc.T("运行中"),
+        AgentBrokerHealthState.NotRunning => Awaf.Core.Loc.T("未运行"),
+        AgentBrokerHealthState.Disabled => Awaf.Core.Loc.T("已禁用"),
+        _ => Awaf.Core.Loc.T("未知"),
     };
 }
 
@@ -232,7 +232,7 @@ public static class AgentBroker
                     lockPath,
                     modified,
                     age,
-                    "常驻 Agent Broker 已通过环境变量 AWAF_MCP_NO_BROKER 禁用。");
+                    Awaf.Core.Loc.T("常驻 Agent Broker 已通过环境变量 AWAF_MCP_NO_BROKER 禁用。"));
             }
 
             if (!exists)
@@ -245,7 +245,7 @@ public static class AgentBroker
                     lockPath,
                     modified,
                     age,
-                    "未发现 Broker 锁文件，常驻 Agent Broker 尚未运行（首次 MCP 会话会按需启动）。");
+                    Awaf.Core.Loc.T("未发现 Broker 锁文件，常驻 Agent Broker 尚未运行（首次 MCP 会话会按需启动）。"));
             }
 
             bool locked = false;
@@ -279,7 +279,7 @@ public static class AgentBroker
                     lockPath,
                     modified,
                     age,
-                    "无法检测 Broker 锁文件占用状态。");
+                    Awaf.Core.Loc.T("无法检测 Broker 锁文件占用状态。"));
             }
             if (locked)
             {
@@ -291,7 +291,7 @@ public static class AgentBroker
                     lockPath,
                     modified,
                     age,
-                    "常驻 Agent Broker 正在运行。");
+                    Awaf.Core.Loc.T("常驻 Agent Broker 正在运行。"));
             }
             return new AgentBrokerHealth(
                 AgentBrokerHealthState.NotRunning,
@@ -301,7 +301,7 @@ public static class AgentBroker
                 lockPath,
                 modified,
                 age,
-                "发现未被占用的残留锁文件，常驻 Agent Broker 未运行。");
+                Awaf.Core.Loc.T("发现未被占用的残留锁文件，常驻 Agent Broker 未运行。"));
         }
         catch (Exception)
         {
@@ -313,7 +313,7 @@ public static class AgentBroker
                 lockPath,
                 null,
                 null,
-                "无法检测常驻 Agent Broker 状态。");
+                Awaf.Core.Loc.T("无法检测常驻 Agent Broker 状态。"));
         }
     }
 

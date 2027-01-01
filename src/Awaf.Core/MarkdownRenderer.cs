@@ -373,7 +373,7 @@ public sealed class MarkdownDocument
                 if (TryReadLink(s, i + 1, out string alt, out string url, out int end))
                 {
                     Flush();
-                    Append(output, new MarkdownInline("[图片：" + (alt.Length > 0 ? alt : url) + "]", MarkdownInlineStyle.Plain, null));
+                    Append(output, new MarkdownInline(Awaf.Core.Loc.T("[图片：") + (alt.Length > 0 ? alt : url) + "]", MarkdownInlineStyle.Plain, null));
                     i = end;
                     continue;
                 }

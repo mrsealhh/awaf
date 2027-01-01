@@ -85,14 +85,14 @@ public sealed partial class AwafStore
                 // shortcut into the destination while the source item stays untouched.
                 if (!DragOutShortcutStaging.TryStage(paths, out StagedShortcutSet staged, out string? stageError))
                 {
-                    ReportExternalDragOutFailure(stageError ?? "无法创建临时快捷方式", null);
+                    ReportExternalDragOutFailure(stageError ?? Awaf.Core.Loc.T("无法创建临时快捷方式"), null);
                     return false;
                 }
                 try
                 {
                     if (!RunExternalDragOutNative(staged.Paths, DragOutData.DropEffectCopy, out uint stagedEffect, out string? stagedError))
                     {
-                        ReportExternalDragOutFailure(stagedError ?? "系统拖放初始化失败。", null);
+                        ReportExternalDragOutFailure(stagedError ?? Awaf.Core.Loc.T("系统拖放初始化失败。"), null);
                         return false;
                     }
                     RecordExternalDragOut(request, stagedEffect);
@@ -105,7 +105,7 @@ public sealed partial class AwafStore
             }
             if (!RunExternalDragOutNative(paths, preferred, out uint resultEffect, out string? error))
             {
-                ReportExternalDragOutFailure(error ?? "系统拖放初始化失败。", null);
+                ReportExternalDragOutFailure(error ?? Awaf.Core.Loc.T("系统拖放初始化失败。"), null);
                 return false;
             }
             RecordExternalDragOut(request, resultEffect);
@@ -151,10 +151,10 @@ public sealed partial class AwafStore
 
     void ReportExternalDragOutFailure(string? message, Exception? ex)
     {
-        string detail = string.IsNullOrWhiteSpace(message) ? "系统拖放初始化失败。" : message!.Trim();
+        string detail = string.IsNullOrWhiteSpace(message) ? Awaf.Core.Loc.T("系统拖放初始化失败。") : message!.Trim();
         if (ex is not null) AppPaths.Log("drag-out", ex);
         else AppPaths.Log("drag-out", detail);
-        try { Notify("无法拖出到资源管理器：" + detail, NoticeKind.Error); }
+        try { Notify(Awaf.Core.Loc.T("无法拖出到资源管理器：") + detail, NoticeKind.Error); }
         catch (Exception notifyEx) { AppPaths.Log("drag-out-notify", notifyEx); }
     }
 

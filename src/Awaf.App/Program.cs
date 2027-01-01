@@ -17,6 +17,9 @@ public static class Program
     public static int Main(string[] args)
     {
         StartupTrace.Start();
+        Awaf.Core.Loc.AutoDetectEnabled = true;
+        try { Awaf.Core.Loc.SetLanguage(Awaf.Core.Loc.ResolveLanguage(SettingsStore.LoadReadOnly(AppPaths.SettingsFile).UiLanguage)); }
+        catch { }
         // Self-update helper mode: the downloaded new Awaf.exe replaces the old one after it exits, relaunches it,
         // and rolls back automatically if the new process fails its startup grace period. Never initializes UI here.
         if (args.Length >= 3 && string.Equals(args[0], UpdateInstaller.ApplyArgument, StringComparison.OrdinalIgnoreCase))
@@ -75,12 +78,12 @@ public static class Program
         {
             if (args.Length > 1 && (args[1] is "--help" or "-h"))
             {
-                Console.WriteLine("Awaf 本地 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。");
-                Console.WriteLine("用法：Awaf.exe --mcp [--allow-write] [--no-audit] [--no-broker] [--idle-seconds N]");
-                Console.WriteLine("默认通过当前用户命名管道连接常驻 Agent Broker（懒启动，空闲 60 秒退出）；--no-broker 或策略参数覆盖时直接进程内运行。");
-                Console.WriteLine("只读工具：awaf_list_directory、awaf_search_files、awaf_global_search、awaf_search_content、awaf_file_info、awaf_read_text、awaf_list_archive");
-                Console.WriteLine("写入工具（需要设置 McpAllowWrite 或 --allow-write）：awaf_create_folder、awaf_create_file、awaf_write_text、awaf_copy、awaf_move、awaf_rename、awaf_delete");
-                Console.WriteLine("写入范围由 McpAllowedRoots 限制；永久删除需要 McpAllowPermanentDelete；审计记录写入本地 ledger.jsonl（--no-audit 可关闭）。");
+                Console.WriteLine(Awaf.Core.Loc.T("Awaf 本地 MCP 服务器（stdio，JSON-RPC 2.0，按行分隔）。"));
+                Console.WriteLine(Awaf.Core.Loc.T("用法：Awaf.exe --mcp [--allow-write] [--no-audit] [--no-broker] [--idle-seconds N]"));
+                Console.WriteLine(Awaf.Core.Loc.T("默认通过当前用户命名管道连接常驻 Agent Broker（懒启动，空闲 60 秒退出）；--no-broker 或策略参数覆盖时直接进程内运行。"));
+                Console.WriteLine(Awaf.Core.Loc.T("只读工具：awaf_list_directory、awaf_search_files、awaf_global_search、awaf_search_content、awaf_file_info、awaf_read_text、awaf_list_archive"));
+                Console.WriteLine(Awaf.Core.Loc.T("写入工具（需要设置 McpAllowWrite 或 --allow-write）：awaf_create_folder、awaf_create_file、awaf_write_text、awaf_copy、awaf_move、awaf_rename、awaf_delete"));
+                Console.WriteLine(Awaf.Core.Loc.T("写入范围由 McpAllowedRoots 限制；永久删除需要 McpAllowPermanentDelete；审计记录写入本地 ledger.jsonl（--no-audit 可关闭）。"));
                 return 0;
             }
             AwafSettings mcpSettings = SettingsStore.LoadReadOnly(AppPaths.SettingsFile);
@@ -238,7 +241,7 @@ public static class Program
                 bool signaled = SingleInstance.TrySend(initialLocation, timeoutMs: 4000);
                 if (!signaled)
                 {
-                    AppPaths.Log("single-instance", "已有实例在运行，但激活管道在超时前未响应。");
+                    AppPaths.Log("single-instance", Awaf.Core.Loc.T("已有实例在运行，但激活管道在超时前未响应。"));
                     SingleInstance.ShowAlreadyRunningNotice();
                 }
                 return 0;

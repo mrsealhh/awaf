@@ -181,7 +181,7 @@ public sealed class AgentApprovalService
     /// <summary>Adds a new pending request, pruning expired records and enforcing <see cref="MaxPending"/>.</summary>
     public AgentApprovalEnqueueResult Add(AgentApprovalRequest? request, DateTime? now = null)
     {
-        if (request is null) return new AgentApprovalEnqueueResult { Error = "审批请求无效。" };
+        if (request is null) return new AgentApprovalEnqueueResult { Error = Awaf.Core.Loc.T("审批请求无效。") };
         DateTime nowUtc = NormalizeNow(now);
         return WithLock(() =>
         {
@@ -194,7 +194,7 @@ public sealed class AgentApprovalService
                 if (!existing.IsExpired(nowUtc)) active.Add(existing);
             }
             if (active.Count >= MaxPending)
-                return new AgentApprovalEnqueueResult { Error = $"待审批操作已达上限（{MaxPending}），请先在 Awaf 设置中批准或拒绝现有审批。" };
+                return new AgentApprovalEnqueueResult { Error = Awaf.Core.Loc.T($"待审批操作已达上限（{MaxPending}），请先在 Awaf 设置中批准或拒绝现有审批。") };
 
             AgentApprovalRequest item = request.Copy();
             item.Id = (item.Id ?? "").Trim();
@@ -203,7 +203,7 @@ public sealed class AgentApprovalService
             item.Tool = (item.Tool ?? "").Trim();
             item.Operation = (item.Operation ?? "").Trim();
             if (item.Tool.Length == 0 || item.Operation.Length == 0)
-                return new AgentApprovalEnqueueResult { Error = "审批请求缺少工具或操作类型。" };
+                return new AgentApprovalEnqueueResult { Error = Awaf.Core.Loc.T("审批请求缺少工具或操作类型。") };
             item.Client = Truncate((item.Client ?? "").Trim(), 128) ?? "";
             if (item.Client.Length == 0) item.Client = "unknown";
             item.ClientVersion = Truncate((item.ClientVersion ?? "").Trim(), 128);
@@ -254,20 +254,20 @@ public sealed class AgentApprovalService
         DateTime nowUtc = NormalizeNow(now);
         string targetId = (id ?? "").Trim();
         if (targetId.Length == 0)
-            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = "未找到待审批操作（可能已被处理）。" };
+            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = Awaf.Core.Loc.T("未找到待审批操作（可能已被处理）。") };
         return WithLock(() =>
         {
             if (!TryReadRaw(out List<AgentApprovalRequest> raw, out string error))
                 return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.Error, ApprovalId = targetId, Message = error, Error = error };
             AgentApprovalRequest? target = raw.FirstOrDefault(r => string.Equals(r.Id, targetId, StringComparison.OrdinalIgnoreCase));
             if (target is null)
-                return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, ApprovalId = targetId, Message = "未找到待审批操作（可能已被处理）。" };
+                return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, ApprovalId = targetId, Message = Awaf.Core.Loc.T("未找到待审批操作（可能已被处理）。") };
             bool expired = target.IsExpired(nowUtc);
             var remaining = raw.Where(r => !string.Equals(r.Id, target.Id, StringComparison.OrdinalIgnoreCase) && !r.IsExpired(nowUtc)).ToList();
             if (!TryWriteLocked(remaining, out error))
                 return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.Error, ApprovalId = target.Id, Tool = target.Tool, Operation = target.Operation, Message = error, Error = error };
             return DecisionFor(target, expired ? AgentApprovalOutcome.Expired : AgentApprovalOutcome.Rejected,
-                expired ? "审批已过期，未执行操作。" : "已拒绝该操作，未执行。");
+                expired ? Awaf.Core.Loc.T("审批已过期，未执行操作。") : Awaf.Core.Loc.T("已拒绝该操作，未执行。"));
         });
     }
 
@@ -281,7 +281,7 @@ public sealed class AgentApprovalService
         DateTime nowUtc = NormalizeNow(now);
         string targetId = (id ?? "").Trim();
         if (targetId.Length == 0)
-            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = "未找到待审批操作（可能已被处理）。" };
+            return new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, Message = Awaf.Core.Loc.T("未找到待审批操作（可能已被处理）。") };
 
         (AgentApprovalDecision? Early, AgentApprovalRequest? Target) result = WithLock(() =>
         {
@@ -289,13 +289,13 @@ public sealed class AgentApprovalService
                 return (new AgentApprovalDecision { Outcome = AgentApprovalOutcome.Error, ApprovalId = targetId, Message = error, Error = error }, (AgentApprovalRequest?)null);
             AgentApprovalRequest? target = raw.FirstOrDefault(r => string.Equals(r.Id, targetId, StringComparison.OrdinalIgnoreCase));
             if (target is null)
-                return (new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, ApprovalId = targetId, Message = "未找到待审批操作（可能已被处理）。" }, null);
+                return (new AgentApprovalDecision { Outcome = AgentApprovalOutcome.NotFound, ApprovalId = targetId, Message = Awaf.Core.Loc.T("未找到待审批操作（可能已被处理）。") }, null);
             bool expired = target.IsExpired(nowUtc);
             var remaining = raw.Where(r => !string.Equals(r.Id, target.Id, StringComparison.OrdinalIgnoreCase) && !r.IsExpired(nowUtc)).ToList();
             if (!TryWriteLocked(remaining, out error))
                 return (new AgentApprovalDecision { Outcome = AgentApprovalOutcome.Error, ApprovalId = target.Id, Tool = target.Tool, Operation = target.Operation, Message = error, Error = error }, null);
             if (expired)
-                return (DecisionFor(target, AgentApprovalOutcome.Expired, "审批已过期，未执行操作。"), null);
+                return (DecisionFor(target, AgentApprovalOutcome.Expired, Awaf.Core.Loc.T("审批已过期，未执行操作。")), null);
             return ((AgentApprovalDecision?)null, target.Copy());
         });
         if (result.Early is not null) return result.Early;
@@ -328,7 +328,7 @@ public sealed class AgentApprovalService
             AppendLedger(options, request, audit, success, durationMs, nowUtc);
 
         List<string> paths = audit.Paths.Count > 0 ? NormalizeAuditPaths(audit.Paths) : NormalizeAuditPaths(request.Paths);
-        string errorText = audit.Error ?? (success ? "" : "操作未成功。");
+        string errorText = audit.Error ?? (success ? "" : Awaf.Core.Loc.T("操作未成功。"));
         AgentApprovalOutcome outcome = success
             ? AgentApprovalOutcome.Approved
             : audit.Blocked ? AgentApprovalOutcome.Denied : AgentApprovalOutcome.Failed;
@@ -341,7 +341,7 @@ public sealed class AgentApprovalService
             Tool = request.Tool,
             Operation = request.Operation,
             Paths = paths,
-            Message = success ? "已批准并执行：" + Describe(request) : errorText,
+            Message = success ? Awaf.Core.Loc.T("已批准并执行：") + Describe(request) : errorText,
             Error = success ? null : errorText,
             Count = audit.Count,
             Bytes = audit.Bytes,
@@ -352,9 +352,9 @@ public sealed class AgentApprovalService
     {
         string op = request.Operation switch
         {
-            "delete" => request.Permanent ? "永久删除" : "删除到回收站",
-            "copy" => "覆盖复制",
-            "move" => "覆盖移动",
+            "delete" => request.Permanent ? Awaf.Core.Loc.T("永久删除") : Awaf.Core.Loc.T("删除到回收站"),
+            "copy" => Awaf.Core.Loc.T("覆盖复制"),
+            "move" => Awaf.Core.Loc.T("覆盖移动"),
             _ => request.Operation,
         };
         return op + "（" + request.Tool + "）";
@@ -520,14 +520,14 @@ public sealed class AgentApprovalService
         string path = FilePath;
         if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0)
         {
-            error = "审批队列路径无效。";
+            error = Awaf.Core.Loc.T("审批队列路径无效。");
             return false;
         }
         try
         {
             if (Directory.Exists(path))
             {
-                error = "审批队列路径是目录，无法读取。";
+                error = Awaf.Core.Loc.T("审批队列路径是目录，无法读取。");
                 return false;
             }
             if (!File.Exists(path)) return true;
@@ -552,7 +552,7 @@ public sealed class AgentApprovalService
         }
         catch (Exception ex)
         {
-            error = "无法读取审批队列：" + DirectoryLister.FriendlyError(ex);
+            error = Awaf.Core.Loc.T("无法读取审批队列：") + DirectoryLister.FriendlyError(ex);
             return false;
         }
     }
@@ -563,7 +563,7 @@ public sealed class AgentApprovalService
         string path = FilePath;
         if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0)
         {
-            error = "审批队列路径无效。";
+            error = Awaf.Core.Loc.T("审批队列路径无效。");
             return false;
         }
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -571,7 +571,7 @@ public sealed class AgentApprovalService
         {
             if (Directory.Exists(path))
             {
-                error = "审批队列路径是目录，无法写入。";
+                error = Awaf.Core.Loc.T("审批队列路径是目录，无法写入。");
                 return false;
             }
             string? directory = Path.GetDirectoryName(path);
@@ -589,7 +589,7 @@ public sealed class AgentApprovalService
         catch (Exception ex)
         {
             try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-            error = "无法写入审批队列：" + DirectoryLister.FriendlyError(ex);
+            error = Awaf.Core.Loc.T("无法写入审批队列：") + DirectoryLister.FriendlyError(ex);
             return false;
         }
     }

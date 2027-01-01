@@ -156,7 +156,7 @@ public sealed partial class AwafStore
     public bool DragHoverInvalid => _entryDrag is { TargetKind: DragTargetKind.None, HasHover: true };
     public EntryDropBlock DragBlock => _entryDrag?.Block ?? EntryDropBlock.NoTarget;
     public bool DragTargetValid => _entryDrag?.TargetPath is not null;
-    public string DragHint => _entryDrag?.Hint ?? (_tabDrag is not null ? "松开以调整标签页顺序" : "");
+    public string DragHint => _entryDrag?.Hint ?? (_tabDrag is not null ? Awaf.Core.Loc.T("松开以调整标签页顺序") : "");
     /// <summary>Number of auto-scroll steps performed during the current/last entry drag (diagnostic + tests).</summary>
     public int DragAutoScrollCount { get; private set; }
 
@@ -449,11 +449,11 @@ public sealed partial class AwafStore
                 if (hover is null)
                     check = new DropCheck(false, null, EntryDropBlock.NoTarget, EntryIdleHint(copy, shortcut), null);
                 else if (!hoverFolder)
-                    check = new DropCheck(false, null, EntryDropBlock.NotFolder, "只能拖放到文件夹上", null);
+                    check = new DropCheck(false, null, EntryDropBlock.NotFolder, Awaf.Core.Loc.T("只能拖放到文件夹上"), null);
                 else if (IsArchiveView)
-                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "归档视图只读，无法拖放；请退出归档后再操作。", null);
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, Awaf.Core.Loc.T("归档视图只读，无法拖放；请退出归档后再操作。"), null);
                 else if (IsLibraryView)
-                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "聚合视图只读，请打开目标来源文件夹后再拖放。", null);
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, Awaf.Core.Loc.T("聚合视图只读，请打开目标来源文件夹后再拖放。"), null);
                 else
                 {
                     check = ValidateDropTarget(drag.Entries, hover, copy, shortcut);
@@ -463,7 +463,7 @@ public sealed partial class AwafStore
             case EntryDragHover.Crumb:
                 if (IsHome || IsLibraryView || IsArchiveView || IsRecycleView)
                 {
-                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "当前视图是虚拟位置，无法拖放到面包屑。", null);
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, Awaf.Core.Loc.T("当前视图是虚拟位置，无法拖放到面包屑。"), null);
                     break;
                 }
                 var crumbs = PathUtil.SplitSegments(ActiveTabModel.Location);
@@ -484,7 +484,7 @@ public sealed partial class AwafStore
                 var tab = _tabs[hoverTab];
                 if (IsVirtualLocation(tab.Location))
                 {
-                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, $"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。", null);
+                    check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, Awaf.Core.Loc.T($"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。"), null);
                     break;
                 }
                 check = ValidateDropTarget(drag.Entries, tab.Location, copy, shortcut);
@@ -502,7 +502,7 @@ public sealed partial class AwafStore
                     string secondaryFolder = SecondaryLocation;
                     if (string.IsNullOrWhiteSpace(secondaryFolder) || IsVirtualLocation(secondaryFolder) || !Directory.Exists(secondaryFolder))
                     {
-                        check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, "右侧窗格当前文件夹不可用，无法拖放到这里。", null);
+                        check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, Awaf.Core.Loc.T("右侧窗格当前文件夹不可用，无法拖放到这里。"), null);
                         break;
                     }
                     check = ValidateDropTarget(drag.Entries, secondaryFolder, copy, shortcut);
@@ -511,10 +511,10 @@ public sealed partial class AwafStore
                 }
                 if (IsHome || IsLibraryView || IsArchiveView || IsRecycleView || CurrentFolder.Length == 0)
                 {
-                    string message = IsArchiveView ? "归档视图只读，无法拖放到这里。"
-                        : IsLibraryView ? "聚合视图只读，无法拖放到这里。"
-                        : IsRecycleView ? "回收站是虚拟位置，无法拖放到这里。"
-                        : "当前视图是虚拟位置，无法拖放到这里。";
+                    string message = IsArchiveView ? Awaf.Core.Loc.T("归档视图只读，无法拖放到这里。")
+                        : IsLibraryView ? Awaf.Core.Loc.T("聚合视图只读，无法拖放到这里。")
+                        : IsRecycleView ? Awaf.Core.Loc.T("回收站是虚拟位置，无法拖放到这里。")
+                        : Awaf.Core.Loc.T("当前视图是虚拟位置，无法拖放到这里。");
                     check = new DropCheck(false, null, EntryDropBlock.ReadOnlyView, message, null);
                     break;
                 }
@@ -571,12 +571,12 @@ public sealed partial class AwafStore
 
     static string TabDropHint(WorkspaceTab tab, DropCheck check, int entryCount, bool copy, bool shortcut = false)
     {
-        string verb = shortcut ? "创建快捷方式" : copy ? "复制" : "移动";
+        string verb = shortcut ? Awaf.Core.Loc.T("创建快捷方式") : copy ? Awaf.Core.Loc.T("复制") : Awaf.Core.Loc.T("移动");
         int count = check.Sources?.Length ?? 0;
         string text = shortcut
-            ? $"松开以在标签页“{tab.Title}”中创建快捷方式 {count} 项"
-            : $"松开以{verb} {count} 项到标签页“{tab.Title}”";
-        if (!shortcut && count < entryCount) text += $"（{entryCount - count} 项已在该文件夹中）";
+            ? Awaf.Core.Loc.T($"松开以在标签页“{tab.Title}”中创建快捷方式 {count} 项")
+            : Awaf.Core.Loc.T($"松开以{verb} {count} 项到标签页“{tab.Title}”");
+        if (!shortcut && count < entryCount) text += Awaf.Core.Loc.T($"（{entryCount - count} 项已在该文件夹中）");
         return text;
     }
 
@@ -672,7 +672,7 @@ public sealed partial class AwafStore
         if (_disposed) return false;
         if (IsArchiveView)
         {
-            Notify("归档视图是只读虚拟位置，无法拖放文件；请退出归档后在真实文件夹中操作。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("归档视图是只读虚拟位置，无法拖放文件；请退出归档后在真实文件夹中操作。"), NoticeKind.Info);
             return false;
         }
         var check = ValidateDropTarget(entries, targetFolder, copy, shortcut);
@@ -695,13 +695,13 @@ public sealed partial class AwafStore
         if (_disposed) return false;
         if (tabIndex < 0 || tabIndex >= _tabs.Count)
         {
-            Notify("目标标签页不存在。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("目标标签页不存在。"), NoticeKind.Info);
             return false;
         }
         var tab = _tabs[tabIndex];
         if (IsVirtualLocation(tab.Location))
         {
-            Notify($"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T($"标签页“{tab.Title}”是虚拟位置，无法作为拖放目标。"), NoticeKind.Info);
             return false;
         }
         var check = ValidateDropTarget(entries, tab.Location, copy, shortcut);
@@ -722,19 +722,19 @@ public sealed partial class AwafStore
     {
         string[] sources = check.Sources!;
         string dest = check.TargetPath!;
-        string verb = shortcut ? "创建快捷方式" : copy ? "复制" : "移动";
+        string verb = shortcut ? Awaf.Core.Loc.T("创建快捷方式") : copy ? Awaf.Core.Loc.T("复制") : Awaf.Core.Loc.T("移动");
         string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(dest));
         if (folderName.Length == 0) folderName = dest;
         string detail = sources.Length == 1
             ? $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(sources[0]))} → {folderName}"
-            : $"{sources.Length.ToString(CultureInfo.InvariantCulture)} 项 → {folderName}";
+            : Awaf.Core.Loc.T($"{sources.Length.ToString(CultureInfo.InvariantCulture)} 项 → {folderName}");
         if (shortcut)
         {
             OperationOutcome? shortcutOutcome = null;
             await EnqueueOperationAsync(
-                "正在创建快捷方式",
+                Awaf.Core.Loc.T("正在创建快捷方式"),
                 detail,
-                "快捷方式",
+                Awaf.Core.Loc.T("快捷方式"),
                 async (task, ct, progress) =>
                 {
                     shortcutOutcome = await RunShortcutDropAsync(sources, dest, targetTabIndex, task, ct, progress).ConfigureAwait(false);
@@ -745,7 +745,7 @@ public sealed partial class AwafStore
         }
         OperationOutcome? outcome = null;
         await EnqueueOperationAsync(
-            "正在" + verb,
+            Awaf.Core.Loc.T("正在") + verb,
             detail,
             verb,
             async (task, ct, progress) =>
@@ -771,17 +771,17 @@ public sealed partial class AwafStore
         }
         catch (OperationCanceledException)
         {
-            Notify("操作已取消。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T("操作已取消。"), NoticeKind.Info);
             return OperationOutcome.Cancel();
         }
         catch (Exception ex)
         {
-            Notify("操作失败：" + ex.Message, NoticeKind.Error);
-            return OperationOutcome.Failure("操作失败：" + ex.Message, [ex.Message]);
+            Notify(Awaf.Core.Loc.T("操作失败：") + ex.Message, NoticeKind.Error);
+            return OperationOutcome.Failure(Awaf.Core.Loc.T("操作失败：") + ex.Message, [ex.Message]);
         }
 
-        string verb = copy ? "复制" : "移动";
-        string extra = result.Skipped > 0 ? $"，已跳过 {result.Skipped} 项" : "";
+        string verb = copy ? Awaf.Core.Loc.T("复制") : Awaf.Core.Loc.T("移动");
+        string extra = result.Skipped > 0 ? Awaf.Core.Loc.T($"，已跳过 {result.Skipped} 项") : "";
         string? select = result.Items.Count > 0 ? result.Items[0].Destination : null;
         await AfterDropRefreshAsync(select, dest, targetTabIndex, copy, sources).ConfigureAwait(true);
 
@@ -790,17 +790,17 @@ public sealed partial class AwafStore
             var items = result.Items.ToArray();
             bool overwritten = items.Any(i => i.Overwritten);
             string destDir = Path.GetDirectoryName(items[0].Destination) ?? "";
-            string detail = items.Length == 1 ? items[0].Destination : $"{items.Length.ToString(CultureInfo.InvariantCulture)} 项 → {destDir}";
+            string detail = items.Length == 1 ? items[0].Destination : Awaf.Core.Loc.T($"{items.Length.ToString(CultureInfo.InvariantCulture)} 项 → {destDir}");
             if (!overwritten)
             {
                 UndoEntry undo = copy
-                    ? new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + " 项", () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
+                    ? new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + Awaf.Core.Loc.T(" 项"), () => UndoDeleteCreatedAsync(items.Select(i => i.Destination).ToArray()))
                     {
                         Kind = OperationKind.Copy,
                         Detail = detail,
                         Redo = () => RedoCopyItemsAsync(items),
                     }
-                    : new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + " 项", () => UndoMoveItemsAsync(items))
+                    : new UndoEntry(verb + " " + items.Length.ToString(CultureInfo.InvariantCulture) + Awaf.Core.Loc.T(" 项"), () => UndoMoveItemsAsync(items))
                     {
                         Kind = OperationKind.Move,
                         Detail = detail,
@@ -809,33 +809,33 @@ public sealed partial class AwafStore
                 PushUndo(undo);
             }
             if (result.Errors.Count > 0)
-                Notify($"已{verb} {items.Length} 项{extra}，{result.Errors.Count} 项未完成：{result.Errors[0]}", NoticeKind.Warning, overwritten ? null : "撤销", overwritten ? null : () => _ = UndoAsync());
+                Notify(Awaf.Core.Loc.T($"已{verb} {items.Length} 项{extra}，{result.Errors.Count} 项未完成：{result.Errors[0]}"), NoticeKind.Warning, overwritten ? null : Awaf.Core.Loc.T("撤销"), overwritten ? null : () => _ = UndoAsync());
             else if (overwritten)
-                Notify($"已{verb} {items.Length} 项{extra}（含覆盖，覆盖项无法撤销）", NoticeKind.Success);
+                Notify(Awaf.Core.Loc.T($"已{verb} {items.Length} 项{extra}（含覆盖，覆盖项无法撤销）"), NoticeKind.Success);
             else
-                Notify($"已{verb} {items.Length} 项{extra}", NoticeKind.Success, "撤销", () => _ = UndoAsync());
+                Notify(Awaf.Core.Loc.T($"已{verb} {items.Length} 项{extra}"), NoticeKind.Success, Awaf.Core.Loc.T("撤销"), () => _ = UndoAsync());
         }
         else if (result.Skipped > 0)
         {
-            Notify($"已跳过 {result.Skipped} 项同名项目", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T($"已跳过 {result.Skipped} 项同名项目"), NoticeKind.Info);
         }
         else if (result.Errors.Count > 0)
         {
-            Notify("操作未完成：" + result.Errors[0], NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("操作未完成：") + result.Errors[0], NoticeKind.Error);
         }
 
         if (result.Errors.Count > 0)
         {
             string summary = result.Items.Count > 0
-                ? $"已{verb} {result.Items.Count} 项{extra}，{result.Errors.Count} 项未完成"
-                : "操作未完成：" + result.Errors[0];
+                ? Awaf.Core.Loc.T($"已{verb} {result.Items.Count} 项{extra}，{result.Errors.Count} 项未完成")
+                : Awaf.Core.Loc.T("操作未完成：") + result.Errors[0];
             return OperationOutcome.Failure(summary, result.Errors, result.Items.Count, sources.Length);
         }
         if (result.Items.Count > 0)
-            return OperationOutcome.Success($"已{verb} {result.Items.Count} 项{extra}", result.Items.Count, sources.Length);
+            return OperationOutcome.Success(Awaf.Core.Loc.T($"已{verb} {result.Items.Count} 项{extra}"), result.Items.Count, sources.Length);
         if (result.Skipped > 0)
-            return OperationOutcome.Success($"已跳过 {result.Skipped} 项", 0, sources.Length);
-        return OperationOutcome.Success(copy ? "没有可复制的项目" : "没有可移动的项目", 0, sources.Length);
+            return OperationOutcome.Success(Awaf.Core.Loc.T($"已跳过 {result.Skipped} 项"), 0, sources.Length);
+        return OperationOutcome.Success(copy ? Awaf.Core.Loc.T("没有可复制的项目") : Awaf.Core.Loc.T("没有可移动的项目"), 0, sources.Length);
     }
 
     /// <summary>
@@ -919,47 +919,47 @@ public sealed partial class AwafStore
     DropCheck ValidateDropTarget(IReadOnlyList<FileEntry> entries, string? targetFolder, bool copy, bool shortcut = false)
     {
         if (entries.Count == 0)
-            return new DropCheck(false, null, EntryDropBlock.InvalidSource, "没有可拖放的项目。", null);
+            return new DropCheck(false, null, EntryDropBlock.InvalidSource, Awaf.Core.Loc.T("没有可拖放的项目。"), null);
         if (string.IsNullOrWhiteSpace(targetFolder) || IsVirtualLocation(targetFolder))
-            return new DropCheck(false, null, EntryDropBlock.MissingTarget, "目标文件夹不存在。", null);
+            return new DropCheck(false, null, EntryDropBlock.MissingTarget, Awaf.Core.Loc.T("目标文件夹不存在。"), null);
         string target;
         try { target = PathUtil.NormalizeOrThrow(targetFolder); }
-        catch { return new DropCheck(false, null, EntryDropBlock.MissingTarget, "目标文件夹无效。", null); }
+        catch { return new DropCheck(false, null, EntryDropBlock.MissingTarget, Awaf.Core.Loc.T("目标文件夹无效。"), null); }
         if (!Directory.Exists(target))
-            return new DropCheck(false, null, EntryDropBlock.MissingTarget, "目标文件夹不存在。", null);
+            return new DropCheck(false, null, EntryDropBlock.MissingTarget, Awaf.Core.Loc.T("目标文件夹不存在。"), null);
 
         var sources = new List<string>(entries.Count);
         foreach (var entry in entries)
         {
             string raw = entry.Path ?? "";
             if (raw.Length == 0 || IsVirtualLocation(raw))
-                return new DropCheck(false, null, EntryDropBlock.InvalidSource, $"无法拖放虚拟位置“{entry.Name}”。", null);
+                return new DropCheck(false, null, EntryDropBlock.InvalidSource, Awaf.Core.Loc.T($"无法拖放虚拟位置“{entry.Name}”。"), null);
             if (!PathUtil.TryNormalize(raw, null, out string src, out string error))
-                return new DropCheck(false, null, EntryDropBlock.InvalidSource, $"源项目路径无效：{error}", null);
+                return new DropCheck(false, null, EntryDropBlock.InvalidSource, Awaf.Core.Loc.T($"源项目路径无效：{error}"), null);
             bool isDir = Directory.Exists(src);
             if (!isDir && !File.Exists(src))
-                return new DropCheck(false, null, EntryDropBlock.MissingSource, $"找不到“{entry.Name}”。", null);
+                return new DropCheck(false, null, EntryDropBlock.MissingSource, Awaf.Core.Loc.T($"找不到“{entry.Name}”。"), null);
             if (PathUtil.IsDriveRoot(src))
                 return new DropCheck(false, null, EntryDropBlock.InvalidSource,
-                    shortcut ? "无法为驱动器创建快捷方式。" : "无法移动或复制驱动器。", null);
+                    shortcut ? Awaf.Core.Loc.T("无法为驱动器创建快捷方式。") : Awaf.Core.Loc.T("无法移动或复制驱动器。"), null);
             if (isDir && PathUtil.IsSameOrDescendant(target, src))
                 return new DropCheck(false, null, EntryDropBlock.SelfOrDescendant,
-                    shortcut ? $"不能在“{entry.Name}”自身或子文件夹中创建快捷方式。"
-                    : copy ? $"不能将“{entry.Name}”复制到它自身或子文件夹中。"
-                    : $"不能将“{entry.Name}”移动到它自身或子文件夹中。", null);
+                    shortcut ? Awaf.Core.Loc.T($"不能在“{entry.Name}”自身或子文件夹中创建快捷方式。")
+                    : copy ? Awaf.Core.Loc.T($"不能将“{entry.Name}”复制到它自身或子文件夹中。")
+                    : Awaf.Core.Loc.T($"不能将“{entry.Name}”移动到它自身或子文件夹中。"), null);
             if (!copy && !shortcut && SameParent(src, target)) continue; // moving within the same folder is a no-op for this item
             sources.Add(src);
         }
         if (sources.Count == 0)
-            return new DropCheck(false, null, EntryDropBlock.SameFolderNoop, "项目已在该文件夹中，无需移动。", null);
+            return new DropCheck(false, null, EntryDropBlock.SameFolderNoop, Awaf.Core.Loc.T("项目已在该文件夹中，无需移动。"), null);
 
-        string verb = shortcut ? "创建快捷方式" : copy ? "复制" : "移动";
+        string verb = shortcut ? Awaf.Core.Loc.T("创建快捷方式") : copy ? Awaf.Core.Loc.T("复制") : Awaf.Core.Loc.T("移动");
         string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(target));
         if (folderName.Length == 0) folderName = target;
         string count = sources.Count.ToString(CultureInfo.InvariantCulture);
         string message = sources.Count == entries.Count
-            ? $"松开以{verb} {count} 项到“{folderName}”"
-            : $"松开以{verb} {count} 项到“{folderName}”（{entries.Count - sources.Count} 项已在该文件夹中）";
+            ? Awaf.Core.Loc.T($"松开以{verb} {count} 项到“{folderName}”")
+            : Awaf.Core.Loc.T($"松开以{verb} {count} 项到“{folderName}”（{entries.Count - sources.Count} 项已在该文件夹中）");
         return new DropCheck(true, target, EntryDropBlock.None, message, sources.ToArray());
     }
 
@@ -974,9 +974,9 @@ public sealed partial class AwafStore
     }
 
     static string EntryIdleHint(bool copy, bool shortcut = false) =>
-        shortcut ? "拖到文件夹上以创建快捷方式（松开 Alt 取消）"
-        : copy ? "拖到文件夹上以复制（Alt 创建快捷方式，松开 Ctrl 改为移动）"
-        : "拖到文件夹上以移动（Ctrl 复制，Alt 创建快捷方式，Esc 取消）";
+        shortcut ? Awaf.Core.Loc.T("拖到文件夹上以创建快捷方式（松开 Alt 取消）")
+        : copy ? Awaf.Core.Loc.T("拖到文件夹上以复制（Alt 创建快捷方式，松开 Ctrl 改为移动）")
+        : Awaf.Core.Loc.T("拖到文件夹上以移动（Ctrl 复制，Alt 创建快捷方式，Esc 取消）");
 
     void EndEntryDragSession(bool suppressClick)
     {
@@ -1121,7 +1121,7 @@ public sealed partial class AwafStore
         if (changed)
         {
             Persist();
-            Notify("已调整标签页顺序", NoticeKind.Success);
+            Notify(Awaf.Core.Loc.T("已调整标签页顺序"), NoticeKind.Success);
         }
         return changed;
     }

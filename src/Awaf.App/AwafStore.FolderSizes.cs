@@ -41,27 +41,27 @@ public sealed partial class AwafStore
     public string? SizeTooltip(FileEntry entry)
     {
         if (!entry.IsDirectory) return null;
-        if (!ComputeFolderSizes.Peek()) return "已关闭文件夹大小计算（可在 设置 → 浏览 中开启）";
+        if (!ComputeFolderSizes.Peek()) return Awaf.Core.Loc.T("已关闭文件夹大小计算（可在 设置 → 浏览 中开启）");
         lock (_folderSizeGate)
         {
             if (_folderSizeCache.TryGetValue(entry.Path, out var cached))
             {
-                if (cached.Failed) return "无法计算文件夹大小";
-                string prefix = cached.Truncated ? "至少 " : "";
-                return $"文件夹总大小：{prefix}{Formatting.Size(cached.Bytes)}";
+                if (cached.Failed) return Awaf.Core.Loc.T("无法计算文件夹大小");
+                string prefix = cached.Truncated ? Awaf.Core.Loc.T("至少 ") : "";
+                return Awaf.Core.Loc.T($"文件夹总大小：{prefix}{Formatting.Size(cached.Bytes)}");
             }
         }
-        return "正在后台计算文件夹总大小…";
+        return Awaf.Core.Loc.T("正在后台计算文件夹总大小…");
     }
 
     /// <summary>Properties dialog text for a folder; triggers a background calculation when not cached yet.</summary>
     public string FolderSizePropertyText(string path)
     {
-        if (!ComputeFolderSizes.Peek()) return "—（已关闭文件夹大小计算）";
+        if (!ComputeFolderSizes.Peek()) return Awaf.Core.Loc.T("—（已关闭文件夹大小计算）");
         string text = FolderSizeDisplay(path, isReparsePoint: false);
-        if (text == "计算中…") return "正在后台计算…";
-        if (text == "—") return "—（无法计算）";
-        return text + "（文件夹）";
+        if (text == Awaf.Core.Loc.T("计算中…")) return Awaf.Core.Loc.T("正在后台计算…");
+        if (text == "—") return Awaf.Core.Loc.T("—（无法计算）");
+        return text + Awaf.Core.Loc.T("（文件夹）");
     }
 
     string FolderSizeDisplay(string path, bool isReparsePoint)
@@ -73,11 +73,11 @@ public sealed partial class AwafStore
         {
             if (_folderSizeCache.TryGetValue(path, out var cached))
                 return cached.Failed ? "—" : (cached.Truncated ? "≥ " : "") + Formatting.Size(cached.Bytes);
-            if (_folderSizeInFlight.Contains(path)) return "计算中…";
+            if (_folderSizeInFlight.Contains(path)) return Awaf.Core.Loc.T("计算中…");
             _folderSizeInFlight.Add(path);
         }
         StartFolderSizeCalculation(path);
-        return "计算中…";
+        return Awaf.Core.Loc.T("计算中…");
     }
 
     void StartFolderSizeCalculation(string path)

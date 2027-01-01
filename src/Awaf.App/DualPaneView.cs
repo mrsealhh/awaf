@@ -43,7 +43,7 @@ public sealed class DualPaneView : Component
         };
         pane.Attributes["data-pane"] = primary ? "primary" : "secondary";
         pane.Attributes["role"] = "region";
-        pane.Attributes["aria-label"] = primary ? "左侧窗格" : "右侧窗格";
+        pane.Attributes["aria-label"] = primary ? Awaf.Core.Loc.T("左侧窗格") : Awaf.Core.Loc.T("右侧窗格");
         pane.OnPointerDown = e =>
         {
             if (e.Button == PointerButtons.Left) store.ActivatePane(side);
@@ -101,7 +101,7 @@ public sealed class SplitPaneHeaderView : Component
             ? (store.IsHome ? Locations.Home : store.ActiveTabModel.Location)
             : store.SecondaryLocation;
         string title = primary
-            ? (store.IsHome ? "主页" : store.ActiveTabModel.Title)
+            ? (store.IsHome ? Awaf.Core.Loc.T("主页") : store.ActiveTabModel.Title)
             : store.SecondaryTitle;
         bool canBack = primary ? store.CanGoBack : store.SecondaryCanGoBack;
         bool canForward = primary ? store.CanGoForward : store.SecondaryCanGoForward;
@@ -117,7 +117,7 @@ public sealed class SplitPaneHeaderView : Component
         heading.Children.Add(new Div
         {
             Class = (ClassValue)"split-pane-badge",
-            Children = [new Text(primary ? "左" : "右")],
+            Children = [new Text(primary ? Awaf.Core.Loc.T("左") : Awaf.Core.Loc.T("右"))],
         });
         var titleText = new Text(title) { Id = prefix + "-title", Class = (ClassValue)"split-pane-title" };
         titleText.Attributes["title"] = location;
@@ -125,28 +125,28 @@ public sealed class SplitPaneHeaderView : Component
         header.Children.Add(heading);
 
         var nav = new Div { Class = (ClassValue)"split-pane-nav" };
-        nav.Children.Add(Ui.IconButton(prefix + "-back", UiIcons.ArrowLeft, "后退", e =>
+        nav.Children.Add(Ui.IconButton(prefix + "-back", UiIcons.ArrowLeft, Awaf.Core.Loc.T("后退"), e =>
         {
             e.StopPropagation();
             store.ActivatePane(_side);
             if (primary) _ = store.GoBackAsync();
             else _ = store.SecondaryGoBackAsync();
         }, "icon-btn split-nav-btn", disabled: !canBack, size: "15px"));
-        nav.Children.Add(Ui.IconButton(prefix + "-forward", UiIcons.ArrowRight, "前进", e =>
+        nav.Children.Add(Ui.IconButton(prefix + "-forward", UiIcons.ArrowRight, Awaf.Core.Loc.T("前进"), e =>
         {
             e.StopPropagation();
             store.ActivatePane(_side);
             if (primary) _ = store.GoForwardAsync();
             else _ = store.SecondaryGoForwardAsync();
         }, "icon-btn split-nav-btn", disabled: !canForward, size: "15px"));
-        nav.Children.Add(Ui.IconButton(prefix + "-up", UiIcons.ArrowUp, "上一级", e =>
+        nav.Children.Add(Ui.IconButton(prefix + "-up", UiIcons.ArrowUp, Awaf.Core.Loc.T("上一级"), e =>
         {
             e.StopPropagation();
             store.ActivatePane(_side);
             if (primary) _ = store.NavigateUpAsync();
             else _ = store.SecondaryNavigateUpAsync();
         }, "icon-btn split-nav-btn", disabled: !canUp, size: "15px"));
-        nav.Children.Add(Ui.IconButton(prefix + "-refresh", UiIcons.Refresh, "刷新", e =>
+        nav.Children.Add(Ui.IconButton(prefix + "-refresh", UiIcons.Refresh, Awaf.Core.Loc.T("刷新"), e =>
         {
             e.StopPropagation();
             store.ActivatePane(_side);
@@ -166,7 +166,7 @@ public sealed class SplitPaneHeaderView : Component
 
         var actions = new Div { Class = (ClassValue)"toolbar-actions split-pane-actions" };
         actions.Children.Add(Ui.IconButton(prefix + "-preview", UiIcons.PanelRight,
-            store.ShowPreview.Peek() ? "隐藏预览窗格" : "显示预览窗格",
+            store.ShowPreview.Peek() ? Awaf.Core.Loc.T("隐藏预览窗格") : Awaf.Core.Loc.T("显示预览窗格"),
             e =>
             {
                 e.StopPropagation();
@@ -178,7 +178,7 @@ public sealed class SplitPaneHeaderView : Component
         if (primary)
         {
             actions.Children.Add(Ui.IconButton("tb-dual-pane", UiIcons.Columns,
-                $"退出双窗格 ({store.EffectiveShortcutDisplay("dual-pane")})",
+                Awaf.Core.Loc.T($"退出双窗格 ({store.EffectiveShortcutDisplay("dual-pane")})"),
                 e =>
                 {
                     e.StopPropagation();
@@ -190,7 +190,7 @@ public sealed class SplitPaneHeaderView : Component
         else
         {
             actions.Children.Add(Ui.IconButton("pane-right-close", UiIcons.Close,
-                $"关闭右侧窗格，返回单窗格 ({store.EffectiveShortcutDisplay("dual-pane")})",
+                Awaf.Core.Loc.T($"关闭右侧窗格，返回单窗格 ({store.EffectiveShortcutDisplay("dual-pane")})"),
                 e =>
                 {
                     e.StopPropagation();
@@ -210,12 +210,12 @@ public sealed class SplitPaneHeaderView : Component
         if (Locations.IsHome(location))
         {
             crumbs.Children.Add(Ui.Glyph(UiIcons.Home, "14px", "crumb-home-icon"));
-            crumbs.Children.Add(new Text(primary ? "主页" : "右侧窗格") { Class = (ClassValue)"crumb-static is-current" });
+            crumbs.Children.Add(new Text(primary ? Awaf.Core.Loc.T("主页") : Awaf.Core.Loc.T("右侧窗格")) { Class = (ClassValue)"crumb-static is-current" });
             return;
         }
         if (string.IsNullOrWhiteSpace(location))
         {
-            crumbs.Children.Add(new Text("尚未加载") { Class = (ClassValue)"crumb-static" });
+            crumbs.Children.Add(new Text(Awaf.Core.Loc.T("尚未加载")) { Class = (ClassValue)"crumb-static" });
             return;
         }
         if (Locations.IsRecycle(location) || Locations.TryGetLibraryId(location, out _) || Locations.TryParseArchiveChain(location, out _))
@@ -286,7 +286,7 @@ public sealed class SecondaryFileAreaView : Component
             Class = (ClassValue)("file-card split-file-card" + store.BackgroundDropClassFor(PaneSide.Secondary)),
         };
         card.Attributes["role"] = "region";
-        card.Attributes["aria-label"] = "右侧文件区域";
+        card.Attributes["aria-label"] = Awaf.Core.Loc.T("右侧文件区域");
         card.Attributes["data-drop-background"] = "secondary-file-area";
         card.OnPointerDown = e =>
         {
@@ -307,33 +307,33 @@ public sealed class SecondaryFileAreaView : Component
 
         if (listing.Loading)
         {
-            card.Children.Add(BuildState(UiIcons.Refresh, "正在读取右侧文件夹…", listing.Path, loading: true));
+            card.Children.Add(BuildState(UiIcons.Refresh, Awaf.Core.Loc.T("正在读取右侧文件夹…"), listing.Path, loading: true));
             return card;
         }
         if (!listing.Success)
         {
-            card.Children.Add(BuildState(UiIcons.Alert, "无法访问此文件夹", (listing.Error ?? "") + "  " + listing.Path, isError: true, actions:
+            card.Children.Add(BuildState(UiIcons.Alert, Awaf.Core.Loc.T("无法访问此文件夹"), (listing.Error ?? "") + "  " + listing.Path, isError: true, actions:
             [
-                Ui.Button("secondary-listing-retry", "重试", __ => _ = store.SecondaryRefreshAsync(), "btn primary sm"),
-                Ui.Button("secondary-listing-up", "上一级", __ => _ = store.SecondaryNavigateUpAsync(), "btn sm"),
+                Ui.Button("secondary-listing-retry", Awaf.Core.Loc.T("重试"), __ => _ = store.SecondaryRefreshAsync(), "btn primary sm"),
+                Ui.Button("secondary-listing-up", Awaf.Core.Loc.T("上一级"), __ => _ = store.SecondaryNavigateUpAsync(), "btn sm"),
             ]));
             return card;
         }
         if (listing.AllEntries.Count == 0)
         {
-            card.Children.Add(BuildState(UiIcons.FolderOpen, "此文件夹为空", "右侧窗格可独立浏览真实文件夹；可在此新建项目或把左侧文件拖入。", actions:
+            card.Children.Add(BuildState(UiIcons.FolderOpen, Awaf.Core.Loc.T("此文件夹为空"), Awaf.Core.Loc.T("右侧窗格可独立浏览真实文件夹；可在此新建项目或把左侧文件拖入。"), actions:
             [
-                Ui.IconTextButton("secondary-empty-new-folder", UiIcons.FolderPlus, "新建文件夹", _ => store.PromptNewFolderSecondary(), "btn primary sm", iconSize: "14px"),
-                Ui.IconTextButton("secondary-empty-new-file", UiIcons.FilePlus, "新建文件", _ => store.PromptNewFileSecondary(), "btn sm", iconSize: "14px"),
+                Ui.IconTextButton("secondary-empty-new-folder", UiIcons.FolderPlus, Awaf.Core.Loc.T("新建文件夹"), _ => store.PromptNewFolderSecondary(), "btn primary sm", iconSize: "14px"),
+                Ui.IconTextButton("secondary-empty-new-file", UiIcons.FilePlus, Awaf.Core.Loc.T("新建文件"), _ => store.PromptNewFileSecondary(), "btn sm", iconSize: "14px"),
             ]));
             return card;
         }
 
         var head = new Div { Class = (ClassValue)"file-head split-file-head" };
-        head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("名称")] });
-        head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("修改时间")] });
-        head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text("类型")] });
-        head.Children.Add(new Div { Class = (ClassValue)"th static align-right", Children = [new Text("大小")] });
+        head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text(Awaf.Core.Loc.T("名称"))] });
+        head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text(Awaf.Core.Loc.T("修改时间"))] });
+        head.Children.Add(new Div { Class = (ClassValue)"th static", Children = [new Text(Awaf.Core.Loc.T("类型"))] });
+        head.Children.Add(new Div { Class = (ClassValue)"th static align-right", Children = [new Text(Awaf.Core.Loc.T("大小"))] });
         card.Children.Add(head);
 
         var scroll = new Div
@@ -342,7 +342,7 @@ public sealed class SecondaryFileAreaView : Component
             Class = (ClassValue)"file-scroll split-file-scroll",
         };
         scroll.Attributes["role"] = "listbox";
-        scroll.Attributes["aria-label"] = "右侧文件列表";
+        scroll.Attributes["aria-label"] = Awaf.Core.Loc.T("右侧文件列表");
         scroll.Attributes["aria-multiselectable"] = "true";
         scroll.OnPointerDown = e =>
         {
@@ -391,14 +391,14 @@ public sealed class SecondaryFileAreaView : Component
             ],
         };
         if (entry.IsReparsePoint) nameCell.Children.Add(Ui.Glyph(UiIcons.Link, "12px", "file-link"));
-        if (cut) nameCell.Children.Add(new Text("剪切") { Class = (ClassValue)"cut-pill" });
+        if (cut) nameCell.Children.Add(new Text(Awaf.Core.Loc.T("剪切")) { Class = (ClassValue)"cut-pill" });
 
         var modified = new Div
         {
             Class = (ClassValue)"cell cell-muted cell-date",
             Children = [new Text(entry.Modified == DateTime.MinValue ? "—" : Formatting.RelativeDate(entry.Modified, DateTime.Now))],
         };
-        modified.Attributes["title"] = entry.Modified == DateTime.MinValue ? "修改时间未知" : Formatting.FullDate(entry.Modified);
+        modified.Attributes["title"] = entry.Modified == DateTime.MinValue ? Awaf.Core.Loc.T("修改时间未知") : Formatting.FullDate(entry.Modified);
 
         var secondarySize = new Div
         {
@@ -494,20 +494,20 @@ public sealed class SecondaryPreviewPaneView : Component
                 Children =
                 [
                     Ui.Glyph(UiIcons.Eye, "14px"),
-                    new Text("预览") { Class = (ClassValue)"preview-head-title" },
-                    new Text("右侧窗格") { Class = (ClassValue)"split-preview-tag" },
+                    new Text(Awaf.Core.Loc.T("预览")) { Class = (ClassValue)"preview-head-title" },
+                    new Text(Awaf.Core.Loc.T("右侧窗格")) { Class = (ClassValue)"split-preview-tag" },
                     new Div { Class = (ClassValue)"flex-spacer" },
                     loadedData is { Kind: PreviewKind.Text } textData
-                        ? Ui.IconTextButton("secondary-preview-copy-text", UiIcons.Copy, "复制文本", _ => store.CopyPreviewText(textData), "btn preview-copy-text-btn", disabled: string.IsNullOrEmpty(textData.Text), tooltip: PreviewUi.CopyTextTooltip(textData), iconSize: "12px")
+                        ? Ui.IconTextButton("secondary-preview-copy-text", UiIcons.Copy, Awaf.Core.Loc.T("复制文本"), _ => store.CopyPreviewText(textData), "btn preview-copy-text-btn", disabled: string.IsNullOrEmpty(textData.Text), tooltip: PreviewUi.CopyTextTooltip(textData), iconSize: "12px")
                         : null,
-                    Ui.IconButton("secondary-preview-close", UiIcons.Close, "隐藏预览窗格", _ => store.TogglePreview(), "icon-btn preview-close", size: "14px"),
+                    Ui.IconButton("secondary-preview-close", UiIcons.Close, Awaf.Core.Loc.T("隐藏预览窗格"), _ => store.TogglePreview(), "icon-btn preview-close", size: "14px"),
                 ],
             },
         };
 
         if (selected.Count == 0)
         {
-            children.Add(PreviewUi.EmptyState(UiIcons.Eye, "选择右侧文件以预览", "右侧窗格拥有独立选择与预览；点击文件即可预览图片、文本与元数据。"));
+            children.Add(PreviewUi.EmptyState(UiIcons.Eye, Awaf.Core.Loc.T("选择右侧文件以预览"), Awaf.Core.Loc.T("右侧窗格拥有独立选择与预览；点击文件即可预览图片、文本与元数据。")));
         }
         else if (selected.Count > 1)
         {
@@ -518,15 +518,15 @@ public sealed class SecondaryPreviewPaneView : Component
                 Children =
                 [
                     new Div { Class = (ClassValue)"preview-empty-orb", Children = [Ui.Glyph(UiIcons.Layers, "28px")] },
-                    new Text($"已选择 {selected.Count} 项") { Class = (ClassValue)"preview-empty-title" },
+                    new Text(Awaf.Core.Loc.T($"已选择 {selected.Count} 项")) { Class = (ClassValue)"preview-empty-title" },
                     names,
-                    new Text("多选状态不显示单文件预览。") { Class = (ClassValue)"preview-empty-text" },
+                    new Text(Awaf.Core.Loc.T("多选状态不显示单文件预览。")) { Class = (ClassValue)"preview-empty-text" },
                 ],
             });
         }
         else if (target.Loading || target.Data is null || !string.Equals(target.Data.Path, selected[0].Path, StringComparison.OrdinalIgnoreCase))
         {
-            children.Add(PreviewUi.StateCard(UiIcons.Sparkles, "正在准备预览…", selected[0].DisplayName(store.ShowExtensions.Value), loading: true, id: "secondary-preview-loading"));
+            children.Add(PreviewUi.StateCard(UiIcons.Sparkles, Awaf.Core.Loc.T("正在准备预览…"), selected[0].DisplayName(store.ShowExtensions.Value), loading: true, id: "secondary-preview-loading"));
         }
         else
         {
@@ -560,8 +560,8 @@ public static class PreviewPaneShell
         };
         handle.Attributes["role"] = "separator";
         handle.Attributes["aria-orientation"] = "vertical";
-        handle.Attributes["aria-label"] = "拖动调整预览窗格宽度";
-        handle.Attributes["title"] = "拖动调整预览窗格宽度";
+        handle.Attributes["aria-label"] = Awaf.Core.Loc.T("拖动调整预览窗格宽度");
+        handle.Attributes["title"] = Awaf.Core.Loc.T("拖动调整预览窗格宽度");
         return new Div
         {
             Class = (ClassValue)"preview-shell",

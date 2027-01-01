@@ -62,11 +62,11 @@ public static class PreviewService
             catch { }
             var di = new DirectoryInfo(full);
             return new PreviewData(full, di.Name, PreviewKind.Folder, FileKind.Folder, 0, SafeModified(di), SafeCreated(di),
-                ChildCount: count, LinkTarget: SafeLink(di), Message: count == 0 ? "空文件夹" : "可直接打开，或按 Space 快速查看");
+                ChildCount: count, LinkTarget: SafeLink(di), Message: count == 0 ? Awaf.Core.Loc.T("空文件夹") : Awaf.Core.Loc.T("可直接打开，或按 Space 快速查看"));
         }
 
         var fi = new FileInfo(full);
-        if (!fi.Exists) return Error(full, "文件不存在或已被移动。");
+        if (!fi.Exists) return Error(full, Awaf.Core.Loc.T("文件不存在或已被移动。"));
 
         string ext = fi.Extension.ToLowerInvariant();
         var kind = FileClassifier.Classify(fi.Name, false);
@@ -75,9 +75,9 @@ public static class PreviewService
 
         if (IsInlineImage(ext))
         {
-            if (size == 0) return FilePreview(fi, kind, PreviewKind.Error, "图片文件为空。");
+            if (size == 0) return FilePreview(fi, kind, PreviewKind.Error, Awaf.Core.Loc.T("图片文件为空。"));
             if (size > MaxImageBytes)
-                return FilePreview(fi, kind, PreviewKind.Unsupported, $"图片大于 {Formatting.Size(MaxImageBytes)}，未内嵌预览。双击用默认应用打开。");
+                return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T($"图片大于 {Formatting.Size(MaxImageBytes)}，未内嵌预览。双击用默认应用打开。"));
             try
             {
                 byte[] bytes = File.ReadAllBytes(full);
@@ -85,7 +85,7 @@ public static class PreviewService
                 return new PreviewData(full, fi.Name, PreviewKind.Image, kind, size, SafeModified(fi), SafeCreated(fi),
                     ImageBytes: bytes, PixelWidth: width, PixelHeight: height, LinkTarget: link);
             }
-            catch (Exception ex) { return Error(full, "无法读取图片：" + ex.Message); }
+            catch (Exception ex) { return Error(full, Awaf.Core.Loc.T("无法读取图片：") + ex.Message); }
         }
 
         if (ext == ".zip")
@@ -102,12 +102,12 @@ public static class PreviewService
 
         if (kind is FileKind.Archive or FileKind.Executable or FileKind.Font or FileKind.Database or FileKind.Ebook)
             return FilePreview(fi, kind, PreviewKind.Unsupported, kind == FileKind.Archive
-                ? "当前仅支持 ZIP、TAR、TAR.GZ 压缩包摘要预览；其他压缩格式请双击用默认应用打开。"
-                : "此格式暂不支持内嵌预览。双击用默认应用打开。");
+                ? Awaf.Core.Loc.T("当前仅支持 ZIP、TAR、TAR.GZ 压缩包摘要预览；其他压缩格式请双击用默认应用打开。")
+                : Awaf.Core.Loc.T("此格式暂不支持内嵌预览。双击用默认应用打开。"));
 
         bool textKnown = FileClassifier.IsTextLike(fi.Name) || ext is ".md" or ".markdown" or ".mdx" or ".svg";
         if (!textKnown && kind != FileKind.Other)
-            return FilePreview(fi, kind, PreviewKind.Unsupported, "此格式暂不支持内嵌预览。双击用默认应用打开。");
+            return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T("此格式暂不支持内嵌预览。双击用默认应用打开。"));
 
         try
         {
@@ -129,21 +129,21 @@ public static class PreviewService
                 return new PreviewData(full, fi.Name, PreviewKind.Text, kind, size, SafeModified(fi), SafeCreated(fi), Text: "", LineCount: 0, LinkTarget: link);
 
             if (!textKnown && LooksBinary(buffer))
-                return FilePreview(fi, kind, PreviewKind.Unsupported, "二进制文件无法以文本方式预览。");
+                return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T("二进制文件无法以文本方式预览。"));
 
             string text = DecodeText(buffer, out bool binary);
             if (binary && !textKnown)
-                return FilePreview(fi, kind, PreviewKind.Unsupported, "二进制文件无法以文本方式预览。");
+                return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T("二进制文件无法以文本方式预览。"));
 
             bool truncated = size > read;
             int lines = CountLines(text);
-            string message = truncated ? $"仅显示开头 {Formatting.Size(read)} 内容" : "";
+            string message = truncated ? Awaf.Core.Loc.T($"仅显示开头 {Formatting.Size(read)} 内容") : "";
             return new PreviewData(full, fi.Name, PreviewKind.Text, kind, size, SafeModified(fi), SafeCreated(fi),
                 Text: text, LineCount: lines, Truncated: truncated, Message: message, LinkTarget: link);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Error(full, "无法读取文件：" + ex.Message);
+            return Error(full, Awaf.Core.Loc.T("无法读取文件：") + ex.Message);
         }
     }
 
@@ -156,7 +156,7 @@ public static class PreviewService
     static PreviewData LoadMediaPreview(FileInfo fi, string full, FileKind kind, long size, string? link, CancellationToken ct)
     {
         if (size == 0)
-            return FilePreview(fi, kind, PreviewKind.Unsupported, "音频或视频文件为空，无法解析元数据。双击用默认应用打开。");
+            return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T("音频或视频文件为空，无法解析元数据。双击用默认应用打开。"));
         MediaMetadata? media = null;
         try
         {
@@ -165,7 +165,7 @@ public static class PreviewService
         catch (OperationCanceledException) { throw; }
         catch { media = null; }
         if (media is null)
-            return FilePreview(fi, kind, PreviewKind.Unsupported, "无法解析此音频或视频的元数据，或容器格式暂不支持内嵌预览。双击用默认应用打开。");
+            return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T("无法解析此音频或视频的元数据，或容器格式暂不支持内嵌预览。双击用默认应用打开。"));
         return new PreviewData(full, fi.Name, PreviewKind.Media, kind, size, SafeModified(fi), SafeCreated(fi),
             Message: "", LinkTarget: link, Media: media);
     }
@@ -174,7 +174,7 @@ public static class PreviewService
     {
         DocumentSummary? summary = DocumentMetadata.TryRead(full, ct);
         if (summary is null)
-            return FilePreview(fi, kind, PreviewKind.Unsupported, "此文档格式暂不支持内嵌预览。双击用默认应用打开。");
+            return FilePreview(fi, kind, PreviewKind.Unsupported, Awaf.Core.Loc.T("此文档格式暂不支持内嵌预览。双击用默认应用打开。"));
         bool textSummary = summary.Format == DocumentFormat.Docx && summary.Succeeded && !string.IsNullOrEmpty(summary.Text);
         return new PreviewData(full, fi.Name, PreviewKind.Document, kind, SafeLength(fi), SafeModified(fi), SafeCreated(fi),
             Text: textSummary ? summary.Text : null,
@@ -189,9 +189,9 @@ public static class PreviewService
     static PreviewData LoadZipPreview(FileInfo fi, string full, string? link, CancellationToken ct)
     {
         long zipSize = SafeLength(fi);
-        if (zipSize == 0) return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "压缩包为空。");
+        if (zipSize == 0) return FilePreview(fi, FileKind.Archive, PreviewKind.Error, Awaf.Core.Loc.T("压缩包为空。"));
         if (zipSize > MaxArchivePreviewBytes)
-            return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, "压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。");
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, Awaf.Core.Loc.T("压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。"));
         try
         {
             using var archive = ZipFile.OpenRead(full);
@@ -209,27 +209,27 @@ public static class PreviewService
                     listed.Add(new ArchivePreviewEntry(entry.FullName, uncompressed, compressed, isDir));
             }
             return new PreviewData(full, fi.Name, PreviewKind.Archive, FileKind.Archive, zipSize, SafeModified(fi), SafeCreated(fi),
-                Message: total == 0 ? "空压缩包" : $"{total} 个条目 · 解压后 {Formatting.Size(totalBytes)}", LinkTarget: link,
+                Message: total == 0 ? Awaf.Core.Loc.T("空压缩包") : Awaf.Core.Loc.T($"{total} 个条目 · 解压后 {Formatting.Size(totalBytes)}"), LinkTarget: link,
                 ArchiveEntries: listed, ArchiveEntryCount: total, ArchiveTotalBytes: totalBytes,
                 ArchiveCompressedBytes: compressedBytes, ArchiveTruncated: total > listed.Count);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidDataException ex)
         {
-            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 ZIP 压缩包：" + ex.Message);
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, Awaf.Core.Loc.T("无法读取 ZIP 压缩包：") + ex.Message);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Error(full, "无法读取压缩包：" + ex.Message);
+            return Error(full, Awaf.Core.Loc.T("无法读取压缩包：") + ex.Message);
         }
     }
 
     static PreviewData LoadTarPreview(FileInfo fi, string full, bool gzip, string? link, CancellationToken ct)
     {
         long archiveSize = SafeLength(fi);
-        if (archiveSize == 0) return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "压缩包为空。");
+        if (archiveSize == 0) return FilePreview(fi, FileKind.Archive, PreviewKind.Error, Awaf.Core.Loc.T("压缩包为空。"));
         if (archiveSize > MaxArchivePreviewBytes)
-            return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, "压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。");
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, Awaf.Core.Loc.T("压缩包大于 1 GB，未生成条目预览。双击用默认应用打开。"));
         try
         {
             using var file = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -243,7 +243,7 @@ public static class PreviewService
             {
                 ct.ThrowIfCancellationRequested();
                 if (total > 200000)
-                    return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, "压缩包条目超过 200000 个，未生成条目预览。双击用默认应用打开。");
+                    return FilePreview(fi, FileKind.Archive, PreviewKind.Unsupported, Awaf.Core.Loc.T("压缩包条目超过 200000 个，未生成条目预览。双击用默认应用打开。"));
                 TarEntryType type = entry.EntryType;
                 if (type is TarEntryType.GlobalExtendedAttributes or TarEntryType.ExtendedAttributes) continue;
                 total++;
@@ -259,22 +259,22 @@ public static class PreviewService
             }
             long compressedBytes = gzip ? archiveSize : totalBytes;
             return new PreviewData(full, fi.Name, PreviewKind.Archive, FileKind.Archive, archiveSize, SafeModified(fi), SafeCreated(fi),
-                Message: total == 0 ? "空压缩包" : $"{total} 个条目 · 解压后 {Formatting.Size(totalBytes)}", LinkTarget: link,
+                Message: total == 0 ? Awaf.Core.Loc.T("空压缩包") : Awaf.Core.Loc.T($"{total} 个条目 · 解压后 {Formatting.Size(totalBytes)}"), LinkTarget: link,
                 ArchiveEntries: listed, ArchiveEntryCount: total, ArchiveTotalBytes: totalBytes,
                 ArchiveCompressedBytes: compressedBytes, ArchiveTruncated: total > listed.Count);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidDataException ex)
         {
-            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 TAR 压缩包：" + ex.Message);
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, Awaf.Core.Loc.T("无法读取 TAR 压缩包：") + ex.Message);
         }
         catch (EndOfStreamException)
         {
-            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, "无法读取 TAR 压缩包：文件已损坏或内容不完整。");
+            return FilePreview(fi, FileKind.Archive, PreviewKind.Error, Awaf.Core.Loc.T("无法读取 TAR 压缩包：文件已损坏或内容不完整。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Error(full, "无法读取压缩包：" + ex.Message);
+            return Error(full, Awaf.Core.Loc.T("无法读取压缩包：") + ex.Message);
         }
     }
 

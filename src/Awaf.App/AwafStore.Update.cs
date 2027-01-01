@@ -18,7 +18,7 @@ public sealed partial class AwafStore
 
     public State<bool> AutoCheckUpdates { get; } = new(true);
     public State<UpdateSnapshot> Update { get; } = new(new UpdateSnapshot(
-        UpdatePhase.Idle, null, 0, 0, 0, "尚未检查更新"));
+        UpdatePhase.Idle, null, 0, 0, 0, Awaf.Core.Loc.T("尚未检查更新")));
 
     public static Version CurrentAppVersion =>
         UpdateService.Normalize(typeof(AwafStore).Assembly.GetName().Version ?? new Version(0, 9, 0));
@@ -74,10 +74,10 @@ public sealed partial class AwafStore
     {
         string text = message ?? "";
         return text.Contains("SSL", StringComparison.OrdinalIgnoreCase) ||
-               text.Contains("连接", StringComparison.Ordinal) ||
-               text.Contains("超时", StringComparison.Ordinal) ||
-               text.Contains("下载更新包失败", StringComparison.Ordinal) ||
-               text.Contains("准备更新失败", StringComparison.Ordinal);
+               text.Contains(Awaf.Core.Loc.T("连接"), StringComparison.Ordinal) ||
+               text.Contains(Awaf.Core.Loc.T("超时"), StringComparison.Ordinal) ||
+               text.Contains(Awaf.Core.Loc.T("下载更新包失败"), StringComparison.Ordinal) ||
+               text.Contains(Awaf.Core.Loc.T("准备更新失败"), StringComparison.Ordinal);
     }
 
     void CancelUpdateOperation()
@@ -155,7 +155,7 @@ public sealed partial class AwafStore
             OpenUpdateDialog();
             return;
         }
-        Notify($"发现新版本 v{release.VersionText}", NoticeKind.Info, "查看更新", OpenUpdateDialog);
+        Notify(Awaf.Core.Loc.T($"发现新版本 v{release.VersionText}"), NoticeKind.Info, Awaf.Core.Loc.T("查看更新"), OpenUpdateDialog);
     }
 
     public void ToggleSkipUpdateVersion(ReleaseInfo release)
@@ -166,7 +166,7 @@ public sealed partial class AwafStore
         if (skipping)
         {
             CloseDialog();
-            Notify($"已跳过 v{release.VersionText} 的启动提示；仍可随时手动检查更新。", NoticeKind.Info, "取消跳过", () =>
+            Notify(Awaf.Core.Loc.T($"已跳过 v{release.VersionText} 的启动提示；仍可随时手动检查更新。"), NoticeKind.Info, Awaf.Core.Loc.T("取消跳过"), () =>
             {
                 SkippedUpdateVersion.Value = null;
                 Persist();
@@ -175,7 +175,7 @@ public sealed partial class AwafStore
         }
         else
         {
-            Notify($"已恢复 v{release.VersionText} 的更新提示。", NoticeKind.Info);
+            Notify(Awaf.Core.Loc.T($"已恢复 v{release.VersionText} 的更新提示。"), NoticeKind.Info);
         }
     }
 
@@ -197,7 +197,7 @@ public sealed partial class AwafStore
         CloseContextMenu();
         CommandOpen.Value = false;
         SettingsOpen.Value = false;
-        Dialog.Value = new DialogState(DialogKind.Update, "软件更新", Update.Peek().Message);
+        Dialog.Value = new DialogState(DialogKind.Update, Awaf.Core.Loc.T("软件更新"), Update.Peek().Message);
         var phase = Update.Peek().Phase;
         if (phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Failed)
             _ = CheckForUpdatesAsync(userInitiated: true);
@@ -207,7 +207,7 @@ public sealed partial class AwafStore
     {
         if (!UpdateService.IsAllowedExternalUrl(url, out var uri))
         {
-            Notify("已阻止打开非 GitHub 链接。", NoticeKind.Warning);
+            Notify(Awaf.Core.Loc.T("已阻止打开非 GitHub 链接。"), NoticeKind.Warning);
             return;
         }
         try
@@ -216,7 +216,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            Notify("无法打开浏览器：" + ex.Message, NoticeKind.Error);
+            Notify(Awaf.Core.Loc.T("无法打开浏览器：") + ex.Message, NoticeKind.Error);
         }
     }
 
@@ -247,7 +247,7 @@ public sealed partial class AwafStore
             Phase = UpdatePhase.Checking,
             Progress = 0,
             Error = null,
-            Message = "正在连接 GitHub Releases 检查最新版本…",
+            Message = Awaf.Core.Loc.T("正在连接 GitHub Releases 检查最新版本…"),
         };
 
         UpdateCheckOutcome outcome;
@@ -271,7 +271,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            outcome = new UpdateCheckOutcome(false, null, "检查更新失败：" + ex.Message);
+            outcome = new UpdateCheckOutcome(false, null, Awaf.Core.Loc.T("检查更新失败：") + ex.Message);
         }
         await SwitchToUiThread();
         if (_disposed || generation != _updateGeneration) return Update.Peek();
@@ -279,7 +279,7 @@ public sealed partial class AwafStore
 
         if (!outcome.Succeeded || outcome.Release is not { } release)
         {
-            string error = string.IsNullOrWhiteSpace(outcome.Message) ? "检查更新失败。" : outcome.Message;
+            string error = string.IsNullOrWhiteSpace(outcome.Message) ? Awaf.Core.Loc.T("检查更新失败。") : outcome.Message;
             Update.Value = previous with
             {
                 Phase = UpdatePhase.Failed,
@@ -288,7 +288,7 @@ public sealed partial class AwafStore
                 Message = error,
                 Progress = 0,
             };
-            if (userInitiated) Notify(error, NoticeKind.Warning, "打开发布页", OpenGitHubReleases);
+            if (userInitiated) Notify(error, NoticeKind.Warning, Awaf.Core.Loc.T("打开发布页"), OpenGitHubReleases);
             return Update.Peek();
         }
 
@@ -297,13 +297,13 @@ public sealed partial class AwafStore
         {
             Update.Value = new UpdateSnapshot(
                 UpdatePhase.Available, release, 0, 0, assetSize,
-                $"发现新版本 v{release.VersionText}", DateTime.Now);
+                Awaf.Core.Loc.T($"发现新版本 v{release.VersionText}"), DateTime.Now);
         }
         else
         {
             Update.Value = new UpdateSnapshot(
                 UpdatePhase.UpToDate, release, 0, 0, assetSize,
-                $"已是最新版本 v{CurrentVersionText}", DateTime.Now);
+                Awaf.Core.Loc.T($"已是最新版本 v{CurrentVersionText}"), DateTime.Now);
         }
         return Update.Peek();
     }
@@ -328,7 +328,7 @@ public sealed partial class AwafStore
             Error = null,
             DownloadPath = null,
             ExpectedSha256 = null,
-            Message = $"正在下载 v{release.VersionText} 的 Awaf.exe…",
+            Message = Awaf.Core.Loc.T($"正在下载 v{release.VersionText} 的 Awaf.exe…"),
         };
 
         UpdateDownloadResult result;
@@ -352,7 +352,7 @@ public sealed partial class AwafStore
         }
         catch (OperationCanceledException)
         {
-            result = new UpdateDownloadResult(UpdateDownloadStatus.Canceled, null, null, 0, "已取消下载。");
+            result = new UpdateDownloadResult(UpdateDownloadStatus.Canceled, null, null, 0, Awaf.Core.Loc.T("已取消下载。"));
         }
         await SwitchToUiThread();
         if (_disposed || generation != _updateGeneration) return Update.Peek();
@@ -362,12 +362,12 @@ public sealed partial class AwafStore
         {
             Update.Value = new UpdateSnapshot(
                 UpdatePhase.Ready, release, 1, result.Bytes, Math.Max(result.Bytes, snap.BytesTotal),
-                $"更新 v{release.VersionText} 已下载并通过 SHA-256 校验", DateTime.Now,
+                Awaf.Core.Loc.T($"更新 v{release.VersionText} 已下载并通过 SHA-256 校验"), DateTime.Now,
                 result.FilePath, result.Sha256);
             if (CanSelfUpdate)
-                Notify($"更新 v{release.VersionText} 已准备好，重启 Awaf 即可应用。", NoticeKind.Success, "立即安装", InstallUpdateAndRestart);
+                Notify(Awaf.Core.Loc.T($"更新 v{release.VersionText} 已准备好，重启 Awaf 即可应用。"), NoticeKind.Success, Awaf.Core.Loc.T("立即安装"), InstallUpdateAndRestart);
             else
-                Notify("更新已下载并校验；开发/非便携运行方式不会替换当前进程，请手动运行下载的文件。", NoticeKind.Info);
+                Notify(Awaf.Core.Loc.T("更新已下载并校验；开发/非便携运行方式不会替换当前进程，请手动运行下载的文件。"), NoticeKind.Info);
         }
         else if (result.Status == UpdateDownloadStatus.Canceled)
         {
@@ -378,7 +378,7 @@ public sealed partial class AwafStore
                 BytesReceived = 0,
                 BytesTotal = snap.Latest?.PortableAsset?.Size ?? 0,
                 Error = null,
-                Message = $"已取消下载 v{release.VersionText}",
+                Message = Awaf.Core.Loc.T($"已取消下载 v{release.VersionText}"),
             };
         }
         else
@@ -391,7 +391,7 @@ public sealed partial class AwafStore
                 Error = result.Message,
                 Message = result.Message,
             };
-            Notify(result.Message, NoticeKind.Error, "重试", () => _ = StartUpdateDownloadAsync());
+            Notify(result.Message, NoticeKind.Error, Awaf.Core.Loc.T("重试"), () => _ = StartUpdateDownloadAsync());
         }
         return Update.Peek();
     }
@@ -415,14 +415,14 @@ public sealed partial class AwafStore
         string file = snap.DownloadPath;
         if (!File.Exists(file))
         {
-            Update.Value = snap with { Phase = UpdatePhase.Failed, Error = "下载的更新包已不存在，请重新下载。", Message = "更新包已不存在，请重新下载。", DownloadPath = null };
+            Update.Value = snap with { Phase = UpdatePhase.Failed, Error = Awaf.Core.Loc.T("下载的更新包已不存在，请重新下载。"), Message = Awaf.Core.Loc.T("更新包已不存在，请重新下载。"), DownloadPath = null };
             return;
         }
         string? target = UpdateInstaller.ResolveSelfUpdateTarget();
         if (target is null)
         {
-            Notify("当前为开发/非便携运行方式，无法应用内替换。请从下载位置运行新版本，或前往 GitHub Releases 下载安装版。",
-                NoticeKind.Info, "打开发布页", () => OpenUpdateReleasePage(release));
+            Notify(Awaf.Core.Loc.T("当前为开发/非便携运行方式，无法应用内替换。请从下载位置运行新版本，或前往 GitHub Releases 下载安装版。"),
+                NoticeKind.Info, Awaf.Core.Loc.T("打开发布页"), () => OpenUpdateReleasePage(release));
             return;
         }
         try
@@ -430,7 +430,7 @@ public sealed partial class AwafStore
             string actual = UpdateService.ComputeFileSha256(file);
             if (!string.Equals(actual, snap.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
             {
-                Update.Value = snap with { Phase = UpdatePhase.Failed, Error = "更新包校验失败，请重新下载。", Message = "更新包 SHA-256 已变化，请重新下载。", DownloadPath = null };
+                Update.Value = snap with { Phase = UpdatePhase.Failed, Error = Awaf.Core.Loc.T("更新包校验失败，请重新下载。"), Message = Awaf.Core.Loc.T("更新包 SHA-256 已变化，请重新下载。"), DownloadPath = null };
                 return;
             }
             var psi = new ProcessStartInfo(file) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(file) ?? "" };
@@ -440,18 +440,18 @@ public sealed partial class AwafStore
             var helper = Process.Start(psi);
             if (helper is null)
             {
-                Notify("无法启动更新助手，请前往 GitHub Releases 手动下载。", NoticeKind.Error, "打开发布页", () => OpenUpdateReleasePage(release));
+                Notify(Awaf.Core.Loc.T("无法启动更新助手，请前往 GitHub Releases 手动下载。"), NoticeKind.Error, Awaf.Core.Loc.T("打开发布页"), () => OpenUpdateReleasePage(release));
                 return;
             }
             _updateInstallLaunched = true;
-            Update.Value = snap with { Message = $"即将重启并应用 v{release.VersionText}…" };
+            Update.Value = snap with { Message = Awaf.Core.Loc.T($"即将重启并应用 v{release.VersionText}…") };
             Persist();
             CloseWindow();
         }
         catch (Exception ex)
         {
-            Update.Value = snap with { Phase = UpdatePhase.Failed, Error = "无法启动更新：" + ex.Message, Message = "无法启动更新：" + ex.Message };
-            Notify("无法启动更新：" + ex.Message, NoticeKind.Error);
+            Update.Value = snap with { Phase = UpdatePhase.Failed, Error = Awaf.Core.Loc.T("无法启动更新：") + ex.Message, Message = Awaf.Core.Loc.T("无法启动更新：") + ex.Message };
+            Notify(Awaf.Core.Loc.T("无法启动更新：") + ex.Message, NoticeKind.Error);
         }
     }
 
@@ -461,9 +461,9 @@ public sealed partial class AwafStore
         _selfUpdateOverride = canSelfInstall;
         Update.Value = new UpdateSnapshot(
             phase, release, 0, 0, release.PortableAsset?.Size ?? 0,
-            message ?? (phase == UpdatePhase.UpToDate ? $"已是最新版本 v{CurrentVersionText}" : $"发现新版本 v{release.VersionText}"),
+            message ?? (phase == UpdatePhase.UpToDate ? Awaf.Core.Loc.T($"已是最新版本 v{CurrentVersionText}") : Awaf.Core.Loc.T($"发现新版本 v{release.VersionText}")),
             DateTime.Now);
-        Dialog.Value = new DialogState(DialogKind.Update, "软件更新", Update.Peek().Message);
+        Dialog.Value = new DialogState(DialogKind.Update, Awaf.Core.Loc.T("软件更新"), Update.Peek().Message);
     }
 
     sealed class UpdateProgressBridge(State<UpdateSnapshot> state) : IProgress<UpdateDownloadProgress>

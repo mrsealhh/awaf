@@ -163,7 +163,7 @@ public sealed partial class AwafStore
                 task.Status = OperationTaskStatus.Running;
                 task.StartedAt = DateTime.Now;
                 task.FinishedAt = null;
-                if (string.IsNullOrWhiteSpace(task.Detail)) task.Detail = "正在准备…";
+                if (string.IsNullOrWhiteSpace(task.Detail)) task.Detail = Awaf.Core.Loc.T("正在准备…");
                 active++;
                 toStart.Add(entry);
             }
@@ -185,8 +185,8 @@ public sealed partial class AwafStore
                 await observer(task, ct).ConfigureAwait(false);
             var body = task.Body;
             outcome = body is null
-                ? OperationOutcome.Failure("操作无法重试。")
-                : await body(task, ct, progress).ConfigureAwait(false) ?? OperationOutcome.Failure("操作未返回结果。");
+                ? OperationOutcome.Failure(Awaf.Core.Loc.T("操作无法重试。"))
+                : await body(task, ct, progress).ConfigureAwait(false) ?? OperationOutcome.Failure(Awaf.Core.Loc.T("操作未返回结果。"));
         }
         catch (OperationCanceledException)
         {
@@ -194,7 +194,7 @@ public sealed partial class AwafStore
         }
         catch (Exception ex)
         {
-            outcome = OperationOutcome.Failure("操作失败：" + ex.Message, [ex.Message]);
+            outcome = OperationOutcome.Failure(Awaf.Core.Loc.T("操作失败：") + ex.Message, [ex.Message]);
         }
         await FinishEntryAsync(entry, outcome);
     }
@@ -223,7 +223,7 @@ public sealed partial class AwafStore
                 if (outcome.Total > 0) task.Total = outcome.Total;
                 if (outcome.BytesDone > 0) task.BytesDone = outcome.BytesDone;
                 if (outcome.BytesTotal > 0) task.BytesTotal = outcome.BytesTotal;
-                if (task.Status == OperationTaskStatus.Cancelled && task.Summary.Length == 0) task.Summary = "已取消";
+                if (task.Status == OperationTaskStatus.Cancelled && task.Summary.Length == 0) task.Summary = Awaf.Core.Loc.T("已取消");
                 if (task.Status == OperationTaskStatus.Completed) task.Fraction = 1;
                 // Completed tasks can never be retried, so release the captured operation closure immediately.
                 if (task.Status == OperationTaskStatus.Completed) task.Body = null;
@@ -266,7 +266,7 @@ public sealed partial class AwafStore
             task.Fraction = progress.BytesTotal > 0
                 ? Math.Clamp((double)progress.BytesDone / progress.BytesTotal, 0, 1)
                 : progress.Total > 0 ? Math.Clamp((double)progress.Completed / progress.Total, 0, 1) : 0;
-            bool byteProgress = progress.Kind is "复制" or "移动" or "解压";
+            bool byteProgress = progress.Kind is "复制" or "移动" or "解压" or "Copy" or "Move" or "Extract";
             if (byteProgress)
             {
                 task.BytesDone = progress.BytesDone;
@@ -378,7 +378,7 @@ public sealed partial class AwafStore
                 task.Cancelling = false;
                 task.Status = OperationTaskStatus.Cancelled;
                 task.Indeterminate = false;
-                task.Summary = "排队时已取消";
+                task.Summary = Awaf.Core.Loc.T("排队时已取消");
                 task.FinishedAt = DateTime.Now;
                 try { task.Cts.Dispose(); } catch { }
                 if (!_disposed) AddHistoryLocked(task);
@@ -429,7 +429,7 @@ public sealed partial class AwafStore
             task.Cancelling = false;
             task.Indeterminate = true;
             task.Fraction = 0;
-            task.Detail = "等待重试…";
+            task.Detail = Awaf.Core.Loc.T("等待重试…");
             task.BytesDone = 0;
             task.BytesTotal = 0;
             task.Completed = 0;

@@ -53,16 +53,16 @@ public sealed class HomeView : Component
                         new Text("AWAF ORBIT · v" + AwafStore.CurrentVersionText) { Class = (ClassValue)"hero-eyebrow-text" },
                     ],
                 },
-                new Text("让文件，沿着轨道运转。") { Class = (ClassValue)"hero-title" },
-                new Text("一个用 C# 与 AwAUI 打造的原生文件工作台。快速浏览、即时预览、专注整理，不打扰你的思路。") { Class = (ClassValue)"hero-sub" },
+                new Text(Awaf.Core.Loc.T("让文件，沿着轨道运转。")) { Class = (ClassValue)"hero-title" },
+                new Text(Awaf.Core.Loc.T("一个用 C# 与 AwAUI 打造的原生文件工作台。快速浏览、即时预览、专注整理，不打扰你的思路。")) { Class = (ClassValue)"hero-sub" },
                 new Div
                 {
                     Class = (ClassValue)"hero-actions",
                     Children =
                     [
-                        Ui.IconTextButton("hero-open-home", UiIcons.FolderOpen, "打开个人文件夹", __ => _ = store.NavigateAsync(home), "btn primary hero-btn", tooltip: home, iconSize: "16px"),
-                        Ui.IconTextButton("hero-open-downloads", UiIcons.Download, "浏览下载", __ => _ = store.NavigateAsync(downloads), "btn hero-btn", tooltip: downloads, iconSize: "16px"),
-                        new Div { Class = (ClassValue)"hero-kbd-hint", Children = [new Text(store.EffectiveShortcutCompact("palette")), new Text("命令面板")] },
+                        Ui.IconTextButton("hero-open-home", UiIcons.FolderOpen, Awaf.Core.Loc.T("打开个人文件夹"), __ => _ = store.NavigateAsync(home), "btn primary hero-btn", tooltip: home, iconSize: "16px"),
+                        Ui.IconTextButton("hero-open-downloads", UiIcons.Download, Awaf.Core.Loc.T("浏览下载"), __ => _ = store.NavigateAsync(downloads), "btn hero-btn", tooltip: downloads, iconSize: "16px"),
+                        new Div { Class = (ClassValue)"hero-kbd-hint", Children = [new Text(store.EffectiveShortcutCompact("palette")), new Text(Awaf.Core.Loc.T("命令面板"))] },
                     ],
                 },
             ],
@@ -71,10 +71,10 @@ public sealed class HomeView : Component
 
         // Stats
         var stats = new Div { Class = (ClassValue)"home-stats" };
-        stats.Children.Add(StatCard(UiIcons.StarFilled, "teal", quick.Count.ToString(CultureInfo.InvariantCulture), "快速访问位置", "桌面、下载、文档与媒体库"));
-        stats.Children.Add(StatCard(UiIcons.PinFilled, "violet", store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture), "已固定文件夹", store.PinnedFavorites.Count == 0 ? "右键文件夹或按 " + store.EffectiveShortcut("pin-folder") + " 固定" : PathUtil.GetDisplayName(store.PinnedFavorites[0])));
-        stats.Children.Add(StatCard(UiIcons.HardDrive, "azure", drives.Count.ToString(CultureInfo.InvariantCulture), "就绪驱动器", drives.Count > 0 ? drives[0].DisplayName : "未检测到驱动器"));
-        stats.Children.Add(StatCard(UiIcons.Clock, "amber", (recent.Length + recentFiles.Length).ToString(CultureInfo.InvariantCulture), "最近记录", "只保存在本机设置中"));
+        stats.Children.Add(StatCard(UiIcons.StarFilled, "teal", quick.Count.ToString(CultureInfo.InvariantCulture), Awaf.Core.Loc.T("快速访问位置"), Awaf.Core.Loc.T("桌面、下载、文档与媒体库")));
+        stats.Children.Add(StatCard(UiIcons.PinFilled, "violet", store.PinnedFavorites.Count.ToString(CultureInfo.InvariantCulture), Awaf.Core.Loc.T("已固定文件夹"), store.PinnedFavorites.Count == 0 ? Awaf.Core.Loc.T("右键文件夹或按 ") + store.EffectiveShortcut("pin-folder") + Awaf.Core.Loc.T(" 固定") : PathUtil.GetDisplayName(store.PinnedFavorites[0])));
+        stats.Children.Add(StatCard(UiIcons.HardDrive, "azure", drives.Count.ToString(CultureInfo.InvariantCulture), Awaf.Core.Loc.T("就绪驱动器"), drives.Count > 0 ? drives[0].DisplayName : Awaf.Core.Loc.T("未检测到驱动器")));
+        stats.Children.Add(StatCard(UiIcons.Clock, "amber", (recent.Length + recentFiles.Length).ToString(CultureInfo.InvariantCulture), Awaf.Core.Loc.T("最近记录"), Awaf.Core.Loc.T("只保存在本机设置中")));
         root.Children.Add(stats);
 
         // Aligned 2x2 dashboard grid: cards share equal columns and each row stretches to the same height.
@@ -83,7 +83,7 @@ public sealed class HomeView : Component
         // Quick access card
         var quickGrid = new Div { Class = (ClassValue)"home-quick-grid" };
         quickGrid.Attributes["role"] = "list";
-        quickGrid.Attributes["aria-label"] = "快速访问";
+        quickGrid.Attributes["aria-label"] = Awaf.Core.Loc.T("快速访问");
         foreach (var place in quick.Take(8))
         {
             var card = new AwAUI.UI.Button
@@ -121,7 +121,7 @@ public sealed class HomeView : Component
                     Ui.Glyph(UiIcons.ChevronRight, "14px", "quick-card-arrow"),
                 ],
             };
-            card.Attributes["title"] = place.Path + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
+            card.Attributes["title"] = place.Path + Awaf.Core.Loc.T("\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制");
             card.Attributes["aria-label"] = place.Label;
             card.Attributes["data-drop-path"] = place.Path;
             quickGrid.Children.Add(card);
@@ -139,20 +139,20 @@ public sealed class HomeView : Component
                     Class = (ClassValue)"quick-card-text",
                     Children =
                     [
-                        new Text("回收站") { Class = (ClassValue)"quick-card-name" },
-                        new Text(recycleCount > 0 ? $"{recycleCount} 个项目可还原" : "还原已删除的项目") { Class = (ClassValue)"quick-card-path" },
+                        new Text(Awaf.Core.Loc.T("回收站")) { Class = (ClassValue)"quick-card-name" },
+                        new Text(recycleCount > 0 ? Awaf.Core.Loc.T($"{recycleCount} 个项目可还原") : Awaf.Core.Loc.T("还原已删除的项目")) { Class = (ClassValue)"quick-card-path" },
                     ],
                 },
                 Ui.Glyph(UiIcons.ChevronRight, "14px", "quick-card-arrow"),
             ],
         };
-        recycleCard.Attributes["title"] = "回收站：查看、还原或永久删除已删除的项目";
-        recycleCard.Attributes["aria-label"] = "回收站";
+        recycleCard.Attributes["title"] = Awaf.Core.Loc.T("回收站：查看、还原或永久删除已删除的项目");
+        recycleCard.Attributes["aria-label"] = Awaf.Core.Loc.T("回收站");
         quickGrid.Children.Add(recycleCard);
         var quickContent = new Div { Class = (ClassValue)"home-quick-wrap", Children = [quickGrid] };
         if (quick.Count > 8)
-            quickContent.Children.Add(new Text($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 {store.EffectiveShortcutCompact("palette")} 命令面板中访问") { Class = (ClassValue)"home-quick-more" });
-        columns.Children.Add(Card("快速访问", "Quick access", null, quickContent));
+            quickContent.Children.Add(new Text(Awaf.Core.Loc.T($"另有 {quick.Count - 8} 个位置可在左侧“收藏”或 {store.EffectiveShortcutCompact("palette")} 命令面板中访问")) { Class = (ClassValue)"home-quick-more" });
+        columns.Children.Add(Card(Awaf.Core.Loc.T("快速访问"), "Quick access", null, quickContent));
 
         // Recent locations + recent files
         var recentChildren = new NodeList();
@@ -169,8 +169,8 @@ public sealed class HomeView : Component
                         Class = (ClassValue)"home-empty-text",
                         Children =
                         [
-                            new Text("还没有最近记录") { Class = (ClassValue)"home-empty-title" },
-                            new Text("打开任意文件夹或文件后，它们会出现在这里，方便下次继续。") { Class = (ClassValue)"home-empty-sub" },
+                            new Text(Awaf.Core.Loc.T("还没有最近记录")) { Class = (ClassValue)"home-empty-title" },
+                            new Text(Awaf.Core.Loc.T("打开任意文件夹或文件后，它们会出现在这里，方便下次继续。")) { Class = (ClassValue)"home-empty-sub" },
                         ],
                     },
                 ],
@@ -248,13 +248,13 @@ public sealed class HomeView : Component
             }
             recentChildren.Add(list);
         }
-        var recentCard = Card("最近访问", "Pick up where you left off", null, new Div { Children = recentChildren });
+        var recentCard = Card(Awaf.Core.Loc.T("最近访问"), "Pick up where you left off", null, new Div { Children = recentChildren });
 
         // Storage card
         var driveChildren = new NodeList();
         if (drives.Count == 0)
         {
-            driveChildren.Add(new Text("未检测到就绪的驱动器。") { Class = (ClassValue)"home-empty-sub" });
+            driveChildren.Add(new Text(Awaf.Core.Loc.T("未检测到就绪的驱动器。")) { Class = (ClassValue)"home-empty-sub" });
         }
         foreach (var drive in drives)
         {
@@ -301,23 +301,23 @@ public sealed class HomeView : Component
                     },
                 ],
             };
-            driveCard.Attributes["title"] = drive.RootPath + "\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制";
+            driveCard.Attributes["title"] = drive.RootPath + Awaf.Core.Loc.T("\n右键：打开 / 粘贴 / 属性 · 拖入文件可移动或复制");
             driveCard.Attributes["data-drop-path"] = drive.RootPath;
             driveChildren.Add(driveCard);
         }
-        columns.Children.Add(Card("驱动器", "Storage at a glance", Ui.IconButton("home-refresh", UiIcons.Refresh, "刷新主页", _ => { store.SidebarVersion.Value++; store.TabsVersion.Value++; }, "icon-btn card-action"), new Div { Children = driveChildren }));
+        columns.Children.Add(Card(Awaf.Core.Loc.T("驱动器"), "Storage at a glance", Ui.IconButton("home-refresh", UiIcons.Refresh, Awaf.Core.Loc.T("刷新主页"), _ => { store.SidebarVersion.Value++; store.TabsVersion.Value++; }, "icon-btn card-action"), new Div { Children = driveChildren }));
 
         // Tips card (placed in the bottom-right cell, aligned with Recent)
         columns.Children.Add(recentCard);
-        columns.Children.Add(Card("快捷开始", "Keyboard first", null, new Div
+        columns.Children.Add(Card(Awaf.Core.Loc.T("快捷开始"), "Keyboard first", null, new Div
         {
             Class = (ClassValue)"home-tips",
             Children = new NodeList
             {
-                TipRow("Ctrl K", "打开命令面板，跳转到任意位置或执行命令"),
-                TipRow("Ctrl F", "搜索当前文件夹；按 Enter 递归查找子文件夹"),
-                TipRow("Space", "Quick Look 快速预览图片、文本与元数据"),
-                TipRow("F1", "查看完整快捷键列表"),
+                TipRow("Ctrl K", Awaf.Core.Loc.T("打开命令面板，跳转到任意位置或执行命令")),
+                TipRow("Ctrl F", Awaf.Core.Loc.T("搜索当前文件夹；按 Enter 递归查找子文件夹")),
+                TipRow("Space", Awaf.Core.Loc.T("Quick Look 快速预览图片、文本与元数据")),
+                TipRow("F1", Awaf.Core.Loc.T("查看完整快捷键列表")),
             },
         }));
 
@@ -329,9 +329,9 @@ public sealed class HomeView : Component
             Class = (ClassValue)"home-github-actions",
             Children =
             [
-                Ui.IconTextButton("home-github-pages", UiIcons.Globe, "项目主页", _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"),
+                Ui.IconTextButton("home-github-pages", UiIcons.Globe, Awaf.Core.Loc.T("项目主页"), _ => store.OpenGitHubPage(), "btn sm", iconSize: "13px"),
                 Ui.IconTextButton("home-github-releases", UiIcons.Download, "Releases", _ => store.OpenGitHubReleases(), "btn sm", iconSize: "13px"),
-                Ui.IconTextButton("home-github-repo", UiIcons.Github, "GitHub 仓库", _ => store.OpenGitHubRepository(), "btn sm", iconSize: "13px"),
+                Ui.IconTextButton("home-github-repo", UiIcons.Github, Awaf.Core.Loc.T("GitHub 仓库"), _ => store.OpenGitHubRepository(), "btn sm", iconSize: "13px"),
             ],
         };
         root.Children.Add(new Div
@@ -345,8 +345,8 @@ public sealed class HomeView : Component
                     Class = (ClassValue)"home-github-text",
                     Children =
                     [
-                        new Text("开源协作 · GitHub 发布与引导") { Class = (ClassValue)"home-github-title" },
-                        new Text($"当前 v{AwafStore.CurrentVersionText} · 仅从 GitHub Releases 检查更新，下载经 SHA-256 校验；项目主页、校验清单与问题反馈都在 GitHub。") { Class = (ClassValue)"home-github-sub" },
+                        new Text(Awaf.Core.Loc.T("开源协作 · GitHub 发布与引导")) { Class = (ClassValue)"home-github-title" },
+                        new Text(Awaf.Core.Loc.T($"当前 v{AwafStore.CurrentVersionText} · 仅从 GitHub Releases 检查更新，下载经 SHA-256 校验；项目主页、校验清单与问题反馈都在 GitHub。")) { Class = (ClassValue)"home-github-sub" },
                     ],
                 },
                 communityActions,
@@ -385,7 +385,7 @@ public sealed class HomeView : Component
                 chip.Attributes["data-drop-path"] = captured;
                 pinnedRow.Children.Add(chip);
             }
-            root.Children.Add(Card("已固定的文件夹", "Pinned favorites", null, pinnedRow));
+            root.Children.Add(Card(Awaf.Core.Loc.T("已固定的文件夹"), "Pinned favorites", null, pinnedRow));
         }
 
         StartupTrace.MarkOnce("home-build-end");
@@ -409,7 +409,7 @@ public sealed class HomeView : Component
                     Source = AppIcon.Source,
                     Width = 148,
                     Height = 148,
-                    Alt = "Awaf 轨道文件夹图标",
+                    Alt = Awaf.Core.Loc.T("Awaf 轨道文件夹图标"),
                     Class = (ClassValue)"hero-icon",
                 },
                 new Div
@@ -418,7 +418,7 @@ public sealed class HomeView : Component
                     Children =
                     [
                         new Div { Class = (ClassValue)"hero-chip-dot" },
-                        new Text("实时同步 · 静默刷新") { Class = (ClassValue)"hero-chip-text" },
+                        new Text(Awaf.Core.Loc.T("实时同步 · 静默刷新")) { Class = (ClassValue)"hero-chip-text" },
                     ],
                 },
                 new Div
@@ -427,7 +427,7 @@ public sealed class HomeView : Component
                     Children =
                     [
                         new Div { Class = (ClassValue)"hero-chip-glyph", Children = [Ui.Glyph(UiIcons.Sparkles, "11px")] },
-                        new Text("Markdown · 语法高亮") { Class = (ClassValue)"hero-chip-text" },
+                        new Text(Awaf.Core.Loc.T("Markdown · 语法高亮")) { Class = (ClassValue)"hero-chip-text" },
                     ],
                 },
             ],

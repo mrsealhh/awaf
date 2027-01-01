@@ -145,23 +145,23 @@ internal static unsafe class DragOutNative
         error = null;
         if (!OperatingSystem.IsWindows())
         {
-            error = "当前系统不支持 OLE 拖放。";
+            error = Awaf.Core.Loc.T("当前系统不支持 OLE 拖放。");
             return false;
         }
         if (paths is null || paths.Length == 0)
         {
-            error = "没有可拖出的真实文件。";
+            error = Awaf.Core.Loc.T("没有可拖出的真实文件。");
             return false;
         }
         byte[] dropFiles = DragOutData.BuildDropFilesBytes(paths);
         if (dropFiles.Length == 0)
         {
-            error = "没有可拖出的真实文件。";
+            error = Awaf.Core.Loc.T("没有可拖出的真实文件。");
             return false;
         }
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
         {
-            error = "拖出操作必须在 STA UI 线程中执行。";
+            error = Awaf.Core.Loc.T("拖出操作必须在 STA UI 线程中执行。");
             return false;
         }
         byte[] preferred = DragOutData.BuildPreferredDropEffectBytes(preferredEffect);
@@ -173,7 +173,7 @@ internal static unsafe class DragOutNative
             int initHr = OleInitialize(IntPtr.Zero);
             if (initHr < 0)
             {
-                error = $"OLE 初始化失败 (0x{initHr:X8})";
+                error = Awaf.Core.Loc.T($"OLE 初始化失败 (0x{initHr:X8})");
                 return false;
             }
             oleInitialized = true;
@@ -181,7 +181,7 @@ internal static unsafe class DragOutNative
             dropSource = CreateComInstance(s_dropSourceVTable, new object());
             if (dataObject == IntPtr.Zero || dropSource == IntPtr.Zero)
             {
-                error = "内存不足，无法发起 OLE 拖出。";
+                error = Awaf.Core.Loc.T("内存不足，无法发起 OLE 拖出。");
                 return false;
             }
             uint allowed = DragOutData.AllowedEffectsFor(preferredEffect);
@@ -191,7 +191,7 @@ internal static unsafe class DragOutNative
             resultEffect = effect;
             if (hr < 0)
             {
-                error = $"DoDragDrop 失败 (0x{hr:X8})";
+                error = Awaf.Core.Loc.T($"DoDragDrop 失败 (0x{hr:X8})");
                 return false;
             }
             return true;

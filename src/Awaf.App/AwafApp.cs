@@ -80,6 +80,7 @@ public sealed class AwafApp : Component
     {
         StartupTrace.MarkOnce("app-build-start");
         var store = _store;
+        _ = store.Language.Value;
         bool solidMode = store.SolidMode.Value;
         string backdropPath = store.BackdropImagePath.Value;
         _ = store.BackdropOpacity.Value;
@@ -102,7 +103,7 @@ public sealed class AwafApp : Component
                             Id = "bg-backdrop-image",
                             Class = (ClassValue)"bg-backdrop-image",
                             Source = backdropSource,
-                            Alt = "工作区背景图",
+                        Alt = Awaf.Core.Loc.T("工作区背景图"),
                         },
                         new Div { Class = (ClassValue)"bg-backdrop-dim" },
                     ],

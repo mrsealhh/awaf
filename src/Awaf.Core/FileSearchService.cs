@@ -87,7 +87,7 @@ public static class FileSearchService
         CancellationToken ct)
     {
         if (!Directory.Exists(fullRoot))
-            return new SearchOutcome(fullRoot, rawQuery, [], 0, false, sw.Elapsed, "搜索位置不存在或已被移动。");
+            return new SearchOutcome(fullRoot, rawQuery, [], 0, false, sw.Elapsed, Awaf.Core.Loc.T("搜索位置不存在或已被移动。"));
 
         var hits = new List<SearchHit>();
         var queue = new Queue<string>();

@@ -88,7 +88,7 @@ public sealed class ArchiveNestedCache : IDisposable
     {
         nestedArchivePaths ??= [];
         if (nestedArchivePaths.Count > MaxArchiveDepth)
-            return ArchiveNestedResolveResult.Failure($"嵌套归档层级过深（最多支持 {MaxArchiveDepth} 层）。");
+            return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"嵌套归档层级过深（最多支持 {MaxArchiveDepth} 层）。"));
 
         string outerFull;
         try
@@ -97,19 +97,19 @@ public sealed class ArchiveNestedCache : IDisposable
         }
         catch (Exception ex)
         {
-            return ArchiveNestedResolveResult.Failure("压缩包路径无效：" + ex.Message);
+            return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T("压缩包路径无效：") + ex.Message);
         }
         if (Directory.Exists(outerFull))
-            return ArchiveNestedResolveResult.Failure($"路径“{Path.GetFileName(outerFull)}”是文件夹，不是压缩包。");
+            return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"路径“{Path.GetFileName(outerFull)}”是文件夹，不是压缩包。"));
         FileInfo info;
         try
         {
             info = new FileInfo(outerFull);
-            if (!info.Exists) return ArchiveNestedResolveResult.Failure($"找不到压缩包“{Path.GetFileName(outerFull)}”。");
+            if (!info.Exists) return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"找不到压缩包“{Path.GetFileName(outerFull)}”。"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return ArchiveNestedResolveResult.Failure("无法读取压缩包：" + ex.Message);
+            return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T("无法读取压缩包：") + ex.Message);
         }
         if (nestedArchivePaths.Count == 0)
             return new ArchiveNestedResolveResult(true, outerFull, null, false);
@@ -123,10 +123,10 @@ public sealed class ArchiveNestedCache : IDisposable
             {
                 string raw = nestedArchivePaths[i] ?? "";
                 if (!ArchiveBrowserService.TryNormalizeEntryPath(raw, out string[] segments) || segments.Length == 0)
-                    return ArchiveNestedResolveResult.Failure($"嵌套归档路径“{raw}”无效。");
+                    return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"嵌套归档路径“{raw}”无效。"));
                 string normalized = string.Join('/', segments);
                 if (!ArchiveBrowserService.IsArchiveFileName(normalized))
-                    return ArchiveNestedResolveResult.Failure($"“{normalized}”不是支持的归档格式（支持 ZIP、TAR、TAR.GZ/TGZ、GZ、7Z、RAR）。");
+                    return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"“{normalized}”不是支持的归档格式（支持 ZIP、TAR、TAR.GZ/TGZ、GZ、7Z、RAR）。"));
                 links[i] = normalized;
             }
 
@@ -142,7 +142,7 @@ public sealed class ArchiveNestedCache : IDisposable
                 string? cachedPath = null;
                 lock (_gate)
                 {
-                    if (_disposed) return ArchiveNestedResolveResult.Failure("归档缓存已释放。");
+                    if (_disposed) return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T("归档缓存已释放。"));
                     if (_map.TryGetValue(key, out var existing) && File.Exists(existing.Value.FilePath))
                     {
                         TouchLocked(existing);
@@ -169,13 +169,13 @@ public sealed class ArchiveNestedCache : IDisposable
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
                     {
                         TryDeleteFile(destination);
-                        return ArchiveNestedResolveResult.Failure($"无法打开嵌套归档“{Path.GetFileName(link)}”：{ex.Message}");
+                        return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"无法打开嵌套归档“{Path.GetFileName(link)}”：{ex.Message}"));
                     }
                     if (!extracted.Succeeded || !File.Exists(destination))
                     {
                         TryDeleteFile(destination);
-                        string reason = string.IsNullOrWhiteSpace(extracted.Message) ? "无法提取嵌套归档。" : extracted.Message;
-                        return ArchiveNestedResolveResult.Failure($"无法打开嵌套归档“{Path.GetFileName(link)}”：{reason}");
+                        string reason = string.IsNullOrWhiteSpace(extracted.Message) ? Awaf.Core.Loc.T("无法提取嵌套归档。") : extracted.Message;
+                        return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T($"无法打开嵌套归档“{Path.GetFileName(link)}”：{reason}"));
                     }
                     long size = extracted.BytesWritten;
                     if (size < 0) size = 0;
@@ -184,7 +184,7 @@ public sealed class ArchiveNestedCache : IDisposable
                         if (_disposed)
                         {
                             TryDeleteFile(destination);
-                            return ArchiveNestedResolveResult.Failure("归档缓存已释放。");
+                            return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T("归档缓存已释放。"));
                         }
                         if (_map.TryGetValue(key, out var race) && File.Exists(race.Value.FilePath))
                         {
@@ -213,7 +213,7 @@ public sealed class ArchiveNestedCache : IDisposable
                             }
                             else
                             {
-                                return ArchiveNestedResolveResult.Failure("嵌套归档缓存写入后条目已被清理。");
+                                return ArchiveNestedResolveResult.Failure(Awaf.Core.Loc.T("嵌套归档缓存写入后条目已被清理。"));
                             }
                         }
                     }

@@ -55,9 +55,9 @@ public static partial class PreviewUi
     {
         string kindLabel = data.FileKind switch
         {
-            FileKind.Code => "源代码",
-            FileKind.Config => "配置文本",
-            _ => "文本",
+            FileKind.Code => Awaf.Core.Loc.T("源代码"),
+            FileKind.Config => Awaf.Core.Loc.T("配置文本"),
+            _ => Awaf.Core.Loc.T("文本"),
         };
         var card = TextCardShell(kindLabel, data.LineCount, large, "preview-text-card");
         string rawText = data.Text ?? "";
@@ -94,7 +94,7 @@ public static partial class PreviewUi
             wrap.Children.Add(lines);
         }
         card.Children.Add(wrap);
-        if (clipped) card.Children.Add(ClipNote("内容较长 · 按空格打开 Quick Look"));
+        if (clipped) card.Children.Add(ClipNote(Awaf.Core.Loc.T("内容较长 · 按空格打开 Quick Look")));
         return card;
     }
 
@@ -112,7 +112,7 @@ public static partial class PreviewUi
                 new Div { Class = (ClassValue)"preview-text-dot" },
                 new Text(label) { Class = (ClassValue)"preview-text-label" },
                 new Div { Class = (ClassValue)"flex-spacer" },
-                new Text($"{Formatting.Count(lineCount)} 行") { Class = (ClassValue)"preview-text-lines" },
+                new Text(Awaf.Core.Loc.T($"{Formatting.Count(lineCount)} 行")) { Class = (ClassValue)"preview-text-lines" },
             ],
         });
         return card;
@@ -128,7 +128,7 @@ public static partial class PreviewUi
 
     static Node BuildCodeCard(PreviewData data, bool large, CodeLanguage language, AwafStore? store = null)
     {
-        var card = TextCardShell($"{SyntaxHighlighter.Label(language)} · 语法高亮", data.LineCount, large, "preview-text-card", "hl-card");
+        var card = TextCardShell(Awaf.Core.Loc.T($"{SyntaxHighlighter.Label(language)} · 语法高亮"), data.LineCount, large, "preview-text-card", "hl-card");
         var lines = SyntaxHighlighter.HighlightLanguage(data.Text ?? "", language);
         int limit = large ? CodeQuickLines : CodePaneLines;
         int shown = Math.Min(lines.Count, limit);
@@ -140,10 +140,10 @@ public static partial class PreviewUi
         card.Children.Add(wrap);
         if (lines.Count > shown)
             card.Children.Add(ClipNote(large
-                ? $"内容较长，仅高亮前 {CodeQuickLines} 行 · 按 Enter 用默认应用打开完整文件"
-                : $"内容较长 · 按空格打开 Quick Look 查看前 {CodeQuickLines} 行高亮"));
+                ? Awaf.Core.Loc.T($"内容较长，仅高亮前 {CodeQuickLines} 行 · 按 Enter 用默认应用打开完整文件")
+                : Awaf.Core.Loc.T($"内容较长 · 按空格打开 Quick Look 查看前 {CodeQuickLines} 行高亮")));
         else if (!large && data.Truncated)
-            card.Children.Add(ClipNote("仅预览文件开头内容 · 按 Enter 用默认应用打开完整文件"));
+            card.Children.Add(ClipNote(Awaf.Core.Loc.T("仅预览文件开头内容 · 按 Enter 用默认应用打开完整文件")));
         return card;
     }
 
@@ -206,7 +206,7 @@ public static partial class PreviewUi
     static Node BuildMarkdownCard(PreviewData data, bool large, AwafStore? store = null)
     {
         var doc = MarkdownDocument.Parse(data.Text ?? "");
-        var card = TextCardShell("Markdown 预览", data.LineCount, large, "preview-text-card", "md-card");
+        var card = TextCardShell(Awaf.Core.Loc.T("Markdown 预览"), data.LineCount, large, "preview-text-card", "md-card");
         var body = new Div { Class = (ClassValue)"preview-md" };
         int limit = large ? MarkdownQuickBlocks : MarkdownPaneBlocks;
         if (doc.IsEmpty)
@@ -214,7 +214,7 @@ public static partial class PreviewUi
             body.Children.Add(new Div
             {
                 Class = (ClassValue)"preview-md-empty",
-                Children = [new Text("（空 Markdown 文档）") { Class = (ClassValue)"preview-md-empty-text" }],
+                Children = [new Text(Awaf.Core.Loc.T("（空 Markdown 文档）")) { Class = (ClassValue)"preview-md-empty-text" }],
             });
         }
         else
@@ -236,8 +236,8 @@ public static partial class PreviewUi
         card.Children.Add(body);
         if (doc.Blocks.Count > limit || data.Truncated)
             card.Children.Add(ClipNote(large
-                ? "内容较长，仅渲染开头部分 · 按 Enter 用默认应用打开完整文件"
-                : "内容较长 · 按空格打开 Quick Look 查看完整排版"));
+                ? Awaf.Core.Loc.T("内容较长，仅渲染开头部分 · 按 Enter 用默认应用打开完整文件")
+                : Awaf.Core.Loc.T("内容较长 · 按空格打开 Quick Look 查看完整排版")));
         return card;
     }
 
@@ -297,7 +297,7 @@ public static partial class PreviewUi
                         [
                             new Text(SyntaxHighlighter.Label(language)) { Class = (ClassValue)"preview-md-code-lang" },
                             new Div { Class = (ClassValue)"flex-spacer" },
-                            new Text("代码块") { Class = (ClassValue)"preview-md-code-tag" },
+                            new Text(Awaf.Core.Loc.T("代码块")) { Class = (ClassValue)"preview-md-code-tag" },
                         ],
                     });
                 }
@@ -311,7 +311,7 @@ public static partial class PreviewUi
                     pre.Children.Add(new Div
                     {
                         Class = (ClassValue)"preview-md-code-more",
-                        Children = [new Text(large ? "代码块较长，仅高亮开头部分" : "代码块较长 · 按空格在 Quick Look 中查看更多") { Class = (ClassValue)"preview-md-code-more-text" }],
+                        Children = [new Text(large ? Awaf.Core.Loc.T("代码块较长，仅高亮开头部分") : Awaf.Core.Loc.T("代码块较长 · 按空格在 Quick Look 中查看更多")) { Class = (ClassValue)"preview-md-code-more-text" }],
                     });
                 return pre;
             }

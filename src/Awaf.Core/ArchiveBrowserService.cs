@@ -71,7 +71,7 @@ public static class ArchiveBrowserService
         ArchiveFormat.GZip => "GZ",
         ArchiveFormat.SevenZip => "7Z",
         ArchiveFormat.Rar => "RAR",
-        _ => "归档",
+        _ => Awaf.Core.Loc.T("归档"),
     };
 
     /// <summary>True for the archive file name extensions supported by archive browsing / extraction.</summary>
@@ -167,7 +167,7 @@ public static class ArchiveBrowserService
             InnerDirectory = inner,
             Location = Locations.ArchiveLocation(canonical),
             Format = DetectChainFormat(canonical),
-            Message = "正在读取归档…",
+            Message = Awaf.Core.Loc.T("正在读取归档…"),
             NestedArchivePaths = nested,
         };
     }
@@ -208,21 +208,21 @@ public static class ArchiveBrowserService
         string[] rawNested = chain.NestedArchivePaths?.ToArray() ?? [];
 
         if (rawArchive.IndexOf('\0') >= 0)
-            return FailureWithName(rawArchive, ArchiveNameFor(rawArchive), normalizedInner, "压缩包路径无效：路径包含非法字符。", rawNested);
+            return FailureWithName(rawArchive, ArchiveNameFor(rawArchive), normalizedInner, Awaf.Core.Loc.T("压缩包路径无效：路径包含非法字符。"), rawNested);
         bool pathValid = PathUtil.TryNormalize(rawArchive, null, out string normalizedArchive, out string pathError);
         string archiveFull = pathValid ? normalizedArchive : rawArchive.Trim();
         string archiveName = ArchiveNameFor(archiveFull);
         if (!pathValid)
-            return FailureWithName(archiveFull, archiveName, normalizedInner, "压缩包路径无效：" + pathError, rawNested);
+            return FailureWithName(archiveFull, archiveName, normalizedInner, Awaf.Core.Loc.T("压缩包路径无效：") + pathError, rawNested);
         if (string.IsNullOrWhiteSpace(archiveFull))
-            return FailureWithName(archiveFull, archiveName, normalizedInner, "未指定要浏览的压缩包。", rawNested);
+            return FailureWithName(archiveFull, archiveName, normalizedInner, Awaf.Core.Loc.T("未指定要浏览的压缩包。"), rawNested);
 
         var nestedLinks = new List<string>(rawNested.Length);
         foreach (string rawLink in rawNested)
         {
             if (!TryNormalizeEntryPath(rawLink, out string[] segments) || segments.Length == 0 ||
                 !string.Equals(string.Join('/', segments), rawLink, StringComparison.Ordinal))
-                return FailureWithName(archiveFull, archiveName, normalizedInner, $"嵌套归档路径“{rawLink}”无效。", rawNested);
+                return FailureWithName(archiveFull, archiveName, normalizedInner, Awaf.Core.Loc.T($"嵌套归档路径“{rawLink}”无效。"), rawNested);
             nestedLinks.Add(rawLink);
         }
         string[] nested = nestedLinks.ToArray();
@@ -239,10 +239,10 @@ public static class ArchiveBrowserService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                return FailureWithName(archiveFull, archiveName, normalizedInner, "无法打开嵌套归档：" + ex.Message, nested);
+                return FailureWithName(archiveFull, archiveName, normalizedInner, Awaf.Core.Loc.T("无法打开嵌套归档：") + ex.Message, nested);
             }
             if (!resolved.Succeeded)
-                return FailureWithName(archiveFull, archiveName, normalizedInner, resolved.Error ?? "无法打开嵌套归档。", nested, DetectChainFormat(canonicalChain));
+                return FailureWithName(archiveFull, archiveName, normalizedInner, resolved.Error ?? Awaf.Core.Loc.T("无法打开嵌套归档。"), nested, DetectChainFormat(canonicalChain));
             resolvedArchive = resolved.ArchivePath;
         }
 
@@ -256,12 +256,12 @@ public static class ArchiveBrowserService
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            return FailureWithName(archiveFull, archiveName, normalizedInner, "无法读取压缩包：" + ex.Message, nested);
+            return FailureWithName(archiveFull, archiveName, normalizedInner, Awaf.Core.Loc.T("无法读取压缩包：") + ex.Message, nested);
         }
         if (!listed.Succeeded)
         {
             string error = string.IsNullOrWhiteSpace(listed.Error) ? listed.Message : listed.Error!;
-            if (string.IsNullOrWhiteSpace(error)) error = "无法读取压缩包。";
+            if (string.IsNullOrWhiteSpace(error)) error = Awaf.Core.Loc.T("无法读取压缩包。");
             return new ArchiveBrowseResult
             {
                 ArchivePath = archiveFull,
@@ -334,7 +334,7 @@ public static class ArchiveBrowserService
         }
         else if (!canonical.TryGetValue(normalizedInner, out canonicalInner!))
         {
-            string missing = $"归档中不存在文件夹“{normalizedInner}”。";
+            string missing = Awaf.Core.Loc.T($"归档中不存在文件夹“{normalizedInner}”。");
             return new ArchiveBrowseResult
             {
                 ArchivePath = archiveFull,
@@ -385,7 +385,7 @@ public static class ArchiveBrowserService
             counts[key] = pair.Value.Count;
         }
         string message = string.IsNullOrWhiteSpace(listed.Message)
-            ? $"共 {listed.TotalEntries.ToString(CultureInfo.InvariantCulture)} 个条目。"
+            ? Awaf.Core.Loc.T($"共 {listed.TotalEntries.ToString(CultureInfo.InvariantCulture)} 个条目。")
             : listed.Message;
         var finalChain = new ArchiveLocationChain(archiveFull, nested, canonicalInner);
         return new ArchiveBrowseResult

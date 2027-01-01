@@ -120,6 +120,6 @@ public sealed partial class AwafStore
         _operationNoticeAnnounced = true;
         int remaining = pending.Sum(j => j.PendingCount);
         string firstId = pending[0].Id;
-        Notify($"检测到 {pending.Count} 个未完成的操作（剩余 {remaining} 项），可恢复或丢弃", NoticeKind.Warning, "恢复", () => _ = ResumeOperationJournalAsync(firstId));
+        Notify(Awaf.Core.Loc.T($"检测到 {pending.Count} 个未完成的操作（剩余 {remaining} 项），可恢复或丢弃"), NoticeKind.Warning, Awaf.Core.Loc.T("恢复"), () => _ = ResumeOperationJournalAsync(firstId));
     }
 }
