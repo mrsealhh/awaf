@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.21.10",
+    [string]$Version = "0.21.11",
     [string]$PublishDir = "artifacts\publish-aot",
     [string]$RipgrepExe = "artifacts\rg.exe",
     [switch]$SkipPublish

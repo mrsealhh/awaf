@@ -3,6 +3,23 @@
 All notable changes to Awaf are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.11] - 2026-12-31
+
+**Halo v3 patch: mmap 列式索引 v3 + 并行掩码检索 + 索引目录剪枝 + 快照生命周期回收。**
+
+### Changed
+
+- **索引格式 v3（`FilenameIndexFormat.cs`）**：8 字节对齐 mmap 列式布局；distinct UTF-8 名字池（每条名字只存一次）+ 紧凑文件夹池；每条 26 字节列数据（nameRef/meta/size/精确 modified/created 时间戳）；`TryLoad` 直接零拷贝映射文件，不再反序列化进托管堆；旧 v2 索引自动忽略并重建。
+- **快速加载与校验**：`TryLoad` 使用只读 `MemoryMappedFile` 直接映射，CRC32C（SSE4.2/Arm 加速）校验 + 并行结构校验；warm 1M 条目加载约 11 ms p50（旧 164–269 ms 冷加载）。
+- **搜索内核重写（`SearchIndexEngine.cs`）**：distinct-name 掩码首遍预筛（42 位字符掩码 + 22 位 lowercase byte-bigram 布隆签名）→ SIMD/UTF-8 无分配匹配 → 按核并行分块小顶堆 Top-K → 仅最终 K 条物化 `SearchHit`/路径；保持全部排序/filter/overlay/截断语义与顺序结果一致；`report` / 中文 / 精确 / 未命中查询 1M 条目 P50 约 8.2 / 6.5 / 2.1 / 1.3 ms，分配约 350–394 KB/op。
+- **索引剪枝（`IndexPruneRules.cs`）**：默认跳过 `$Recycle.Bin`、`System Volume Information`、`node_modules`、`.git`、`.hg`、`.svn`、`__pycache__`、`venv`、`target`、`.vs`、`.idea` 等目录内容（目录项本身保留可搜），`bin`/`obj` 仅在父目录存在项目/解决方案文件时跳过；支持 `AWAF_INDEX_PRUNE` 环境变量增删规则；`FilenameIndex.Build`/`RescanDirectories` 与 `NtfsUsnIndex` MFT/USN 增量路径同步应用。
+- **快照生命周期与内存回收**：`FilenameIndex` 支持引用计数租约（`Acquire`/`Touch`）与确定性 `Dispose`；`IndexWorkerEngine` 搜索/刷新/持久化全程持租约，替换/淘汰/卸载/Trim 时立即释放旧 mmap 视图与文件句柄；`FileIndexService` 缓存、`LocalTools` 与 `NtfsUsnIndex` 临时 MFT 列表同样在合适时机释放；大构建后主动压缩托管堆。
+- **Benchmark**：新增 `tools/Awaf.Bench --index-bench [N]`，实测 1M 条目：构建 787 ms、保存 132 ms、文件 58.0 MB、加载 23.9 ms（warm ~11 ms）、加载后托管堆 0.09 MB；100k 条目加载 8.9 ms、report/cjk P50 3.3 / 2.5 ms。
+
+### Tests
+
+- 索引/搜索/Worker/内存/USN/剪枝定向回归 **296 + 97 项全部通过**（另有 66 项生命周期扩展测试通过）；未运行完整 UI 全量套件。
+
 ## [0.21.10] - 2026-12-30
 
 **Halo patch: 修复活跃目录下 overlay 合并导致的内存膨胀（worker 2.5 GB+ → 数百 MB 有界）。**

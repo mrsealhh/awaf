@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-v0.21.10%20Halo%20patch-5ff2e0?style=flat-square" />
+  <img alt="version" src="https://img.shields.io/badge/version-v0.21.11%20Halo%20patch-5ff2e0?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0b8e90?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22a06b?style=flat-square" />
   <a href="https://mrsealhh.github.io/awaf/"><img alt="GitHub Pages" src="https://img.shields.io/badge/project%20site-GitHub%20Pages-5ff2e0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 ## Download
 
-Latest stable **v0.21.10 · Halo patch** (Windows 10 22H2+ / 11 x64):
+Latest stable **v0.21.11 · Halo patch** (Windows 10 22H2+ / 11 x64):
 
 | Edition | File | Notes |
 | --- | --- | --- |
